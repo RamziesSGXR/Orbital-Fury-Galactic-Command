@@ -1,6 +1,6 @@
 # Orbital Fury: Galactic Command
 
-**Prototype 0.94.** One war, run from four posts, in one game.
+**Prototype 0.94.1.** One war, run from four posts, in one game.
 
 You found a command (a name, a livery: emblem and colours) and hold the centre of the galaxy against three enemies. Everything in
 the war is yours to run, and each part changes the others:
@@ -21,6 +21,16 @@ game into your user folder (no admin needed) and puts **Galactic Command** on th
 double-click **PLAY.bat** in the unzipped folder to play without installing. Either opens the game full screen in its own
 Microsoft Edge window, served from your own computer only (nothing goes online); closing the window stops it. Touch screens
 work: tap, drag and pinch. `INSTALL.bat -Remove` takes it away again.
+
+## What's new in 0.94.1: a lusher jungle tree
+
+- **The jungle's trees have their leaves.** The photoscanned jungle tree carries 700,000 triangles of real leaves; cut down
+  to what a browser can draw, the cut took the leaves, and from the game's camera it stood bare as a dead tree. Now clumps
+  of the scan's own leaves and twigs are photographed from above (in Blender, tools/blender/jungle.py) and hung as cards
+  where the scan's leaves grow, a few crossed at each clump, round the scan's own trunk: a full, deep green crown, darker
+  inside, from the same photographs, in about 3,000 triangles (the far form 380, and lighter to download than before).
+- Night, the fog of war and the infrared sights take the new crowns as they took the old trees: cool through the sights,
+  so the enemy shows hot through the gaps. No change to the frame rate.
 
 ## What's new in 0.94: water in the ground fight
 

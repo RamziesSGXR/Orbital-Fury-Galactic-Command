@@ -262,18 +262,18 @@
   },
   "tree_jungle": {
    "id": "island_tree_02",
-   "tris": 7000,
-   "far": 1400,
+   "tris": 3060,
+   "far": 380,
    "size": [
-    4.158,
-    3.403,
-    4.052
+    4.791,
+    3.639,
+    5.019
    ],
    "materials": [
     "island_tree_02",
-    "island_tree_02_leaves",
-    "island_tree_02_branches"
-   ]
+    "jungle_leaves"
+   ],
+   "cards": "tools/blender/jungle.py"
   },
   "tree_pine": {
    "id": "fir_sapling",

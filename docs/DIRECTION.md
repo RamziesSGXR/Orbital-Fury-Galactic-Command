@@ -79,7 +79,7 @@ Ramzies' realism order (the ground fight, FOB Commander, the station, the galact
 1. ~~**The black rocks** (0.93.1): every biome's second scanned rock drew black (its material asked for colours the loader drops).~~ **(0.93.1)**
 2. ~~**Water in the ground fight**~~ **(0.94)**: rivers and lakes as real water, not the map picture's dark blue: the sky's light
    reflected, banks that wet the ground, ripples; ice in the snow (a frozen river not a dark band); swamp in the jungle.
-3. **A lusher jungle tree** (0.94.x): the last of the ground fight's scans (item 25).
+3. ~~**A lusher jungle tree**~~ **(0.94.1)**: the last of the ground fight's scans (item 25): the scan's own leaves photographed into clumps and hung as cards round its trunk (tools/blender/jungle.py).
 4. **FOB Commander's light** (0.95): 0.93's contact shadows in the base view, its buildings' roughness and metalness by
    material (js/surface.js pbr), so the base is lit as the ground fight now is.
 5. **Walls, finished** (0.96, item 21): taller and stronger on a foundation, a walkway, turrets, lamps, banners and searchlights on them.
@@ -147,7 +147,7 @@ FOB Commander's goals (agreed at 0.83 and 0.84, from Ramzies):
     Realism (Ramzies, 0.91: "we're shooting for GTA V, not PlayStation 2"; CC0 photoscans welcome), in this order: the ground
     fight, FOB Commander, the station, the galactic campaign. (0.91: the ground fight's land, trees and rocks from scans.)
     (0.91 too: a far form of each, the pine built from cards, all off on the low setting; Ramzies: 30 to 144 frames a
-    second, always.) Still to do there: a lusher jungle tree (0.92.1: ground cover near the camera done), light from a real sky (HDRI),
+    second, always.) Still to do there: ~~a lusher jungle tree~~ (0.94.1; 0.92.1: ground cover near the camera done), light from a real sky (HDRI),
     ~~contact shadows~~ (0.93: in the ground fight, with its units and props on the real sky's light, PBR by material); FOB Commander (0.92: its land and rocks scanned; still: the buildings remade with scanned materials, the
     foundations and walls in scanned concrete), the station, the war room.
 22. A grittier, less cartoonish look for the buildings, in Blender. (0.90: detail textures on every model in every mode
