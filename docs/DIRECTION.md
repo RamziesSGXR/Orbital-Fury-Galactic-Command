@@ -77,7 +77,7 @@ also why they are so capable and so well equipped: a great deal has been spent o
 Ramzies' realism order (the ground fight, FOB Commander, the station, the galactic campaign) first, the base's agreed gameplay
 (walls, then the waves) woven in once the ground fight's look is finished. Each item is one version.
 1. ~~**The black rocks** (0.93.1): every biome's second scanned rock drew black (its material asked for colours the loader drops).~~ **(0.93.1)**
-2. **Water in the ground fight** (0.94): rivers and lakes as real water, not the map picture's dark blue: the sky's light
+2. ~~**Water in the ground fight**~~ **(0.94)**: rivers and lakes as real water, not the map picture's dark blue: the sky's light
    reflected, banks that wet the ground, ripples; ice in the snow (a frozen river not a dark band); swamp in the jungle.
 3. **A lusher jungle tree** (0.94.x): the last of the ground fight's scans (item 25).
 4. **FOB Commander's light** (0.95): 0.93's contact shadows in the base view, its buildings' roughness and metalness by
@@ -140,8 +140,7 @@ FOB Commander's goals (agreed at 0.83 and 0.84, from Ramzies):
 21. (0.89: four kinds of wall, the fortified one only on a foundation.) Still to do on walls: taller and stronger than on bare ground, with a walkway, and turrets, lamps, banners and
     searchlights mounted on them. Then the defensive waves (16) come at them.
 25. (0.92.6: the scanned ground hex-tiled in the ground fight and FOB Commander, at one size, no repeat; the ground fight's land
-    one mesh past the map picture, its fog worked out on the land. Next there: water in the ground fight, whose rivers and lakes
-    are only the map picture's dark blue: in the snow a frozen river reads as a dark band.)
+    one mesh past the map picture, its fog worked out on the land. ~~Next there: water in the ground fight~~ (0.94: rivers and lakes as water, ice in the snow).)
     (0.92.2: every model in every mode wears real scanned cloth, paint, concrete, wood, rock and bark as its detail; ground
     cover in the ground fight. Next in Blender: the base's buildings remade with their own texture layouts, scanned
     materials and a far form each (0.92.3: light from a real sky done); then the station and the war room.)

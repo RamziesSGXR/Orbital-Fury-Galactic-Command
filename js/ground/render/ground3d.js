@@ -6,7 +6,7 @@
 //
 // One camera decides everything: where the land is drawn, where a label goes, and what the pointer is over.
 import * as THREE from '../../vendor/three.js';
-import { noSurf } from '../../surface.js';
+import { noSurf, water } from '../../surface.js';
 import { groundSet, HEX } from '../../scans.js';
 import { Cover3D } from './cover3d.js';
 import { skyLight } from '../../sky.js';
@@ -139,6 +139,7 @@ export class Ground3D {
     // its few-metre facets shadowing each other drew stripes down every slope turned from the sun, and dark smears on the flat
     // below a dune. Its hills are already shaded by their own slope (and the map's own shading); what stands on them still throws its shadow.
     this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.receiveShadow = true; this.mesh.castShadow = false; this.scene.add(this.mesh);
+    try { this._waterMake(); } catch (err) { console.warn('water unavailable', err); this.water = null; }     // (GC 0.94)
     // THE THINGS THAT STAND UP (GC 0.19): rocks, trees, buildings, guns. Each is a block risen out of the sheet: its roof is the
     // very patch of the sheet it stands on (so it wears its own top-down drawing, lit and fogged like everything else) and
     // its walls take the colours at its edge, darker. Built afresh each frame from what is in view.
@@ -153,6 +154,75 @@ export class Ground3D {
     try { this.props = new Props3D(this.scene); } catch (err) { console.warn('3D props unavailable', err); this.props = null; }
     skyLight(this.r).then((env) => { this.skyEnv = env; });     // (GC 0.92) light from a real sky, on the photoscans
     try { this.cover = new Cover3D(this.scene); } catch (err) { console.warn('ground cover unavailable', err); this.cover = null; }     // (GC 0.92)
+  }
+  // (GC 0.94, "water in the ground fight") RIVERS AND LAKES AS WATER. They were the map picture's dark blue laid on the cut bed.
+  // Now a surface stands over the bed where the ground was before the bed was cut (sim terrain.surface), on the same grid as the land
+  // under the sheet: see-through where it is shallow and darker as it deepens, a light edge where it laps the bank, the sky's light
+  // and the sun reflected in it, ripples drifting over it (js/surface.js water). In the snow it is ice: pale, matt-glossy, bluer where
+  // it is thick over deep water. The night and the fog of war darken it all (its shine too), and the infrared sights see it cold.
+  _waterMake() {
+    const n = V3.grid + 1, vn = n * n, pos = new Float32Array(vn * 3), dep = new Float32Array(vn), idx = new Uint32Array((n - 1) * (n - 1) * 6); let k = 0;
+    for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i, b = a + 1, c = a + n, d = c + 1; idx[k++] = a; idx[k++] = c; idx[k++] = b; idx[k++] = b; idx[k++] = c; idx[k++] = d; }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aDep', new THREE.BufferAttribute(dep, 1)); g.setIndex(new THREE.BufferAttribute(idx, 1));
+    g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(vn * 3).fill(0).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));     // (level: the ripples do the rest)
+    const U = { uHot: { value: 0 }, uShal: { value: new THREE.Color() }, uDeep: { value: new THREE.Color() }, uShO: { value: new THREE.Vector3(0, 0, 1) } };     // uShO: the sheet's corner and 1 / its width in metres
+    const patch = (m, ice) => {
+      m._gcNight = true;     // (its own darkening, below: the shine as well as the colour)
+      const prev = m.onBeforeCompile;
+      m.onBeforeCompile = (sh, r) => {
+        if (prev) prev.call(m, sh, r);
+        Object.assign(sh.uniforms, U, { tOver: this.uOver });     // (the sheet: what the land wears over it, the fog of war and the night among it)
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aDep; varying float vDep; uniform vec3 uShO; varying vec2 vDk; varying vec2 vWw;')
+          .replace('#include <project_vertex>', '#include <project_vertex>\nvDep = aDep; { vec4 gw = modelMatrix * vec4(transformed, 1.0); vDk = vec2((gw.x - uShO.x) * uShO.z, 1.0 - (gw.z - uShO.y) * uShO.z); vWw = gw.xz; }');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+          varying float vDep; varying vec2 vDk; varying vec2 vWw; uniform float uHot; uniform vec3 uShal; uniform vec3 uDeep; uniform sampler2D tOver;
+          float gwH(vec2 p) { p = mod(p, 289.0); return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+          float gwN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(gwH(i), gwH(i + vec2(1.0, 0.0)), f.x), mix(gwH(i + vec2(0.0, 1.0)), gwH(i + vec2(1.0, 1.0)), f.x), f.y); }`)
+          .replace('#include <color_fragment>', ice ? `#include <color_fragment>
+          { float th = smoothstep(0.4, 5.0, vDep), cr = smoothstep(0.035, 0.0, abs(gwN(vWw * 0.11) - 0.5)) * 0.5 + smoothstep(0.03, 0.0, abs(gwN(vWw * 0.37 + 7.0) - 0.5)) * 0.3;     // thick ice bluer; cracks
+            diffuseColor.rgb = mix(uShal, uDeep, th) * (0.94 + 0.12 * gwN(vWw * 0.05)) * (1.0 - 0.35 * cr); diffuseColor.a = 1.0; }` : `#include <color_fragment>
+          #ifdef GC_WATER
+            gcHt *= 3.5;     // (ripples that show from the air: the base's sea is seen far closer)
+          #endif
+          { float dp = max(vDep, 0.0), lap = 1.0 - smoothstep(0.03, 0.22, dp);
+            diffuseColor.rgb = mix(uShal, uDeep, smoothstep(0.2, 4.5, dp)) * (0.9 + 0.2 * gwN(vWw * 0.02 + 3.0));     // (lighter and darker over tens of metres, as the sky in it is)
+            diffuseColor.a = mix(0.42, 0.93, smoothstep(0.1, 3.5, dp));
+            float fo = lap * smoothstep(0.35, 0.75, gwN(vWw * 0.9 + vec2(0.0, 0.3)) * 0.7 + gwN(vWw * 3.1) * 0.3);     // where it laps the bank: a broken pale edge
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.44, 0.41), fo * 0.35); diffuseColor.a = max(diffuseColor.a * (1.0 - lap * 0.6), fo * 0.4); }`)
+          .replace('#include <opaque_fragment>', `
+          { vec4 ov = texture2D(tOver, clamp(vDk, 0.0, 1.0));     // what is laid on the land (premultiplied): the fog of war, the night, tracks, zones
+            outgoingLight -= reflectedLight.directSpecular * smoothstep(0.08, 0.45, ov.a);     // (no sun glitter where the land is dark: the night's sun is the game's lamp, not a moon on the water)
+            outgoingLight = min(outgoingLight, vec3(2.5));
+            vec3 oc = mix(ov.rgb / 12.92, pow((ov.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, ov.rgb));
+            outgoingLight = outgoingLight * (1.0 - ov.a) + oc * 0.8; }     // (as dark as the ground beside it: it is the land's, not a model)
+          if (uHot > 0.5) { outgoingLight = vec3(0.025); diffuseColor.a = 1.0; }     // through the infrared sights water is cold (and the warmer bed is not seen through it)
+          #include <opaque_fragment>`);
+      };
+      m.customProgramCacheKey = () => (ice ? 'gcice' : 'gcwater') + '1';
+      return m;
+    };
+    const wet = patch(water(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, metalness: 0, transparent: true, depthWrite: true, envMapIntensity: 1.3 })), false);
+    const ice = patch(noSurf(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.34, metalness: 0, envMapIntensity: 0.7 })), true);
+    const mesh = new THREE.Mesh(g, wet); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = false; mesh.renderOrder = 1; mesh.visible = false; this.scene.add(mesh);
+    this.water = { mesh, g, pos, dep, n, wet, ice, U };
+  }
+  // the water's colours for each world: [where it is shallow, where it is deep] (the snow's are its ice: thin, thick)
+  static WATER = { grass: ['#4c6a5a', '#0c2a33'], steppe: ['#56705c', '#10303a'], jungle: ['#4a5233', '#14261a'], desert: ['#5a8a7a', '#0b3a46'],
+    ice: ['#97a9b3', '#4d6e84'], city: ['#4a5a58', '#122428'], ash: ['#4a4a44', '#16201f'] };
+  _waterFrame(o, x0, z0, c) {
+    const W = this.water, T = o.terrain; if (!W) return;
+    const on = !!(T && T.anyWater && T.surface && !o.topo); W.mesh.visible = on; if (!on) return;
+    if (W.biome !== o.biome) { W.biome = o.biome; const C = Ground3D.WATER[o.biome] || Ground3D.WATER.grass; W.U.uShal.value.set(C[0]); W.U.uDeep.value.set(C[1]); W.mesh.material = o.biome === 'ice' ? W.ice : W.wet; }
+    W.U.uHot.value = o.hot ? 1 : 0;
+    const n = W.n, P = W.pos, D = W.dep, amp = this.amp; let p = 0, q = 0, any = false;
+    for (let j = 0; j < n; j++) { const z = z0 + j * c; for (let i = 0; i < n; i++) {
+      const x = x0 + i * c, w = T.wet(x, z), gy = this.y(x, z);
+      let y, dp;
+      if (w < 0.004) { y = gy - 3; dp = 0; }     // dry: well under the land, out of sight
+      else { y = (T.surface(x, z) - 0.5) * 2 * amp - 0.3; dp = y - gy; any = true; }     // (a little under where the ground was, so the bank rises out of it)
+      P[p++] = x; P[p++] = y; P[p++] = z; D[q++] = dp; } }
+    W.mesh.visible = any; if (!any) return;
+    W.g.attributes.position.needsUpdate = true; W.g.attributes.aDep.needsUpdate = true;
   }
   // metres above the middle height at a point of the map
   // (GC 0.44) NOTHING BURIED, NOTHING FLOATING. The land is levelled under whatever is built on it: inside a thing's footprint the
@@ -225,6 +295,8 @@ export class Ground3D {
     { const ux0 = camX - L / 2, uz0 = camY - L / 2, hm = L / 2 + 60, amp = this.amp; let p = 0, q = 0;     // (past the sheet and its margin nothing is levelled or dug: the land's own height there)
       for (let j = 0; j < nl; j++) { const z = GZ[j], fz = Math.abs(z - camY) > hm; for (let i = 0; i < nl; i++) { const x = GX[i]; P[p++] = x; P[p++] = fz || Math.abs(x - camX) > hm ? (this.h(x, z) - 0.5) * 2 * amp : this.y(x, z); P[p++] = z; U[q++] = (x - ux0) / L; U[q++] = 1 - (z - uz0) / L; } } }
     this.geo.attributes.position.needsUpdate = true; this.geo.attributes.uv.needsUpdate = true; this.geo.computeVertexNormals();
+    if (this.water) this.water.U.uShO.value.set(camX - L / 2, camY - L / 2, 1 / L);
+    this._waterFrame(o, x0, z0, c);     // (GC 0.94) the rivers and lakes, on the same grid
     if (this.scene.fog && !this._clr?.equals(this.scene.fog.color)) { this._clr = this.scene.fog.color.clone(); this.r.setClearColor(this._clr, 1); }     // (and past it all, the haze, not black)
     // (GC 0.92.6) what the land past the sheet needs to wear the same fog: the night's dark, the area of operations, the circles of sight near the edge
     { const ou = this.ou, nd = o.outN; if (nd) ou.uOutN.value.set(nd[0] / 255 * nd[3], nd[1] / 255 * nd[3], nd[2] / 255 * nd[3], nd[3]); else ou.uOutN.value.set(0, 0, 0, 0);

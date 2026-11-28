@@ -1,6 +1,6 @@
 # Orbital Fury: Galactic Command
 
-**Prototype 0.93.1.** One war, run from four posts, in one game.
+**Prototype 0.94.** One war, run from four posts, in one game.
 
 You found a command (a name, a livery: emblem and colours) and hold the centre of the galaxy against three enemies. Everything in
 the war is yours to run, and each part changes the others:
@@ -21,6 +21,20 @@ game into your user folder (no admin needed) and puts **Galactic Command** on th
 double-click **PLAY.bat** in the unzipped folder to play without installing. Either opens the game full screen in its own
 Microsoft Edge window, served from your own computer only (nothing goes online); closing the window stops it. Touch screens
 work: tap, drag and pinch. `INSTALL.bat -Remove` takes it away again.
+
+## What's new in 0.94: water in the ground fight
+
+- **Rivers and lakes are water.** They were the map picture's dark blue laid on the cut bed. Now a surface stands over the
+  bed where the ground was before the river cut it (the map keeps that height for it), on the same fine grid as the land:
+  see-through in the shallows, where the bed shows, and darker as it deepens; a broken pale edge where it laps the bank;
+  ripples drifting over it, which catch the sun by day; the photographed sky's light in it. Murky green in the jungle,
+  clear blue-green in the desert's oases.
+- **Ice in the snow.** A frozen river or lake is ice, not a dark band: pale and greyed where it is thin by the bank, bluer
+  where it is thick over deep water, cracked across, with a soft sheen.
+- The fog of war, the night and the dark outside the area of operations lie on the water as they do on the land beside it
+  (and the sun puts no glitter where the land is dark); through the infrared sights water is cold and dark; the height view
+  shows the bed, without the water.
+- Measured on an RTX 4070 SUPER: no change to the frame rate worth the name.
 
 ## Fixed in 0.93.1
 

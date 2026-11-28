@@ -138,8 +138,9 @@ export class Terrain {
 
     // Normalise the heights so every map has real rises, then lay the water in the low ground.
     this._normalise();
+    const ws = Float32Array.from(h);     // (GC 0.94) the ground as it was before the beds were cut: where the water stands
     for (let k = 0; k < N * N; k++) h[k] -= 0.2 * smooth(0, 0.7, d[k]);
-    this._normalise(true);
+    this._normalise(true, ws); this.ws = ws;
 
     // Surface: mud on the banks and in swamps, soft ground (snow, sand, dust) where the biome has it.
     const wetNear = new Float32Array(N * N);
@@ -208,7 +209,7 @@ export class Terrain {
   }
 
   // Stretch the heights to 0..1. The extremes are squeezed rather than cut off, so no rise or hollow ends in a flat plateau.
-  _normalise(final = false) {
+  _normalise(final = false, also = null) {     // (GC 0.94) also: heights stretched by exactly the same rule (the water's)
     const h = this.h, a = Float32Array.from(h).sort();
     const lo = a[Math.floor(a.length * 0.02)], hi = a[Math.floor(a.length * 0.985)], span = Math.max(0.05, hi - lo);
     let mn = Infinity, mx = -Infinity;
@@ -217,7 +218,8 @@ export class Terrain {
       v = v < 0 ? v * 0.18 : v > 1 ? 1 + (v - 1) * 0.18 : v;
       h[k] = v; if (v < mn) mn = v; if (v > mx) mx = v;
     }
-    if (final) { const r = Math.max(0.05, mx - mn); for (let k = 0; k < h.length; k++) h[k] = (h[k] - mn) / r; }
+    if (also) for (let k = 0; k < also.length; k++) { const v = (also[k] - lo) / span; also[k] = v < 0 ? v * 0.18 : v > 1 ? 1 + (v - 1) * 0.18 : v; }
+    if (final) { const r = Math.max(0.05, mx - mn); for (let k = 0; k < h.length; k++) h[k] = (h[k] - mn) / r; if (also) for (let k = 0; k < also.length; k++) also[k] = (also[k] - mn) / r; }
   }
 
   _speeds() {
@@ -302,6 +304,18 @@ export class Terrain {
     const i = fx | 0, j = fy | 0, u = fx - i, v = fy - j, h = this.h, k = j * N + i;
     return (h[k] * (1 - u) + h[k + 1] * u) * (1 - v) + (h[k + N] * (1 - u) + h[k + N + 1] * u) * v;
   }
+  // (GC 0.94) for the water drawn in 3D: the height its surface stands at (as height(), 0 to 1), and the depth smoothly between cells
+  surface(x, y) {
+    const W = this.ws || this.h, fx = clamp(x / CELL - 0.5, 0, N - 1.001), fy = clamp(y / CELL - 0.5, 0, N - 1.001);
+    const i = fx | 0, j = fy | 0, u = fx - i, v = fy - j, k = j * N + i;
+    return (W[k] * (1 - u) + W[k + 1] * u) * (1 - v) + (W[k + N] * (1 - u) + W[k + N + 1] * u) * v;
+  }
+  wet(x, y) {
+    const d = this.d, fx = clamp(x / CELL - 0.5, 0, N - 1.001), fy = clamp(y / CELL - 0.5, 0, N - 1.001);
+    const i = fx | 0, j = fy | 0, u = fx - i, v = fy - j, k = j * N + i;
+    return (d[k] * (1 - u) + d[k + 1] * u) * (1 - v) + (d[k + N] * (1 - u) + d[k + N + 1] * u) * v;
+  }
+  get anyWater() { if (this._aw === undefined) this._aw = this.d.some((v) => v > 0.02); return this._aw; }
   elevation(x, y) { return this.height(x, y) * K.relief; }
   depth(x, y) { return this.d[this._i(x, y)]; }
   speedAt(x, y) { return this.spd[this._i(x, y)]; }
