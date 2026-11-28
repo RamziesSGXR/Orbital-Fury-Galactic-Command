@@ -77,7 +77,8 @@ export function surfScale(scene, metres) {
 // (GC 0.93, "finish the light") a Standard material that takes its roughness and metalness from what each triangle is made of (the
 // table GC_RGH below): cloth dull, paint satin with bare metal where it is chipped, chitin glossy, glass smooth. So the real sky's
 // light (js/sky.js) and the sun's highlight sit on each surface as they would. Only for materials given it (the ground fight's
-// units, vehicles and props); the base's and the station's keep their own.
+// units, vehicles and props; GC 0.95: FOB Commander's Blender pieces and people); the materials made by hand in code (the base's
+// buildings, the station) keep the roughness and metal they are given.
 export function pbr(mat) { mat.defines = { ...(mat.defines || {}), GC_PBR: '' }; mat.needsUpdate = true; return mat; }
 export function noSurf(mat) { mat.defines = { ...(mat.defines || {}), GC_NOSURF: '' }; mat.needsUpdate = true; return mat; }
 

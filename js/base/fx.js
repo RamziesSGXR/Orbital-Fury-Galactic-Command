@@ -1,6 +1,7 @@
 // (GC 0.86) The base's effects: a bloom pass so lit windows and lamps glow at night, blueprints for what is planned or
 // going up (GC 0.87: drafting lines, not holograms), welding sparks, and the reach shown on selection.
 import * as THREE from './vendor/three.js';
+import { SSAO, AO_GLSL, aoWanted } from '../ssao.js';
 
 // one clock for the moving parts of these effects
 export const HOLO = { t: { value: 0 } };
@@ -128,10 +129,11 @@ const BLUR = `uniform sampler2D tIn; uniform vec2 uDir; varying vec2 vUv;
     c += (texture2D(tIn, vUv + uDir * 1.3846153846).rgb + texture2D(tIn, vUv - uDir * 1.3846153846).rgb) * 0.3162162162;
     c += (texture2D(tIn, vUv + uDir * 3.2307692308).rgb + texture2D(tIn, vUv - uDir * 3.2307692308).rgb) * 0.0702702703;
     gl_FragColor = vec4(c, 1.0); }`;
-const MIX = `uniform sampler2D tS; uniform sampler2D t0; uniform sampler2D t1; uniform sampler2D t2; uniform sampler2D t3; uniform float uStr; varying vec2 vUv;
+const MIX = `uniform sampler2D tS; uniform sampler2D t0; uniform sampler2D t1; uniform sampler2D t2; uniform sampler2D t3; uniform float uStr; uniform float uAoOn; varying vec2 vUv; ${AO_GLSL}
   void main() {
     vec3 b = texture2D(t0, vUv).rgb * 0.55 + texture2D(t1, vUv).rgb * 0.75 + texture2D(t2, vUv).rgb * 0.9 + texture2D(t3, vUv).rgb * 1.0;
-    gl_FragColor = vec4(texture2D(tS, vUv).rgb + b * uStr, 1.0);
+    vec3 s = texture2D(tS, vUv).rgb; if (uAoOn > 0.5) s *= aoAt(vUv);     // (GC 0.95) contact shadows, under the glow (a lamp is not darkened by the wall it hangs on)
+    gl_FragColor = vec4(s + b * uStr, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`;
@@ -142,7 +144,9 @@ export class Bloom {
     const pass = (fs, u) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: fs, uniforms: u, depthTest: false, depthWrite: false, defines: { NO_HGT: '' } });
     this.mBright = pass(BRIGHT, { tIn: { value: null }, uTx: { value: new THREE.Vector2() }, uThr: { value: 1 } }); this.mBright.toneMapped = false;
     this.mBlur = pass(BLUR, { tIn: { value: null }, uDir: { value: new THREE.Vector2() } }); this.mBlur.toneMapped = false;
-    this.mMix = pass(MIX, { tS: { value: null }, t0: { value: null }, t1: { value: null }, t2: { value: null }, t3: { value: null }, uStr: { value: 0.5 } });
+    // (GC 0.95) contact shadows (js/ssao.js) as in the ground fight, made with the first targets; the scene's units: a 1.8 m person stands 0.575
+    this.aoU = { uAoOn: { value: 0 }, tD: { value: null }, tAo: { value: null }, uAoRes: { value: new THREE.Vector2(1, 1) }, uNF: { value: new THREE.Vector2(1, 100) }, uAoTol: { value: 0.016 } }; this.ao = undefined; this.aoOn = false;
+    this.mMix = pass(MIX, { tS: { value: null }, t0: { value: null }, t1: { value: null }, t2: { value: null }, t3: { value: null }, uStr: { value: 0.5 }, ...this.aoU });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mBright); this.quad.frustumCulled = false;
     this.qs = new THREE.Scene(); this.qs.add(this.quad); this.qc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     this.size = new THREE.Vector2(); this.w = 0; this.h = 0;
@@ -153,15 +157,18 @@ export class Bloom {
     this.w = w; this.h = h; this.samples = samples;
     const o = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false };
     this.rtS = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples, depthBuffer: true });
+    if (this.ao === undefined) { this.ao = SSAO.make(this.r, w, h, 0.575 / 1.8); if (this.ao) for (const k in this.ao.uniforms) this.aoU[k].value = this.ao.uniforms[k].value; }
+    if (this.ao) { this.ao.size(w, h); this.ao.attach(this.rtS); this.aoU.tD.value = this.rtS.depthTexture; }
     this.A = []; this.Bt = [];
     for (let i = 0; i < 4; i++) { const lw = Math.max(1, w >> (i + 1)), lh = Math.max(1, h >> (i + 1)); this.A.push(new THREE.WebGLRenderTarget(lw, lh, o)); this.Bt.push(new THREE.WebGLRenderTarget(lw, lh, o)); }
     this.T = new THREE.WebGLRenderTarget(Math.max(1, w >> 1), Math.max(1, h >> 1), o);
   }
   pass(mat, to) { this.quad.material = mat; this.r.setRenderTarget(to); this.r.render(this.qs, this.qc); }
-  render(scene, cam, samples = 4) {
+  render(scene, cam, samples = 4, ao = true) {
     const r = this.r; r.getDrawingBufferSize(this.size);
     this.targets(this.size.x, this.size.y, samples);
     r.setRenderTarget(this.rtS); r.render(scene, cam);
+    this.aoOn = !!(ao && this.ao && aoWanted() && this.ao.run(cam, scene.fog)); this.aoU.uAoOn.value = this.aoOn ? 1 : 0;
     // the bright parts, at half size
     this.mBright.uniforms.tIn.value = this.rtS.texture; this.mBright.uniforms.uTx.value.set(1 / this.w, 1 / this.h); this.mBright.uniforms.uThr.value = this.threshold;
     this.pass(this.mBright, this.T);
@@ -177,4 +184,6 @@ export class Bloom {
     this.pass(this.mMix, null);
   }
   dispose() { for (const t of [this.rtS, this.T, ...(this.A || []), ...(this.Bt || [])]) t?.dispose(); this.w = this.h = 0; }
+  // (GC 0.95) after the browser gives a dropped view back: every target made again, the contact shadows' with them (their depth was lost)
+  reset() { this.dispose(); this.ao?.dispose(); this.ao = undefined; this.samples = -1; }
 }

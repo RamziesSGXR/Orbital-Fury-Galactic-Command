@@ -3,6 +3,7 @@
 // A model's origin is the centre of its footprint at ground level, front facing +z, one tile = one unit.
 import * as THREE from './vendor/three.js';
 import { staticGeo } from '../model3d.js';
+import { pbr } from '../surface.js';
 import { logoCanvas, lookOf } from './logo.js';
 import { SLABS, SLAB_LV } from './config.js';
 
@@ -45,6 +46,9 @@ export function makeMats(f) {
   m.canvas = std('#7d7556', { roughness: 0.95 }); m.canvasDark = std('#5a5440', { roughness: 0.95 }); m.gravel = std('#857c6a', { roughness: 1 });
   m.ply = std('#a08560', { roughness: 0.9 }); m.hesco = std('#a89470', { roughness: 1 }); m.box1 = std('#5f6e7a', { metalness: 0.4, roughness: 0.55 }); m.box2 = std('#7a5a3a', { metalness: 0.4, roughness: 0.55 });
   m.lagoonW = std('#4a4a2a', { metalness: 0.3, roughness: 0.2 });
+  // (GC 0.95) the models made in Blender: each triangle as rough and metallic as what it is made of (js/surface.js pbr), as in the
+  // ground fight; the materials above, made here, keep the roughness and metal they are given
+  m.model = pbr(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.04, side: THREE.DoubleSide }));
   m.engSuit = std('#5d6046'); m.hardhat = std('#e8b81a', { roughness: 0.5 }); m.vest = std('#ff7a1a', { emissive: '#ff5a00', emissiveIntensity: 0.15 }); m.cross = std('#1f9a5a');     // (GC 0.45: the aid mark is a green cross; a red one is a protected emblem)
   return m;
 }
@@ -839,7 +843,7 @@ Object.assign(MAKE, {
 function wallPic(g, f, ky, tint = null) {
   const d = BLD.shared[f]; if (!d) return false;
   tile(g, '#8f8358');
-  const geo = staticGeo(d), mat = new THREE.MeshStandardMaterial({ vertexColors: true, color: tint || '#ffffff', roughness: 0.85, side: THREE.DoubleSide });
+  const geo = staticGeo(d), mat = pbr(new THREE.MeshStandardMaterial({ vertexColors: true, color: tint || '#ffffff', roughness: 0.85, side: THREE.DoubleSide }));
   for (const x of [-0.7, 0.7]) { const me = new THREE.Mesh(geo, mat); me.scale.set(0.7, ky, 0.8); me.position.x = x; me.castShadow = true; g.add(me); }
   return true;
 }

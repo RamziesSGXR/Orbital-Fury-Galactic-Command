@@ -80,7 +80,7 @@ Ramzies' realism order (the ground fight, FOB Commander, the station, the galact
 2. ~~**Water in the ground fight**~~ **(0.94)**: rivers and lakes as real water, not the map picture's dark blue: the sky's light
    reflected, banks that wet the ground, ripples; ice in the snow (a frozen river not a dark band); swamp in the jungle.
 3. ~~**A lusher jungle tree**~~ **(0.94.1)**: the last of the ground fight's scans (item 25): the scan's own leaves photographed into clumps and hung as cards round its trunk (tools/blender/jungle.py).
-4. **FOB Commander's light** (0.95): 0.93's contact shadows in the base view, its buildings' roughness and metalness by
+4. ~~**FOB Commander's light**~~ **(0.95: contact shadows shared from js/ssao.js; pbr on its Blender pieces and people; the buildings made in code keep their own until item 7)**: 0.93's contact shadows in the base view, its buildings' roughness and metalness by
    material (js/surface.js pbr), so the base is lit as the ground fight now is.
 5. **Walls, finished** (0.96, item 21): taller and stronger on a foundation, a walkway, turrets, lamps, banners and searchlights on them.
 6. **Defensive waves** (0.97+, item 16): the enemy comes at the base in 3D; prepare in the warning, pause, build, repair

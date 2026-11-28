@@ -8,7 +8,7 @@ const VMAKE = { lift: makeForklift, truck: makeTruck, lrv: makeLRV, tank: makeTa
 import { Noise } from './noise.js';
 import { isLine, WALLS } from './net.js';
 import { Crowd3D } from '../model3d.js';
-import { surfScale, surf, water, KIND, LAND as SOIL } from '../surface.js';
+import { surfScale, surf, water, pbr, KIND, LAND as SOIL } from '../surface.js';
 import { groundSet, scanModel, fitScan, HEX } from '../scans.js';
 import { skyLight } from '../sky.js';
 import { WL } from './site.js';
@@ -52,7 +52,7 @@ export class View {
     // a graphics driver can drop the 3D context (a black view under a working HUD): ask for it back and say so
     this.lost = false;
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; this.onLost?.(true); });
-    canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.onLost?.(false); });
+    canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.bloom?.reset(); this.onLost?.(false); });
     this.r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     this.r.shadowMap.enabled = true; this.r.shadowMap.type = THREE.PCFShadowMap; this.q = 0; this.qMode = 'auto'; this.qT = 0; this.qN = 0;
     this.r.toneMapping = THREE.ACESFilmicToneMapping; this.r.toneMappingExposure = 1.05;
@@ -612,7 +612,7 @@ float tpGrain(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y
         if (k !== 'fence') for (const nn of [a, b]) { const t = turns.get(nn.id) || []; t.push(Math.atan2((nn === a ? b : a).z - nn.z, (nn === a ? b : a).x - nn.x)); turns.set(nn.id, t); }
       }
       if (!runs.length) continue;
-      const mat = W.tint ? (this.wallTint ||= new THREE.MeshStandardMaterial({ vertexColors: true, color: W.tint, roughness: 0.92, metalness: 0.03 })) : (this.m.model ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.04, side: THREE.DoubleSide }));
+      const mat = W.tint ? (this.wallTint ||= pbr(new THREE.MeshStandardMaterial({ vertexColors: true, color: W.tint, roughness: 0.92, metalness: 0.03 }))) : (this.m.model ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.04, side: THREE.DoubleSide }));
       const im = new THREE.InstancedMesh(wg, mat, runs.length), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
       runs.forEach(([x, z, ang, l], i) => { P.set(this.wx(x), 0, this.wx(z)); Q.setFromAxisAngle(Y, ang); S.set((l + 0.04) / W.len, W.h / W.mh, W.d / W.md); im.setMatrixAt(i, M.compose(P, Q, S)); });
       im.castShadow = true; im.receiveShadow = true; this.roadG.add(im);
@@ -1325,7 +1325,7 @@ float tpGrain(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y
     const K = { troop: { file: 'soldier', remap: fleet }, vg: { file: 'vanguard', remap: fleet }, eng: { file: 'engineer', remap: { trim: prim } }, inspector: { file: 'inspector', remap: { trim: prim } },
       civ0: { file: 'citizen_a', remap: { trim: prim } }, civ1: { file: 'citizen_b', remap: { trim: prim } }, civ2: { file: 'citizen_c', remap: { trim: prim } } };
     if (this.folk) this.folk.dispose();
-    this.folk = new Crowd3D(this.world, { cap: 64 }); this.folk.load(K);
+    this.folk = new Crowd3D(this.world, { cap: 64, mat: pbr(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.03 })) }); this.folk.load(K);
   }
   syncFolk() {
     const L = this.life, t = this.t, F = this.folk, far = this.zoom > 20, TAU = Math.PI * 2;
