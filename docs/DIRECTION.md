@@ -16,8 +16,26 @@ played or resolved; and the layers hand each other concrete things: orbit is won
 bombard the ground, what is built on a world is on the field when it is invaded, heroes move between the fights.
 Ramzies, 29 November 2026: "I suppose we can model much of the combined games as Empire at War, with our twists be built
 out and the factions we have." So it is the model for the whole campaign, not only its fights; our twists on it are the
-Vanguards and publicity (the network, sponsors, ratings, fame and insurance), and the enemies are our own three, the
-Molt, the Foundry and the Talon, each fighting its own way in space and on the ground.
+Vanguards (below) and the satire, and the enemies are our own three, the Molt, the Foundry and the Talon, each fighting
+its own way in space and on the ground.
+
+**The pivot (Ramzies, 29 November 2026): our own Empire at War, built from the games we have.** His words, in short: "a very
+vigorous round of bug fixing" first; then:
+- **The galaxy map reworked as Empire at War's**, in **real time with pause** (fleets move along lanes, income and building
+  tick over time, time stops in a fight that is played), with **small, medium and large** maps, and **mission menus like
+  Empire at War's** (the world's panel, the battle waiting: fight it, resolve it or pull back). Orbit before the landing.
+- **Unlocks as a war of this kind has them**, not the armoury rank from posts in profit.
+- **Publicity goes, all of it**: ratings and the loss by ratings, sponsors and stunts, footage, viewers and overnights, the
+  network, galas and parades. **The satire stays**, in the writing and the look: the news, the propaganda, the adverts, the
+  way the war is sold.
+- **The Vanguards matter more**: five-person teams of special cyborg soldiers, "super soldiers without being super heroes";
+  more generic and more the player's to customise; lives that matter more. **The STORE becomes their custom loadouts**
+  (chosen, not handed out at random), mattering at each stage of the war.
+- **Naming matters less**: naming your command or capital is minor (optional, good defaults), and plain, familiar terms
+  are fine where they read better (still no other game's names).
+- **The look**: sci-fi realism; the main menu gritty and sardonic, not a cartoon; the PLAY tab's pictures made to make
+  you want to play; COLLECTION folded into CAREER, its models brought up to date; the three enemies worked harder for
+  sci-fi realism.
 How it maps here:
 - **The galaxy map is the war room**: fronts, fleets, the three products, the rounds. Fleet battles are settled there.
 - **Orbit is the station's**: a station over a system is that system's defence in space and its shipyard.
@@ -48,20 +66,20 @@ How it maps here:
   lives)*, the fleet overhead (its ships and fire as the guns, strikes and dropships), the station's fire-support
   platform (its batteries as strike slots), the enemy's own posts on the world (as the fortress and the bases to burn).
   Gives: damage to the fleet overhead, more for playing well than the cards would do *(built, but a win does less today)*,
-  the front's material *(built)*, ratings when aired *(built)*, troops out of an evacuation by the civilians saved,
-  infantry lost off the war's troops, Vanguard deaths to publicity, damage to the enemy's posts. Not played: the cards
+  the front's material *(built)*, troops out of an evacuation by the civilians saved,
+  infantry lost off the war's troops, Vanguards lost, damage to the enemy's posts. Not played: the cards
   settle it *(built)*.
 - **FOB Commander.** Alone: its own raids and waves, its economy, its charters *(built)*. Takes: the enemy's landings on
   its system as the wave (that front's enemy, at the war's strength), the system's world, the war's difficulty, strikes
   from a station or fleet overhead, the roster's Vanguards. Gives: the troopers it trains as the war's troops, its goods
-  and credits into the war's, ratings for its publicity *(built in part: troops, credits and ratings as a formula on the
+  and credits into the war's *(built in part: troops and credits as a formula on the
   charter)*; the wave decides whether the system's ground holds. Not played: grows on paper each round by its own rates;
   an attack is resolved on paper with what is built, and costs what a lost wave costs.
 - **The station.** Alone: its own goals, tiers and raids *(built)*. Takes: the enemy's attacks on its system in orbit as
   its raid (a real fight: guns, shields, hull damage), the fleets at its system docking to be mended, the roster's
   Vanguards. Gives: the ships its yard builds *(built: ships can only be laid down over a station)*, the system's hit
   points by how its fight goes *(built: by tier)*, ammunition from its shells *(built: by tier)*, its platform to the
-  ground fight and to FOB's waves as strikes, ratings for its studios. Not played: grows on paper; its fight is
+  ground fight and to FOB's waves as strikes. Not played: grows on paper; its fight is
   resolved on its defence.
 
 **The check (29 November 2026)**: every game read against the rules; what breaks them today.
@@ -95,7 +113,8 @@ How it maps here:
 ## One game, one menu
 
 - One main menu for the whole game, with a tab bar: **HOME, PLAY, COLLECTION, CAREER, STORE, OPTIONS**. The bar stays
-  at the top of every tab. **(built, 0.60)**
+  at the top of every tab. **(built, 0.60)** (29 November 2026: COLLECTION is to go inside CAREER; the STORE is to become
+  the Vanguards' loadouts; the menu's look gritty and sardonic, not a cartoon.)
 - The mini-games are reached from PLAY, not from menus of their own. The ground game no longer shows its own title. **(built)**
 - Each game keeps three saves of its own, and has its tutorial beside them. **(built)**
 - HOME: the campaign, NEWS (the latest update), JUMP IN (the last game played), LEARN MORE (the credits), and daily
@@ -115,6 +134,10 @@ An officer's bust on a pennant, black and gold. It stands for the game wherever 
 the browser tab, the menu bar, the credits. The player's crest is for their command. **(built)**
 
 ## The Vanguards
+
+(29 November 2026, Ramzies: the publicity twist is dropped. The Vanguards are now **five-person teams of special cyborg
+soldiers**: "super soldiers without being super heroes", generic enough for the player to make their own, with loadouts
+chosen in the STORE, lives that matter more, and a part at each stage of the war. What follows is the old record.)
 
 The twist on the usual war game: **publicity matters**. The Vanguards are not super soldiers. They are soldiers who got
 famous in the war and play up to it, live, for money and fame: influencers who also fight. That is the satire, and it is
@@ -169,66 +192,63 @@ fought by turrets and troopers at posts on the wall; breaches, wounds, wrecking 
 dropships, artillery and Leapers from above, the Shield Generator's dome against them). Ramzies, 29 November: "the dream
 is to have all 3 mini-games be a part of one cohesive whole", so the games are joined up first.
 
-**First: the games fit together** (the model and rules 1 to 5 above):
-1. **The rule-breakers** (0.98.1, small): a ground win does more than the cards would (as config.js's own comment says),
-   by how well it went; a starting post's first visit no longer stops its pay; solo posts no longer see the last campaign
-   (its grants, its strip); a fresh seed for each new solo base and station; challenge coins and commendation rolls kept
-   out of campaign fights, an aborted landing not counted as a fight; the jungle and the city as worlds in the campaign.
-2. **Posts run between visits** (rule 5): each round an unopened base or station moves on by its own numbers, more
-   slowly than when played, and its charter or tier on the map with it; profit judged over days, not the moment of
-   leaving. test/sim.mjs's balance then holds in the game.
-3. **The base's defence is FOB Commander's wave**: the war's landing on a base's system is offered at the base (play
-   it, or resolve it), the front's enemy at the war's strength; the base's own raids only when it is played alone; the
-   paper resolve costs what a lost wave costs, and leaving mid-wave is a resolve, not an escape; the result goes back
-   to the battle for the system: held, the landing is thrown back; lost, the system's ground falls, and the system with
-   it (Ramzies, 29 November 2026).
-4. **The station's defence is its fight in orbit**: its raid made a real fight (guns firing, shield domes, hull damage,
-   the wounded, a report, as FOB's waves), and in a campaign the war's attacks on its system are that raid, played or
-   resolved, the system's hit points set by how it goes.
-5. **Orbit supports the ground**: the station's fire-support platform (already one line for each line of the ground
-   fight's armoury) sets the ground fight's strike slots, the fleet overhead its guns and dropships; a station or fleet
-   overhead gives FOB's waves strikes from orbit (the waves' "strikes mid-wave"); the platform's calls come from real
-   fights.
-6. **One of each** (rule 4): in a campaign one purse (the posts' credits are the war chest's), one market (the posts'
-   markets trade at the war's; their "other bases" are your own), one kind of troops (FOB's troopers shipped out are
-   the war's troops, the garrison is real troopers, infantry lost comes off), one set of grants (the STORE's and the
-   armoury's merged), the war room earning for the STORE and CAREER, command credits named apart from the war chest.
-7. **Every fight played or resolved** (rule 3), **orbit before the landing** (Ramzies, 29 November 2026: yes, as in the
-   model): the fleet battle first, played with the cards or RESOLVEd, and the landing offered once orbit is won or held,
-   not one instead of the other as now; the ground fight reports more (civilians
-   saved, infantry and Vanguards lost) and the war uses it; the enemy's posts on the world are the ground fight's
-   fortress and bases, and burning them hurts the post.
-8. **The Vanguards across the games** (list item 7): the roster's four in FOB Commander (on the wall in a wave) and on
-   the station, with lives and insurance there; assigned to a front on the map.
-9. **The war's difficulty passed to the posts**; FOB Commander's and the station's own chosen when played alone.
+**First: bug fixing** (Ramzies, 29 November 2026: "a very vigorous round of bug fixing"):
+1. **0.98.1, the rule-breakers** from the check: a ground win does more than the cards would; a starting post's first
+   visit no longer stops its pay; a post alone no longer sees the last campaign; a fresh site for each new post alone;
+   challenge coins and commendations kept out of campaign fights, an aborted landing not counted; the jungle and the
+   city as campaign worlds.
+2. **Bug rounds**, as many as it takes: what Ramzies finds (a quick game shown on the menu as the Galactic Campaign, to be
+   loaded), what a bug hunt through each game finds, what playing every game from the menu and back finds.
+
+**Then: the pivot, designed first and agreed before it is built** (the pivot above; each item one version or more):
+3. **Publicity out**: ratings, the loss by ratings, sponsors, stunts, footage, viewers, the network, galas and parades;
+   the satire kept in the writing. (First, because the rest is simpler without it.)
+4. **The galaxy map as Empire at War's**: real time with pause; lanes; worlds with build slots and a station's level;
+   small, medium and large maps; the battle waiting (fight it, resolve it, pull back), orbit before the landing.
+   It takes in what the check asked of the war: the posts run in the same time (rule 5); a landing on a base's system is
+   FOB Commander's wave (held, the landing is thrown back; lost, the system's ground falls, and the system with it); an
+   attack on a station's system is the station's fight in orbit, made a real fight; the fleet and the station overhead
+   give the ground fight and the waves their strikes; the enemy's posts on a world are the ground fight's fortress and
+   bases; every fight played or resolved, playing it well beating the resolve.
+5. **Unlocks** as a war of this kind has them, in place of the armoury rank from posts in profit.
+6. **The Vanguards**: five-person cyborg teams, customised by the player, lives that matter; the STORE as their
+   loadouts, mattering at each stage of the war; in every game (old list item 7).
+7. **One of each** (rule 4): one purse, one market, one kind of troops in a campaign; one set of grants; the war's
+   difficulty passed to the posts.
+8. **Mission menus as Empire at War's**: the world's panel, the battle waiting, the briefing, the result.
+
+**Then: the look** (Ramzies, 29 November 2026: "sci-fi realism"):
+9. **The main menu**, gritty and sardonic, not a cartoon; **the PLAY tab's pictures** made to make you want to play.
+10. **COLLECTION inside CAREER**, its models brought up to date.
+11. **The three enemies** worked harder for sci-fi realism, in space and on the ground.
 
 **Then: the station brought up to date** (Ramzies, 29 November: "make sure the orbital station sim is up to date as well"):
-10. **The station's simulation**: power and life support carried through the joins (as FOB's utilities), people with a
+12. **The station's simulation**: power and life support carried through the joins (as FOB's utilities), people with a
     day, needs and wounds, a shipyard and drydock in its simulation (ships built go to the war, the war's fleets dock to
     be mended), a goal past CITADEL, its interface in lenses and a task board as FOB's; tests to match FOB's.
-11. **The station's realism**: contact shadows, PBR, the real sky's light, scanned materials and hulls, shadows on.
+13. **The station's realism**: contact shadows, PBR, the real sky's light, scanned materials and hulls, shadows on.
 
 **Then the passes** (Ramzies, 29 November: "that all the games are fun, using principles of fun", "that everything runs
 smoothly and we met the previously stated ideals when it comes to graphics and style"):
-12. **Fun**: every game, alone and in the campaign, against the r/gamedesign post's principles (its text still to be
+14. **Fun**: every game, alone and in the campaign, against the r/gamedesign post's principles (its text still to be
     pasted in; Reddit cannot be fetched from here), an end or a goal past the last charter and tier among them.
-13. **Smoothness**: 30 to 144 frames a second, always; loading; hitches.
-14. **Graphics, style and our own names**: the audit against the realism order and "GTA V, not PlayStation 2"; the
+15. **Smoothness**: 30 to 144 frames a second, always; loading; hitches.
+16. **Graphics, style and our own names**: the audit against the realism order and "GTA V, not PlayStation 2"; the
     leftovers in the check cleared; the names (the credits' SESF, the menus' "ORBITAL COMMANDER", list item 23); the
     README brought up to date.
 
 **Then realism, continued**:
-15. **FOB Commander's buildings remade** in Blender with scanned materials, their own texture layouts and far forms; the
+17. **FOB Commander's buildings remade** in Blender with scanned materials, their own texture layouts and far forms; the
     foundations and walls in scanned concrete (list items 22 and 25).
-16. **The war room** in the same realism pass.
+18. **The war room** in the same realism pass.
 
 **Then each game, alone** (rule 1; the list below, in its order):
-17. FOB's waves, the rest: breaches left as ruins to repair, wire and our own artillery in the fight, supplies stolen,
+19. FOB's waves, the rest: breaches left as ruins to repair, wire and our own artillery in the fight, supplies stolen,
     the Leapers timed into the fight rather than ahead of it.
-18. Quick-time events in FOB Commander and the station (list item 8).
-19. Daily challenges (list item 9).
-20. Weapon fire, explosions, fog and weather (list item 10).
-21. FOB Commander's buildings destructible (list item 12).
+20. Quick-time events in FOB Commander and the station (list item 8).
+21. Daily challenges (list item 9).
+22. Weapon fire, explosions, fog and weather (list item 10).
+23. FOB Commander's buildings destructible (list item 12).
 
 ## The list: what is left to do (kept up to date as things are built; the priority above sets the order)
 
