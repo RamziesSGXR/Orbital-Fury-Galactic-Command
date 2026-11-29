@@ -6,6 +6,7 @@
 // to the front. Rations, fuel and ammo arrive by dropship every morning, billed automatically, and forklifts and trucks
 // carry them along your roads to where they are used. Nothing needs a click to keep moving.
 import { Raids } from './raids.js';
+import { Waves } from './waves.js';     // (GC 0.97) defensive waves
 import { FOUNDATION, EARLY } from './config.js';
 import { LAND, EQUIP } from './config.js';
 import { C, B, MIN, CREW_ORDER, MISSIONS, OP_A, OP_B, RIVALS, SURNAMES, RANKS, PLANETS, FACTION_DEFAULT, GOODS, GKEYS, SUPPLY_MODES, SUPPLY_CAPS, ROADS, VEHICLES, TRAIN, TECH, DESIGNS, PARTS, PARTS_FOR, LOANS, DEBT_MAX, DIFF, STD, ZONES, GROWS, GROW, UTIL } from './config.js';
@@ -1616,7 +1617,7 @@ export class Sim {
   // ---------------------------------------------------------------- saving
   save() {
     const o = {};
-    for (const k of Object.keys(this)) if (!['deck', 'hgt', 'hgt0', 'terr0', 'paint', 'own', 'zone', 'scrub', 'rng', 'events', 'occ', 'mor', 'power', 'roads', 'walls', 'inMask', 'wallIn', 'gates', 'terr', 'hgt', '_walk', '_walkV', '_paths', '_pathV', '_slabT', 'slabMap', 'rim', 'slabGrp', 'fnds', 'surf', 'bdeck', 'netMap', '_nets', '_netU', '_netK', '_netUK', 'utilLive', '_dpaths', '_dpathV'].includes(k)) if (!ArrayBuffer.isView(this[k])) o[k] = this[k];     /* (GC 0.88) never a whole-map array: they are packed, or worked out again */ 
+    for (const k of Object.keys(this)) if (!['deck', 'hgt', 'hgt0', 'terr0', 'paint', 'own', 'zone', 'scrub', 'rng', 'events', 'occ', 'mor', 'power', 'roads', 'walls', 'inMask', 'wallIn', 'gates', 'terr', 'hgt', '_walk', '_walkV', '_paths', '_pathV', '_slabT', 'slabMap', 'rim', 'slabGrp', 'fnds', 'surf', 'bdeck', 'netMap', '_nets', '_netU', '_netK', '_netUK', 'utilLive', '_dpaths', '_dpathV', 'wave'].includes(k)) if (!ArrayBuffer.isView(this[k])) o[k] = this[k];     /* (GC 0.88) never a whole-map array: they are packed, or worked out again */ 
     o.rngS = this.rng.s; o.v = 13; o.scrubS = this.packScrub(); o.zoneS = this.packZones(); o.ownS = this.packOwn(); o.hgtS = this.packHeights(); o.paintS = this.packPaint();
     return JSON.parse(JSON.stringify(o));
   }
@@ -1638,6 +1639,7 @@ export class Sim {
     this.adjacency(); this.recalc(); this.tick(); this.marketInit();
     if (!this.orders.length) this.newOrder();
     if (!this.supplyPlan || !SUPPLY_MODES[this.supplyPlan.mode]) this.supplyPlan = { mode: 'needs', cap: 0.5 };   // (GC 0.58) saves from before the supply order
+    if (this.raid?.live) { delete this.raid.live; this.raidResolve(); }     // (GC 0.97) saved in the middle of a wave: settled as a raid was
   }
 }
-Object.assign(Sim.prototype, Market, Build, Zones, Slabs, Utilities, Land, Terrain, Raids); bindMarket(B);
+Object.assign(Sim.prototype, Market, Build, Zones, Slabs, Utilities, Land, Terrain, Raids, Waves); bindMarket(B);

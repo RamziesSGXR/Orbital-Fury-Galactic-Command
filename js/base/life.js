@@ -271,7 +271,8 @@ export class Life {
       const jobB = t.state === 'job' && t.job ? s.byId(t.job) : null;   // a building can vanish between simulation steps
       const ph = watchPhase(s, t.id), shift = jobB && SHIFT.has(jobB.type), flag = s.b.find(b => b.type === 'seflag');
       // Reveille and Retreat: everyone outdoors stops where they stand, faces the nearest flag and salutes; indoors carries on
-      const cer = s.time.phase, want = t.hurt > 0 ? 'ward' : this.ceremony ? 'cer' : (cer === 'reveille' || cer === 'retreat') && flag && ph !== 'night' ? 'honors'
+      const post = s.wave?.posts.get(id);     // (GC 0.97) a wave: stand to at the wall
+      const cer = s.time.phase, want = t.hurt > 0 ? 'ward' : post ? 'post' : this.ceremony ? 'cer' : (cer === 'reveille' || cer === 'retreat') && flag && ph !== 'night' ? 'honors'
         : t.state === 'guard' ? 'guard' + t.gate
         : ph === 'firstcall' ? (shift ? 'job' + t.job : 'form')
         : ph === 'night' ? (shift ? 'job' + t.job : 'sleep')
@@ -285,7 +286,9 @@ export class Life {
         else { a.act = 'salute'; a.face = this.nearestFlag(a); }
       }
       if (a.task !== want) {
-        a.task = want; a.hidden = false; a.wait = 0; a.face = null; a.onDone = null; a.next = null;
+        a.task = want; a.hidden = false; a.wait = 0; a.face = null; a.onDone = null; a.next = null; a.up = 0; a.hurry = false;
+        if (want === 'post') { a.hurry = true; this.go(a, post.x, post.z, () => { a.act = 'aim'; a.face = [post.fx, post.fz]; a.up = post.up; a.hurry = false; }); }     // (up onto the walkway, facing out)
+        else
         if (want.startsWith('job')) {
           const b = jobB, slot = s.troops.filter(o => o.job === t.job).indexOf(t);
           const [x, z] = this.front(b, 0.5, (slot - 1) * 0.5);
@@ -320,7 +323,7 @@ export class Life {
           this.go(a, p.x + 0.6 + (i % 4) * (p.w - 1.2) / 3, p.z + 0.6 + Math.floor(i / 4) * (p.d - 1.2) / 2, () => { a.act = 'drill'; a.face = null; a.yaw = Math.PI * 0.5 * p.rot; });
         } else { a.act = 'idle'; a.wait = rnd(0.5, 2); }
       }
-      if (a.act === 'walk') { if (this.move(a, dt * WALK) && a.then) { const f = a.then; a.then = null; f(); } continue; }
+      if (a.act === 'walk') { if (this.move(a, dt * WALK * (a.hurry ? 2.2 : 1)) && a.then) { const f = a.then; a.then = null; f(); } continue; }
       if (a.act === 'run' && a.lap) {   // laps of the obstacle course
         const p = s.byId(a.lap); if (!p) { a.lap = null; a.act = 'idle'; continue; }
         if (!a.path.length) { const c = [[p.x + 0.3, p.z + 0.3], [p.x + p.w - 0.3, p.z + 0.3], [p.x + p.w - 0.3, p.z + p.d - 0.3], [p.x + 0.3, p.z + p.d - 0.3]]; a.path = c.slice(Math.floor(a.seed) % 4).concat(c.slice(0, Math.floor(a.seed) % 4)); }

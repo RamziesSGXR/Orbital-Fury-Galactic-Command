@@ -85,6 +85,15 @@ Ramzies' realism order (the ground fight, FOB Commander, the station, the galact
 5. ~~**Walls, finished** (0.96, item 21): taller and stronger on a foundation, a walkway, turrets, lamps, banners and searchlights on them.~~ **(0.96)**
 6. **Defensive waves** (0.97+, item 16): the enemy comes at the base in 3D; prepare in the warning, pause, build, repair
    and call strikes mid-wave; ruins, wounds and stolen supplies when it goes badly; in the campaign when the system is attacked.
+   (0.97: a raid comes as a wave in 3D from the side warned of; it batters the wall or comes round by a gate; turrets and
+   troopers at posts on the wall fight it, the walkway and the wall's cover count, at night only what the lights show is hit
+   well; breaches, wounds, wrecking and an after-action report. Still to do: breaching into repairable ruins, artillery and
+   wire in the fight, mid-wave orders and strikes, stolen supplies, the campaign's offer.)
+   Next (0.98, Ramzies: "base shields, something that can prevent drop ships and attacks directly on top of the base"):
+   the enemy also comes from above (dropships landing troops inside the wall; the Bombardier's mortars and the Rocketeer's
+   rockets from outside it) and a Shield Generator answers it: a dome over part of the base that no dropship lands under and
+   that shells burst on; every hit drains its charge, it recharges from the base's power, and knocked down it lets drops in
+   until it is back. Walls stop the ground, shields the air; both need power.
 7. **FOB Commander's buildings remade** in Blender with scanned materials, their own texture layouts and far forms; the
    foundations and walls in scanned concrete (items 22 and 25).
 8. **The station, then the war room**, in the same realism pass.
@@ -162,5 +171,5 @@ FOB Commander's goals (agreed at 0.83 and 0.84, from Ramzies):
     troopers fight; you prepare during the warning and, mid-wave, can pause, build, repair or call a strike. Losing costs
     damage and wounds (wrecked buildings left as repairable ruins, troopers wounded, supplies stolen); the base survives.
     In the campaign a wave comes when the base's system is attacked, offered like the ground fight (play it, or it
-    resolves by itself); in a quick game, raids at random and invasions.
+    resolves by itself); in a quick game, raids at random and invasions. (0.97: the wave itself, fought at the wall; see 6 above.)
 (Dropped: recolouring the enemies; each already has its own colours.)

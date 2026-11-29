@@ -68,6 +68,16 @@ if (which === 'all' || which === 'base') {
       sim.step(0.1); sim.drain();
       if (i % 500 === 0) { for (const r of [...sim.desk]) for (let k = 0; k < 3; k++) if (sim.decide(r.id, k)) break; lo = Math.min(lo, sim.supplies); fin('base supplies', sim.supplies); fin('base credits', sim.credits); fin('base morale', sim.morale); if (sim.morale < 0 || sim.morale > 100) bad.push(`base morale ${sim.morale}`); }
     }
+    // (GC 0.97) a raid comes as a wave: it starts, is fought out in the game's own time, and ends with a report; a save in the
+    // middle of one settles it as a raid was
+    { const r = { k: 'raiders', size: 3, week: sim.week, wt: sim.wt, dir: 1 }; sim.raid = r; sim.raidStep();
+      if (!sim.wave || !sim.wave.foes.length) bad.push('base: a raid did not come as a wave');
+      else {
+        const mid = new Sim({ state: JSON.parse(JSON.stringify(sim.save())) }); if (mid.raid || mid.wave) bad.push('base: a save in the middle of a wave did not settle it');
+        let t = 0; while (sim.wave && t < 400) { sim.waveStep(0.05); t += 0.05; }
+        if (sim.wave) bad.push('base: a wave never ended'); else if (!sim.lastRaid || !['repelled', 'held', 'overrun'].includes(sim.lastRaid.out)) bad.push('base: a wave ended without a report');
+        console.log('WAVE', JSON.stringify({ secs: Math.round(t), ...sim.lastRaid }));
+      } }
     const data = JSON.parse(JSON.stringify(sim.save())), s2 = new Sim({ state: data });
     if (s2.b.length !== sim.b.length || Math.abs(s2.supplies - sim.supplies) > 1e-6 || s2.troops.length !== sim.troops.length) bad.push('base: a loaded save is not the same base');
     if (!laid) bad.push('base: no foundation could be laid by the roads');

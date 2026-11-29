@@ -1,6 +1,6 @@
 # Orbital Fury: Galactic Command
 
-**Prototype 0.96.** One war, run from four posts, in one game.
+**Prototype 0.97.** One war, run from four posts, in one game.
 
 You found a command (a name, a livery: emblem and colours) and hold the centre of the galaxy against three enemies. Everything in
 the war is yours to run, and each part changes the others:
@@ -21,6 +21,23 @@ game into your user folder (no admin needed) and puts **Galactic Command** on th
 double-click **PLAY.bat** in the unzipped folder to play without installing. Either opens the game full screen in its own
 Microsoft Edge window, served from your own computer only (nothing goes online); closing the window stops it. Touch screens
 work: tap, drag and pinch. `INSTALL.bat -Remove` takes it away again.
+
+## What's new in 0.97: defensive waves
+
+- **A raid comes as a wave.** At its hour the enemy walks in from the side the warning named: the Molt, the Foundry or
+  the Talon (the ground fight's own models, in three sizes), up to thirty of them, in a few groups.
+- **The wall is what they have to get through.** They make for the command post the cheapest way: round by an open gate
+  if one is near, or straight at the wall, which they batter tile by tile. A fence goes down fast, concrete slowly,
+  a fortified wall slowest; on a foundation it holds half as long again. A tile battered down is a breach.
+- **Your troopers stand to.** Every trooper fit to fight runs to a post at the wall facing the attack: up on the walkway
+  of a wall on a foundation (reaching farther, behind a parapet) or behind it (a tall wall is cover, but they see less
+  over it; a fence they see through). With no wall they form a line before the command post.
+- **Turrets fire**, farther from the top of a wall. **The enemy fights back**: the bugs bite whoever they reach, the
+  machines and the lizards shoot. A trooper hit too often is wounded and carried off.
+- **At night the base hits what it can see**: under the searchlights, the floodlights and the wall lamps.
+- **What gets in wrecks buildings.** The wave ends when the last of them is down or gone, with the Office's report:
+  broken, beaten off or overrun. The engineers patch the wall for supplies.
+- A bar across the top shows who is coming, how many are left, the breaches and the wounded.
 
 ## What's new in 0.96: walls, finished
 

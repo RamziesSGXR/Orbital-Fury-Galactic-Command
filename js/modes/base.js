@@ -52,6 +52,16 @@ function siloRow(b) {
   const S = C.SILO, n = b.nukes || 0;
   return `<div class="kv"><span>WARHEADS</span><b class="${n ? 'up' : ''}">${n} of ${S.max}${n < S.max ? ` · next ${Math.round((b.nukeT || 0) * 100)}%` : ''}</b></div><div class="so"><button class="plate btn sm" data-nk="${b.id}" ${n ? '' : 'disabled'} title="Credits and Operations standing; the warhead is no longer here for a raid.">SHIP ONE TO THE FRONT · +${S.cr} CR</button></div>`;
 }
+// (GC 0.97) a bar across the top while a wave is on: who is coming, how many are left, the breaches, the wounded
+function waveBar() {
+  let el = $('wavebar'); const w = sim && !mode.off ? sim.wave : null;
+  if (!w) { if (el) el.hidden = true; return; }
+  if (!el) { el = document.createElement('div'); el.id = 'wavebar'; el.style.cssText = 'position:fixed;top:92px;left:50%;transform:translateX(-50%);z-index:30;pointer-events:none;background:rgba(14,10,8,.88);border:1px solid #ff4a3a;box-shadow:0 0 12px rgba(255,74,58,.35);color:#ffd36a;font:600 13px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.12em;padding:6px 16px;text-transform:uppercase;white-space:nowrap'; document.body.appendChild(el); }
+  el.hidden = false;
+  const left = w.foes.filter((f) => f.st !== 'dead' && f.st !== 'gone').length, who = { bugs: 'Molt bugs', bots: 'Foundry machines', lizards: 'Talon lizards' }[sim.foe()];
+  const txt = `<b style="color:#ff6a5a">WAVE</b> · ${who} from the ${['north', 'east', 'south', 'west'][w.r.dir]} · ${left} of ${w.foes.length} left${w.breach.size ? ` · <b style="color:#ff6a5a">${w.breach.size} breach${w.breach.size > 1 ? 'es' : ''}</b>` : ''}${w.through ? ` · ${w.through} got in` : ''}${w.wounded ? ` · ${w.wounded} wounded` : ''}`;
+  if (el._t !== txt) { el._t = txt; el.innerHTML = txt; }
+}
 // ---------------------------------------------------------------- the guide: how a base is played (js/modes/guide.js)
 const TUT = [
   { t: 'ROADS FIRST', x: 'Everything is built along a road. Pick <b>DIRT ROAD</b> below and drag from the command post across open ground.', done: () => sim.net.segs.some((g) => !isLine(g.k)) },
@@ -232,7 +242,7 @@ const mode = {
   },
   store() { if (sim && args) { try { app.siteSave('base', args.system.id, sim.save()); } catch (err) { console.error(err); } } },
   report() { const s = sim.stage || 0, r = sim.rates(), net = r.crNet + r.supNet; return { air: Math.min(5, sim.b.filter((b) => b.done && !b.off && SHOWS.has(b.type)).length), profit: sim.flow.days.length > 0 && net > 0, net, level: Math.min(4, s + 1), charter: C.STAGES[s].name, troops: sim.troops.length }; },
-  leave() { mode.store(); mode.off = true; held.clear(); if (hud) hud.show(false); if (tut) tut.hide(); tut = null; if (view) { view.setGhost(null); view.showLine(null); view.showPlots(null); view.setSlabGhost(null); } },
+  leave() { mode.store(); mode.off = true; held.clear(); if ($('wavebar')) $('wavebar').hidden = true; if (hud) hud.show(false); if (tut) tut.hide(); tut = null; if (view) { view.setGhost(null); view.showLine(null); view.showPlots(null); view.setSlabGhost(null); } },
   frame(dt, now, real) {
     if (!sim) return;
     const fx = (KB.held('panRight', held) ? 1 : 0) - (KB.held('panLeft', held) ? 1 : 0), fz = (KB.held('panUp', held) ? 1 : 0) - (KB.held('panDown', held) ? 1 : 0);
@@ -241,6 +251,7 @@ const mode = {
       acc += dt * Sim.rate(); let n = 0;
       try { while (acc >= 0.1 && n++ < 40) { sim.step(0.1); acc -= 0.1; } } catch (err) { console.error(err); acc = 0; }
       if (n >= 40) acc = 0;
+      if (sim.wave) { let left = Math.min(dt, 0.25); while (left > 1e-6) { const h = Math.min(0.05, left); sim.waveStep(h); left -= h; } }     // (GC 0.97) a wave runs in the game's own time, not the slow base clock
       for (const ev of sim.drain()) {
         life.event(ev);
         if (ev.t === 'say') ui.feed(`${CH[ev.ch] || String(ev.ch || 'base').toUpperCase()}: ${ev.text}`, 'radio');
@@ -250,10 +261,17 @@ const mode = {
         else if (ev.t === 'cash') hud.cash(ev);     // (GC 0.85) money made, rising off where it was made
         else if (ev.t === 'milestone') { audio.objective(); ui.message('MILESTONE', 2400); hud.buildBar(true); }     // (GC 0.84)
         else if (ev.t === 'raidAlarm') { audio.siren(); ui.message('MOVEMENT AT THE WIRE', 3000); }
+        else if (ev.t === 'waveStart') {     // (GC 0.97) the wave comes: the siren, and the view turns to the side it comes from
+          audio.siren(); ui.message('STAND TO', 3200);
+          const w = sim.wave; if (w) { const fx = w.foes.reduce((q, f) => q + f.x, 0) / w.foes.length, fz = w.foes.reduce((q, f) => q + f.z, 0) / w.foes.length, [gx, gz] = w.goal; view.target.set(view.wx(gx + (fx - gx) * 0.55), 0, view.wx(gz + (fz - gz) * 0.55)); view.zoomT = Math.max(view.zoomT, 14); }
+        }
+        else if (ev.t === 'breach') { view.wave3d?.breach(ev.i); ui.message('THE WALL IS BREACHED', 2400); }
+        else if (ev.t === 'waveEnd') ui.message(ev.out === 'repelled' ? 'WAVE BROKEN' : ev.out === 'held' ? 'WAVE BEATEN OFF' : 'OVERRUN', 3200);
       }
       life.update(dt);
     }
     if (sim.time) view.setTime(sim.time.hour);
+    waveBar();
     if (!view.lost) view.frame(real);
     hud.layout(real);
     if ((hudT -= real) <= 0) { hudT = 0.3; hud.tick(); if (tut) tut.tick(); }

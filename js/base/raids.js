@@ -1,6 +1,6 @@
-// Raids, kept gentle (this is a relaxed base builder, not a defence game): something out there probes the wire. Threat builds each day; when a raid forms, the Intelligence Office
-// warns as well as the base can listen (nothing, a lookout, a comms array), and at its hour the wall, the gates, the
-// guns and whoever is fit to fight decide how it goes.
+// Raids: something out there probes the wire. Threat builds each day; when a raid forms, the Intelligence Office warns as
+// well as the base can listen (nothing, a lookout, a comms array), and at its hour (GC 0.97) it comes as a wave, fought in
+// 3D at the wall (js/base/waves.js). raidResolve below settles one on paper: a save made in the middle of a wave, or noWaves.
 import { C, B } from './config.js';
 
 export const RAID = {
@@ -48,13 +48,14 @@ export const Raids = {
     return Math.round(f.score * 0.55 + Math.min(45, fit * 1.3) + f.armed * 20 + (this.has('armory') ? 6 : 0) + Math.min(C.WORKS_MAX, f.works));     // (GC 0.64: and the field works)
   },
   raidStep() {
-    const r = this.raid; if (!r) return;
+    const r = this.raid; if (!r || r.live) return;
     const left = (r.week - this.week) * C.WEEK + r.wt - this.wt;
     if (left > 0) {
       if (!r.alarm && left < C.WEEK / 12) { r.alarm = true; const q = kindOf(r.k); this.say('def', `Intelligence: ${q.name.toLowerCase()} is near the wire to the ${RAID.DIRS[r.dir]}.`); this.events.push({ t: 'raidAlarm' }); }
       return;
     }
-    this.raidResolve();
+    if (this.noWaves || !this.waveStart) this.raidResolve();     // (GC 0.97) it comes: a wave, fought in 3D (js/base/waves.js)
+    else if (!r.live) { r.live = true; this.waveStart(r); }
   },
   raidResolve() {
     const r = this.raid, q = kindOf(r.k); this.raid = null;

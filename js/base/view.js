@@ -7,6 +7,7 @@ import { SCRUB_COL, loadBuildings, sharedGeo, makeMats, mergeStatic, buildModel,
 const VMAKE = { lift: makeForklift, truck: makeTruck, lrv: makeLRV, tank: makeTank };
 import { Noise } from './noise.js';
 import { isLine, WALLS, WALL_TALL, wallTop } from './net.js';
+import { Wave3D } from './wave3d.js';     // (GC 0.97) a defensive wave, drawn
 import { Crowd3D } from '../model3d.js';
 import { surfScale, surf, water, pbr, KIND, LAND as SOIL } from '../surface.js';
 import { groundSet, scanModel, fitScan, HEX } from '../scans.js';
@@ -609,7 +610,7 @@ float tpGrain(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y
       for (const sg of net.segs) {
         if (sg.k !== k) continue;
         const a = nd(sg.a), b = nd(sg.b), L = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(1, Math.round(L)), ang = -Math.atan2(b.z - a.z, b.x - a.x);
-        for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t, tx = Math.floor(x), tz = Math.floor(z), i0 = tz * N + tx; if (s.walls[i0] === 2) continue; const up = !!s.wallOnSlab?.(tx, tz); runs.push([x, z, ang, L / n, up]); fit.push({ x, z, ux: (b.x - a.x) / L, uz: (b.z - a.z) / L, k, up, j: i }); }
+        for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t, tx = Math.floor(x), tz = Math.floor(z), i0 = tz * N + tx; if (s.walls[i0] === 2 || s.wave?.breach.has(i0)) continue; const up = !!s.wallOnSlab?.(tx, tz);     /* (GC 0.97: a breach stands open) */ runs.push([x, z, ang, L / n, up]); fit.push({ x, z, ux: (b.x - a.x) / L, uz: (b.z - a.z) / L, k, up, j: i }); }
         if (k !== 'fence') for (const nn of [a, b]) { const t = turns.get(nn.id) || []; t.push(Math.atan2((nn === a ? b : a).z - nn.z, (nn === a ? b : a).x - nn.x)); turns.set(nn.id, t); }
       }
       if (!runs.length) continue;
@@ -1120,6 +1121,7 @@ float tpGrain(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y
     this.smokeUpdate(dt); this.routeTick(dt);
     HOLO.t.value = t; this.sparks.update(dt);
     this.sweepLights(t);
+    (this.wave3d ||= new Wave3D(this)).update(dt, t);
     if (this.selId != null && !this.ghostOn && (this.reachT = (this.reachT || 0) - dt) <= 0) { this.reachT = 0.5; const b = s.byId(this.selId); if (b) this.reachOf(b); }
     // the boom barriers lift for anything on wheels and drop behind it
     for (const bm of this.booms || []) {
@@ -1214,7 +1216,7 @@ float tpGrain(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y
         g.userData.lamp.position.y = g.userData.top + 0.25 + Math.sin(t * 2 + b.id) * 0.03;
       }
       if (ud.beam) ud.beam.rotation.z = Math.sin(t * 2.2 + b.id) * 0.28 * Math.min(1, w * 1.5);
-      if (ud.spin) ud.spin.rotation.y += dt * 0.6;
+      if (ud.spin) { if (ud.spin.userData.held > 0) ud.spin.userData.held -= dt; else ud.spin.rotation.y += dt * 0.6; }     // (GC 0.97: held on its target in a wave)
       if (ud.spin2) ud.spin2.rotation.y -= dt * 0.9;
       if (ud.nod) ud.nod.rotation.x = Math.sin(t * 1.6 + b.id) * 0.3;
       if (ud.spinZ) ud.spinZ.rotation.z += dt * 1.4;
@@ -1429,7 +1431,8 @@ float tpGrain(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y
         case 'aim': f = F.has(k, 'aim') ? 'aim' : 'stand'; break;
       }
       const s = 0.3194 / F.unit(k);     // (a 1.8 m person stands 0.575 of the base's units, as the jointed figure did)
-      P.set(wx, y, wz); Q.setFromAxisAngle(UP, a.yaw); S.setScalar(s); F.put(k, f, M.compose(P, Q, S), null, far);
+      if (f === 'aim' && this.wave3d?.shooters.has(a.id) && F.has(k, 'fire') && Math.floor(t * 8 + a.seed) % 3) f = 'fire';     // (GC 0.97) firing from the wall
+      P.set(wx, y + (a.up || 0), wz); Q.setFromAxisAngle(UP, a.yaw); S.setScalar(s); F.put(k, f, M.compose(P, Q, S), null, far);
     }
     F.end();
     if (this.pm.size) { this.pm.clear(); for (const c of Object.values(this.crowd)) for (const im of c.ims) im.count = 0; }
