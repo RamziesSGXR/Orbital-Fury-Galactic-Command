@@ -1168,6 +1168,8 @@ table.st tr.me td { color: var(--amber); } table.st b { font-weight: 600; }
 .bi-row.dense .bi { width: 102px; padding: 4px 5px 5px; }
 .bi-row.dense .bi .th { height: 54px; } .bi-row.dense .bi .th img { max-height: 54px; }
 .bi-row.dense .bi b { font-size: 10.5px; } .bi-row.dense .bi .why, .bi-row.dense .bi .cost { font-size: 9.5px; }
+/* (GC 0.98) past eleven cards (DEFENCE, with the Shield Generator): narrower still */
+.bi-row.denser .bi { width: 92px; } .bi-row.denser .bi .th { height: 50px; } .bi-row.denser .bi .th img { max-height: 50px; } .bi-row.denser .bi b { font-size: 10px; }
 
 /* (GC 0.91, Ramzies: "make it work with a touch screen ... on my Surface") a pinch or a double tap never zooms the page itself
    (the map, the base and the station take the pinch as their own zoom); lists still scroll with a finger; no long-press menus */

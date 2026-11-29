@@ -64,6 +64,7 @@ export class Sparks {
     this.p[k] = x; this.p[k + 1] = y; this.p[k + 2] = z; this.v[k] = vx; this.v[k + 1] = vy; this.v[k + 2] = vz; this.life[i] = life; this.age[i] = 0;
   }
   update(dt) {
+    dt = Math.min(dt, 0.1);     // (GC 0.98) a long frame must not age a spark through its whole life before it is ever drawn (slow machines, and the software-drawn tests)
     const P = this.p, V = this.v, pa = this.pos.array, ca = this.col.array;
     for (let i = 0; i < this.n; i++) {
       const k = i * 3;

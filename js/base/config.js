@@ -168,7 +168,7 @@ export const GROUPS = [
   ['command', 'OPERATIONS', 'On an Operations foundation: patrols, command, medicine and records.', ['patrol', 'medbay', 'comms', 'mast', 'armory', 'vbay', 'command', 'warroom', 'vault', 'truth', 'hdbarracks', 'brig', 'cryo', 'eob'], 'ops'],
   ['industry', 'INDUSTRY', 'On an Industry foundation: the engineers and their plant, and whatever digs, pumps or makes. Noisy: keep it away from the bunks.', ['yard', 'batch', 'motorpool', 'extractor', 'mine', 'factory'], 'ind'],
   ['power', 'UTILITIES', 'On a Utilities foundation: power, water, sewage and fuel. They run through the foundations and the paved roads between them (dirt roads carry nothing): a building no power reaches goes dark, and bunks without water or sewage lose morale and fall sick.', ['gen', 'solar', 'substation', 'well', 'tower', 'rowpu', 'lagoon', 'treatment', 'fuelfarm'], 'util'],
-  ['defence', 'DEFENCE', 'Close the wall, watch it and light it. Inside a closed wall everything works 5% better and morale is +3; with a Lookout Tower, 10% and +6.', ['lookout', 'flood', 'turret', 'shelter']],
+  ['defence', 'DEFENCE', 'Close the wall, watch it and light it. Inside a closed wall everything works 5% better and morale is +3; with a Lookout Tower, 10% and +6.', ['lookout', 'flood', 'turret', 'shelter', 'shield']],
   ['beauty', 'BEAUTY', 'How good the base looks lifts morale, where people can see it: within ten tiles of the bunks it counts in full, further off by half, and not at all on an Industry foundation. Trees go anywhere; the rest on any foundation. Gardens, fountains and parks are on air too.', ['tree', 'planter', 'garden', 'fountain', 'park']],     // (GC 0.84)
   ['truth', 'PUBLICITY', 'Morale and propaganda, for the Publicity Office.', ['flag', 'banner', 'hdbanner', 'speaker', 'billboard', 'pool', 'plaque', 'statue', 'memorial', 'halls', 'partyhq', 'palace', 'monument']],
 ];
@@ -179,7 +179,7 @@ export const SLABS = {
   logi:  { name: 'Logistics', short: 'LOGISTICS', col: '#f0c84a', groups: ['logistics'], desc: 'Depots, fuel depots and bunkers. Near the landing pad they hold more.' },
   civic: { name: 'Civic', short: 'CIVIC', col: '#59e08a', groups: ['income'], desc: 'Shops, clubs and your franchise.' },
   train: { name: 'Training', short: 'TRAINING', col: '#ff9a3a', groups: ['training'], desc: 'Ranges, courses, the parade ground and the lecture hall. Noisy.' },
-  ops:   { name: 'Operations', short: 'OPERATIONS', col: '#c98bff', groups: ['command'], also: ['silo'], desc: 'Patrols, comms, medicine, command and records.' },
+  ops:   { name: 'Operations', short: 'OPERATIONS', col: '#c98bff', groups: ['command'], also: ['silo', 'shield'], desc: 'Patrols, comms, medicine, command and records.' },
   ind:   { name: 'Industry', short: 'INDUSTRY', col: '#c8735a', groups: ['industry'], desc: 'The engineers\' yard, the batch plant, the motor pool and whatever digs or makes. Noisy and hazardous.' },
   util:  { name: 'Utilities', short: 'UTILITIES', col: '#8fd0d8', groups: ['power'], desc: 'Power, water, sewage and fuel.' },
 };
@@ -311,6 +311,8 @@ export const B = {
               desc: 'A poem for those who stood firm and did not come home, held in refracted light by lens shards from Talon wreckage. Stands at a gate.' },
   flood:    { name: 'Floodlight Tower', group: 'military', w: 1, d: 1, cost: 110, up: 4, pw: -2, watch: 7, atWall: true, tech: 'fortworks',
               desc: 'Luminite-core emitters that cut through fog, sandstorms and bio-acid haze. Lights the wall at night and watches seven tiles of it. Goes up on the wall itself, its searchlight sweeping the ground outside.' },
+  shield:   { name: 'Shield Generator', group: 'military', w: 2, d: 2, cost: 380, up: 12, pw: -8, tech: 'fortworks',     // (GC 0.98)
+              desc: 'A Luminite field projector on an Operations foundation. In a wave it throws a dome ten tiles round it: dropships cannot land under it, shells burst on it, Leapers bounce off. Every hit drains it; it recharges from the grid. Hungry for power.' },
   turret:   { name: 'Defence Turret', group: 'military', w: 1, d: 1, cost: 220, up: 8, pw: -2, guns: 6, atWall: true, tech: 'fortworks', need: { ammo: 15 },
               desc: 'An autonomous rotary gun on Mag-Coil torque and a Guidance Core. Arms six tiles of wall either way, from the ground or mounted on the wall. Walls deter; turrets destroy.' },
   eob:      { stage: 2, name: 'Emergency Operations Bunker', group: 'military', w: 4, d: 3, cost: 900, up: 24, pw: 5, crew: 2, unique: true, tech: 'fortworks', large: true, mor: 3, weekly: { def: 2 },

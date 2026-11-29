@@ -78,6 +78,17 @@ if (which === 'all' || which === 'base') {
         if (sim.wave) bad.push('base: a wave never ended'); else if (!sim.lastRaid || !['repelled', 'held', 'overrun'].includes(sim.lastRaid.out)) bad.push('base: a wave ended without a report');
         console.log('WAVE', JSON.stringify({ secs: Math.round(t), ...sim.lastRaid }));
       } }
+    // (GC 0.98) from above: the machines' dropships; under a shield over the whole base every one is turned away to land outside
+    { const keep = sim.foeK; sim.foeK = 'bots'; sim.raid = { k: 'raiders', size: 5, week: sim.week, wt: sim.wt, dir: 0 }; sim.raidStep(); const w = sim.wave;
+      if (!w || !w.drops.length) bad.push('base: a big raid of machines brought no dropships');
+      else {
+        w.shields = [{ id: -1, x: w.goal[0] + 0.5, z: w.goal[1] + 0.5, r: 60, max: 1e6, ch: 1e6, pw: 1, down: 0, flash: -9 }];
+        let t = 0; while (sim.wave && t < 400) { sim.waveStep(0.05); t += 0.05; }
+        if (sim.wave) bad.push('base: a wave with dropships never ended');
+        else if (!(sim.lastRaid.turned === w.drops.length && w.drops.every(d => d.div))) bad.push('base: a dropship landed under a shield');
+        console.log('DROPS', JSON.stringify({ drops: w.drops.length, turned: sim.lastRaid.turned, absorbed: sim.lastRaid.absorbed, shelled: sim.lastRaid.shelled, out: sim.lastRaid.out }));
+      }
+      sim.foeK = keep; }
     const data = JSON.parse(JSON.stringify(sim.save())), s2 = new Sim({ state: data });
     if (s2.b.length !== sim.b.length || Math.abs(s2.supplies - sim.supplies) > 1e-6 || s2.troops.length !== sim.troops.length) bad.push('base: a loaded save is not the same base');
     if (!laid) bad.push('base: no foundation could be laid by the roads');

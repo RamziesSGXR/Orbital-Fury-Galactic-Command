@@ -321,7 +321,8 @@ export function makeHud(o) {
         return `<button class="bi${lk ? ' lock' : ''}${poor ? ' poor' : ''}${tool === k ? ' on' : ''}${fnd ? ' found' : ''}" data-b="${k}">${pic(k)}<b>${esc(d.name)}</b><span class="why${noSlab && !lk ? ' warn' : ''}">${esc(lk ? 'Needs ' + lk.join(' and ') : noSlab ? `Needs ${need === 'any' ? 'a foundation' : `a ${SLABS[need].name} foundation`}` : whyOf(k))}</span><span class="cost">${s.designable(k) ? 'FROM ' : ''}${Math.round(c)} SUP${up}${pw}</span></button>`;
       }).join('');
       if (!cards) cards = '<span class="fine">Nothing to place by hand here yet.</span>';
-      html = head + `<div class="bi-row${(cards.match(/class="bi[ "]/g) || []).length > 9 ? ' dense' : ''}">${cards}</div>`;     // (GC 0.89) a full tab gets narrower cards, so none fall off the end
+      const nc = (cards.match(/class="bi[ "]/g) || []).length;
+      html = head + `<div class="bi-row${nc > 9 ? ' dense' : ''}${nc > 11 ? ' denser' : ''}">${cards}</div>`;     // (GC 0.89) a full tab gets narrower cards, so none fall off the end (GC 0.98: narrower still past eleven)     // (GC 0.89) a full tab gets narrower cards, so none fall off the end
     }
     if (force || (html !== itemsSig && !held($('fb-items')))) { itemsSig = html; $('fb-items').innerHTML = html; }
   }

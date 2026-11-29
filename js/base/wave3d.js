@@ -2,19 +2,38 @@
 // (the Molt, the Foundry, the Talon in three sizes), walking, battering, falling and lying where they fell for a while; the
 // base's fire is tracers from the turrets' guns and the troopers' rifles, the enemy's back at them (the bugs bite: no tracer),
 // sparks where a shot lands and a burst of dust where the wall gives way. The turrets' heads follow what they fire on.
+// (GC 0.98) From above: the dropships (the ground fight's own craft) coming in high, landing and putting their troops out;
+// shells arcing in from the artillery and bursting; Leapers in the air over the wall. The shields: a dome of light over the
+// base round each Shield Generator, a ripple where something strikes it, fainter as its charge runs down, gone while it is down.
 import * as THREE from '../vendor/three.js';
 import { Crowd3D } from '../model3d.js';
 import { pbr } from '../surface.js';
 import { WAVE } from './waves.js';
 import { wallTop } from './net.js';
 
-const TAU = Math.PI * 2, SHOT = { b: '#ffd36a', t: '#ffe9a8', bots: '#ff4a3a', lizards: '#9dff5a' };
+const TAU = Math.PI * 2, SHOT = { b: '#ffd36a', t: '#ffe9a8', bots: '#ff4a3a', lizards: '#9dff5a', shell: { bots: '#ff8a3a', lizards: '#c8ff6a' } };
 const PER = 1.8 / 0.575;     // metres to a unit of the base (a 1.8 m person stands 0.575 units)
+const CRAFT_M = 4.6;         // a dropship's size, metres as the base's models are fitted (about 4 tiles long)
+
+const DOME_V = `varying vec3 vW; varying vec3 vN; varying vec3 vL;
+  void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); vL = normalize(position); gl_Position = projectionMatrix * viewMatrix * w; }`;
+const DOME_F = `uniform vec3 uCol; uniform float uA; uniform float uT; uniform vec3 uHit; uniform float uHitT; uniform float uR; varying vec3 vW; varying vec3 vN; varying vec3 vL;
+  void main() {
+    vec3 V = normalize(cameraPosition - vW); float fr = pow(1.0 - abs(dot(V, normalize(vN))), 2.2);
+    vec2 uv = vec2(atan(vL.z, vL.x) * uR * 0.9, asin(clamp(vL.y, -1.0, 1.0)) * uR * 0.9);     // (a grid of cells over the dome, about a tile each)
+    uv.x += step(1.0, mod(floor(uv.y), 2.0)) * 0.5;
+    vec2 c = abs(fract(uv) - 0.5) * 2.0; float g = smoothstep(0.86, 1.0, max(c.x, c.y));
+    float foot = smoothstep(0.12, 0.0, vL.y);     // (brighter where it meets the ground)
+    float d = distance(vW, uHit), rr = uHitT * 7.0, rip = exp(-pow((d - rr) * 1.4, 2.0)) * exp(-uHitT * 2.2) + exp(-d * 1.6) * exp(-uHitT * 6.0);
+    float shimmer = 0.6 + 0.4 * sin(uT * 2.0 + vL.y * 9.0 + vL.x * 5.0);
+    float a = (0.03 + fr * 0.42 + g * 0.10 * shimmer + foot * 0.25 + rip * 0.9) * uA;
+    gl_FragColor = vec4(uCol * (1.0 + rip * 2.5), a);
+  }`;
 
 export class Wave3D {
   constructor(view) {
-    this.v = view; this.foe = null; this.crowd = null; this.dead = new Map(); this.lastW = null; this.linger = 0;
-    const cap = 320, geo = new THREE.BufferGeometry();
+    this.v = view; this.foe = null; this.crowd = null; this.craft = null; this.dead = new Map(); this.lastW = null; this.linger = 0; this.domes = new Map();
+    const cap = 400, geo = new THREE.BufferGeometry();
     this.tp = new THREE.BufferAttribute(new Float32Array(cap * 6), 3).setUsage(THREE.DynamicDrawUsage);
     this.tc = new THREE.BufferAttribute(new Float32Array(cap * 6), 3).setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('position', this.tp); geo.setAttribute('color', this.tc); geo.setDrawRange(0, 0); this.cap = cap;
@@ -22,27 +41,32 @@ export class Wave3D {
     this.lines.frustumCulled = false; this.lines.renderOrder = 4; this.lines.raycast = () => {}; view.world.add(this.lines);
     this.shooters = new Set(); this.col = new THREE.Color(); this.M = new THREE.Matrix4(); this.Q = new THREE.Quaternion(); this.P = new THREE.Vector3(); this.S = new THREE.Vector3(); this.UP = new THREE.Vector3(0, 1, 0);
   }
-  // the models for the faction coming
+  // the models for the faction coming: its three sizes, its specials and its dropship
   load(foe) {
-    if (this.foe === foe) return; this.foe = foe; this.crowd?.dispose();
+    if (this.foe === foe) return; this.foe = foe; this.crowd?.dispose(); this.craft?.dispose();
     this.crowd = new Crowd3D(this.v.world, { cap: 24, mat: pbr(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.05 })) });
-    const m = WAVE.model[foe]; this.crowd.load({ L: { file: m + '_L' }, M: { file: m + '_M' }, H: { file: m + '_H' } });
+    const m = WAVE.model[foe], K = { L: { file: m + '_L' }, M: { file: m + '_M' }, H: { file: m + '_H' } };
+    for (const [k, by] of Object.entries(WAVE.special)) if (by[foe]) K[k] = { file: by[foe] };
+    this.crowd.load(K);
+    if (WAVE.craft[foe]) { this.craft = new Crowd3D(this.v.world, { cap: 4, mat: pbr(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.3 })) }); this.craft.load({ ship: { file: WAVE.craft[foe] } }); } else this.craft = null;
   }
   update(dt, t) {
     const v = this.v, s = v.sim, w = s?.wave;
     if (w) { this.load(s.foe()); this.lastW = w; this.linger = 9; }
     else if (this.lastW && (this.linger -= dt) <= 0) { this.lastW = null; this.dead.clear(); }
     const W = w || this.lastW; this.shooters.clear();
-    if (!W || !this.crowd) { if (this.crowd) this.crowd.clear(); this.lines.geometry.setDrawRange(0, 0); return; }
+    this.domesUpdate(dt, t, w);
+    if (!W || !this.crowd) { if (this.crowd) this.crowd.clear(); if (this.craft) this.craft.clear(); this.lines.geometry.setDrawRange(0, 0); return; }
     // the enemy
     const C = this.crowd, M = this.M, Q = this.Q, P = this.P, S = this.S, far = v.zoom > 26;
     C.begin();
     for (const f of W.foes) {
-      if (f.st === 'gone') continue;
+      if (f.st === 'gone' || f.st === 'aboard') continue;
       const k = f.k; if (!C.ready(k)) continue;
       let fr = 'stand', y = 0;
       if (f.st === 'dead') { fr = C.has(k, 'dead') ? 'dead' : 'stand'; if (!this.dead.has(f.id)) this.dead.set(f.id, t); }
       else if (f.delay > 0) fr = 'stand';
+      else if (f.st === 'leap') { fr = C.has(k, 'jump') ? 'jump' : 'w2'; y = (f.air || 0) * 1.5; }
       else if (f.st === 'atk' || f.st === 'wreck') fr = Math.floor(t * 3 + f.seed) % 2 ? 'atk' : 'stand';
       else { const ph = t * WAVE.kinds[k].sp * 7 + f.seed; fr = 'w' + (Math.floor(((ph % TAU) + TAU) % TAU / TAU * 8) % 8); y = Math.abs(Math.sin(ph)) * 0.01; }
       if (f.st === 'dead' && t - this.dead.get(f.id) > 12) continue;
@@ -51,28 +75,72 @@ export class Wave3D {
       C.put(k, fr, M.compose(P, Q, S), this.col.setRGB(hurt, hurt, hurt), far);     // (darker as it is hurt; the fallen darkest)
     }
     C.end();
+    // (GC 0.98) the dropships: hovering in and out, standing while their troops get out
+    if (this.craft) {
+      const F = this.craft; F.begin();
+      if (w && F.ready('ship')) for (const d of w.drops) {
+        if (d.ph === 'wait' || d.ph === 'gone') continue;
+        const sc = CRAFT_M / PER / F.unit('ship'), bob = d.ph === 'in' || d.ph === 'out' ? Math.sin(t * 1.7 + d.id) * 0.08 : 0;
+        P.set(v.wx(d.x), d.y + bob, v.wx(d.z)); Q.setFromAxisAngle(this.UP, d.yaw); S.setScalar(sc);
+        F.put('ship', d.y > 0.4 && F.has('ship', 'hover') ? 'hover' : 'stand', M.compose(P, Q, S), null, far);
+        if (d.ph === 'land' || d.ph === 'unload') for (let i = 0; i < 2; i++) { const a = Math.random() * TAU, r = 1 + Math.random() * 1.5; v.sparks?.emit(v.wx(d.x + Math.cos(a) * r), 0.08, v.wx(d.z + Math.sin(a) * r), Math.cos(a) * 2, 0.4, Math.sin(a) * 2, 0.4); }     // (its downwash kicks up grit)
+      }
+      F.end();
+    }
     // the fire: a short bright streak somewhere along each shot, new every frame
     if (!w) { this.lines.geometry.setDrawRange(0, 0); return; }
     const pa = this.tp.array, ca = this.tc.array; let n = 0;
+    const line = (x1, y1, z1, x2, y2, z2, col, k = 2) => { if (n >= this.cap) return; const c = this.col.set(col); pa[n * 6] = v.wx(x1); pa[n * 6 + 1] = y1; pa[n * 6 + 2] = v.wx(z1); pa[n * 6 + 3] = v.wx(x2); pa[n * 6 + 4] = y2; pa[n * 6 + 5] = v.wx(z2); for (let q = 0; q < 2; q++) { ca[n * 6 + q * 3] = c.r * k; ca[n * 6 + q * 3 + 1] = c.g * k; ca[n * 6 + q * 3 + 2] = c.b * k; } n++; };
     const foeAt = new Map(w.foes.map(f => [f.id, f]));
     for (const sh of w.shots) {
-      if (n >= this.cap) break;
       let sx, sy, sz, tx, ty, tz, col;
       if (sh.foe) { if (this.foe === 'bugs') continue; const f = foeAt.get(+sh.src.slice(1)); if (!f) continue; sx = f.x; sz = f.z; sy = WAVE.kinds[f.k].m / PER * 0.55; tx = sh.tx; tz = sh.tz; ty = 0.4; col = SHOT[this.foe]; }
       else {
-        const f = foeAt.get(sh.f); if (!f) continue; tx = f.x; tz = f.z; ty = WAVE.kinds[f.k].m / PER * 0.45;
+        const f = foeAt.get(sh.f); if (!f) continue; tx = f.x; tz = f.z; ty = WAVE.kinds[f.k].m / PER * 0.45 + (f.air || 0) * 1.5;
         if (sh.src[0] === 'b') { const b = s.byId(+sh.src.slice(1)); if (!b) continue; sx = b.x + 0.5; sz = b.z + 0.5; sy = (s.mounted?.(b) ? wallTop(s, b.x, b.z) : 0) + 0.45; col = SHOT.b; this.turn(b, f); }
         else { const id = +sh.src.slice(1), a = v.life?.actors.get(id); if (!a) continue; sx = a.x; sz = a.z; sy = (a.up || 0) + 0.42; col = SHOT.t; this.shooters.add(id); }
         if (Math.random() < 0.08) this.spark(tx, ty, tz);
       }
       const L = Math.hypot(tx - sx, tz - sz); if (L < 0.2) continue;
-      const a = Math.random() * 0.7, b2 = Math.min(1, a + Math.min(0.6, 2.4 / L)), c = this.col.set(col);
-      pa[n * 6] = v.wx(sx + (tx - sx) * a); pa[n * 6 + 1] = sy + (ty - sy) * a; pa[n * 6 + 2] = v.wx(sz + (tz - sz) * a);
-      pa[n * 6 + 3] = v.wx(sx + (tx - sx) * b2); pa[n * 6 + 4] = sy + (ty - sy) * b2; pa[n * 6 + 5] = v.wx(sz + (tz - sz) * b2);
-      for (let q = 0; q < 2; q++) { ca[n * 6 + q * 3] = c.r * 2; ca[n * 6 + q * 3 + 1] = c.g * 2; ca[n * 6 + q * 3 + 2] = c.b * 2; }
-      n++;
+      const a = Math.random() * 0.7, b2 = Math.min(1, a + Math.min(0.6, 2.4 / L));
+      line(sx + (tx - sx) * a, sy + (ty - sy) * a, sz + (tz - sz) * a, sx + (tx - sx) * b2, sy + (ty - sy) * b2, sz + (tz - sz) * b2, col);
+    }
+    // (GC 0.98) shells in flight: a glowing streak along each arc
+    const scol = SHOT.shell[this.foe] || '#ffaa55';
+    for (const sh of w.shells) {
+      const p = Math.min(1, (w.t - sh.t0) / sh.T), q = Math.max(0, p - 0.07), L = Math.hypot(sh.x1 - sh.x0, sh.z1 - sh.z0), H = 2.5 + L * 0.3;
+      const at = u => [sh.x0 + (sh.x1 - sh.x0) * u, 0.6 + 4 * H * u * (1 - u), sh.z0 + (sh.z1 - sh.z0) * u], A = at(q), B = at(p);
+      line(A[0], A[1], A[2], B[0], B[1], B[2], scol, 3);
     }
     this.tp.needsUpdate = this.tc.needsUpdate = true; this.lines.geometry.setDrawRange(0, n * 2);
+    // (GC 0.98) what struck home: shells bursting on the ground or on a shield, a dropship striking one, a Leaper bounced
+    for (const bm of w.booms.splice(0)) {
+      const d = bm.sh ? this.domes.get(bm.sh) : null;
+      if (d) {     // on the dome, above where it would have fallen
+        const sh = w.shields.find(o => o.id === bm.sh); if (!sh) continue;
+        const dd = Math.hypot(bm.x - sh.x, bm.z - sh.z), y = bm.k === 'drop' ? Math.min(WAVE.drop.alt, sh.r * 0.9) : Math.sqrt(Math.max(0, sh.r * sh.r - dd * dd));
+        d.material.uniforms.uHit.value.set(v.wx(bm.x), d.position.y + y, v.wx(bm.z)); d.material.uniforms.uHitT.value = 0;
+        this.burst(bm.x, d.position.y + y, bm.z, bm.k === 'drop' ? 40 : 18);
+      } else if (bm.k === 'shell') this.burst(bm.x, 0.2, bm.z, 30, true);
+    }
+  }
+  // (GC 0.98) a dome over each shield up; it fades as it is drained and blinks out while it is down
+  domesUpdate(dt, t, w) {
+    const v = this.v, seen = new Set();
+    for (const sh of w?.shields || []) {
+      seen.add(sh.id); let d = this.domes.get(sh.id);
+      if (!d) {
+        const geo = new THREE.SphereGeometry(sh.r, 64, 24, 0, TAU, 0, Math.PI / 2);
+        const mat = new THREE.ShaderMaterial({ vertexShader: DOME_V, fragmentShader: DOME_F, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+          uniforms: { uCol: { value: new THREE.Color('#5fc8ff') }, uA: { value: 0 }, uT: { value: 0 }, uHit: { value: new THREE.Vector3(0, -99, 0) }, uHitT: { value: 9 }, uR: { value: sh.r } } });
+        d = new THREE.Mesh(geo, mat); d.frustumCulled = false; d.renderOrder = 5; d.raycast = () => {}; d.userData.a = 0;
+        d.position.set(v.wx(sh.x), v.sim.hAt ? v.sim.surfAt(sh.x, sh.z) : 0, v.wx(sh.z)); v.world.add(d); this.domes.set(sh.id, d);
+      }
+      const u = d.material.uniforms, want = sh.ch > 0 ? 0.35 + 0.65 * sh.ch / sh.max : 0;
+      d.userData.a += (want - d.userData.a) * Math.min(1, dt * 6); u.uA.value = d.userData.a * (sh.ch > 0 && sh.ch < sh.max * 0.2 ? 0.6 + 0.4 * Math.sin(t * 30) : 1);
+      u.uT.value = t; u.uHitT.value += dt; d.visible = d.userData.a > 0.01;
+    }
+    for (const [id, d] of this.domes) if (!seen.has(id)) { d.userData.a -= dt * 0.8; d.material.uniforms.uA.value = Math.max(0, d.userData.a); d.material.uniforms.uT.value = t; if (d.userData.a <= 0) { v.world.remove(d); d.geometry.dispose(); d.material.dispose(); this.domes.delete(id); } }
   }
   // a turret's head follows what it fires on
   turn(b, f) {
@@ -80,10 +148,11 @@ export class Wave3D {
     sp.rotation.y = Math.atan2(f.x - b.x - 0.5, f.z - b.z - 0.5) - b.rot * Math.PI / 2; sp.userData.held = 1.5;
   }
   spark(x, y, z) { const v = this.v; for (let i = 0; i < 4; i++) v.sparks?.emit(v.wx(x), y, v.wx(z), (Math.random() - 0.5) * 2, 1 + Math.random() * 1.5, (Math.random() - 0.5) * 2, 0.35 + Math.random() * 0.3); }
+  burst(x, y, z, n, ground = false) { const v = this.v; for (let i = 0; i < n; i++) { const a = Math.random() * TAU, sp = 1.5 + Math.random() * 3; v.sparks?.emit(v.wx(x), y, v.wx(z), Math.cos(a) * sp, (ground ? 2 : 0.5) + Math.random() * 3, Math.sin(a) * sp, 0.4 + Math.random() * 0.6); } }
   // the wall gives way: a burst of dust and grit
   breach(i) {
     const v = this.v, N = v.sim.N, x = i % N + 0.5, z = Math.floor(i / N) + 0.5;
     for (let k = 0; k < 40; k++) v.sparks?.emit(v.wx(x + (Math.random() - 0.5) * 0.8), 0.3 + Math.random() * 0.8, v.wx(z + (Math.random() - 0.5) * 0.8), (Math.random() - 0.5) * 3, 1.5 + Math.random() * 3, (Math.random() - 0.5) * 3, 0.5 + Math.random() * 0.7);
   }
-  dispose() { this.crowd?.dispose(); this.v.world.remove(this.lines); this.lines.geometry.dispose(); }
+  dispose() { this.crowd?.dispose(); this.craft?.dispose(); this.v.world.remove(this.lines); this.lines.geometry.dispose(); for (const d of this.domes.values()) { this.v.world.remove(d); d.geometry.dispose(); d.material.dispose(); } this.domes.clear(); }
 }

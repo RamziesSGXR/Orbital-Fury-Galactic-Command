@@ -59,7 +59,7 @@ function waveBar() {
   if (!el) { el = document.createElement('div'); el.id = 'wavebar'; el.style.cssText = 'position:fixed;top:92px;left:50%;transform:translateX(-50%);z-index:30;pointer-events:none;background:rgba(14,10,8,.88);border:1px solid #ff4a3a;box-shadow:0 0 12px rgba(255,74,58,.35);color:#ffd36a;font:600 13px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.12em;padding:6px 16px;text-transform:uppercase;white-space:nowrap'; document.body.appendChild(el); }
   el.hidden = false;
   const left = w.foes.filter((f) => f.st !== 'dead' && f.st !== 'gone').length, who = { bugs: 'Molt bugs', bots: 'Foundry machines', lizards: 'Talon lizards' }[sim.foe()];
-  const txt = `<b style="color:#ff6a5a">WAVE</b> · ${who} from the ${['north', 'east', 'south', 'west'][w.r.dir]} · ${left} of ${w.foes.length} left${w.breach.size ? ` · <b style="color:#ff6a5a">${w.breach.size} breach${w.breach.size > 1 ? 'es' : ''}</b>` : ''}${w.through ? ` · ${w.through} got in` : ''}${w.wounded ? ` · ${w.wounded} wounded` : ''}`;
+  const txt = `<b style="color:#ff6a5a">WAVE</b> · ${who} from the ${['north', 'east', 'south', 'west'][w.r.dir]} · ${left} of ${w.foes.length} left${w.breach.size ? ` · <b style="color:#ff6a5a">${w.breach.size} breach${w.breach.size > 1 ? 'es' : ''}</b>` : ''}${w.through ? ` · ${w.through} got in` : ''}${w.wounded ? ` · ${w.wounded} wounded` : ''}${w.shields?.length ? ' · ' + w.shields.map((sh) => sh.ch > 0 ? `<b style="color:#7fd4ff">SHIELD ${Math.round(sh.ch / sh.max * 100)}%</b>` : '<b style="color:#ff6a5a">SHIELD DOWN</b>').join(' ') : ''}${w.drops?.some((d) => d.ph === 'in') ? ' · <b style="color:#ff6a5a">DROPSHIP INBOUND</b>' : ''}`;
   if (el._t !== txt) { el._t = txt; el.innerHTML = txt; }
 }
 // ---------------------------------------------------------------- the guide: how a base is played (js/modes/guide.js)
@@ -266,6 +266,8 @@ const mode = {
           const w = sim.wave; if (w) { const fx = w.foes.reduce((q, f) => q + f.x, 0) / w.foes.length, fz = w.foes.reduce((q, f) => q + f.z, 0) / w.foes.length, [gx, gz] = w.goal; view.target.set(view.wx(gx + (fx - gx) * 0.55), 0, view.wx(gz + (fz - gz) * 0.55)); view.zoomT = Math.max(view.zoomT, 14); }
         }
         else if (ev.t === 'breach') { view.wave3d?.breach(ev.i); ui.message('THE WALL IS BREACHED', 2400); }
+        else if (ev.t === 'shieldDown') { audio.siren(); ui.message('SHIELD DOWN', 2200); }
+        else if (ev.t === 'dropLand' && ev.inside) ui.message('DROPSHIP INSIDE THE WALL', 2400);
         else if (ev.t === 'waveEnd') ui.message(ev.out === 'repelled' ? 'WAVE BROKEN' : ev.out === 'held' ? 'WAVE BEATEN OFF' : 'OVERRUN', 3200);
       }
       life.update(dt);

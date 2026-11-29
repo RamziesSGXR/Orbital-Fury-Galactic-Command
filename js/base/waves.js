@@ -9,6 +9,11 @@
 //   - At night the base hits what it can see: under its searchlights, floodlights and wall lamps. Outside them it fires blind.
 //   - Whatever gets through goes for the buildings. The wave is over when the last of them is down or has done its damage
 //     and gone. Then the engineers patch the breaches (for supplies) and the Office reports.
+// (GC 0.98, Ramzies: "base shields, something that can prevent drop ships and attacks directly on top of the base") The enemy
+// also comes from above: the Foundry and the Talon land troops inside the wall from dropships and shell the base from beyond
+// the troopers' reach (the Rocketeer, the Bombardier); the Molt's Leapers vault the wall. A Shield Generator throws a dome
+// over the base round it: a dropship coming at it is turned away to land outside, shells burst on it, a Leaper bounces off.
+// Every hit drains it; it recharges from the base's power, and knocked down it is off for a few seconds and comes back weak.
 // Time here is the game's own (real seconds at 1x, faster when sped up), not the slow base clock: the mode steps it each frame.
 // Mixed into Sim like the raids (js/base/raids.js), `this` is the sim.
 import { C, B } from './config.js';
@@ -20,7 +25,18 @@ export const WAVE = {
   model: { bugs: 'molt', bots: 'foundry', lizards: 'talon' },
   // hp; sp tiles a second; hit what it does a second to a wall or a building; shot what it does a second to a trooper in its
   // reach (rng tiles; the bugs only up close); m its size in metres (for the 3D)
-  kinds: { L: { hp: 22, sp: 1.3, hit: 2.5, shot: 1.6, rng: 4, m: 1.3 }, M: { hp: 70, sp: 0.95, hit: 7, shot: 3.5, rng: 5, m: 2.0 }, H: { hp: 220, sp: 0.6, hit: 20, shot: 7, rng: 6, m: 3.2 } },
+  kinds: { L: { hp: 22, sp: 1.3, hit: 2.5, shot: 1.6, rng: 4, m: 1.3 }, M: { hp: 70, sp: 0.95, hit: 7, shot: 3.5, rng: 5, m: 2.0 }, H: { hp: 220, sp: 0.6, hit: 20, shot: 7, rng: 6, m: 3.2 },
+    A: { hp: 55, sp: 0.8, hit: 3, shot: 0, rng: 0, m: 2.3 },     // (GC 0.98) artillery: stands off and shells (WAVE.art)
+    J: { hp: 30, sp: 1.6, hit: 3, shot: 1.6, rng: 4, m: 1.7 } },     // (GC 0.98) the Molt's Leaper: vaults the wall (WAVE.leap)
+  special: { A: { bots: 'foundry_rocketeer', lizards: 'talon_bombardier' }, J: { bugs: 'molt_leaper' } },     // their models
+  craft: { bots: 'drop_foundry', lizards: 'drop_talon' },     // the dropships
+  // (GC 0.98) the shield: r its dome's reach in tiles, max its charge, rate what it gets back a second at full power, down the
+  // seconds it is off when knocked down (it comes back at a quarter)
+  shield: { r: 10, max: 520, rate: 11, down: 7 },
+  drop: { first: 9, every: 13, alt: 5.5, sp: 7, cargo: ['M', 'L', 'L', 'L', 'L'], drain: 140, out: 46 },     // a dropship: when, how high, how fast, who it carries, what it takes off a shield it hits
+  art: { range: 9, every: 4.2, dmg: 26, splash: 1.3, flight: 2.3, spread: 1.1, ammo: 8 },     // (ammo: shells each carries; spent, it comes on with the rest)
+  maxT: 180,        // seconds before whatever is left of a wave gives up and withdraws     // a shell: reach in tiles, every so many seconds, damage, its splash, its flight
+  leap: { t: 0.8, over: 1.5, drain: 30, cd: 3.5 },     // a leap over the wall: how long, how far past it, what it takes off a shield it hits, the wait to try again
   melee: 1.3,       // the bugs' reach
   per: 6,           // light ones to a point of the raid's size (a medium counts three, a heavy six)
   thp: 30,          // a trooper's hit points before they are wounded and carried off
@@ -46,7 +62,41 @@ export const Waves = {
     const heavy = st >= 1 ? Math.floor(r.size / 3) : 0; for (let i = 0; i < heavy && left >= 6; i++) { out.push('H'); left -= 6; }
     const med = Math.min(Math.floor(left / 3 / 2), Math.floor(r.size * 0.8)); for (let i = 0; i < med; i++) { out.push('M'); left -= 3; }
     while (left-- > 0) out.push('L');
+    // (GC 0.98) from above: artillery with the machines and the lizards, Leapers with the bugs
+    const foe = this.foe();
+    if (foe !== 'bugs' && r.size >= 3) for (let i = 0; i < Math.floor(r.size / 2); i++) out.push('A');
+    if (foe === 'bugs' && r.size >= 2) for (let i = 0; i < Math.floor(r.size * 0.8); i++) out.push('J');
     return out;
+  },
+  // how many dropships come (the machines and the lizards; from a raid of size 3)
+  waveDrops(r) { return this.foe() === 'bugs' || r.size < 3 ? 0 : 1 + Math.floor((r.size - 3) / 2); },
+  // ---------------------------------------------------------------- (GC 0.98) the shields
+  // the shield up over a point, if any
+  shieldAt(x, z) { for (const sh of this.wave?.shields || []) if (sh.ch > 0 && (x - sh.x) ** 2 + (z - sh.z) ** 2 <= sh.r * sh.r) return sh; return null; },
+  hitShield(sh, dmg, x, z, k) {
+    const w = this.wave; sh.ch -= dmg; sh.flash = w.t; w.absorbed += dmg; w.booms.push({ k, x, z, sh: sh.id });
+    if (sh.ch <= 0) { sh.ch = 0; sh.down = WAVE.shield.down; this.events.push({ t: 'shieldDown', id: sh.id }); this.say('def', 'The shield is down! It is coming back up.'); }
+  },
+  // where a dropship would put its troops down: open ground inside the wall near the command post (or near it, with no wall)
+  dropSpot() {
+    const w = this.wave, N = this.N, [gx, gz] = w.goal, cand = [];
+    for (let z = gz - 14; z <= gz + 14; z++) for (let x = gx - 14; x <= gx + 14; x++) {
+      if (x < 1 || z < 1 || x >= N - 1 || z >= N - 1) continue; const i = z * N + x, d = Math.hypot(x - gx, z - gz);
+      if (this.walls[i] || this.occ[i] || this.roads[i] || this.terr?.[i] === 1 || this.terr?.[i] === 2) continue;
+      if (this.open ? d >= 4 && d <= 11 : this.wallIn?.[i]) cand.push([x + 0.5, z + 0.5]);
+    }
+    return cand.length ? cand[this.rng.int(cand.length)] : [gx + 5.5, gz + 0.5];
+  },
+  // turned away by a shield: the nearest open ground along the way back that is out from under every shield and outside the wall
+  dropAway(d, sh) {
+    const N = this.N, ux = d.x - sh.x, uz = d.z - sh.z, L = Math.hypot(ux, uz) || 1;
+    for (let r = sh.r + 1; r < sh.r + 30; r += 0.5) {
+      const x = sh.x + ux / L * r, z = sh.z + uz / L * r, tx = Math.floor(x), tz = Math.floor(z), i = tz * N + tx;
+      if (tx < 1 || tz < 1 || tx >= N - 1 || tz >= N - 1) break;
+      if (this.shieldAt(x, z) || this.wallIn?.[i] || this.walls[i] || this.occ[i] || this.terr?.[i] === 1 || this.terr?.[i] === 2) continue;
+      return [x, z];
+    }
+    return [d.sx, d.sz];
   },
   // a wall tile's hit points when whole
   wallMax(i) { const k = wallKindAt(this, i); if (!k) return 0; const x = i % this.N, z = (i - x) / this.N; return WALLS[k].str * WAVE.wallHp * (this.wallOnSlab?.(x, z) ? WAVE.slab : 1); },
@@ -56,8 +106,10 @@ export const Waves = {
     const N = this.N, W0 = this.win(), m = WAVE.margin, W = [Math.max(1, W0[0] - m), Math.max(1, W0[1] - m), Math.min(N - 1, W0[2] + m), Math.min(N - 1, W0[3] + m)];
     const hq = this.b.find(b => b.type === 'hq'), goal = hq ? [hq.x + Math.floor(hq.w / 2), hq.z + Math.floor(hq.d / 2)] : [N >> 1, N >> 1];
     // (a yaw is as the people's: atan2(dx, dz), a model facing +z)
-    const w = this.wave = { r, W, goal, foes: [], hp: new Map(), breach: new Set(), t: 0, fieldT: 0, nid: 1, posts: new Map(), thp: new Map(), shots: [], dead: 0, through: 0, hits: 0, wallLost: 0, wounded: 0 };
-    // where they come from: beyond the edge of what the base holds, on the side named, spread along it
+    const w = this.wave = { r, W, goal, foes: [], hp: new Map(), breach: new Set(), t: 0, fieldT: 0, nid: 1, posts: new Map(), thp: new Map(), shots: [], dead: 0, through: 0, hits: 0, wallLost: 0, wounded: 0,
+      shields: [], drops: [], shells: [], booms: [], absorbed: 0, turned: 0, landed: 0 };     // (GC 0.98: booms are drained by the view)
+    // (GC 0.98) the shields up when it comes: as charged as the power they get
+    for (const b of this.b) if (b.type === 'shield' && b.done && !b.off) { const S = WAVE.shield, pw = Math.max(0, Math.min(1, this.work?.(b) ?? 1)); if (pw < 0.05) continue; w.shields.push({ id: b.id, x: b.x + b.w / 2, z: b.z + b.d / 2, r: S.r, max: S.max, ch: S.max * pw, pw, down: 0, flash: -9 }); }
     // where they come from: beyond what the base has built (its wall and its buildings), on the side named, in a few groups
     let x0 = goal[0], z0 = goal[1], x1 = goal[0] + 1, z1 = goal[1] + 1;
     const grow0 = (x, z, w2 = 1, d2 = 1) => { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x + w2); z1 = Math.max(z1, z + d2); };
@@ -76,12 +128,20 @@ export const Waves = {
     { let bx0 = goal[0], bz0 = goal[1], bx1 = goal[0], bz1 = goal[1]; const grow = (x, z) => { bx0 = Math.min(bx0, x); bz0 = Math.min(bz0, z); bx1 = Math.max(bx1, x); bz1 = Math.max(bz1, z); };
       for (const f of w.foes) grow(Math.floor(f.x), Math.floor(f.z));
       for (let z = W[1]; z < W[3]; z++) for (let x = W[0], i = z * N + x; x < W[2]; x++, i++) if (this.walls[i] === 1) grow(x, z);
-      const p = 8; w.W = [Math.max(W[0], bx0 - p), Math.max(W[1], bz0 - p), Math.min(W[2], bx1 + p + 1), Math.min(W[3], bz1 + p + 1)]; }
+      const p = 14; w.W = [Math.max(W[0], bx0 - p), Math.max(W[1], bz0 - p), Math.min(W[2], bx1 + p + 1), Math.min(W[3], bz1 + p + 1)]; }
+    // (GC 0.98) the dropships, each with its troops aboard (counted in the wave from the start, drawn once they are down)
+    for (let i = 0, n = this.waveDrops(r); i < n; i++) {
+      const along = (this.rng.next() * 2 - 1) * halfW, back = WAVE.drop.out;
+      const sx = side === 1 ? x1 + back : side === 3 ? x0 - back : cx + along, sz = side === 0 ? z0 - back : side === 2 ? z1 + back : cz + along;
+      const d = { id: i + 1, at: WAVE.drop.first + i * WAVE.drop.every, ph: 'wait', sx, sz, x: sx, z: sz, y: WAVE.drop.alt, tx: 0, tz: 0, yaw: 0, cargo: [], div: false, t: 0 };
+      for (const k of WAVE.drop.cargo) { const K = WAVE.kinds[k], f = { id: w.nid++, k, x: sx, z: sz, hp: K.hp, max: K.hp, st: 'aboard', yaw: 0, at: null, cd: 0, wreck: 0, seed: this.rng.next() * 6.28, delay: 0, drop: d.id }; w.foes.push(f); d.cargo.push(f.id); }
+      w.drops.push(d);
+    }
     this.waveField();
     this.wavePosts();
     this.stats.waves = (this.stats.waves || 0) + 1;
-    this.events.push({ t: 'waveStart', n: roster.length, dir: r.dir, foe: this.foe() });
-    this.say('def', `Stand to! ${roster.length} ${this.foe() === 'bugs' ? 'bugs' : this.foe() === 'bots' ? 'war machines' : 'lizards'} are coming at the wall from the ${['north', 'east', 'south', 'west'][r.dir]}. Every trooper fit to fight is taking a post.`);
+    this.events.push({ t: 'waveStart', n: w.foes.length, dir: r.dir, foe: this.foe() });
+    this.say('def', `Stand to! ${w.foes.length} ${this.foe() === 'bugs' ? 'bugs' : this.foe() === 'bots' ? 'war machines' : 'lizards'} are coming at the wall from the ${['north', 'east', 'south', 'west'][r.dir]}${w.drops.length ? `, and ${w.drops.length} dropship${w.drops.length > 1 ? 's' : ''}` : ''}. Every trooper fit to fight is taking a post.`);
   },
   // the cheapest way in to the command post from every tile round the base (a Dijkstra out from the goal): open ground costs
   // its length; a wall costs its hit points over what a raider does to it a second (the time to batter through); a building
@@ -160,13 +220,33 @@ export const Waves = {
   },
   // ---------------------------------------------------------------- each step of it
   waveStep(dt) {
-    const w = this.wave; if (!w) return; w.t += dt; w.shots.length = 0;
-    const N = this.N, live = w.foes.filter(f => f.st !== 'dead' && f.st !== 'gone');
+    const w = this.wave; if (!w) return; w.t += dt; w.shots.length = 0; if (w.booms.length > 120) w.booms.splice(0, w.booms.length - 120);     // (the view drains booms; headless nobody does)
+    const N = this.N, live = w.foes.filter(f => f.st !== 'dead' && f.st !== 'gone' && f.st !== 'aboard');
     if ((w.fieldT -= dt) <= 0) { w.fieldT = 6; this.waveField(); }     // (again at once when the wall is breached)
+    // (GC 0.98) the shields get their charge back from the grid; one knocked down is off for a while, then comes back weak
+    for (const sh of w.shields) {
+      if (sh.down > 0) { sh.down -= dt; if (sh.down <= 0) { sh.down = 0; sh.ch = sh.max * 0.25; this.events.push({ t: 'shieldUp', id: sh.id }); } }
+      else sh.ch = Math.min(sh.max, sh.ch + WAVE.shield.rate * sh.pw * dt);
+    }
+    this.waveDropsStep(dt);
+    this.waveShells(dt);
     // the enemy
     for (const f of live) {
       if (f.delay > 0) { f.delay -= dt; continue; }
-      const K = WAVE.kinds[f.k];
+      const K = WAVE.kinds[f.k]; f.cd = Math.max(0, (f.cd || 0) - dt);
+      if (f.st === 'leap') {     // (GC 0.98) over the wall, in an arc
+        const L = f.lp; L.t = Math.min(1, L.t + dt / WAVE.leap.t); f.x = L.x0 + (L.x1 - L.x0) * L.t; f.z = L.z0 + (L.z1 - L.z0) * L.t; f.air = Math.sin(Math.PI * L.t);
+        if (L.t >= 1) { f.st = 'move'; f.air = 0; w.leapt = (w.leapt || 0) + 1; }
+        continue;
+      }
+      if (f.k === 'A' && !f.in && (f.shells ?? 0) < WAVE.art.ammo) {     // (GC 0.98) artillery stands off and shells whatever it can reach
+        const tg = this.artTarget(f);
+        if (tg) {
+          f.st = 'atk'; f.yaw = Math.atan2(tg[0] - f.x, tg[1] - f.z);
+          if (f.cd <= 0) { const A = WAVE.art, sp = A.spread; f.cd = A.every * (0.8 + this.rng.next() * 0.4); f.shells = (f.shells || 0) + 1; w.shells.push({ x0: f.x, z0: f.z, x1: tg[0] + (this.rng.next() * 2 - 1) * sp, z1: tg[1] + (this.rng.next() * 2 - 1) * sp, t0: w.t, T: A.flight, src: f.id }); }
+          continue;
+        }
+      }
       if (f.st === 'wreck') {     // through: at a building, tearing at it
         const b = this.byId(f.at); f.wreck -= dt;
         if (b && b.done) { b.cond = Math.max(5, b.cond - K.hit * dt * 0.12); w.hits += K.hit * dt; }
@@ -191,6 +271,13 @@ export const Waves = {
         const near = Math.hypot(best[0] + 0.5 - f.x, best[1] + 0.5 - f.z);
         if (near > 1.05) { this.waveWalk(f, best[0] + 0.5, best[1] + 0.5, K.sp * dt); continue; }
         f.st = 'atk'; f.at = j; f.yaw = Math.atan2(best[0] + 0.5 - f.x, best[1] + 0.5 - f.z);
+        if (f.k === 'J' && f.cd <= 0) {     // (GC 0.98) a Leaper vaults it, unless a shield is over where it would come down
+          const ux = best[0] + 0.5 - f.x, uz = best[1] + 0.5 - f.z, L = Math.hypot(ux, uz) || 1, lx = best[0] + 0.5 + ux / L * WAVE.leap.over, lz = best[1] + 0.5 + uz / L * WAVE.leap.over, li = Math.floor(lz) * N + Math.floor(lx);
+          const sh = this.shieldAt(lx, lz);
+          if (sh) { this.hitShield(sh, WAVE.leap.drain, lx, lz, 'leap'); f.hp -= 8; f.cd = WAVE.leap.cd; if (f.hp <= 0) { f.st = 'dead'; w.dead++; } continue; }
+          if (!this.walls[li] && !this.occ[li] && this.terr?.[li] !== 1) { f.st = 'leap'; f.lp = { x0: f.x, z0: f.z, x1: lx, z1: lz, t: 0 }; f.yaw = Math.atan2(ux, uz); continue; }
+          f.cd = WAVE.leap.cd;
+        }
         const hp = this.wallHpAt(j) - K.hit * dt; w.hp.set(j, hp); w.wallLost += K.hit * dt;
         if (hp <= 0) { w.breach.add(j); w.hp.set(j, 0); w.fieldT = 0; this.events.push({ t: 'breach', i: j }); this.roadsV = (this.roadsV || 0) + 1; if (w.breach.size === 1) this.say('def', 'The wall is breached! They are coming through.'); }
         continue;
@@ -201,11 +288,11 @@ export const Waves = {
     // they keep apart a little (a crowd, not a file): each is pushed off any other closer than its size
     for (let a = 0; a < live.length; a++) { const f = live[a]; if (f.delay > 0 || f.st === 'dead') continue; const ra = WAVE.kinds[f.k].m * 0.16;
       for (let b = a + 1; b < live.length; b++) { const g = live[b]; if (g.delay > 0 || g.st === 'dead') continue; const dx = g.x - f.x, dz = g.z - f.z, d = Math.hypot(dx, dz), R = ra + WAVE.kinds[g.k].m * 0.16;
-        if (d < R && d > 1e-4) { const p = (R - d) * 0.5 * Math.min(1, dt * 8), ux = dx / d, uz = dz / d; if (f.st !== 'atk') { f.x -= ux * p; f.z -= uz * p; } if (g.st !== 'atk') { g.x += ux * p; g.z += uz * p; } } } }
+        if (d < R && d > 1e-4 && f.st !== 'atk' && g.st !== 'atk') { const p = (R - d) * 0.5 * Math.min(1, dt * 8), ux = dx / d, uz = dz / d; f.x -= ux * p; f.z -= uz * p; g.x += ux * p; g.z += uz * p; } } }     // (not off one battering or firing: a walker behind it stuck there)
     // the enemy fights back: each hits the nearest trooper in its reach (the bugs only up close); the wall is cover
     const ranged = this.foe() !== 'bugs';
     for (const f of live) {
-      if (f.delay > 0 || f.st === 'dead' || f.st === 'gone' || f.st === 'wreck') continue;
+      if (f.delay > 0 || f.st === 'dead' || f.st === 'gone' || f.st === 'wreck' || f.st === 'leap' || f.k === 'A') continue;
       const K = WAVE.kinds[f.k], R = ranged ? K.rng : WAVE.melee; let best = null, bd = R * R;
       for (const [id, p] of w.posts) { if (w.t < p.eta * 0.6) continue; const d = (p.x - f.x) ** 2 + (p.z - f.z) ** 2; if (d < bd) { bd = d; best = id; } }
       if (best == null) continue;
@@ -218,7 +305,7 @@ export const Waves = {
       }
     }
     // the base fires
-    const targets = live.filter(f => f.st !== 'gone' && f.st !== 'dead' && !(f.delay > 0));
+    const targets = live.filter(f => f.st !== 'gone' && f.st !== 'dead' && !(f.delay > 0) && !(f.st === 'leap' && f.air > 0.5));
     if (targets.length) {
       const inside = f => { const i = Math.floor(f.z) * N + Math.floor(f.x); return f.st === 'wreck' || (this.wallIn?.[i] && !this.walls[i]); };
       const fire = (sx, sz, r, dps, src, mul = 1, turn = 0) => {     // turn: the reach a trooper turns round to, for what is already inside
@@ -239,7 +326,56 @@ export const Waves = {
         const T = WAVE.trooper; fire(p.x, p.z, T.r + (p.onWalk ? T.up : 0), T.dps, 't' + id, p.wall && !p.onWalk && !p.fence ? T.ground : 1, T.turn);     // (a fence is seen through)
       }
     }
-    if (!w.foes.some(f => f.st !== 'dead' && f.st !== 'gone')) this.waveEnd();
+    if (w.t > WAVE.maxT) for (const f of w.foes) if (f.st !== 'dead' && f.st !== 'gone' && f.st !== 'aboard') { f.st = 'gone'; w.fled = (w.fled || 0) + 1; }     // (what is left gives up)
+    if (!w.foes.some(f => f.st !== 'dead' && f.st !== 'gone' && !(f.st === 'aboard' && w.t > WAVE.maxT))) this.waveEnd();
+  },
+  // (GC 0.98) what a gun out there can reach: a building, or a trooper at their post (now and then)
+  artTarget(f) {
+    const R = WAVE.art.range, R2 = R * R, w = this.wave; let best = null, bd = R2;
+    for (const b of this.b) { if (!b.done || b.type === 'slab') continue; const x = b.x + b.w / 2, z = b.z + b.d / 2, d = (x - f.x) ** 2 + (z - f.z) ** 2; if (d < bd) { bd = d; best = [x, z]; } }
+    if (this.rng.next() < 0.35 || !best) for (const p of w.posts.values()) { const d = (p.x - f.x) ** 2 + (p.z - f.z) ** 2; if (d < R2) return [p.x, p.z]; }
+    return best;
+  },
+  // (GC 0.98) each shell lands at the end of its flight: on a shield over where it falls, or in the base, its splash hurting
+  // buildings, the wall and troopers at their posts (less behind cover)
+  waveShells() {
+    const w = this.wave, A = WAVE.art, N = this.N;
+    for (let k = w.shells.length - 1; k >= 0; k--) {
+      const s = w.shells[k]; if (w.t < s.t0 + s.T) continue; w.shells.splice(k, 1);
+      const sh = this.shieldAt(s.x1, s.z1); if (sh) { this.hitShield(sh, A.dmg, s.x1, s.z1, 'shell'); continue; }
+      w.booms.push({ k: 'shell', x: s.x1, z: s.z1, sh: null }); w.shelled = (w.shelled || 0) + 1;
+      for (const b of this.b) { if (!b.done || b.type === 'slab') continue; const dx = Math.max(b.x - s.x1, 0, s.x1 - b.x - b.w), dz = Math.max(b.z - s.z1, 0, s.z1 - b.z - b.d); if (dx * dx + dz * dz <= A.splash * A.splash) { b.cond = Math.max(5, b.cond - A.dmg * 0.12); w.hits += A.dmg; } }
+      for (const [id, p] of w.posts) { const d = Math.hypot(p.x - s.x1, p.z - s.z1); if (d > A.splash) continue; const cov = !p.wall ? 1 : p.onWalk ? 0.7 : 0.45, hp = (w.thp.get(id) ?? WAVE.thp) - A.dmg * 0.7 * cov * (1 - d / A.splash * 0.5); w.thp.set(id, hp);
+        if (hp <= 0) { const t = this.troop(id); w.posts.delete(id); w.wounded++; if (t) { t.hurt = C.HEAL * (this.has('shelter') ? 0.5 : 1); t.state = 'hurt'; t.job = null; t.at = null; t.gate = null; this.events.push({ t: 'wounded', id }); this.say('def', `${t.name} is hit by a shell and carried back to the aid post.`); } } }
+      for (let z = Math.floor(s.z1 - A.splash); z <= s.z1 + A.splash; z++) for (let x = Math.floor(s.x1 - A.splash); x <= s.x1 + A.splash; x++) {
+        const i = z * N + x; if (this.walls[i] !== 1 || w.breach.has(i) || Math.hypot(x + 0.5 - s.x1, z + 0.5 - s.z1) > A.splash) continue;
+        const hp = this.wallHpAt(i) - A.dmg * 0.5; w.hp.set(i, hp); if (hp <= 0) { w.breach.add(i); w.hp.set(i, 0); w.fieldT = 0; this.events.push({ t: 'breach', i }); this.roadsV = (this.roadsV || 0) + 1; }
+      }
+    }
+  },
+  // (GC 0.98) the dropships: in from the side the wave came from, high, to a spot inside the wall; a shield over that spot turns
+  // one away at its edge (and is drained), and it comes down outside instead; it lands, puts its troops out and leaves
+  waveDropsStep(dt) {
+    const w = this.wave, D = WAVE.drop;
+    for (const d of w.drops) {
+      if (d.ph === 'gone') continue; d.t += dt;
+      if (d.ph === 'wait') { if (w.t >= d.at) { d.ph = 'in'; [d.tx, d.tz] = this.dropSpot(); } continue; }
+      if (d.ph === 'in') {
+        if (!d.div) { const sh = this.shieldAt(d.tx, d.tz); if (sh && Math.hypot(d.x - sh.x, d.z - sh.z) <= sh.r + 1.5) { this.hitShield(sh, D.drain, d.x, d.z, 'drop'); d.div = true; w.turned++; [d.tx, d.tz] = this.dropAway(d, sh); if (w.turned === 1) this.say('def', 'The shield turned a dropship away! It is coming down outside the wall.'); } }
+        const dx = d.tx - d.x, dz = d.tz - d.z, L = Math.hypot(dx, dz); d.yaw = Math.atan2(dx, dz);
+        if (L < 0.3) { d.ph = 'land'; continue; }
+        const s = Math.min(L, D.sp * dt * Math.min(1, 0.35 + L / 8)); d.x += dx / L * s; d.z += dz / L * s;
+        continue;
+      }
+      if (d.ph === 'land') { d.y = Math.max(0.15, d.y - dt * 3.2); if (d.y <= 0.15) { d.ph = 'unload'; d.u = 0; w.landed++; this.events.push({ t: 'dropLand', x: d.x, z: d.z, inside: !d.div }); if (!d.div) this.say('def', 'A dropship is down inside the wall!'); } continue; }
+      if (d.ph === 'unload') {
+        d.u += dt; const n = Math.min(d.cargo.length, Math.floor(d.u / 0.4) + 1);
+        for (let i = 0; i < n; i++) { const f = w.foes.find(o => o.id === d.cargo[i]); if (f && f.st === 'aboard') { const a = i / d.cargo.length * Math.PI * 2 + d.yaw; f.st = 'move'; f.x = d.x + Math.sin(a) * 0.9; f.z = d.z + Math.cos(a) * 0.9; f.yaw = a; } }
+        if (d.u > d.cargo.length * 0.4 + 1) d.ph = 'out';
+        continue;
+      }
+      if (d.ph === 'out') { d.y += dt * 3; const dx = d.sx - d.x, dz = d.sz - d.z, L = Math.hypot(dx, dz); d.yaw = Math.atan2(dx, dz); if (d.y > D.alt * 0.6 && L > 0.5) { const s = Math.min(L, D.sp * dt); d.x += dx / L * s; d.z += dz / L * s; } if (L < 1 || d.y > D.alt * 3) d.ph = 'gone'; }
+    }
   },
   waveWalk(f, tx, tz, step) {
     const dx = tx - f.x, dz = tz - f.z, d = Math.hypot(dx, dz); if (d < 1e-4) return;
@@ -256,8 +392,8 @@ export const Waves = {
     const shelter = this.has('shelter');
     if (!through) {
       out = 'repelled'; const sal = r.size * 35; this.earn('salvage', sal); this.gain('def', 3); this.mood = Math.min(15, this.mood + 2); this.pride += 2; this.stats.raidsWon = (this.stats.raidsWon || 0) + 1;
-      text = `The wave is broken: all ${total} killed at the wall${w.breach.size ? `, though it was breached in ${w.breach.size} place${w.breach.size > 1 ? 's' : ''}` : ''}. ${sal} supplies of salvage recovered${patch ? `; ${patch} spent patching the wall` : ''}. Operations standing rises.`;
-    } else if (through <= Math.ceil(total * 0.25)) {
+      text = `The wave is broken: ${w.fled ? `${killed} of ${total}` : `all ${total}`} killed at the wall${w.breach.size ? `, though it was breached in ${w.breach.size} place${w.breach.size > 1 ? 's' : ''}` : ''}. ${sal} supplies of salvage recovered${patch ? `; ${patch} spent patching the wall` : ''}. Operations standing rises.`;
+    } else if (through <= Math.ceil(total / 3)) {     // (GC 0.98: a third, not a quarter: dropships inside a good wall should not alone make it a rout)
       out = 'held'; this.gain('def', 1); this.stats.raidsWon = (this.stats.raidsWon || 0) + 1;
       text = `The wave is beaten off: ${killed} of ${total} killed, ${through} got in and wrecked what they could before they ran${patch ? `; ${patch} supplies spent patching the wall` : ''}. Damaged buildings need repair.`;
     } else {
@@ -267,7 +403,11 @@ export const Waves = {
       text = `The base was overrun: ${through} of ${total} got inside and tore into the buildings${n ? `; ${n} trooper${n > 1 ? 's' : ''} wounded` : ''}. A closed wall, turrets on it and troopers on its walkway hold them off (DEFENCE).`;
     }
     if (w.wounded) text += ` ${w.wounded} trooper${w.wounded > 1 ? 's were' : ' was'} wounded at the wall.`;
-    this.lastRaid = { out, k: r.k, week: this.week, n: total, killed, through, breaches: w.breach.size, patch, wounded: w.wounded };
+    if (w.fled) text += ` ${w.fled} withdrew when the attack stalled.`;
+    if (w.turned) text += ` The shield turned ${w.turned} dropship${w.turned > 1 ? 's' : ''} away.`;
+    else if (w.landed && w.drops.some(d => !d.div)) text += ` Dropships landed inside the wall: a Shield Generator keeps them out.`;
+    if (w.absorbed) text += ` It took ${Math.round(w.absorbed)} points of fire.`;
+    this.lastRaid = { out, k: r.k, week: this.week, n: total, killed, through, breaches: w.breach.size, patch, wounded: w.wounded, drops: w.drops.length, turned: w.turned, absorbed: Math.round(w.absorbed), shelled: w.shelled || 0, leapt: w.leapt || 0 };
     this.say('def', text); this.events.push({ t: 'raid', out, text, wave: true }); this.events.push({ t: 'waveEnd', out }); this.roadsV = (this.roadsV || 0) + 1; this.recalc();
   },
 };

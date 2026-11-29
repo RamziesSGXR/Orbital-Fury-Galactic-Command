@@ -566,6 +566,11 @@ const MAKE = {
     const pool = new THREE.Mesh(new THREE.CircleGeometry(3.2, 24), m.floodPool); pool.rotation.x = -Math.PI / 2; pool.position.set(0, 0.035, 1.6); pool.receiveShadow = false; pool.castShadow = false; g.add(pool);
     g.userData.night = pool;
   },
+  shield(g, m) {   // (GC 0.98) a projector on a concrete plinth: a ring of emitter masts round a glowing core (until the model comes)
+    cyl(g, 0.85, 0.95, 0.3, m.concrete, 0, 0.15, 0, { seg: 12 }); cyl(g, 0.45, 0.55, 0.55, m.metal, 0, 0.57, 0, { seg: 10 });
+    for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; box(g, 0.09, 0.8, 0.09, m.steel, Math.cos(a) * 0.66, 0.7, Math.sin(a) * 0.66); box(g, 0.12, 0.06, 0.12, m.glowB, Math.cos(a) * 0.66, 1.12, Math.sin(a) * 0.66); }
+    const core = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 12), m.glowB); core.position.y = 1.05; g.add(core);
+  },
   turret(g, m) {   // a rotary gun on a concrete ring, turning to watch the approaches
     cyl(g, 0.45, 0.5, 0.35, m.concrete, 0, 0.18, 0, { seg: 10 }); cyl(g, 0.36, 0.36, 0.06, m.dark, 0, 0.38, 0, { seg: 10 });
     const t = new THREE.Group(); t.position.set(0, 0.42, 0); g.add(t);
@@ -1082,6 +1087,7 @@ export const LINES = ['prop_wire', 'prop_cover0', 'prop_trench', 'prop_cover1', 
 export function sharedGeo(m, f) { const c = m._sharedRaw ||= new Map(); let g = c.get(f); if (!g && BLD.shared[f]) { g = staticGeo(BLD.shared[f]); c.set(f, g); } return g || null; }
 export const SHARED = {
   turret: { file: 'prop_post_mg', k: 0.6, spin: 'prop_post_mggun' },
+  shield: { file: 'prop_shieldgen', k: 0.95 },     // (GC 0.98) the ground fight's shield generator: the base's Shield Generator
   lookout: { file: 'prop_post_lookout', k: 0.56 },
   pad: { file: 'site_pad', k: 1.56 },
   silo: { file: 'site_silo', k: 1.45 },     // (the ground fight's launch site: the Missile Silo)

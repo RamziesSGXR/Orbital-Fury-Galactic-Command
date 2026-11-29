@@ -1,6 +1,6 @@
 # Orbital Fury: Galactic Command
 
-**Prototype 0.97.** One war, run from four posts, in one game.
+**Prototype 0.98.** One war, run from four posts, in one game.
 
 You found a command (a name, a livery: emblem and colours) and hold the centre of the galaxy against three enemies. Everything in
 the war is yours to run, and each part changes the others:
@@ -21,6 +21,20 @@ game into your user folder (no admin needed) and puts **Galactic Command** on th
 double-click **PLAY.bat** in the unzipped folder to play without installing. Either opens the game full screen in its own
 Microsoft Edge window, served from your own computer only (nothing goes online); closing the window stops it. Touch screens
 work: tap, drag and pinch. `INSTALL.bat -Remove` takes it away again.
+
+## What's new in 0.98: base shields, and attacks from above
+
+- **The enemy comes from above too.** The Foundry's dropships and the Talon's war barges fly in over the wall and put
+  troops down inside it, past every wall and gate. Their Rocketeers and Bombardiers stand off beyond the troopers' reach
+  and shell the base. The Molt's Leapers vault the wall.
+- **The Shield Generator** (DEFENCE, on an Operations foundation) throws a dome ten tiles round it in a wave. A dropship
+  coming at it is turned away to land outside the wall; shells burst on it; a Leaper bounces off.
+- **Every hit drains it.** It recharges from the base's power (it draws a lot); knocked down, it is off for a few seconds
+  and comes back weak. Where you put it, and how many, matters: one dome covers part of a big base.
+- **Walls stop the ground, shields the air.** Against the machines and the lizards, a good wall alone now holds; a wall
+  and a shield together break the wave.
+- A gun out there carries eight shells, then comes on with the rest; anything left after three minutes withdraws.
+- The wave bar shows the shield's charge and any dropship inbound.
 
 ## What's new in 0.97: defensive waves
 

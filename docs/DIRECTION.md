@@ -93,7 +93,14 @@ Ramzies' realism order (the ground fight, FOB Commander, the station, the galact
    the enemy also comes from above (dropships landing troops inside the wall; the Bombardier's mortars and the Rocketeer's
    rockets from outside it) and a Shield Generator answers it: a dome over part of the base that no dropship lands under and
    that shells burst on; every hit drains its charge, it recharges from the base's power, and knocked down it lets drops in
-   until it is back. Walls stop the ground, shields the air; both need power.
+   until it is back. Walls stop the ground, shields the air; both need power. **(0.98: done; the Molt's Leapers vault the wall
+   and bounce off a dome too.)**
+   After the waves (Ramzies, 29 November 2026): "make sure the orbital station sim is up to date as well and that all the
+   games are fun, using principles of fun (a r/gamedesign post he linked; its text still to be pasted in, Reddit cannot be
+   fetched from here), and that everything runs smoothly and we met the previously stated ideals when it comes to graphics
+   and style". So, as passes of their own: the station's simulation brought up to the others; a fun pass over every game
+   against those principles; a smoothness pass (30 to 144 frames a second, always; loading, hitches); and an audit of the
+   graphics and style against the ideals above (the realism order, "GTA V, not PlayStation 2", our own names everywhere).
 7. **FOB Commander's buildings remade** in Blender with scanned materials, their own texture layouts and far forms; the
    foundations and walls in scanned concrete (items 22 and 25).
 8. **The station, then the war room**, in the same realism pass.
