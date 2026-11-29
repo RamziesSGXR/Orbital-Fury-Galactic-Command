@@ -14,6 +14,10 @@ because nothing said where a feature belongs. This section does.
 Mass Effect 3 were the others): a galaxy map over battles that can each be played alone as a skirmish; every fight is
 played or resolved; and the layers hand each other concrete things: orbit is won before the landing, ships in orbit
 bombard the ground, what is built on a world is on the field when it is invaded, heroes move between the fights.
+Ramzies, 29 November 2026: "I suppose we can model much of the combined games as Empire at War, with our twists be built
+out and the factions we have." So it is the model for the whole campaign, not only its fights; our twists on it are the
+Vanguards and publicity (the network, sponsors, ratings, fame and insurance), and the enemies are our own three, the
+Molt, the Foundry and the Talon, each fighting its own way in space and on the ground.
 How it maps here:
 - **The galaxy map is the war room**: fronts, fleets, the three products, the rounds. Fleet battles are settled there.
 - **Orbit is the station's**: a station over a system is that system's defence in space and its shipyard.
@@ -156,8 +160,6 @@ also why they are so capable and so well equipped: a great deal has been spent o
 - The galactic campaign's style of play (a different one may be tried).
 - Story reasons for the war.
 - The credits still name SESF and the old prototypes; the tutorial planet is still `mars` inside the code.
-- (29 November 2026) Orbit before the landing, as in the model: the fleet battle first, the ground fight offered once
-  orbit is won or held, instead of one or the other as now. And what a base's lost wave costs in a campaign.
 
 ## Priority: the order to work in (set 29 November 2026, after the check above; each item one version; tick each off as it ships)
 
@@ -178,7 +180,8 @@ is to have all 3 mini-games be a part of one cohesive whole", so the games are j
 3. **The base's defence is FOB Commander's wave**: the war's landing on a base's system is offered at the base (play
    it, or resolve it), the front's enemy at the war's strength; the base's own raids only when it is played alone; the
    paper resolve costs what a lost wave costs, and leaving mid-wave is a resolve, not an escape; the result goes back
-   to the battle for the system.
+   to the battle for the system: held, the landing is thrown back; lost, the system's ground falls, and the system with
+   it (Ramzies, 29 November 2026).
 4. **The station's defence is its fight in orbit**: its raid made a real fight (guns firing, shield domes, hull damage,
    the wounded, a report, as FOB's waves), and in a campaign the war's attacks on its system are that raid, played or
    resolved, the system's hit points set by how it goes.
@@ -190,7 +193,9 @@ is to have all 3 mini-games be a part of one cohesive whole", so the games are j
    markets trade at the war's; their "other bases" are your own), one kind of troops (FOB's troopers shipped out are
    the war's troops, the garrison is real troopers, infantry lost comes off), one set of grants (the STORE's and the
    armoury's merged), the war room earning for the STORE and CAREER, command credits named apart from the war chest.
-7. **Every fight played or resolved** (rule 3): RESOLVE on the card battle; the ground fight reports more (civilians
+7. **Every fight played or resolved** (rule 3), **orbit before the landing** (Ramzies, 29 November 2026: yes, as in the
+   model): the fleet battle first, played with the cards or RESOLVEd, and the landing offered once orbit is won or held,
+   not one instead of the other as now; the ground fight reports more (civilians
    saved, infantry and Vanguards lost) and the war uses it; the enemy's posts on the world are the ground fight's
    fortress and bases, and burning them hurts the post.
 8. **The Vanguards across the games** (list item 7): the roster's four in FOB Commander (on the wall in a wave) and on
