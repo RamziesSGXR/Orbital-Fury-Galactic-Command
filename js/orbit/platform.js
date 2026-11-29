@@ -10,7 +10,7 @@ export function installPlatform(Station) {
     // Every system: how many parts it has, how ready it is (0 to 1) and, when it is not, the first reason why.
     platform() {
       const P = C.platform, sys = [], by = {};
-      const crew = this.homes.gunner ? Math.min(1, this.staff.gunner / this.homes.gunner) : 0;
+      const most = Math.min(this.homes.gunner, Math.floor(C.allotMax / C.div.gunnery.per)), crew = most ? Math.min(1, this.staff.gunner / most) : 0;     // (GC 0.98.2)
       let score = 0, got = 0, want = 0;
       for (const k of P.order) {
         const S = P.sys[k], parts = [...this.parts.values()].filter((p) => this.def(p).sys === k && p.state === 'active');

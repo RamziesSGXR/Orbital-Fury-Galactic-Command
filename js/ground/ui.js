@@ -2174,7 +2174,7 @@ export function buildSettings(settings, onChange) {
   sec('set.sec.game');
   if (Object.keys(LANGS).length > 1) row(t('set.lang'), t('set.langHint'), select('lang', Object.entries(LANGS).map(([k, v]) => [k, v.name])));     // (0.59) English only: no language setting to show
   row(t('set.enemy'), t('set.enemyHint'), select('enemy', ENEMIES.map((e) => [e, t('enemy.' + e)])));
-  row(t('set.feed'), t('set.feedHint'), toggle('feed'));     // (0.43)
+  // (GC 0.98.2) the community feed row is gone: feed.js is a stub and the toggle did nothing
   sec('set.sec.audio');
   row(t('set.volume'), t('set.volumeHint'), range('volume', 0, 1, 0.05));
   if (C.musicOn) row(t('set.music'), t('set.musicHint'), range('music', 0, 1, 0.05));     // (0.62.8) no score for now: its two settings go with it
@@ -2201,7 +2201,7 @@ export function buildSettings(settings, onChange) {
   row(t('set.color'), t('set.colorHint'), toggle('colorblind'));
   row(t('set.names'), t('set.namesHint'), toggle('showNames'));     // (0.54)
   row(t('set.blasts'), t('set.blastsHint'), toggle('showBlasts'));     // (0.58)
-  row(t('set.relief3d'), t('set.relief3dHint'), select('relief3d', [['auto', t('set.auto')], ['on', t('set.on')], ['off', t('set.off')]]));     // (0.61.2)
+  // (GC 0.98.2) the relief row is gone: the land is always 3D now and the renderer overrode it
   row(t('set.debug'), t('set.debugHint'), toggle('debug'));     // (0.62.3)
   sec('set.sec.controls');
   row(t('set.lefty'), t('set.leftyHint'), toggle('lefty'));

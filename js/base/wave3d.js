@@ -122,6 +122,7 @@ export class Wave3D {
         d.material.uniforms.uHit.value.set(v.wx(bm.x), d.position.y + y, v.wx(bm.z)); d.material.uniforms.uHitT.value = 0;
         this.burst(bm.x, d.position.y + y, bm.z, bm.k === 'drop' ? 40 : 18);
       } else if (bm.k === 'shell') this.burst(bm.x, 0.2, bm.z, 30, true);
+      else if (bm.k === 'nuke') { this.burst(bm.x, 0.2, bm.z, 120, true); this.burst(bm.x, 1.5, bm.z, 80, true); }     // (GC 0.98.2) the silo's warhead
     }
   }
   // (GC 0.98) a dome over each shield up; it fades as it is drained and blinks out while it is down

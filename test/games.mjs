@@ -82,8 +82,11 @@ if (which === 'all' || which === 'base') {
     { const keep = sim.foeK; sim.foeK = 'bots'; sim.raid = { k: 'raiders', size: 5, week: sim.week, wt: sim.wt, dir: 0 }; sim.raidStep(); const w = sim.wave;
       if (!w || !w.drops.length) bad.push('base: a big raid of machines brought no dropships');
       else {
-        w.shields = [{ id: -1, x: w.goal[0] + 0.5, z: w.goal[1] + 0.5, r: 60, max: 1e6, ch: 1e6, pw: 1, down: 0, flash: -9 }];
+        // (GC 0.98.2) a generator standing for the dome: a dome whose generator is gone or switched off now drops
+        const gen = { id: 1e6, type: 'shield', x: w.goal[0], z: w.goal[1], w: 2, d: 2, done: true, prog: 1, cond: 100, stock: {} }; sim.b.push(gen);
+        w.shields = [{ id: gen.id, x: w.goal[0] + 0.5, z: w.goal[1] + 0.5, r: 60, max: 1e6, ch: 1e6, pw: 1, down: 0, flash: -9 }];
         let t = 0; while (sim.wave && t < 400) { sim.waveStep(0.05); t += 0.05; }
+        sim.b = sim.b.filter(b => b !== gen);
         if (sim.wave) bad.push('base: a wave with dropships never ended');
         else if (!(sim.lastRaid.turned === w.drops.length && w.drops.every(d => d.div))) bad.push('base: a dropship landed under a shield');
         console.log('DROPS', JSON.stringify({ drops: w.drops.length, turned: sim.lastRaid.turned, absorbed: sim.lastRaid.absorbed, shelled: sim.lastRaid.shelled, out: sim.lastRaid.out }));

@@ -199,6 +199,10 @@ is to have all 3 mini-games be a part of one cohesive whole", so the games are j
    city as campaign worlds.
 2. **Bug rounds**, as many as it takes: what Ramzies finds (a quick game shown on the menu as the Galactic Campaign, to be
    loaded), what a bug hunt through each game finds, what playing every game from the menu and back finds.
+   **(0.98.2: the first round: his find (a campaign left in memory, written again by every quick game) and what a bug hunt
+   through the menu and each of the four games found; test/menu_saves.py. Left for later rounds: the Offices' troop and
+   transport figures, turrets in a wave ignoring ammo and power, the utilities cache, a freighter that cannot unload
+   holding its berth, the station's dilemmas out of sight on a phone, the base's garrison on a fortress assault.)**
 
 **Then: the pivot, designed first and agreed before it is built** (the pivot above; each item one version or more):
 3. **Publicity out**: ratings, the loss by ratings, sponsors, stunts, footage, viewers, the network, galas and parades;

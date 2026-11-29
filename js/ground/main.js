@@ -1144,7 +1144,7 @@ function msShow(focus) { goShop(focus); }     // (the tutorial's session is neve
 function rankLine() {
   if (!session) return '';
   const tut = !!session.tutorial, k = tierNow(), at = tut ? C.ranks.tutKills : C.ranks.at, n = tut ? killsN() : doneN(session);
-  return `${t('arm.rankN', { n: k })} ${t('rank.' + k)}` + (k < at.length ? ` · ${t(tut ? 'arm.rankNextKills' : 'arm.rankNext', { n: k + 1, name: t('rank.' + (k + 1)), m: at[k], left: at[k] - n })}` : '');
+  return `${t('arm.rankN', { n: k })} ${t('rank.' + k)}` + (k < at.length && !(tut && at[k] - n <= 0) ? ` · ${t(tut ? 'arm.rankNextKills' : 'arm.rankNext', { n: k + 1, name: t('rank.' + (k + 1)), m: at[k], left: at[k] - n })}` : '');
 }
 // (0.61) the sound of credits going in while "+" is held: a click, no more often than eight a second
 let payTickAt = 0;
@@ -1195,7 +1195,7 @@ function goBrief(again = false) {
   const back = !keep && held && held.n === session.missions.length + 1 ? held.info : null;     // CANCEL (or MAIN MENU) left this one waiting
   session.held = null;
   const nx = !keep && !back && session.next ? session.next : null;     // (0.51) the offer picked after the last mission
-  info = keep ? { op: keep.op, faction: keep.faction, biome: keep.biome, seed: keep.seed, tod: keep.tod, bump: keep.bump, side: keep.side || null, place: keep.place || '' } : back ? { ...back } : nx ? { op: nx.op, faction: nx.faction, biome: nx.biome, seed: nx.seed, obj: nx.obj, bump: nx.bump, side: nx.side || null, place: nx.place || '' } : S.rollMission(prev, Math.random, settings.enemy);   // (the enemy picked on the title screen or in Settings)
+  info = keep ? { op: keep.op, faction: keep.faction, biome: keep.biome, seed: keep.seed, tod: keep.tod, obj: keep.obj, bump: keep.bump, side: keep.side || null, place: keep.place || '' } : back ? { ...back } : nx ? { op: nx.op, faction: nx.faction, biome: nx.biome, seed: nx.seed, obj: nx.obj, bump: nx.bump, side: nx.side || null, place: nx.place || '' } : S.rollMission(prev, Math.random, settings.enemy);   // (the enemy picked on the title screen or in Settings)
   if (!keep && !back) info.op = S.opOf(session);     // (0.37) one operation a session: every mission flies under its name
   if (!keep && !back && session.missions.length === 0) { // URL overrides for testing: ?seed= ?faction= ?biome= (first mission only)
     if (qs.get('seed')) info.seed = Number(qs.get('seed')) >>> 0;
@@ -1239,7 +1239,7 @@ function outMenu(on) {
 // The mission rolled for this briefing waits on the session: CANCEL, the main menu or a reload bring the same one back.
 function holdMission() {
   if (!info || !session) return;
-  session.held = { n: session.missions.length + 1, info: { op: info.op, faction: info.faction, biome: info.biome, seed: info.seed, tod: info.tod, obj: info.obj, bump: info.bump } };     // (0.51: and the offer's objective and bump)
+  session.held = { n: session.missions.length + 1, info: { op: info.op, faction: info.faction, biome: info.biome, seed: info.seed, tod: info.tod, obj: info.obj, bump: info.bump, side: info.side || null, place: info.place || '' } };     // (0.51: and the offer's objective and bump)
 }
 // MAIN MENU (the pause menu, from anywhere). Out of a mission it just goes; the session is kept to resume (a new one that has not
 // flown or rolled anything is simply dropped). In a mission it asks twice: the mission is not counted, the session goes back to how
@@ -1252,6 +1252,8 @@ function goHome() {
   }
   if (state === 'play' && mission && !mission.over) {
     if (!wantHome) { wantHome = true; $('home-confirm').classList.remove('hidden'); audio.click(); return; }
+    // (GC 0.98.2) in a campaign fight, leaving after the drop is retiring the mission, as ABORT MISSION is: it had cost nothing
+    if (GCX && startSnap) { wantHome = false; $('home-confirm').classList.add('hidden'); UI.overlay('s-pause', false); paused = false; mission.retire(); finishMission(); return; }
     if (startSnap) { const slot = session.slot; session = S.fixSession(JSON.parse(startSnap)); session.slot = slot; }     // (0.41: it stays in its slot)
     holdMission();
   } else if (state === 'brief') holdMission();
@@ -1495,7 +1497,7 @@ function finishMission() {
     session.pend = { perks: perkRoom(session.kit) ? rollPerks() : [], offers: S.rollOffers(session, Math.random, settings.enemy) };
     if (BOT) { if (session.pend.perks.length) addPerk(session.kit, session.pend.perks[0]); session.next = session.pend.offers[0]; session.pend = null; }
   }
-  if (S.carriesOn(res.outcome)) persist(); else { S.drop(runKey(session)); if (session.slot) S.clearSlot(session.slot); }
+  if (S.carriesOn(res.outcome)) persist(); else if (!GCX) { S.drop(runKey(session)); if (session.slot) S.clearSlot(session.slot); }     // (GC 0.98.2) a campaign fight lost deleted the operation played alone
 
   retryArm = false;
   UI.fillDebrief(info, res, session, aarMission(session, info, res), startCredits());

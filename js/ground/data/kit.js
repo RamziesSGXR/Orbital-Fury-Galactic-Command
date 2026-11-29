@@ -360,8 +360,8 @@ export function payToward(kit, wallet, id, amount, inMission = false, tier = TIE
     return { ok: true, item: it, paid: amount, bought: false, left: it.due - amount };
   }
   const over = amount - it.due;
-  if (!coin) { wallet.bal -= it.due; wallet.spent += it.due; }
-  const r = buy(kit, wallet, id, inMission, tier, true);
+  // (GC 0.98.2) paid in cash, it is an ordinary purchase of what is left (a free buy refused Classified items after taking the money)
+  const r = coin ? buy(kit, wallet, id, inMission, tier, true) : buy(kit, wallet, id, inMission, tier);
   if (!r.ok) return r;
   if (coin && over > 0) {      // the rest of a coin goes on toward the next level, if there is one
     const nx = shopItems(kit).find((x) => x.id === id || (it.orb && x.id === 'up:' + it.orb));

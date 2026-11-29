@@ -333,7 +333,7 @@ export class Station {
     this.parts.delete(p.id);
     for (const s of this.ships) if (s.dock === p.id) this._depart(s, true);
     for (const a of [...this.agents]) {
-      if (a.at === p.id || a.path.includes(p.id)) { a.at = this.root; a.path = []; a.s = 0; a.task = null; a.wait = 0.5; a.carry = false; a.eva = false; }
+      if (a.at === p.id || a.path.includes(p.id)) { this._release(a); a.at = this.root; a.path = []; a.s = 0; a.task = null; a.wait = 0.5; a.carry = false; a.eva = false; }
       if (a.home === p.id) a.home = 0;
     }
     this.events.push({ type: 'removed', id: p.id });
@@ -716,9 +716,15 @@ export class Station {
     this.note(a, role === 'resident' ? 'Came aboard as a colonist.' : `Reported for duty with ${C.factions[STAFF[role]].who}.`);
     return a;
   }
-  _drop(a) {
+  // (GC 0.98.2) what a task holds, given back: a freighter's crate, a fault's engineer, a warship's hands
+  _release(a) {
     if (a.task === 'pick') { const s = this.ships.find((x) => x.id === a.ship); if (s) s.reserved = Math.max(0, s.reserved - 1); }
     if (a.task === 'fix') { const p = this.parts.get(a.target); if (p && p.fixer === a.id) p.fixer = 0; }
+    if (a.task === 'drydock') { const s = this.ships.find((x) => x.id === a.ship); if (s && s.crew > 0) s.crew--; }
+    a.pending = null;
+  }
+  _drop(a) {
+    this._release(a);
     this.agents.splice(this.agents.indexOf(a), 1);
   }
   freeBeds() {

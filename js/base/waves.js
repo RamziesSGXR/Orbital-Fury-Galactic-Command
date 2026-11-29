@@ -124,6 +124,12 @@ export const Waves = {
       x = Math.max(W[0] + 1, Math.min(W[2] - 2, x)); z = Math.max(W[1] + 1, Math.min(W[3] - 2, z));
       const K = WAVE.kinds[k]; w.foes.push({ id: w.nid++, k, x, z, hp: K.hp, max: K.hp, st: 'move', yaw: 0, at: null, cd: 0, wreck: 0, seed: this.rng.next() * 6.28, delay: g * 4 + this.rng.next() * 1.5 });
     });
+    // (GC 0.98.2) a warhead in the Missile Silo meets the wave as it forms: its biggest group, before it moves
+    { const silo = this.b.find(b => b.type === 'silo' && b.done && !b.off && b.nukes > 0);
+      if (silo && w.foes.length) { silo.nukes--; this.stats.nukesFired = (this.stats.nukesFired || 0) + 1;
+        const cnt = new Array(groups).fill(0); w.foes.forEach((f, n) => cnt[n % groups]++); const g = cnt.indexOf(Math.max(...cnt));
+        let hit = 0, hx = 0, hz = 0; w.foes.forEach((f, n) => { if (n % groups !== g) return; f.st = 'dead'; f.hp = 0; f.deadT = 0; w.dead++; hit++; hx += f.x; hz += f.z; });
+        if (hit) { w.booms.push({ k: 'nuke', x: hx / hit, z: hz / hit, sh: null }); w.nuked = hit; this.events.push({ t: 'siloFired', n: hit }); } } }
     // the ground the way in is worked out over: round the wall, the enemy and the command post, not the whole section
     { let bx0 = goal[0], bz0 = goal[1], bx1 = goal[0], bz1 = goal[1]; const grow = (x, z) => { bx0 = Math.min(bx0, x); bz0 = Math.min(bz0, z); bx1 = Math.max(bx1, x); bz1 = Math.max(bz1, z); };
       for (const f of w.foes) grow(Math.floor(f.x), Math.floor(f.z));
@@ -225,6 +231,9 @@ export const Waves = {
     if ((w.fieldT -= dt) <= 0) { w.fieldT = 6; this.waveField(); }     // (again at once when the wall is breached)
     // (GC 0.98) the shields get their charge back from the grid; one knocked down is off for a while, then comes back weak
     for (const sh of w.shields) {
+      const sb = this.byId(sh.id), on = sb && sb.done && !sb.off;     // (GC 0.98.2)
+      if (!on) { if (!sh.off) { sh.off = true; sh.ch = 0; sh.down = Infinity; this.events.push({ t: 'shieldDown', id: sh.id }); } continue; }
+      if (sh.off) { sh.off = false; sh.down = WAVE.shield.down; }
       if (sh.down > 0) { sh.down -= dt; if (sh.down <= 0) { sh.down = 0; sh.ch = sh.max * 0.25; this.events.push({ t: 'shieldUp', id: sh.id }); } }
       else sh.ch = Math.min(sh.max, sh.ch + WAVE.shield.rate * sh.pw * dt);
     }

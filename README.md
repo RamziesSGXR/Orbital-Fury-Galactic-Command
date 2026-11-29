@@ -1,6 +1,6 @@
 # Orbital Fury: Galactic Command
 
-**Prototype 0.98.1.** One war, run from four posts, in one game.
+**Prototype 0.98.2.** One war, run from four posts, in one game.
 
 You found a command (a name, a livery: emblem and colours) and hold the centre of the galaxy against three enemies. Everything in
 the war is yours to run, and each part changes the others:
@@ -21,6 +21,35 @@ game into your user folder (no admin needed) and puts **Galactic Command** on th
 double-click **PLAY.bat** in the unzipped folder to play without installing. Either opens the game full screen in its own
 Microsoft Edge window, served from your own computer only (nothing goes online); closing the window stops it. Touch screens
 work: tap, drag and pinch. `INSTALL.bat -Remove` takes it away again.
+
+## What's new in 0.98.2: a round of fixes
+
+The first bug round of the new direction (docs/DIRECTION.md): Ramzies' own find, then a hunt through each game.
+
+- **The main menu.** A campaign left in memory was written again by every quick game played after it ("saved just now",
+  CONTINUE lit), and even brought back after it was deleted. The menu now lets it go, and only the campaign saves the
+  campaign. JUMP IN names the campaign only once one is founded. test/menu_saves.py plays it through.
+- **Saves.** Closing the browser mid-battle can no longer keep a round's income and replay the round; a save switch that
+  fails puts everything back; a base or station save that will not load is set aside (`.bad`), not written over; a full
+  browser says so; errors after the first are shown again.
+- **The war.** A post lost with its system no longer comes back whole when the system is retaken (its layout is dropped
+  when the campaign is next kept); a new war starts without the last war's posts; the war stops when the board sacks
+  you; a ground fight lost never takes or holds the system by itself; propaganda is used up when played; a stock over
+  the cap is not cut back at the end of a round; fleets that merge blend their wear; a tutorial step skipped no longer
+  breaks the action bar.
+- **The ground.** A campaign fight lost no longer deletes the operation played alone (same storage); the last payment
+  toward a Classified item buys it; a retried mission keeps its objective, and a mission held at the briefing keeps
+  attack or defence; leaving a campaign fight after the drop retires it, as ABORT MISSION does; two settings that did
+  nothing are gone.
+- **FOB Commander.** A Motor Pool demolished mid-delivery gives its trucks' jobs back (the building they were bringing to
+  starved for good); loading no longer hands out a new deployment order; Head Office calls take from the stores and pads
+  only; a warhead in the Missile Silo meets the wave as it forms, on its biggest group; a Shield Generator switched off
+  or pulled down mid-wave drops its dome; condition stops at nothing and the HQ can be repaired; reading the BUDGET page
+  no longer changes the rank; a wall with something mounted on it, or the foundation under a Fortified Wall, cannot be
+  taken out from under it; the Vehicle Bay card shows its rover.
+- **The station.** A part demolished with someone in it gives back what their task held (a freighter stayed docked and
+  a fault unmended for good; saves already stuck are freed on loading); the checkpoint dilemma waits for a freighter
+  berth (it stopped the station's step); a full fire-support platform reaches full readiness (it stopped at 49%).
 
 ## What's new in 0.98.1: the games, fairer together
 

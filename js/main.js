@@ -58,6 +58,9 @@ window.gcOptions = { get: shared, set: (o) => { for (const k of SHARE) if (k in 
 for (const k of ['pointerdown', 'keydown']) window.addEventListener(k, () => audio.unlock(), { once: true, capture: true });
 function read(key, fallback) { try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch { return fallback; } }
 function write(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); return true; } catch { return false; } }
+// (GC 0.98.2) storage full: say so (it used to fail in silence while the menu said the game was saved)
+let fullAt = 0;
+function full() { const n = Date.now(); if (n - fullAt < 60000) return; fullAt = n; try { app.toast('Nothing could be saved: this browser has no storage left. Delete a save you no longer want.', 7000); } catch { /* not yet */ } }
 function drop(key) { try { localStorage.removeItem(key); } catch { /* no storage here */ } }
 
 // ---------------------------------------------------------------- the command (faction): one identity for every post
@@ -83,11 +86,14 @@ export const app = {
   get camp() { return solo ? soloCamp : camp || soloCamp; },     // (GC 0.98.1) a post alone answers to no war, even with a campaign loaded this session
   audio, settings, version: VERSION,
   crest(canvas) { if (!canvas) return; const g = canvas.getContext('2d'); g.clearRect(0, 0, canvas.width, canvas.height); drawLogo(g, app.faction.logo, 2, 2, canvas.width - 4); },
-  keep() { if (!camp) return; const g = War.war(); if (g && g.phase === 'plan' && !g.over) camp.war = g.save(); camp.at = Date.now(); write(KEY, camp); },
+  // (GC 0.98.2) only while the campaign is the game: a post alone, a tutorial or the title never write it (a campaign left in
+  // memory was saved again by every quick game, "saved just now" with CONTINUE lit, even after it was deleted); and only
+  // with its war, so a save in the middle of a battle cannot keep a round's income and rewind the round that paid it
+  keep() { if (!camp || solo || tutorial || state === 'title' || state === 'found') return; const g = War.war(); if (g && !g.over && g.phase !== 'plan') return; if (g && !g.over) camp.war = g.save(); for (const pid of War.lostSites()) { app.siteDrop('orbit', pid); app.siteDrop('base', pid); if (camp.sites[pid]) delete camp.sites[pid]; }     /* (GC 0.98.2) a lost post's layout went on being loaded */ camp.at = Date.now(); if (!write(KEY, camp)) full(); },
   toast(text, ms = 2200) { const t = $('toast'); t.textContent = text; t.classList.add('show'); clearTimeout(app._tt); app._tt = setTimeout(() => t.classList.remove('show'), ms); },
   menu: () => openMenu(),
   livery: () => openMenu('livery'),     // (GC 0.75) your crest, in a game: the livery, on the menu
-  newWar(seed, tutorial) { camp.war = null; War.open(app, { seed: seed || (Date.now() % 100000), tutorial }); app.keep(); },
+  newWar(seed, tutorial) { camp.war = null; camp.sites = {}; try { for (const k of Object.keys(localStorage)) if (k.startsWith('ofgc.site.')) drop(k); } catch { /* no storage */ } War.open(app, { seed: seed || (Date.now() % 100000), tutorial }); app.keep(); },
   saveSettings() { write(SET_KEY, settings); },
   // the coach's hints, on or off (the war room is told, if it is open)
   setHints(on) { settings.hints = !!on; if (on) settings.hintsDone = false; write(SET_KEY, settings); if (state === 'war') War.hints(!!on); },
@@ -95,7 +101,9 @@ export const app = {
   theatre: (kind, args) => enterTheatre(kind, args),
   // a theatre's own saved state, kept apart from the campaign so one big base cannot crowd out the rest
   siteLoad: (kind, pid) => tutorial ? null : read(solo ? SOLO[kind] : `ofgc.site.${kind}.${pid}`, null),
-  siteSave: (kind, pid, data) => { if (!tutorial) write(solo ? SOLO[kind] : `ofgc.site.${kind}.${pid}`, data); },
+  siteSave: (kind, pid, data) => { if (!tutorial && !write(solo ? SOLO[kind] : `ofgc.site.${kind}.${pid}`, data)) full(); },
+  // (GC 0.98.2) a save that would not load is set aside, not written over by the new post that replaces it
+  siteBad: (kind, pid, raw) => { if (tutorial) return; try { localStorage.setItem((solo ? SOLO[kind] : `ofgc.site.${kind}.${pid}`) + '.bad', JSON.stringify(raw)); } catch { /* no room */ } app.toast('This save could not be read. It has been set aside, and a new one begun.', 6000); },
   siteDrop: (kind, pid) => { if (!tutorial) drop(solo ? SOLO[kind] : `ofgc.site.${kind}.${pid}`); },
   get tutorial() { return tutorial; },
   leavePost() { if (mode) leaveTheatre(mode.report ? mode.report() : {}); },
@@ -139,16 +147,20 @@ function clearHand(g) { for (const k of keysOf(g)) drop(k); if (SOLO[g]) { const
 // makes slot n the save in hand; false if the browser has no room left to park the other
 function useSlot(g, n) {
   const v = slots(), cur = v.cur[g]; if (n === cur) return true;
+  const bundle = {}, parked = localStorage.getItem(parkKey(g, n)), sum0 = v.sum[g][cur];
+  for (const k of keysOf(g)) { const x = localStorage.getItem(k); if (x != null) bundle[k] = x; }
+  if (SOLO[g]) { const m = (read(SOLO_META, {}) || {})[g]; if (m) bundle.__meta = JSON.stringify(m); }
+  // (GC 0.98.2) put the hand back as it was: the save you were in, in hand; the other still parked
+  const undo = () => { try { clearHand(g); for (const [k, x] of Object.entries(bundle)) { if (k === '__meta') { const m = read(SOLO_META, {}) || {}; m[g] = JSON.parse(x); write(SOLO_META, m); } else localStorage.setItem(k, x); } localStorage.removeItem(parkKey(g, cur)); if (parked != null) localStorage.setItem(parkKey(g, n), parked); v.sum[g][cur] = sum0; } catch { /* as far as it goes */ } };
   try {
-    const bundle = {}; for (const k of keysOf(g)) { const x = localStorage.getItem(k); if (x != null) bundle[k] = x; }
-    if (SOLO[g]) { const m = (read(SOLO_META, {}) || {})[g]; if (m) bundle.__meta = JSON.stringify(m); }
     if (Object.keys(bundle).length) localStorage.setItem(parkKey(g, cur), JSON.stringify(bundle)); else localStorage.removeItem(parkKey(g, cur));
     v.sum[g][cur] = saves()[g];
     clearHand(g);
-    const inb = JSON.parse(localStorage.getItem(parkKey(g, n)) || '{}');
+    const inb = JSON.parse(parked || '{}');
+    localStorage.removeItem(parkKey(g, n));     // first, so the incoming save is not held twice while it is put in hand
     for (const [k, x] of Object.entries(inb)) { if (k === '__meta') { const m = read(SOLO_META, {}) || {}; m[g] = JSON.parse(x); write(SOLO_META, m); } else localStorage.setItem(k, x); }
-    localStorage.removeItem(parkKey(g, n)); v.sum[g][n] = null; v.cur[g] = n; localStorage.setItem(SLOTS, JSON.stringify(v)); return true;
-  } catch { return false; }
+    v.sum[g][n] = null; v.cur[g] = n; localStorage.setItem(SLOTS, JSON.stringify(v)); return true;
+  } catch { undo(); return false; }
 }
 const slotInfo = (g, n) => { const v = slots(); return n === v.cur[g] ? saves()[g] : v.sum[g][n]; };
 function delSlot(g, n) {
@@ -158,14 +170,14 @@ function delSlot(g, n) {
 function playSlot(g, n) {
   audio.click();
   if (!useSlot(g, n)) return confirmBox('No room to switch saves', 'This browser has no storage left to set the other save aside. Delete a save you no longer want, then try again.', 'OK', () => {});
-  write(LAST, { g, n });
+  if (g !== 'war' || read(KEY, null)) write(LAST, { g, n });     // (GC 0.98.2) a campaign only once it is founded (f-go)
   if (g === 'war') return read(KEY, null) ? warContinue() : toFound('war');
   if (g === 'fury') return enterFury(false);
   soloGo(g, false);
 }
 async function warContinue() { camp = read(KEY, null); if (!camp) return toTitle(); camp.kit = fixKit(camp.kit);     // (0.77: call-ins renamed)
   write(LAST, { g: 'war', n: slots().cur.war }); await ensureLogo(app.faction.logo); toWar({ saved: camp.war, tutorial: settings.hints && !settings.hintsDone && !qs.has('seed') }); }
-function warNew() { write(LAST, { g: 'war', n: slots().cur.war }); if (read(KEY, null)) return confirmBox('Start a new campaign?', 'The campaign in this save, with its stations and bases, will be lost. (To keep it, start the new one in another save on the PLAY tab.)', 'START A NEW CAMPAIGN', () => toFound('war')); toFound('war'); }
+function warNew() { if (read(KEY, null)) return confirmBox('Start a new campaign?', 'The campaign in this save, with its stations and bases, will be lost. (To keep it, start the new one in another save on the PLAY tab.)', 'START A NEW CAMPAIGN', () => toFound('war')); toFound('war'); }
 
 // ---- the pictures: line art for each game, drawn here so the menu needs no image files for them
 // (0.61) each game's picture: its own models drawn as glowing line art (tools/lineart.html, test/lineart.py)
@@ -184,7 +196,7 @@ const ART = {
 const TABS = [['home', 'HOME'], ['play', 'PLAY'], ['collection', 'COLLECTION'], ['career', 'CAREER'], ['store', 'STORE'], ['options', 'OPTIONS']];
 const tabName = (k) => (TABS.find((x) => x[0] === k) || [k, k === 'livery' ? 'YOUR LIVERY' : k.toUpperCase()])[1];
 let tab = 'home', optTab = 'play', playGame = null;     // playGame: the game whose saves the PLAY tab is showing
-const NEWS = { title: 'The games, fairer together', lines: ['A ground fight won now hurts the enemy fleet more than leaving it to the cards would: a clean win does a full engagement and half again.', 'Opening one of your first posts and leaving at once no longer stops it paying the war.', 'A base or a station played on its own is a new site each time, and no longer picks up a campaign grant or shows what it would give the war.', 'Campaign fights no longer spend challenge coins from your operations or roll commendations, and a landing called off is not counted as a fight.', 'The capital is fought in its city blocks, and the colonies of the eastern front are jungle: both had only been seen in the ground fight on its own.', 'Coming next: your posts keep running between visits, and an attack on your base is fought at the base, as a wave.', 'In 0.98, base shields: dropships, artillery and Leapers come from above, and a Shield Generator throws a dome that turns them away.', 'In 0.97, defensive waves: a raid comes as a wave in 3D, and your troopers and turrets fight it at the wall.', 'In 0.96, walls finished: taller and stronger on a foundation, walkways, lamps, banners, searchlights, and towers and turrets mounted on the wall.', 'In 0.95: contact shadows in the base, as in the ground fight, and its Blender pieces and people lit by what they are made of.', 'In 0.94.1: the jungle trees have their leaves: a full, deep green crown made from the leaves of the photoscan itself, where before the scan stood bare as a dead tree.', 'Through the infrared sights the crowns are cool, so the enemy shows hot through the gaps. Same frame rate.', 'In 0.94, water in the ground fight: rivers and lakes are real water: see-through in the shallows, darker as they deepen, rippling, with the sky in them.', 'A frozen river in the snow is ice, not a dark band: pale by the bank, bluer where it is thick.', 'The fog of war and the night lie on the water as on the land; through the infrared sights water is cold.', 'In 0.93: contact shadows in the ground fight, and troopers, vehicles and props lit by the real sky, each surface as what it is made of.', 'Fixed in 0.93.1: the scanned rocks that drew black show their own stone again.', 'Contact shadows in the ground fight: the ground darkens under the boots of a trooper, round the foot of a rock or a building, under a vehicle and in the folds of a plant, where the light of the sky cannot get in.', 'Troopers, the enemy, vehicles and everything that stands on the land are now lit by the real sky, as the photoscans already were.', 'Each surface takes the light as what it is made of: cloth stays dull, paint has a satin sheen with bare metal where it is chipped, chitin is glossy, glass is smooth.', 'Night still darkens them all, lamps and torches still light them, and the infrared sights still show bodies white-hot.', 'Still 30 to 144 frames a second; on the low setting the contact shadows are off. ?ao=0 turns them off to compare.', 'Before that: clean fog with one smooth land, scanned ground without repeats, photoscanned trees, rocks and ground cover, light from a real sky.'] };
+const NEWS = { title: 'A round of fixes', lines: ['A quick game no longer shows up on the main menu as your Galactic Campaign, ready to continue, and a campaign you deleted stays deleted.', 'Losing a ground fight in the campaign no longer deletes the Orbital Fury operation you are playing on its own.', 'Closing the browser in the middle of a battle can no longer pay you a round of income twice.', 'In the war: a station or base lost with its system no longer comes back whole when you retake it, a new war starts without the last war posts, the war ends when the board sacks you, and a ground fight lost no longer takes the system.', 'At the base: demolishing a Motor Pool mid-delivery no longer starves a building for good, Head Office calls take from the stores only, the Missile Silo meets a wave with a warhead, a Shield Generator switched off mid-wave drops its dome, and the HQ can be repaired.', 'At the station: demolishing a part with someone in it no longer leaves a freighter docked or a fault unmended for good, and a full fire-support platform reaches full readiness.', 'On the ground: the last payment toward a Classified item buys it, a retried mission keeps its objective, and leaving a campaign fight after the drop counts as retiring it.', 'In 0.98.1: a ground fight won beats the cards, and the jungle and the city come up in the campaign.', 'Coming next: your posts keep running between visits, and an attack on your base is fought at the base, as a wave.', 'In 0.98, base shields: dropships, artillery and Leapers come from above, and a Shield Generator throws a dome that turns them away.', 'In 0.97, defensive waves: a raid comes as a wave in 3D, and your troopers and turrets fight it at the wall.', 'In 0.96, walls finished: taller and stronger on a foundation, walkways, lamps, banners, searchlights, and towers and turrets mounted on the wall.', 'In 0.95: contact shadows in the base, as in the ground fight, and its Blender pieces and people lit by what they are made of.', 'In 0.94.1: the jungle trees have their leaves: a full, deep green crown made from the leaves of the photoscan itself, where before the scan stood bare as a dead tree.', 'Through the infrared sights the crowns are cool, so the enemy shows hot through the gaps. Same frame rate.', 'In 0.94, water in the ground fight: rivers and lakes are real water: see-through in the shallows, darker as they deepen, rippling, with the sky in them.', 'A frozen river in the snow is ice, not a dark band: pale by the bank, bluer where it is thick.', 'The fog of war and the night lie on the water as on the land; through the infrared sights water is cold.', 'In 0.93: contact shadows in the ground fight, and troopers, vehicles and props lit by the real sky, each surface as what it is made of.', 'Fixed in 0.93.1: the scanned rocks that drew black show their own stone again.', 'Contact shadows in the ground fight: the ground darkens under the boots of a trooper, round the foot of a rock or a building, under a vehicle and in the folds of a plant, where the light of the sky cannot get in.', 'Troopers, the enemy, vehicles and everything that stands on the land are now lit by the real sky, as the photoscans already were.', 'Each surface takes the light as what it is made of: cloth stays dull, paint has a satin sheen with bare metal where it is chipped, chitin is glossy, glass is smooth.', 'Night still darkens them all, lamps and torches still light them, and the infrared sights still show bodies white-hot.', 'Still 30 to 144 frames a second; on the low setting the contact shadows are off. ?ao=0 turns them off to compare.', 'Before that: clean fog with one smooth land, scanned ground without repeats, photoscanned trees, rocks and ground cover, light from a real sky.'] };
 // (GC 0.73) what is done with the mouse and Esc (fixed); every key below them can be changed (js/core/keys-ui.js)
 const KEYS = {
   war: [['Click a system', 'Select it; click another to send a fleet'], ['Drag, mouse wheel', 'Move and zoom the map'], ['END ROUND', 'Play out the round'], ['Esc', 'The menu']],
@@ -357,6 +369,7 @@ function liveryChanged() {
 }
 function toTitle() {
   state = 'title'; mode = null; solo = null; soloCamp = null; tutorial = false; playGame = null; War.show(false); show('s-title');
+  camp = null;     // (GC 0.98.2) it was kept in memory for good, and written back over whatever was in that save
   barCrest();
   $('t-ver').textContent = `PROTOTYPE ${VERSION} · AN ORIGINAL SETTING · NOT AFFILIATED WITH ANY STUDIO`;
   drawTitle();
@@ -376,7 +389,7 @@ $('t-page').onclick = (e) => {
   if (d.act === 'war-continue') warContinue();
   else if (d.act === 'war-new') warNew();
   else if (d.act === 'news') { War.modal(`<h2>Update ${VERSION}</h2><p>${esc(NEWS.title)}.</p><ul class="nws">${NEWS.lines.map((x) => `<li>${esc(x)}</li>`).join('')}</ul><button class="plate btn go" data-x="close">CLOSE</button>`); $('modal').querySelector('[data-x=close]').onclick = () => { $('modal').hidden = true; audio.click(); }; }
-  else if (d.act === 'jump') { const l = read(LAST, null); if (l && GAMES[l.g]) playSlot(l.g, l.n); else setTab('play'); }
+  else if (d.act === 'jump') { const l = read(LAST, null); if (l && GAMES[l.g] && slotInfo(l.g, l.n)) playSlot(l.g, l.n); else { setTab('play'); if (l && GAMES[l.g]) { playGame = l.g; drawTitle(); } } }     // (GC 0.98.2)
   else if (d.act === 'credits') credits();
   else if (d.act === 'tut') { if (g === 'war') how(); else if (g === 'fury') enterFury(true); else soloGo(g, false, true); }
   else if (d.act === 'del') confirmBox(`Delete save ${n + 1} of ${GAMES[g].name}?`, 'It cannot be brought back.', 'DELETE IT', () => { delSlot(g, n); if (!hasSave(g)) playGame = null; drawTitle(); });
@@ -495,6 +508,7 @@ $('f-go').onclick = () => {
   if (foundFor !== 'war') return enterSolo(foundFor, JSON.parse(JSON.stringify(me)));
   app.endCampaignQuiet();
   camp = { v: 2, faction: JSON.parse(JSON.stringify(me)), war: null, kit: newKit(), wallet: newWallet(), sites: {}, stats: { ground: 0, groundWon: 0 }, at: Date.now() };
+  write(LAST, { g: 'war', n: slots().cur.war });
   camp.wallet.bal += upgrade('chest');     // (0.69) the STORE's war chest
   // (0.39) no asking whether to play a tutorial: the coach's hints are on or off (Settings), and a first war with them on is
   // the opening they were written for
@@ -545,7 +559,7 @@ async function enterTheatre(kind, args, alone = false) {
 // Back to the war room. `out` is what the theatre reports: { win, left } from the ground; { level } from a station or a base.
 function leaveTheatre(out = {}) {
   const kind = state, args = frameUi.args; if (!mode) return;
-  if (solo && !tutorial) soloNote(out);
+  if (solo) soloNote(out);
   try { mode.leave(); } catch (err) { console.error(err); }
   mode = null; clearInterval(frameUi._wt); frameUi.war(null);
   if (solo) return toTitle();     // (0.39) a post on its own answers to no war: back to the main menu
@@ -566,7 +580,7 @@ function leaveTheatre(out = {}) {
 
 // (0.39) a line about the post played on its own, for its card on the main menu
 function soloNote(out) {
-  if (!solo || !mode) return; let r = out; try { if (r == null || r.level == null) r = mode.report ? mode.report() : {}; } catch { r = {}; }
+  if (!solo || !mode || tutorial) return; let r = out; try { if (r == null || r.level == null) r = mode.report ? mode.report() : {}; } catch { r = {}; }
   const m = read(SOLO_META, {}) || {}; m[solo] = { name: $('th-where').textContent || '', home: soloHome || '', charter: r.charter || '', tier: r.tier || '', troops: r.troops || 0, profit: !!r.profit, at: Date.now() }; write(SOLO_META, m);
 }
 // ---------------------------------------------------------------- the frame every theatre shares
@@ -709,7 +723,7 @@ function loop(ms) {
     // (0.72: the title's backdrop is the live war room, js/core/warroom.js, on its own clock while the menu shows)
     if (state === 'war') War.frame(ms);
     else if (mode) mode.frame(frameUi.paused ? 0 : dt * frameUi.speed, now, dt);
-  } catch (err) { if (!loop.said) { loop.said = true; console.error(err); app.toast('Something went wrong on this screen: ' + err.message, 6000); } }
+  } catch (err) { const n = Date.now(); if (n - (loop.at || 0) > 1000) console.error(err); if (n - (loop.said || 0) > 30000) { loop.said = n; app.toast('Something went wrong on this screen: ' + err.message, 6000); } loop.at = n; }     // (GC 0.98.2)
 }
 void GC;
 toTitle();

@@ -342,6 +342,8 @@ export class Sim {
   }
   removeLine(x, z) {
     const s = nearestSeg(this.net, x, z); if (!s) return null;
+    { const nd = (id) => this.net.nodes.find((n) => n.id === id), a = nd(s.a), e = nd(s.b), on = new Set(); if (a && e) for (const [tx, tz] of lineTiles(this.N, a.x, a.z, e.x, e.z, s.w)) on.add(tz * this.N + tx);     // (GC 0.98.2) it was left standing on bare ground
+      const m = this.b.find((b) => this.mounted(b) && on.has(b.z * this.N + b.x)); if (m) { this.why = `Take the ${B[m.type].name} down first: it stands on this wall`; return null; } }
     this.earn('refund', Math.floor(Math.ceil(segLen(this.net, s)) * this.linePrice(s.k) / 2));
     removeSeg(this.net, s.id); this.rebuildNet(); return s;
   }
@@ -506,12 +508,14 @@ export class Sim {
   }
   demolish(id) {
     const b = this.byId(id); if (!b || B[b.type].fixed) return false;
-    if (b.type === 'slab') { const on = this.onSlab(b); if (on.length) return { ok: false, why: `Clear it first: the ${B[on[0].type].name}${on.length > 1 ? ` and ${on.length - 1} more stand` : ' stands'} on it` }; }     // (GC 0.87)
+    if (b.type === 'slab') { for (let j = 0; j < b.d; j++) for (let i = 0; i < b.w; i++) { const t = (b.z + j) * this.N + b.x + i; if (this.walls?.[t] === 1) return { ok: false, why: 'Clear it first: a wall stands on it' }; }     // (GC 0.98.2) the wall lost its foundation and its strength
+      const on = this.onSlab(b); if (on.length) return { ok: false, why: `Clear it first: the ${B[on[0].type].name}${on.length > 1 ? ` and ${on.length - 1} more stand` : ' stands'} on it` }; }     // (GC 0.87)
     else for (let j = 0; j < b.d; j++) for (let i = 0; i < b.w; i++) this.occ[(b.z + j) * this.N + b.x + i] = 0;
     this.b = this.b.filter(o => o !== b);
     this.earn('refund', Math.round((b.cost ?? B[b.type].cost) * (b.done ? C.REFUND : 1)));
     for (const t of this.troops) { if (t.job === id) { t.job = null; if (t.state === 'job') t.state = 'idle'; } if (t.at === id) t.at = null; }
     for (const v of this.veh) if (v.job && (v.job.src === id || v.job.dst === id)) this.dropJob(v);
+    for (const v of this.veh) if (v.home === id && v.job) this.dropJob(v);     // (GC 0.98.2) the building it was bringing to starved for good
     this.veh = this.veh.filter(v => v.home !== id);
     if (this.cleaning === id) this.cleaning = null;
     this.events.push({ t: 'removed', id }); this.roadsV++;
@@ -1407,7 +1411,7 @@ export class Sim {
     const built = this.b.filter(b => b.done), bill = Math.round(built.reduce((a, b) => a + this.upkeepOf(b), 0));
     let unpaid = 0;
     const wear = b => this.wearOf(b);
-    for (const b of built) { if ((b.unpaid || 0) >= 4) { b.cond = Math.max(5, b.cond - C.UNPAID); unpaid++; } else b.cond = Math.min(100, b.cond + C.MAINT - wear(b)); b.unpaid = 0; }
+    for (const b of built) { if ((b.unpaid || 0) >= 4) { b.cond = Math.max(5, b.cond - C.UNPAID); unpaid++; } else b.cond = Math.max(0, Math.min(100, b.cond + C.MAINT - wear(b))); b.unpaid = 0; }
     this.payLoans();
     const place = ['1st', '2nd', '3rd', '4th'][rank];
     this.say('base', `Day ${this.week} closes. ${this.faction.name} ranks ${place} of 4: allocation ${amt} supplies. Upkeep ${bill}.`);
@@ -1550,7 +1554,7 @@ export class Sim {
   have(g) { return g === 'supplies' ? this.supplies : g === 'credits' ? this.credits : this.stored(g) + this.onPad(g); }
   take(g, n) {   // out of the depots and off the pads, wherever it is
     if (g === 'supplies') { this.spend('calls', n); return; } if (g === 'credits') { this.spend('calls', 0, n); return; }
-    for (const b of this.b) { if (n <= 0) break; const k = Math.min(n, b.stock[g] || 0); b.stock[g] -= k; n -= k; }
+    for (const b of this.b) { if (n <= 0) break; if (!this.storeCap(b, g) && !B[b.type].pad) continue; const k = Math.min(n, (b.stock && b.stock[g]) || 0); if (k > 0) { b.stock[g] -= k; n -= k; } }     // (GC 0.98.2)
   }
   callDay() {
     const day = this.time.day;
@@ -1637,7 +1641,7 @@ export class Sim {
     if (s.v < 13) this.slabsFromZones();     // (GC 0.87) a save from before foundations: a slab under what stood in its zones
     this.roadsV = 1;
     this.adjacency(); this.recalc(); this.tick(); this.marketInit();
-    if (!this.orders.length) this.newOrder();
+    this.orders ||= [];     // (GC 0.98.2) no new order on loading: the week makes them
     if (!this.supplyPlan || !SUPPLY_MODES[this.supplyPlan.mode]) this.supplyPlan = { mode: 'needs', cap: 0.5 };   // (GC 0.58) saves from before the supply order
     if (this.raid?.live) { delete this.raid.live; this.raidResolve(); }     // (GC 0.97) saved in the middle of a wave: settled as a raid was
   }

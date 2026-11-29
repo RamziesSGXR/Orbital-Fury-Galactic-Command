@@ -28,7 +28,7 @@ export const STEPS = [
     help: 'PICK IT UP FOR ME', do: (g, ui) => { const f = scout(g); ui.fleet = f.id; ui.sel = f.at; },
     text: () => 'Pick a fleet up: <b>tap the ringed system</b> on the eastern front.' },
   { shut: true, hint: outward, skipIf: g => !scout(g) || outward(g) == null, done: (g, ui) => !!ui.pend || g.round >= 2,
-    help: 'CHOOSE IT FOR ME', do: (g, ui) => { ui.pend = { type: 'move', pid: outward(g) }; ui.sel = ui.pend.pid; },
+    help: 'CHOOSE IT FOR ME', do: (g, ui) => { const f = scout(g); if (f) ui.fleet = f.id; ui.pend = { type: 'move', pid: outward(g) }; ui.sel = ui.pend.pid; },     // (GC 0.98.2) the fleet too, if the step before was skipped
     text: () => 'Every ring is somewhere it can go. <b>Cyan</b> is a system of yours: the fleet moves there to defend it. <b>Amber</b> will be an enemy system: the fleet attacks it. Tap the pulsing system to send the fleet <b>outward</b>.' },
   { shut: true, hi: '[data-a=confirm]', skipIf: (g, ui) => !ui.pend, done: g => g.round >= 2,
     text: () => 'Nothing happens until you confirm. Moving a fleet is <b>your one decision</b> for this turn. Press <b>MOVE</b>.' },

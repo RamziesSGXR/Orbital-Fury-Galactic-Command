@@ -42,7 +42,7 @@ export function installLedger(Station) {
       const gross = -sum(up), top = up.slice(0, 7), rest = up.slice(7);
       outs.push(...top);
       if (rest.length) outs.push({ label: `Everything else (${rest.reduce((s, x) => s + x.n, 0)} parts and rooms)`, v: sum(rest) });
-      if (mul > 1) outs[outs.length - 1].note = 'includes preventive maintenance, +20%';
+      if (mul > 1 && outs.length) outs[outs.length - 1].note = 'includes preventive maintenance, +20%';
       if (this.food > 0 && gross > 0) outs.push({ label: 'Food grown aboard', v: Math.min(this.food, gross), note: 'comes off the upkeep' });
       if (this.wages()) outs.push({ label: 'Free medical care', v: -this.wages() });
       const income = sum(ins), spend = sum(outs), net = income + spend;

@@ -291,7 +291,7 @@ function actbar() {
   const fr = front(), p = g.P[ui.sel], f = myFleet(), lock = busy() || !g.ready();
   let h = '';
   if (g.phase === 'over' || lock) h = '<div class="arow"></div>';
-  else if (ui.pend) {
+  else if (ui.pend && f) {     // (GC 0.98.2) no fleet picked up: no move to show (it threw)
     const q = g.P[ui.pend.pid], n = ui.half ? Math.ceil(f.ships / 2) : f.ships, atk = ui.pend.type === 'atk', [w, cl] = odds(n * HP, g.strength(q.id));
     h = `<div class="arow"><span class="grow"><b class="${atk ? 'am' : 'cy'}">${esc(q.name.toUpperCase())}</b> <span class="sm2">${atk ? `${n * HP} vs ${g.strength(q.id)} <b class="${cl}">${w}</b>` : `${g.strength(q.id)} → ${g.strength(q.id) + n * HP}`}</span></span><button class="plate btn sm" data-a="pcancel">CANCEL</button></div>
       <button class="plate btn go" data-a="confirm">${atk ? 'ATTACK' : 'MOVE'} · ${ships(n)}</button>`;

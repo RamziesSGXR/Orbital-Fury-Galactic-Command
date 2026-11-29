@@ -96,7 +96,7 @@ export function makeOffices(o, h) {
       const inc = all.filter((q) => q[1] >= 0.5).sort((a, b) => b[1] - a[1]).slice(0, 3), out = all.filter((q) => q[1] <= -0.5).sort((a, b) => a[1] - b[1]).slice(0, 3), topv = Math.max(1, ...all.map((q) => Math.abs(q[1])));
       x += sec('BIGGEST IN') + inc.map(([k, v, u]) => meter(esc((h.CAT[k] || k).toUpperCase()), `+${fmt(v)} ${u}`, v / topv, 'g', { vc: 'up' })).join('')
         + sec('BIGGEST OUT') + out.map(([k, v, u]) => meter(esc((h.CAT[k] || k).toUpperCase()), `−${fmt(-v)} ${u}`, -v / topv, 'r', { vc: 'down' })).join('');
-      const rows = s.table(), S = C.STAGES[s.stage || 0], rank = s.ranking(), alloc = (i) => Math.round(C.ALLOC.base * C.ALLOC.mult[Math.min(i, C.ALLOC.mult.length - 1)] * (1 + (S.alloc || 0)));
+      const rows = s.table(), S = C.STAGES[s.stage || 0], rank = rows.findIndex((q) => q.me), alloc = (i) => Math.round(C.ALLOC.base * C.ALLOC.mult[Math.min(i, C.ALLOC.mult.length - 1)] * (1 + (S.alloc || 0)));
       x += sec(`ALLOCATION · ${['1ST', '2ND', '3RD', '4TH', '5TH'][rank]} · ${fmt(alloc(rank))} A DAY`, 'Paid each day by rank among the outfits; rank is the three standings added up. Each standing drifts back toward ' + C.STAND.rest + ' every day; a commitment buys it every watch.')
         + `<div class="oc-ranks">${rows.map((q, i) => `<span class="${q.me ? 'me' : ''}" title="${esc(q.name)}">${i + 1} ${logo(q.logo)} ${s.total(q.stand)}</span>`).join('')}</div>`;
       for (const m of MKEYS) {

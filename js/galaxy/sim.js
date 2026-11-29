@@ -311,9 +311,10 @@ export class Game {
   }
   _endRound() {
     const r = this.res, inc = this.income();
-    const cap = this.resMax(); for (const k in inc) r[k] = clamp(r[k] + inc[k], 0, cap);
+    const cap = this.resMax(); for (const k in inc) r[k] = Math.max(0, Math.min(Math.max(cap, r[k]), r[k] + inc[k]));     // (GC 0.98.2) over the cap is kept, not cut
     if (this.round % C.link.shipEvery === 0) { const fl = this.fedLinked(); for (const p of this.P) if (p.owner === 'fed' && (p.base || 0) >= C.link.shipAt && fl.has(p.id)) this._put('fed', p.id, 1); }
-    this._campRound(); this._posts(); this._ratRound(); this._fleetRound(); this._marketRound();
+    this._campRound(); this._posts(); this._ratRound(); if (this.over) return;     // (GC 0.98.2) sacked: the war ends here
+    this._fleetRound(); this._marketRound();
     for (const f of this.fleets) f.moved = false;
     for (const p of this.P) { p.built = false; if (p.dmg) p.dmg = Math.max(0, p.dmg - C.battle.repair); }
     this.capHit = [];
@@ -423,13 +424,13 @@ export class Game {
     const you = b.you, foe = b.foe, lines = [];
     let yc = i != null && you.hand[i] ? you.hand.splice(i, 1)[0] : null, fc = this._foePick(b);
     // propaganda against propaganda: the stronger takes the other's card and cancels it
-    const Y = yc && C.bcards[yc], Fc = fc && C.bcards[fc];
+    for (const [id, owner] of [[yc, 'fed'], [fc, b.f]]) { if (id && C.bcards[id].kind === 'truth') { const t = this.truth[owner], k = t.indexOf(id); if (k >= 0) t.splice(k, 1); } }   // propaganda is used up (GC 0.98.2: before the clash)
+    const Y = yc && C.bcards[yc], Fc = fc && C.bcards[fc], take = (side, id) => { if (this.truth[side].length < C.truthMax) this.truth[side].push(id); };
     if (Y && Fc && Y.kind === 'truth' && Fc.kind === 'truth') {
-      if (Y.power > Fc.power) { lines.push(`Your ${Y.name} drowns out ${Fc.name}. You take the card.`); this.truth.fed.push(fc); fc = null; }
-      else if (Fc.power > Y.power) { lines.push(`${Fc.name} drowns out your ${Y.name}. ${N.factions[b.f]} takes the card.`); this.truth[b.f].push(yc); yc = null; }
+      if (Y.power > Fc.power) { lines.push(`Your ${Y.name} drowns out ${Fc.name}. You take the card.`); take('fed', fc); fc = null; }
+      else if (Fc.power > Y.power) { lines.push(`${Fc.name} drowns out your ${Y.name}. ${N.factions[b.f]} takes the card.`); take(b.f, yc); yc = null; }
       else { lines.push(`${Y.name} and ${Fc.name} cancel each other out.`); yc = fc = null; }
     }
-    for (const [id, owner] of [[yc, 'fed'], [fc, b.f]]) { if (id && C.bcards[id].kind === 'truth') { const t = this.truth[owner], k = t.indexOf(id); if (k >= 0) t.splice(k, 1); } }   // propaganda is used up
     const a = yc ? C.bcards[yc] : {}, e = fc ? C.bcards[fc] : {};
     if (a.heal) you.hp = Math.min(you.max, you.hp + a.heal);
     if (e.heal) foe.hp = Math.min(foe.max, foe.hp + e.heal);
@@ -677,6 +678,7 @@ export class Game {
     b.done = true; b.ground = true; b.round = Math.max(1, b.round);
     b.win = b.foe.hp <= 0 ? true : b.you.hp <= 0 ? false : null;
     if (win && b.win === false) { b.win = null; b.you.hp = 1; }      // a ground you won is never the round you are thrown off it
+    if (!win && b.win === true) { b.win = null; b.foe.hp = Math.max(1, b.foe.hp); }     // (GC 0.98.2) nor is a ground you lost the round you take it (it was, 95 times in 100)
     b.lines = [win ? `The ground action is won: ${deal} damage done, ${take} taken.` : `The ground action is lost: ${take} damage taken, ${deal} done.`];
     this._settle(b);
     b.gains = {}; for (const k of ['fuel', 'ammo', 'tech', 'army']) { const d = Math.round((this.res[k] - was[k]) * 10) / 10; if (d) b.gains[k] = d; } { const d = Math.round(this.rat - was.rat); if (d) b.gains.rat = d; }
@@ -747,7 +749,7 @@ export class Game {
   // Fleets of one side that end up in the same system become one fleet.
   _tidy() {
     const at = new Map();
-    for (const x of [...this.fleets]) { const k = x.owner + ':' + x.at, a = at.get(k); if (a) { a.ships += x.ships; a.moved = a.moved || x.moved; this._drop(x); } else at.set(k, x); }
+    for (const x of [...this.fleets]) { const k = x.owner + ':' + x.at, a = at.get(k); if (a) { if (a.owner === 'fed') this._blend(a, x.ships, x); a.ships += x.ships; a.moved = a.moved || x.moved; this._drop(x); }     /* (GC 0.98.2) wear and makeup blended */ else at.set(k, x); }
   }
 
   _kill(f) {

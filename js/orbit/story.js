@@ -27,7 +27,7 @@ const DILEMMAS = [
       { label: 'LET IT PASS', fx: { security: -8 }, unrest: 3, note: ['Kept selling, with the Commander\'s blind eye.', 'Was told to let it pass.'], say: ['security', 'Understood. We will not search the habs.'] },
     ] },
   { id: 'checkpoint',
-    need: (st) => st.staff.officer && st.staff.hauler && st.stats.ships > 4 ? { a: st.someone('hauler'), b: st.someone('officer'), p: st.berths('freighter')[0] } : null,
+    need: (st) => st.staff.officer && st.staff.hauler && st.stats.ships > 4 && st.berths('freighter').length ? { a: st.someone('hauler'), b: st.someone('officer'), p: st.berths('freighter')[0] } : null,
     text: (c, st) => `Hauler ${c.a.name} shoved Officer ${c.b.name} at the ${st.name(c.p)} checkpoint, after a third search this shift. Both want you to rule on it.`,
     opts: [
       { label: 'BACK SECURITY', fx: { security: 10, supply: -10 }, note: ['Was written up after the checkpoint row.', 'Was backed by the Commander after the checkpoint row.'], say: ['security', 'The search stands. Thank you, Commander.'] },
@@ -444,6 +444,9 @@ export function installStory(Station) {
     for (const [k, x] of Object.entries(data)) if (k !== 'v' && k !== 'rng') st[k] = dec(x);
     st.rng = new RNG(1); st.rng.s = data.rng; st.events = [];
     st._refresh();
+    // (GC 0.98.2) a save stuck by a part demolished under someone (before the fix): let the fault and the freighter go
+    for (const p of st.parts.values()) if (p.fixer && !st.agents.some((a) => a.id === p.fixer && a.task === 'fix' && a.target === p.id)) p.fixer = 0;
+    for (const s of st.ships) if (s.reserved) s.reserved = st.agents.filter((a) => a.task === 'pick' && a.ship === s.id).length;
     return st;
   };
   void v; void q;

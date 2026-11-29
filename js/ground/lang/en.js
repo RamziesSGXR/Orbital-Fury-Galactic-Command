@@ -454,7 +454,7 @@ export default {
   'names.updated': 'SQUAD NAMES UPDATED',
 
   // ---------- debrief ----------
-  'out.victory': 'VICTORY', 'out.defeat': 'DEFEAT', 'out.timeout': 'TIME UP', 'out.retired': 'RETIRED',
+  'out.victory': 'VICTORY', 'out.defeat': 'DEFEAT', 'out.timeout': 'TIME UP', 'out.retired': 'RETIRED', 'out.glassed': 'THE BASE FELL',
   'deb.why.victory': 'Objective done and the squad got out. On to the next one.',
   'deb.why.defeat': 'The squad ran out of lives before the main objective was done. Mission failed.',
   'deb.why.timeout': 'Time ran out before the main objective was done. Mission failed.',
@@ -747,6 +747,7 @@ export default {
   'msg.end.defeat': 'SQUAD LOST. MISSION FAILED',
   'msg.end.retired': 'MISSION RETIRED',
   'msg.end.timeout': 'TIME EXPIRED',
+  'msg.end.glassed': 'THE BASE HAS FALLEN',     // (GC 0.98.2) the tutorial's and the training ground's end: the key showed
   'tod.dawn': 'DAWN', 'tod.day': 'DAY', 'tod.dusk': 'DUSK', 'tod.night': 'NIGHT',
   // ---------- factions, enemies, biomes, directions ----------
   'fac.bugs': 'MOLT', 'fac.bots': 'FOUNDRY', 'fac.lizards': 'TALON',

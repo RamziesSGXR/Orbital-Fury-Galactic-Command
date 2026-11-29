@@ -103,6 +103,7 @@ export class View {
   }
 
   setStation(st) {
+    this._obSig = null;     // (GC 0.98.2) another station's berths and obstacles were kept when the part ids matched
     for (const o of this.partObjs.values()) this.scene.remove(o);
     for (const o of this.roomObjs.values()) this.scene.remove(o.group);
     for (const o of this.shipObjs.values()) this.scene.remove(o);
