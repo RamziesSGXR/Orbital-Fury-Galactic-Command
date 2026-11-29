@@ -1,6 +1,6 @@
 # Orbital Fury: Galactic Command
 
-**Prototype 0.98.** One war, run from four posts, in one game.
+**Prototype 0.98.1.** One war, run from four posts, in one game.
 
 You found a command (a name, a livery: emblem and colours) and hold the centre of the galaxy against three enemies. Everything in
 the war is yours to run, and each part changes the others:
@@ -21,6 +21,24 @@ game into your user folder (no admin needed) and puts **Galactic Command** on th
 double-click **PLAY.bat** in the unzipped folder to play without installing. Either opens the game full screen in its own
 Microsoft Edge window, served from your own computer only (nothing goes online); closing the window stops it. Touch screens
 work: tap, drag and pinch. `INSTALL.bat -Remove` takes it away again.
+
+## What's new in 0.98.1: the games, fairer together
+
+The first step of the new direction (docs/DIRECTION.md, "How the games fit together"): each game is a game of its own, and
+the campaign plays all three together, after the model of Star Wars: Empire at War. Every game was checked against its
+rules; these are the places where the joins worked against the player.
+
+- **A ground fight won beats the cards.** It does 0.9 of a full engagement to the fleet overhead and up to 0.6 more for
+  the share of the squad still standing, so a clean win is a full engagement and half again (it had been 0.7, less than
+  leaving it to the cards). The war's bot, playing everything, now wins in 80 rounds instead of 88.
+- **A starting post opened and left at once keeps paying.** A post that has not run long enough to tell (a base before its
+  first day closes, a station before a minute) keeps the profit the map had.
+- **A post played alone answers to no war.** It no longer picks up the last campaign's founding grants or its "gives the
+  war" strip, and a new base or station alone is a new site each time (`?seed=` keeps the old one, for the checks).
+- **Campaign fights are one mission.** They no longer spend the operation's challenge coins or roll commendations and
+  offers, and a landing called off is not counted as a fight.
+- **More of the ground fight's worlds in the campaign.** The capital is fought in its city blocks, and the colonies of the
+  eastern front, the Molt's biomass worlds, are jungle.
 
 ## What's new in 0.98: base shields, and attacks from above
 

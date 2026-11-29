@@ -1,5 +1,5 @@
 // Every number and every name in the game lives here, so the prototype can be retuned or renamed in one place.
-export const VERSION = '0.98';
+export const VERSION = '0.98.1';
 
 export const C = {
   names: {
@@ -232,9 +232,11 @@ export const C = {
     ],
   },
   battle: { hand: 3, maxRounds: 12, engage: 3, press: { fuel: 3, rounds: 2 }, repair: 1 },
-  // A battle fought on the ground is one hard engagement, not the whole war for the system: winning it does the damage of a
-  // full engagement and half again, and spares your own side by how many lives were left.
-  groundWin: { deal: 0.7, take: 0.9 }, groundLoss: { deal: 0.3, take: 1.2 },
+  // A battle fought on the ground is one hard engagement, not the whole war for the system. (GC 0.98.1) Played well it does
+  // more than the cards would: a win does `deal` of a full engagement and `left` more for the share of the squad still
+  // standing (a flawless one a full engagement and half again), and spares your own side by how many lives were left.
+  // (0.11.0 had cut it to 0.7, below the cards, so skipping the ground beat playing it.)
+  groundWin: { deal: 0.9, left: 0.6, take: 0.9 }, groundLoss: { deal: 0.3, left: 0, take: 1.2 },
   // The kinds of ground mission: what you are sent to do when you attack a system, and when you defend one.
   groundObj: { atk: ['fortress', 'nuke'], def: ['evac', 'vip'] },
   bcards: {
@@ -315,7 +317,10 @@ export const C = {
     depthPer: 3, holdPer: 30,
     // a battle fought on the ground: which enemy and ground it is, and how hard, from the odds on the map
     foe: { molt: 'bugs', foundry: 'bots', talon: 'lizards' },
-    biome: { refinery: 'desert', forge: 'moon', colony: 'grass', fortress: 'ice', barren: 'moon', capital: 'grass' },
+    // (GC 0.98.1) the capital is fought in its city blocks, and the colonies of the east (the biomass worlds the Molt come
+    // for) are jungle: both had only ever been seen in the ground fight played alone
+    biome: { refinery: 'desert', forge: 'moon', colony: 'grass', fortress: 'ice', barren: 'moon', capital: 'city' },
+    biomeOn: { colony: { molt: 'jungle' } },      // a world type on one enemy's front: the ground there instead
     level: { min: 1, max: 8 } },        // Employment: the priority front defends better, pays more, and builds ships for 1 less fuel
 };
 // The three enemies, in the order their fronts are played.

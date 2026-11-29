@@ -18,11 +18,12 @@ const mode = {
     mode.off = false;
     const b = a.battle, sys = a.system, g = app.camp, kw = sys.worlds[sys.key], atk = b.kind === 'atk';
     const seed = hash(sys.id + 1, (g.war && g.war.seed) || 1, (a.round || 1) * 3 + (atk ? 1 : 2));
-    const objs = GC.groundObj[atk ? 'atk' : 'def'];
+    const objs = GC.groundObj[atk ? 'atk' : 'def'], fr = GC.fronts[sys.front], on = GC.link.biomeOn && GC.link.biomeOn[kw.type];
+    const biome = (on && fr && on[fr.f]) || GC.link.biome[kw.type] || 'grass';     // (GC 0.98.1) the jungle on the east's colonies
     credits0 = g.wallet.bal; snap = JSON.stringify({ kit: g.kit, wallet: g.wallet });
     window.gcGround = {
       kit: g.kit, wallet: g.wallet, tier: app.armouryTier(), hints: app.settings.hints, level: a.level || 1, support: a.support || null, livery: app.faction,
-      faction: GC.link.foe[b.f] || 'bugs', biome: GC.link.biome[kw.type] || 'grass', seed, obj: a.post ? 'evac' : objs[seed % objs.length], post: a.post || null,     // a post under attack is always its defence and evacuation
+      faction: GC.link.foe[b.f] || 'bugs', biome, seed, obj: a.post ? 'evac' : objs[seed % objs.length], post: a.post || null,     // a post under attack is always its defence and evacuation
       op: a.post ? `Evacuate ${a.system.name}` : `Operation ${kw.name}`, side: atk ? 'atk' : 'def', place: kw.name,     // (0.79: who holds the ground, for the briefing)
       callsign: (app.faction.name || '').toUpperCase().replace(/[^\w \-.]/g, '').slice(0, 16),
       // (0.29) for the debrief: what this result will bring the war, before it is handed over

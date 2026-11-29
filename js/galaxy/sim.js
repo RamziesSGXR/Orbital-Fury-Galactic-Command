@@ -651,9 +651,15 @@ export class Game {
     if (live) { rat += this._aired(win, left, res); if (res) out.notes.push(`Overnights: ${Math.round(this.audience(res, win, left) * 100)}% of sets tuned in.`); } else out.notes.push('Not aired: one ground fight a round goes out live.');
     if (rat) out.chips.push({ k: 'RATINGS', v: rat, pct: true });
     if (live && flawless) out.notes.push(`A flawless action, live: the footage shows ${N.factions[b.f]}'s plan.`);
-    const K = win ? C.groundWin : C.groundLoss, n = C.battle.engage, deal = Math.ceil((b.you.fire * n + 3) * K.deal), take = Math.ceil((b.foe.fire * n + 2) * K.take * (win ? 1 - 0.7 * left : 1));
+    const { deal, take } = this._groundHits(b, win, left);
     out.notes.push(`In the battle overhead: ${deal} damage to their fleet, ${take} to yours.`);
     return out;
+  }
+  // one hard engagement: each side's fire over a full engagement, scaled by how the ground went (GC 0.98.1: the share of the
+  // squad left adds to what a win does, so a fight played well beats the cards)
+  _groundHits(b, win, left) {
+    const K = win ? C.groundWin : C.groundLoss, n = C.battle.engage;
+    return { deal: Math.ceil((b.you.fire * n + 3) * (K.deal + (K.left || 0) * left)), take: Math.ceil((b.foe.fire * n + 2) * K.take * (win ? 1 - 0.7 * left : 1)) };
   }
   battleResolve(win, left = 0.5, res = null) {
     const b = this.battle; if (!b || b.done) return false;
@@ -666,9 +672,7 @@ export class Game {
     if (this.aired !== this.round && win && left >= C.ratings.ground.flawlessAt) this.F[b.f].seen = this.round + C.plans.leakRounds;     // the footage shows more than they meant it to
     if (this.aired !== this.round && win) this.cnt.aired++;
     if (this.aired !== this.round) { this.aired = this.round; const G = C.ratings.ground; this.rate(this._aired(win, left, res), win ? 'Fight won on air' : 'Fight lost on air'); if (win && left >= G.flawlessAt) this.say('good', 'Publicity Office: a flawless action, live. The footage is everywhere.'); }
-    // one hard engagement: each side's fire over a full engagement, scaled by how the ground went
-    const K = win ? C.groundWin : C.groundLoss, n = C.battle.engage;
-    const deal = Math.ceil((b.you.fire * n + 3) * K.deal), take = Math.ceil((b.foe.fire * n + 2) * K.take * (win ? 1 - 0.7 * left : 1));
+    const { deal, take } = this._groundHits(b, win, left);
     b.foe.hp = Math.max(0, b.foe.hp - deal); b.you.hp = Math.max(win ? 1 : 0, b.you.hp - take);     // a ground you won always leaves something standing
     b.done = true; b.ground = true; b.round = Math.max(1, b.round);
     b.win = b.foe.hp <= 0 ? true : b.you.hp <= 0 ? false : null;

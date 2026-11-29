@@ -398,7 +398,7 @@ const mode = {
     args = a; mode.off = false;
     const sys = a.system, saved = app.siteLoad('orbit', sys.id);
     let loaded = null; try { loaded = saved ? Station.load(saved) : null; } catch (err) { console.error(err); }
-    st = loaded || new Station(1000 + sys.id * 37 + ((app.camp.war && app.camp.war.seed) || 0) % 1000, 'run');
+    st = loaded || new Station(1000 + sys.id * 37 + ((app.camp.war && app.camp.war.seed) || app.camp.soloSeed || 0) % 1000, 'run');
     if (!loaded && !app.tutorial) st.credits += upgrade('grant');     // (GC 0.69) the STORE's docking grant
     st.faction = stationFaction(sys); st._noAdvice = !app.settings.hints || app.tutorial; st.foe = foeOf(sys);     // (0.76) the divisions' advice, on the comms, follows HINTS
     await ensureLogo(st.faction.logo);
@@ -423,7 +423,7 @@ const mode = {
     else P.radio('office', `Welcome back, Commander. Week ${st.week()}, day ${st.dow()}.`);
   },
   store() { if (st && args) app.siteSave('orbit', args.system.id, st.save()); },
-  report() { let net = 0; try { net = st.ledger().credits.net; } catch { /* no accounts yet */ } return { air: Math.min(5, [...st.parts.values()].filter((p) => p.state !== 'building' && C.parts[p.type] && C.parts[p.type].group === 'comms').length), profit: net > 0.05, net, level: Math.min(4, st.tier + 1), tier: C.tiers[st.tier].name, cap: st.capability() }; },
+  report() { let net = 0; try { net = st.ledger().credits.net; } catch { /* no accounts yet */ } return { air: Math.min(5, [...st.parts.values()].filter((p) => p.state !== 'building' && C.parts[p.type] && C.parts[p.type].group === 'comms').length), profit: (st.t || 0) >= 60 ? net > 0.05 : null, net, level: Math.min(4, st.tier + 1), tier: C.tiers[st.tier].name, cap: st.capability() }; },
   leave() {
     mode.store(); mode.off = true; if (tut) tut.hide(); tut = null; tool = null; hot = null; hotFit = null; view.showPorts(null); view.setGhost(null, null, 0);
     if (edit) { view.editPart(null); edit = null; } person = 0; follow = 0; held.clear(); P.show(false); ui.speeds = [1, 2, 4]; $('th-sel').classList.remove('ocard'); $('th-desk').classList.remove('op-comms');

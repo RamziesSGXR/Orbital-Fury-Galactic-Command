@@ -80,7 +80,7 @@ const modes = {};          // loaded theatres, by name
 
 export const app = {
   get faction() { return asFaction(livery(), camp ? camp.faction : soloCamp ? soloCamp.faction : draft); },     // (0.66) the livery over the campaign's own
-  get camp() { return camp || soloCamp; },
+  get camp() { return solo ? soloCamp : camp || soloCamp; },     // (GC 0.98.1) a post alone answers to no war, even with a campaign loaded this session
   audio, settings, version: VERSION,
   crest(canvas) { if (!canvas) return; const g = canvas.getContext('2d'); g.clearRect(0, 0, canvas.width, canvas.height); drawLogo(g, app.faction.logo, 2, 2, canvas.width - 4); },
   keep() { if (!camp) return; const g = War.war(); if (g && g.phase === 'plan' && !g.over) camp.war = g.save(); camp.at = Date.now(); write(KEY, camp); },
@@ -184,7 +184,7 @@ const ART = {
 const TABS = [['home', 'HOME'], ['play', 'PLAY'], ['collection', 'COLLECTION'], ['career', 'CAREER'], ['store', 'STORE'], ['options', 'OPTIONS']];
 const tabName = (k) => (TABS.find((x) => x[0] === k) || [k, k === 'livery' ? 'YOUR LIVERY' : k.toUpperCase()])[1];
 let tab = 'home', optTab = 'play', playGame = null;     // playGame: the game whose saves the PLAY tab is showing
-const NEWS = { title: 'Base shields', lines: ['The enemy now comes from above: dropships and war barges land troops inside your wall, and their artillery shells the base from beyond your troopers reach. Bug Leapers vault the wall.', 'Build a Shield Generator (DEFENCE, on an Operations foundation): in a wave it throws a dome over the base round it.', 'Dropships coming at the dome are turned away to land outside the wall, shells burst on it, and Leapers bounce off.', 'Every hit drains it. It recharges from your power, and knocked down it is off for a few seconds. One dome covers part of a big base.', 'Walls stop the ground, shields the air: a good wall alone holds, a wall and a shield together break the wave.', 'In 0.97, defensive waves: a raid comes as a wave in 3D, and your troopers and turrets fight it at the wall.', 'In 0.96, walls finished: taller and stronger on a foundation, walkways, lamps, banners, searchlights, and towers and turrets mounted on the wall.', 'In 0.95: contact shadows in the base, as in the ground fight, and its Blender pieces and people lit by what they are made of.', 'In 0.94.1: the jungle trees have their leaves: a full, deep green crown made from the leaves of the photoscan itself, where before the scan stood bare as a dead tree.', 'Through the infrared sights the crowns are cool, so the enemy shows hot through the gaps. Same frame rate.', 'In 0.94, water in the ground fight: rivers and lakes are real water: see-through in the shallows, darker as they deepen, rippling, with the sky in them.', 'A frozen river in the snow is ice, not a dark band: pale by the bank, bluer where it is thick.', 'The fog of war and the night lie on the water as on the land; through the infrared sights water is cold.', 'In 0.93: contact shadows in the ground fight, and troopers, vehicles and props lit by the real sky, each surface as what it is made of.', 'Fixed in 0.93.1: the scanned rocks that drew black show their own stone again.', 'Contact shadows in the ground fight: the ground darkens under the boots of a trooper, round the foot of a rock or a building, under a vehicle and in the folds of a plant, where the light of the sky cannot get in.', 'Troopers, the enemy, vehicles and everything that stands on the land are now lit by the real sky, as the photoscans already were.', 'Each surface takes the light as what it is made of: cloth stays dull, paint has a satin sheen with bare metal where it is chipped, chitin is glossy, glass is smooth.', 'Night still darkens them all, lamps and torches still light them, and the infrared sights still show bodies white-hot.', 'Still 30 to 144 frames a second; on the low setting the contact shadows are off. ?ao=0 turns them off to compare.', 'Before that: clean fog with one smooth land, scanned ground without repeats, photoscanned trees, rocks and ground cover, light from a real sky.'] };
+const NEWS = { title: 'The games, fairer together', lines: ['A ground fight won now hurts the enemy fleet more than leaving it to the cards would: a clean win does a full engagement and half again.', 'Opening one of your first posts and leaving at once no longer stops it paying the war.', 'A base or a station played on its own is a new site each time, and no longer picks up a campaign grant or shows what it would give the war.', 'Campaign fights no longer spend challenge coins from your operations or roll commendations, and a landing called off is not counted as a fight.', 'The capital is fought in its city blocks, and the colonies of the eastern front are jungle: both had only been seen in the ground fight on its own.', 'Coming next: your posts keep running between visits, and an attack on your base is fought at the base, as a wave.', 'In 0.98, base shields: dropships, artillery and Leapers come from above, and a Shield Generator throws a dome that turns them away.', 'In 0.97, defensive waves: a raid comes as a wave in 3D, and your troopers and turrets fight it at the wall.', 'In 0.96, walls finished: taller and stronger on a foundation, walkways, lamps, banners, searchlights, and towers and turrets mounted on the wall.', 'In 0.95: contact shadows in the base, as in the ground fight, and its Blender pieces and people lit by what they are made of.', 'In 0.94.1: the jungle trees have their leaves: a full, deep green crown made from the leaves of the photoscan itself, where before the scan stood bare as a dead tree.', 'Through the infrared sights the crowns are cool, so the enemy shows hot through the gaps. Same frame rate.', 'In 0.94, water in the ground fight: rivers and lakes are real water: see-through in the shallows, darker as they deepen, rippling, with the sky in them.', 'A frozen river in the snow is ice, not a dark band: pale by the bank, bluer where it is thick.', 'The fog of war and the night lie on the water as on the land; through the infrared sights water is cold.', 'In 0.93: contact shadows in the ground fight, and troopers, vehicles and props lit by the real sky, each surface as what it is made of.', 'Fixed in 0.93.1: the scanned rocks that drew black show their own stone again.', 'Contact shadows in the ground fight: the ground darkens under the boots of a trooper, round the foot of a rock or a building, under a vehicle and in the folds of a plant, where the light of the sky cannot get in.', 'Troopers, the enemy, vehicles and everything that stands on the land are now lit by the real sky, as the photoscans already were.', 'Each surface takes the light as what it is made of: cloth stays dull, paint has a satin sheen with bare metal where it is chipped, chitin is glossy, glass is smooth.', 'Night still darkens them all, lamps and torches still light them, and the infrared sights still show bodies white-hot.', 'Still 30 to 144 frames a second; on the low setting the contact shadows are off. ?ao=0 turns them off to compare.', 'Before that: clean fog with one smooth land, scanned ground without repeats, photoscanned trees, rocks and ground cover, light from a real sky.'] };
 // (GC 0.73) what is done with the mouse and Esc (fixed); every key below them can be changed (js/core/keys-ui.js)
 const KEYS = {
   war: [['Click a system', 'Select it; click another to send a fleet'], ['Drag, mouse wheel', 'Move and zoom the map'], ['END ROUND', 'Play out the round'], ['Esc', 'The menu']],
@@ -396,7 +396,8 @@ function soloGo(kind, fresh, tut = false) {
   const me = identity(); if (!me) return toFound(kind); enterSolo(kind, me);
 }
 async function enterSolo(kind, me) {
-  solo = kind; soloCamp = { v: 2, faction: me, war: null, kit: newKit(), wallet: newWallet(), sites: {}, stats: {}, solo: true };
+  // (GC 0.98.1) soloSeed: a new post alone is a new site each time (it was always the same one); ?seed= keeps the old one
+  solo = kind; soloCamp = { v: 2, faction: me, war: null, kit: newKit(), wallet: newWallet(), sites: {}, stats: {}, solo: true, soloSeed: qs.has('seed') ? 0 : 1 + Date.now() % 99991 };
   await ensureLogo(app.faction.logo);
   // (GC 0.79) a post already saved keeps the world it was built on: it was named after the command's capital each time, so
   // founding a new war renamed it (Fort Longwatch became Fort Kestrel Station)
@@ -548,13 +549,16 @@ function leaveTheatre(out = {}) {
   try { mode.leave(); } catch (err) { console.error(err); }
   mode = null; clearInterval(frameUi._wt); frameUi.war(null);
   if (solo) return toTitle();     // (0.39) a post on its own answers to no war: back to the main menu
-  if (kind === 'ground') { camp.stats.ground++; if (out.win) camp.stats.groundWon++; if (!out.abandon) War.groundResult(!!out.win, out.left ?? 0.5, out.res || null); }
+  if (kind === 'ground') { if (!out.abandon) { camp.stats.ground++; if (out.win) camp.stats.groundWon++; War.groundResult(!!out.win, out.left ?? 0.5, out.res || null); } }     // (GC 0.98.1) a landing called off is not a fight
   else if (out.level != null) {
     const key = kind === 'orbit' ? 'station' : 'base', g = War.war(), p = args.system, rec = (camp.sites[p.id] ||= {}), cur = p[key] || 1;
     let level = Math.min(out.level, cur);
     if (out.level > cur) { if (rec[key + 'Up'] !== g.round) { level = cur + 1; rec[key + 'Up'] = g.round; app.toast(`${p.name}: ${key} raised to ${level} on the map.`); } else app.toast(`${p.name}: the map takes one new ${key === 'station' ? 'tier' : 'charter'} a round. The rest is waiting for next round.`, 4000); }
     else if (out.level < cur) level = out.level;
-    War.setSite(p.id, key, Math.max(1, level), !!out.profit, out.air || 0); rec[kind] = out;
+    // (GC 0.98.1) a post that has not run long enough to say (profit null) keeps what the map had: a starting post opened and
+    // left at once no longer stops paying the war
+    const profit = out.profit == null ? !!p[key === 'station' ? 'sp' : 'bp'] : !!out.profit;
+    War.setSite(p.id, key, Math.max(1, level), profit, out.air || 0); rec[kind] = out;
   }
   state = 'war'; show('s-war'); War.show(true); app.keep();
   if (kind === 'ground' && out.abandon) app.toast('The landing is called off. The fleets still face each other.');
@@ -572,7 +576,7 @@ export const frameUi = {
   reset(kind, args) {
     this.args = args; this.paused = false; this.speed = 1;
     $('th-kind').textContent = solo ? SOLO_NAME[kind] : { ground: 'FIRE SUPPORT', orbit: 'STATION COMMAND', base: 'BASE COMMAND' }[kind]; this.war(null); clearInterval(this._wt);
-    if (kind !== 'ground') this._wt = setInterval(() => { try { const g = War.war(); if (!mode || !mode.report || !g || (state !== 'orbit' && state !== 'base')) return; const r = mode.report(), key = state === 'orbit' ? 'station' : 'base'; this.war(g.postGives(args.system.id, key, Math.max(1, Math.min(r.level || 1, (args.system[key] || 0) + 1)), !!r.profit, r.air || 0)); } catch (err) { /* the post is still opening */ } }, 700);
+    if (kind !== 'ground' && !solo) this._wt = setInterval(() => { /* (GC 0.98.1) a post alone gives no war */ try { const g = War.war(); if (!mode || !mode.report || !g || (state !== 'orbit' && state !== 'base')) return; const r = mode.report(), key = state === 'orbit' ? 'station' : 'base'; this.war(g.postGives(args.system.id, key, Math.max(1, Math.min(r.level || 1, (args.system[key] || 0) + 1)), !!r.profit, r.air || 0)); } catch (err) { /* the post is still opening */ } }, 700);
     $('th-where').textContent = args.system.name; $('th-stats').innerHTML = ''; this._sig = ''; $('th-bar').innerHTML = ''; $('th-tabs').innerHTML = '';     // (0.78: the numbers are drawn afresh, or a post reopened just as it was left showed none)
     $('th-feed').innerHTML = ''; $('th-desk').innerHTML = ''; $('th-msg').classList.remove('show'); $('th-side').classList.add('hidden'); $('th-sel').classList.add('hidden'); $('th-tip').classList.add('hidden');
     $('th-pause').textContent = 'II'; $('th-speed').textContent = '1×'; $('th-leave').textContent = kind === 'ground' ? 'ABORT' : solo ? 'MAIN MENU' : 'TO THE MAP';
@@ -608,7 +612,9 @@ $('th-leave').onclick = () => { audio.click(); if (mode && mode.askLeave) mode.a
 const SECTIONS = { orbitals: 'ORBITALS', strikers: 'STRIKERS', defense: 'DEFENCES', utilities: 'UTILITIES', hangar: 'HANGAR', gun: 'SHIP GUN', uav: 'UAV', infantry: 'TROOPS', build: 'BUILDING', support: 'SUPPORT', classified: 'CLASSIFIED' };
 const SHELVES = { ground: 'GROUND', station: 'STATIONS', base: 'BASES', fleet: 'FLEET' };
 app.armouryTier = () => { const g = War.war(); return g ? Math.min(TIER_MAX, g.rank()) : 0; };
-app.grant = (id) => { const g = War.war(), it = g && g.shelfItem(id); return it ? g.lv(id) * it.per : 0; };
+// (GC 0.98.1) the armoury's founding grants are the campaign's: a post played alone, or the tutorial, gets none (the war room
+// keeps the last campaign's game after you leave it, so this asked it even then)
+app.grant = (id) => { if (solo || tutorial) return 0; const g = War.war(), it = g && g.shelfItem(id); return it ? g.lv(id) * it.per : 0; };
 let armTab = 'ground';
 app.armoury = (then, done = 'DONE') => {
   const kit = camp.kit, wal = camp.wallet, g = War.war();

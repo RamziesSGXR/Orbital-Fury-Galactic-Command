@@ -1152,11 +1152,11 @@ function payTick() { const n = performance.now(); if (n - payTickAt > 120) { pay
 function drawShop(note, focus = false) {
   UI.renderShop($('shop-root'), {
     kit: session.kit, wallet: session.wallet, live: false, note, tier: tierNow(), done: doneN(session), fresh: session.fresh, focus,
-    coins: session.tutorial ? 0 : S.getCoins(), coinVal: session.tutorial ? 0 : S.coinVals()[0] || 0, coinMode,
+    coins: session.tutorial || GCX ? 0 : S.getCoins(), coinVal: session.tutorial || GCX ? 0 : S.coinVals()[0] || 0, coinMode,     // (GC 0.98.1) challenge coins are the operation's, not the campaign's
     onCoin: () => { coinMode = !coinMode; audio.click(); drawShop(coinMode ? t('arm.coinPickNote', { v: S.fmtNum(S.coinVals()[0] || 0) }) : undefined); },     // (0.44) SPEND A COIN / CANCEL
     onBuy: (id) => {
       const nm = (r) => String(r.item.name).toUpperCase();
-      if (coinMode && !session.tutorial && S.getCoins() > 0) {      // (0.50) a challenge coin: its credits paid toward the item
+      if (coinMode && !session.tutorial && !GCX && S.getCoins() > 0) {      // (0.50) a challenge coin: its credits paid toward the item
         const r = payToward(session.kit, session.wallet, id, S.coinVals()[0], false, tierNow(), true);
         if (!r.ok) { audio.deny(); drawShop(deny(r.reason)); return; }
         S.spendCoin(); coinMode = false;
@@ -1491,7 +1491,7 @@ function finishMission() {
   // MISSION saves it back (the run keeps its slot number), so a retried mission is still kept.
   // (0.51) what comes next: a commendation to pick (while there is room for one) and the next mission's offers, kept with the run
   // so a reload asks the same; the bot takes the first of each
-  if (S.carriesOn(res.outcome) && !session.tutorial) {
+  if (S.carriesOn(res.outcome) && !session.tutorial && !GCX) {     // (GC 0.98.1) a campaign fight is one mission: no commendation or offers to roll
     session.pend = { perks: perkRoom(session.kit) ? rollPerks() : [], offers: S.rollOffers(session, Math.random, settings.enemy) };
     if (BOT) { if (session.pend.perks.length) addPerk(session.kit, session.pend.perks[0]); session.next = session.pend.offers[0]; session.pend = null; }
   }
