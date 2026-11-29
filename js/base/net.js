@@ -28,6 +28,10 @@ export const WALLS = {
   cwall:   { str: 1.5, h: 1.45, cost: 8, equip: 'batch', file: 'prop_cover2', len: 2, mh: 1.5, md: 1.06, d: 0.85 },     // concrete barriers
   rampart: { str: 2.2, h: 1.9, cost: 14, equip: 'batch', slab: true, file: 'prop_fortwall', len: 2, mh: 1.03, md: 0.74, d: 0.85, tint: '#8e8f88' },     // the enemy capital's curtain wall, in our concrete
 };
+export const WALL_TALL = 1.3;     // (GC 0.96) on a finished foundation a wall stands this much taller
+// (GC 0.96) the kind of wall on a tile, from what it is worth (each kind is worth its own), and the height of its top there
+export const wallKindAt = (sim, i) => { const st = sim.wallStr?.get(i); return st == null ? null : Object.keys(WALLS).find(k => WALLS[k].str === st) || null; };
+export const wallTop = (sim, x, z) => { const k = wallKindAt(sim, z * sim.N + x); return k ? WALLS[k].h * (sim.wallOnSlab?.(x, z) ? WALL_TALL : 1) : 0; };
 export const isWall = k => !!WALLS[k];
 export const isLine = k => isWall(k) || FIELD.has(k);   // drawn along a line and not a road
 const RANK = [0, 2, 3, 1];   // where two cross, the better surface shows: paved, then dirt, then a footpath

@@ -4,6 +4,7 @@
 #   - concrete and fortified walls need the Concrete Batch Plant; a fortified wall only goes along a finished foundation
 #     and stands on its top
 #   - what the wall is made of counts in a raid: a fence for less, concrete for more, fortified most
+#   - (0.96) on a foundation a wall is taller and stronger, with a walkway, lamps, banners; lookouts mount on it; searchlights
 import sys
 from playwright.sync_api import sync_playwright
 out = sys.argv[1] if len(sys.argv) > 1 else '/tmp/shots'; errs = []
@@ -55,6 +56,31 @@ with sync_playwright() as pw:
       return { ring: a, closed: f1.closed, str: f1.str };""")
     print('fence ring', f)
     assert f['ring'] and f['closed'], 'a fence all the way round did not close the base'
+    # --- (GC 0.96) walls finished: on a finished foundation a wall stands taller and counts stronger; a lookout (or a floodlight,
+    # or a turret) mounts on a wall's top; walkways, lamps, banners and searchlights are fitted along the walls
+    m = S("""const hq = s.b.find(b => b.type === 'hq'), [dx, dz] = s.door(hq), N = s.N;
+      const line = (x0, z0, x1, z1, k) => { const a = s.snapLine({ x: x0 + 0.5, z: z0 + 0.5 }, 'free', k), b = s.snapLine({ x: x1 + 0.5, z: z1 + 0.5 }, 'free', k, a); const c = s.checkLine(a, b, k); return c.ok ? !!s.drawLine(a, b, k) : c.why; };
+      const before = s.fortify().str;
+      const lay = s.lay(dx - 10, dz + 29, dx + 10, dz + 31, 'ops', 0, true); s.recalc();
+      const after = s.fortify().str;
+      const look = s.canPlace('lookout', dx, dz + 30, 0), bare = s.canPlace('lookout', dx, dz + 10, 0), big = s.canPlace('barracks', dx - 1, dz + 10, 0);
+      const lb = look.ok ? s.place('lookout', dx, dz + 30, 0) : null;
+      if (lb) { lb.done = true; lb.prog = 1; }
+      window.__lb = lb && lb.id; v.target.set(v.wx(dx), 0, v.wx(dz + 30)); v.zoomT = 8;
+      return { lay: !!lay, before, after, onSlab: s.wallOnSlab(dx, dz + 30), look: look.ok ? 'mount' + !!look.mount : look.why, bare: bare.ok ? 'mount' + !!bare.mount : bare.why, big: big.ok || big.why, lb: !!lb };""")
+    print('finished walls', m)
+    assert m['lay'] and m['onSlab'], 'no foundation under the wall'
+    assert m['after'] > m['before'] + 0.005, 'a wall on a foundation does not count stronger'
+    assert m['look'] == 'mounttrue' and m['bare'] == 'mounttrue', 'a lookout does not mount on the wall'
+    assert m['big'] is not True, 'a barracks went onto the wall'
+    pg.wait_for_timeout(2000)
+    d = S("""const g = v.bm.get(window.__lb), mats = new Set(); v.roadG.traverse(o => { if (o.isInstancedMesh) mats.add(o.material); });
+      return { lifted: g ? +g.userData.model.position.y.toFixed(2) : -1, lights: (v.searchlights || []).length, walk: mats.has(v.walkMats?.grate), lamps: mats.has(v.lampHead), flags: !!v.bannerMat && mats.has(v.bannerMat) };""")
+    print('fittings', d)
+    assert d['lifted'] > 0.9, 'the mounted lookout is not on the wall top'
+    assert d['lights'] >= 4, 'no searchlights on the corner towers'
+    assert d['walk'] and d['lamps'] and d['flags'], 'walkway, lamps or banners missing on the wall on a foundation'
+    pg.screenshot(path=f'{out}/walls-finished.png')
     br.close()
 bad = [e for e in errs if 'GPU stall' not in e and 'GL Driver' not in e]
 if bad: print('\n'.join(bad[:10])); raise SystemExit('errors in the page')

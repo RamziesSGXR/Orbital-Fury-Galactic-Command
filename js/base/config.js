@@ -5,6 +5,7 @@ export const VERSION = '0.23.0';
 export const C = {
   N: 1725,                  // the map is N x N cells of 8 m: a 13.8 km section of the planet, GRID x GRID parcels of PARCEL cells each
   WALL: 4,
+  WALL_SLAB: 1.4,           // (GC 0.96) a wall on a finished foundation stands taller and counts this much stronger
   // (GC 0.64) FIELD WORKS, laid along a line like a wall, with the ground fight's own models: supplies a tile, raid strength a
   // tile, the model and its size here (x is stretched to the length; y tall, z deep, as shares of the model). WORKS_MAX: the most
   // they add between them.
@@ -243,7 +244,7 @@ export const B = {
   patrol:   { name: 'Patrol Office', group: 'military', w: 2, d: 2, cost: 240, up: 12, crew: 1, needs: ['barracks'], need: { ammo: 24 }, squads: 1,
               desc: 'Sends out standing patrols of three trained troopers every morning and brings them home. Set how many squads it keeps out.' },
   lookout:  { name: 'Lookout Tower', group: 'military', w: 1, d: 1, cost: 90, up: 4, crew: 1, watch: 9, atWall: true,
-              desc: 'A trooper with binoculars and a thermos. Stands at the wall and watches nine tiles of it either way. Unwatched wall costs Operations standing.' },
+              desc: 'A trooper with binoculars and a thermos. Stands at the wall, or on it, and watches nine tiles of it either way. Unwatched wall costs Operations standing.' },
   medbay:   { name: 'Medical Bay', group: 'military', w: 3, d: 2, cost: 300, up: 16, pw: -2, crew: 1, needs: ['barracks'], ward: 4, mor: 2, staff: 1,
               desc: 'A medic and four beds. Troopers hurt on patrol are treated here and return to duty in a few watches; without one they are flown off planet, or worse.' },
   command:  { name: 'Command Tower', group: 'military', w: 3, d: 3, cost: 700, up: 30, pw: -5, crew: 2, unique: true, tech: 'command', watch: 16, prop: 10, mor: 4, staff: 2,
@@ -309,9 +310,9 @@ export const B = {
   plaque:   { name: 'Memorial Plaque', group: 'propaganda', w: 2, d: 1, cost: 120, up: 2, prop: 5, mor: 2, needs: ['memorial'], atGate: true,
               desc: 'A poem for those who stood firm and did not come home, held in refracted light by lens shards from Talon wreckage. Stands at a gate.' },
   flood:    { name: 'Floodlight Tower', group: 'military', w: 1, d: 1, cost: 110, up: 4, pw: -2, watch: 7, atWall: true, tech: 'fortworks',
-              desc: 'Luminite-core emitters that cut through fog, sandstorms and bio-acid haze. Lights the wall at night and watches seven tiles of it.' },
+              desc: 'Luminite-core emitters that cut through fog, sandstorms and bio-acid haze. Lights the wall at night and watches seven tiles of it. Goes up on the wall itself, its searchlight sweeping the ground outside.' },
   turret:   { name: 'Defence Turret', group: 'military', w: 1, d: 1, cost: 220, up: 8, pw: -2, guns: 6, atWall: true, tech: 'fortworks', need: { ammo: 15 },
-              desc: 'An autonomous rotary gun on Mag-Coil torque and a Guidance Core. Arms six tiles of wall either way. Walls deter; turrets destroy.' },
+              desc: 'An autonomous rotary gun on Mag-Coil torque and a Guidance Core. Arms six tiles of wall either way, from the ground or mounted on the wall. Walls deter; turrets destroy.' },
   eob:      { stage: 2, name: 'Emergency Operations Bunker', group: 'military', w: 4, d: 3, cost: 900, up: 24, pw: 5, crew: 2, unique: true, tech: 'fortworks', large: true, mor: 3, weekly: { def: 2 },
               desc: 'If the surface falls silent, the war continues below. Armoured walls, redundant comm relays and its own power grid. +2 Operations standing a day.' },
   vault:    { name: 'Server and Storage Vault', group: 'industry', w: 3, d: 3, cost: 640, up: 16, pw: -4, crew: 1, tech: 'archive', large: true, lab: 0.35, store: { rations: 60, fuel: 40, ammo: 40 },

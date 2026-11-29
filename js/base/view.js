@@ -6,7 +6,7 @@ import { BIOMES } from './site.js';
 import { SCRUB_COL, loadBuildings, sharedGeo, makeMats, mergeStatic, buildModel, slabModel, makePerson, poseKit, makeForklift, makeTruck, makeLRV, makeTank, makeCrate, makeDropship, wrap } from './models.js';
 const VMAKE = { lift: makeForklift, truck: makeTruck, lrv: makeLRV, tank: makeTank };
 import { Noise } from './noise.js';
-import { isLine, WALLS } from './net.js';
+import { isLine, WALLS, WALL_TALL, wallTop } from './net.js';
 import { Crowd3D } from '../model3d.js';
 import { surfScale, surf, water, pbr, KIND, LAND as SOIL } from '../surface.js';
 import { groundSet, scanModel, fitScan, HEX } from '../scans.js';
@@ -603,24 +603,27 @@ float tpGrain(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y
     }
     // (GC 0.89) the walls the ground fight has models for (its timber barricade, its concrete barriers and its curtain wall):
     // a model a tile, scaled to the wall's height, gaps where roads run through, like the field works
+    const fit = [];     // (GC 0.96) every tile of wall, for what is fitted to it
     for (const [k, W] of Object.entries(WALLS)) {
       const wg = W.file && sharedGeo(this.m, W.file), runs = []; if (!wg) continue;
       for (const sg of net.segs) {
         if (sg.k !== k) continue;
         const a = nd(sg.a), b = nd(sg.b), L = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(1, Math.round(L)), ang = -Math.atan2(b.z - a.z, b.x - a.x);
-        for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t, i0 = Math.floor(z) * N + Math.floor(x); if (s.walls[i0] === 2) continue; runs.push([x, z, ang, L / n]); }
+        for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t, tx = Math.floor(x), tz = Math.floor(z), i0 = tz * N + tx; if (s.walls[i0] === 2) continue; const up = !!s.wallOnSlab?.(tx, tz); runs.push([x, z, ang, L / n, up]); fit.push({ x, z, ux: (b.x - a.x) / L, uz: (b.z - a.z) / L, k, up, j: i }); }
         if (k !== 'fence') for (const nn of [a, b]) { const t = turns.get(nn.id) || []; t.push(Math.atan2((nn === a ? b : a).z - nn.z, (nn === a ? b : a).x - nn.x)); turns.set(nn.id, t); }
       }
       if (!runs.length) continue;
       const mat = W.tint ? (this.wallTint ||= pbr(new THREE.MeshStandardMaterial({ vertexColors: true, color: W.tint, roughness: 0.92, metalness: 0.03 }))) : (this.m.model ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.04, side: THREE.DoubleSide }));
       const im = new THREE.InstancedMesh(wg, mat, runs.length), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
-      runs.forEach(([x, z, ang, l], i) => { P.set(this.wx(x), 0, this.wx(z)); Q.setFromAxisAngle(Y, ang); S.set((l + 0.04) / W.len, W.h / W.mh, W.d / W.md); im.setMatrixAt(i, M.compose(P, Q, S)); });
+      runs.forEach(([x, z, ang, l, up], i) => { P.set(this.wx(x), 0, this.wx(z)); Q.setFromAxisAngle(Y, ang); S.set((l + 0.04) / W.len, W.h * (up ? WALL_TALL : 1) / W.mh, W.d * (up ? 1.15 : 1) / W.md); im.setMatrixAt(i, M.compose(P, Q, S)); });     // (GC 0.96) on a foundation: taller and thicker
       im.castShadow = true; im.receiveShadow = true; this.roadG.add(im);
     }
+    this.searchlights = [];
     for (const [id, angs] of turns) {
       const n = nd(id), bent = angs.length !== 2 || Math.abs(Math.cos(angs[0] - angs[1]) + 1) > 0.1;
-      if (bent && !gateAt(n.x, n.z)) { const t = this.tower(n.x - 0.5, n.z - 0.5); this.roadG.add(t); }
+      if (bent && !gateAt(n.x, n.z)) { const t = this.tower(n.x - 0.5, n.z - 0.5); this.roadG.add(t); this.searchlight(t, 2.62, (n.x * 7.3 + n.z * 3.1) % TAU); }     // (GC 0.96) a searchlight on every corner tower
     }
+    this.wallFittings(fit);
     // gates: a boom barrier across the road and a guard hut beside it; the main gate gets the base's sign
     const main = s.gate();
     for (const gt of s.gates || []) {
@@ -720,6 +723,81 @@ float tpGrain(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y
     }
     this.world.add(g);
   }
+  // (GC 0.96) WALLS, FINISHED. What is fitted along a wall (not a fence): on a foundation a steel walkway on the inside, a
+  // little under the top so a trooper looks over it, with a rail and legs to the ground; a lamp every fourth tile on the
+  // inside, lit at night; a banner in the base's colours every sixth tile of a wall on a foundation, hung on its outer face.
+  // Inside is the side the perimeter closes round (else the side the foundation is on).
+  wallFittings(fit) {
+    const s = this.sim, N = this.N, walk = [], lamps = [], flags = [];
+    const tileAt = (f, sd) => { const tx = Math.floor(f.x - f.uz * sd * 1.2), tz = Math.floor(f.z + f.ux * sd * 1.2); return tx < 0 || tz < 0 || tx >= N || tz >= N ? null : [tx, tz, tz * N + tx]; };
+    const inSide = f => { for (const sd of [1, -1]) { const t = tileAt(f, sd); if (t && s.wallIn?.[t[2]] && !s.walls[t[2]]) return sd; } for (const sd of [1, -1]) { const t = tileAt(f, sd); if (t && s.wallOnSlab?.(t[0], t[1])) return sd; } return 1; };
+    for (const f of fit) {
+      if (f.k === 'fence') continue;
+      const W = WALLS[f.k], H = W.h * (f.up ? WALL_TALL : 1), D = W.d * (f.up ? 1.15 : 1), sd = inSide(f), nx = -f.uz * sd, nz = f.ux * sd;     // (nx, nz): towards the inside
+      const o = { f, nx, nz, H, D };
+      if (f.up) walk.push({ ...o, x: f.x + nx * (D / 2 + 0.22), z: f.z + nz * (D / 2 + 0.22), y: Math.max(0.35, H - 0.42) });
+      if (f.j % 4 === 1) lamps.push({ ...o, x: f.x + nx * (D / 2 + 0.04), z: f.z + nz * (D / 2 + 0.04), y: H + 0.12 });
+      if (f.up && f.j % 6 === 3) flags.push({ ...o, x: f.x - nx * (D / 2 + 0.03), z: f.z - nz * (D / 2 + 0.03), y: H - 0.3 });     // (under the top: walls taper, and from inside it showed over one)
+    }
+    const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), Y = new THREE.Vector3(0, 1, 0), m = this.m;
+    const inst = (geo, mat, list, put, shadow = true) => { if (!list.length) return null; const im = new THREE.InstancedMesh(geo, mat, list.length); list.forEach((o, i) => { S.set(1, 1, 1); put(o); im.setMatrixAt(i, M.compose(P, Q, S)); }); im.castShadow = shadow; im.receiveShadow = true; this.roadG.add(im); return im; };
+    const yaw = o => Q.setFromAxisAngle(Y, -Math.atan2(o.f.uz, o.f.ux));
+    const WM = this.walkMats ||= { grate: new THREE.MeshStandardMaterial({ color: '#4a4d4c', metalness: 0.55, roughness: 0.6 }), rail: new THREE.MeshStandardMaterial({ color: '#b8a03a', metalness: 0.4, roughness: 0.5 }) };
+    // the walkway: its deck, a rail along its inner edge, legs every other tile (at the rail and against the wall)
+    inst(new THREE.BoxGeometry(1.02, 0.04, 0.42), WM.grate, walk, o => { P.set(this.wx(o.x), o.y, this.wx(o.z)); yaw(o); });
+    inst(new THREE.BoxGeometry(1.02, 0.025, 0.025), WM.rail, walk, o => { P.set(this.wx(o.x + o.nx * 0.19), o.y + 0.3, this.wx(o.z + o.nz * 0.19)); yaw(o); }, false);
+    const legs = [];
+    for (const o of walk) if (o.f.j % 2 === 0) legs.push({ ...o, x: o.x + o.nx * 0.19, z: o.z + o.nz * 0.19, h: o.y + 0.32 }, { ...o, x: o.x - o.nx * 0.16, z: o.z - o.nz * 0.16, h: o.y });
+    inst(new THREE.BoxGeometry(0.04, 1, 0.04), WM.grate, legs, o => { P.set(this.wx(o.x), o.h / 2, this.wx(o.z)); yaw(o); S.set(1, o.h, 1); });
+    // lamps: a short post on the inner edge of the top, its head leaning over the inside, lit at night with a pool under it
+    this.streetLampMats();
+    inst(new THREE.BoxGeometry(0.03, 0.24, 0.03), m.steel, lamps, o => { P.set(this.wx(o.x), o.y, this.wx(o.z)); yaw(o); }, false);
+    inst(new THREE.BoxGeometry(0.16, 0.05, 0.12), this.lampHead, lamps, o => { P.set(this.wx(o.x + o.nx * 0.06), o.y + 0.12, this.wx(o.z + o.nz * 0.06)); yaw(o); }, false);
+    const fq = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
+    const pool = inst(new THREE.CircleGeometry(0.7, 16), this.wallPool ||= this.lampPool.clone(), lamps, o => { P.set(this.wx(o.x + o.nx * 0.55), 0.032, this.wx(o.z + o.nz * 0.55)); Q.copy(fq); S.set(1.4, 1, 1); Q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.atan2(-o.f.uz, o.f.ux))); }, false);     // (long along the wall, softer than a street lamp's)
+    if (pool) { pool.renderOrder = 2; pool.receiveShadow = false; }
+    // banners: a long cloth in the base's colours down the outer face, hung from a dark bar
+    if (flags.length && this.faction) {
+      const bm = this.bannerMat ||= (() => { const f = this.faction, c = document.createElement('canvas'); c.width = 64; c.height = 192; const x = c.getContext('2d'), p = f.primary || '#6b6f3a', q = f.secondary || '#d8c46a';
+        x.fillStyle = p; x.fillRect(0, 0, 64, 192); x.fillStyle = q; x.fillRect(0, 0, 64, 14); x.fillRect(8, 30, 48, 6); x.fillRect(8, 150, 48, 6);
+        x.beginPath(); x.arc(32, 92, 15, 0, TAU); x.fill(); x.fillStyle = p; x.beginPath(); x.arc(32, 92, 9, 0, TAU); x.fill();
+        x.globalCompositeOperation = 'destination-out'; x.beginPath(); x.moveTo(0, 172); x.lineTo(32, 192); x.lineTo(0, 192); x.closePath(); x.fill(); x.beginPath(); x.moveTo(64, 172); x.lineTo(32, 192); x.lineTo(64, 192); x.closePath(); x.fill();     // (a swallowtail at the foot)
+        const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return new THREE.MeshStandardMaterial({ map: t, roughness: 0.95, alphaTest: 0.5, side: THREE.DoubleSide }); })();
+      inst(new THREE.PlaneGeometry(0.34, 1.0), bm, flags, o => { P.set(this.wx(o.x - o.nx * 0.01), o.y - 0.5, this.wx(o.z - o.nz * 0.01)); Q.setFromAxisAngle(Y, Math.atan2(-o.nx, -o.nz)); });
+      inst(new THREE.BoxGeometry(0.42, 0.04, 0.05), m.dark, flags, o => { P.set(this.wx(o.x), o.y + 0.01, this.wx(o.z)); yaw(o); }, false);
+    }
+  }
+  // (GC 0.96) a searchlight on a tower: a lamp that sweeps the ground round it at night, its beam a soft cone in the haze
+  searchlight(g, y, a0, bid = 0) {
+    const m = this.m, sl = new THREE.Group(); sl.position.set(0, y, 0); g.add(sl);
+    this.streetLampMats();
+    const head = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.22, 10), m.dark); head.rotation.x = Math.PI / 2; head.castShadow = true; sl.add(head);
+    const lens = new THREE.Mesh(new THREE.CircleGeometry(0.1, 12), this.lampHead); lens.position.z = 0.115; sl.add(lens);
+    const beamMat = this.beamMat ||= (() => { const c = document.createElement('canvas'); c.width = 4; c.height = 64; const x = c.getContext('2d'), gr = x.createLinearGradient(0, 0, 0, 64);
+      gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.3)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 4, 64);
+      return new THREE.MeshBasicMaterial({ color: '#fff0c8', map: new THREE.CanvasTexture(c), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }); })();
+    const L = 9, geo = new THREE.ConeGeometry(1.4, L, 18, 1, true); geo.translate(0, -L / 2, 0); geo.rotateX(-Math.PI / 2);     // apex at the lamp, opening along +z
+    const beam = new THREE.Mesh(geo, beamMat); beam.rotation.x = 0.32; beam.renderOrder = 3; beam.frustumCulled = false; sl.add(beam);
+    const spot = new THREE.Mesh(new THREE.CircleGeometry(1.25, 20), this.spotMat ||= this.lampPool.clone()); spot.scale.set(1, 1.6, 1); spot.rotation.x = -Math.PI / 2; spot.position.set(0, 0.04 - y, Math.max(2, y / Math.tan(0.32))); spot.renderOrder = 2; spot.frustumCulled = false; sl.add(spot);     // where it falls on the ground
+    sl.rotation.y = a0; sl.userData = { a0, beam, spot, sp: 0.22 + ((Math.abs(a0) * 13) % 1) * 0.2, bid }; if (bid) (this.bLights ||= new Set()).add(sl); else this.searchlights.push(sl);
+  }
+  // each frame: the searchlights sweep to and fro, and only by night
+  sweepLights(t) {
+    const on = (this.dayLight ?? 1) < 0.55;
+    const go = sl => { const u = sl.userData; u.beam.visible = u.spot.visible = on; if (on) sl.rotation.y = u.a0 + Math.sin(t * u.sp + u.a0) * 1.3; };
+    for (const sl of this.searchlights || []) go(sl);
+    for (const sl of this.bLights || []) { if (this.bm.get(sl.userData.bid)?.userData.model !== sl.parent) { this.bLights.delete(sl); continue; } go(sl); }
+  }
+  // the lamps' heads and the pools of light under them (shared by the street lamps, the wall lamps and the searchlights)
+  streetLampMats() {
+    if (this.lampHead) return;
+    this.lampHead = new THREE.MeshStandardMaterial({ color: '#2a2618', emissive: '#ffd890', emissiveIntensity: 0.1 });
+    const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+    this.lampPool = new THREE.MeshBasicMaterial({ color: '#ffcf7a', map: new THREE.CanvasTexture(c), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending,
+      polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -24 });   // (GC 0.63) light lies over every road layer (they reach -5): it was lost under paving and footpaths
+    if (this.hourNow != null) this.setTime(this.hourNow);
+  }
   wallPiece(g, a, b, k = 'wall') {
     if (k !== 'wall') return this.wallKind(g, a, b, k);
     const L = Math.hypot(b.x - a.x, b.z - a.z) + 0.9, ang = -Math.atan2(b.z - a.z, b.x - a.x), mx = this.wx((a.x + b.x) / 2), mz = this.wx((a.z + b.z) / 2);
@@ -762,13 +840,7 @@ float tpGrain(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y
         spots.push([x, z, a.x + ux * t, a.z + uz * t]);
       }
     }
-    if (!this.lampHead) {
-      this.lampHead = new THREE.MeshStandardMaterial({ color: '#2a2618', emissive: '#ffd890', emissiveIntensity: 0.1 });
-      const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
-      gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
-      this.lampPool = new THREE.MeshBasicMaterial({ color: '#ffcf7a', map: new THREE.CanvasTexture(c), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending,
-        polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -24 });   // (GC 0.63) light lies over every road layer (they reach -5): it was lost under paving and footpaths
-    }
+    this.streetLampMats();
     // a warm pool of light at every finished building's door, too
     const doors = s.b.filter(b => b.done && !B[b.type].pad && b.w * b.d > 1).map(b => { const [x, z] = s.door(b); return [x + 0.5, z + 0.5]; });
     if (doors.length) {
@@ -843,6 +915,8 @@ float tpGrain(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y
     this.hemi.color.setRGB(0.32 + 0.55 * d, 0.38 + 0.53 * d, 0.6 + 0.4 * d);
     this.scene.background.copy(this.skyNight).lerp(this.skyDay, d); this.scene.fog.color.copy(this.scene.background);
     if (this.lampHead) { this.lampHead.emissiveIntensity = 0.1 + (1 - d) * 2.4; this.lampPool.opacity = (1 - d) * 0.75; }
+    if (this.beamMat) { this.beamMat.opacity = Math.max(0, 0.5 - d * 0.9) * 0.3; this.spotMat.opacity = Math.max(0, 0.5 - d * 0.9) * 1.4; }
+    if (this.wallPool) this.wallPool.opacity = (1 - d) * 0.4;     // (GC 0.96) the searchlights' beams, in the dark only
     if (this.m) { this.m.floodPool.opacity = Math.max(0, 0.75 - d * 1.2); this.m.window.emissiveIntensity = 0.25 + (1 - d) * 1.6; this.m.glowY.emissiveIntensity = 1.4 + (1 - d) * 1.2; this.m.colaFace.emissiveIntensity = 0.55 + (1 - d) * 0.8; }
   }
 
@@ -1045,6 +1119,7 @@ float tpGrain(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y
     this.syncVehicles(dt);
     this.smokeUpdate(dt); this.routeTick(dt);
     HOLO.t.value = t; this.sparks.update(dt);
+    this.sweepLights(t);
     if (this.selId != null && !this.ghostOn && (this.reachT = (this.reachT || 0) - dt) <= 0) { this.reachT = 0.5; const b = s.byId(this.selId); if (b) this.reachOf(b); }
     // the boom barriers lift for anything on wheels and drop behind it
     for (const bm of this.booms || []) {
@@ -1089,12 +1164,15 @@ float tpGrain(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y
     const s = this.sim, t = this.t;
     for (const b of s.b) {
       let g = this.bm.get(b.id);
-      const key = `${b.std ?? ''}:${b.design || 0}:${(b.parts || []).join()}:${b.w}x${b.d}@${b.x},${b.z}${b.type === 'slab' ? `:${b.k}:${b.lv}` : ''}`;
+      const up = s.mounted?.(b) ? wallTop(s, b.x, b.z) : 0;     // (GC 0.96) a tower or a turret on the wall stands on its top
+      const key = `${b.std ?? ''}:${b.design || 0}:${(b.parts || []).join()}:${b.w}x${b.d}@${b.x},${b.z}${b.type === 'slab' ? `:${b.k}:${b.lv}` : ''}${up ? ':m' + up.toFixed(2) : ''}`;
       if (g && g.userData.key !== key) { if (g.userData.ck) this.unbatch(g); this.world.remove(g); this.bm.delete(b.id); g = null; }   // refitted: build it again
       if (!g) {
         g = new THREE.Group(); g.userData.b = b.id; g.userData.key = key;
         const std = b.std != null && b.std < 2 ? { std: b.std, w: b.rot % 2 ? b.d : b.w, d: b.rot % 2 ? b.w : b.d } : null;
         const model = b.type === 'slab' ? slabModel(b.w, b.d, b.lv || 0, b.k, this.m) : buildModel(b.type, this.m, true, std || (b.design || b.parts?.length ? { design: b.design, parts: b.parts, wing: wingOf(b) } : null)); model.rotation.y = b.rot * Math.PI / 2; g.add(model); g.userData.model = model;
+        if (up) { model.position.y = up; model.scale.setScalar(0.85); for (const p of [].concat(model.userData.night || [])) if (p?.isMesh) p.position.y -= up / 0.85; }     // (its pool of light stays on the ground)
+        if (b.type === 'flood') { this.searchlights ||= []; this.searchlight(model, 2.72, b.id * 1.7, b.id); }     // (GC 0.96) a searchlight on each floodlight tower too
         if (b.type === 'slab') { g.userData.bot = -SLAB_LV[b.lv || 0].h; g.userData.slab = true; }     // (GC 0.87) rises from the ground to its top
         g.position.set(this.wx(b.x + b.w / 2), 0, this.wx(b.z + b.d / 2));
         g.traverse(o => { o.userData.bid = b.id; });

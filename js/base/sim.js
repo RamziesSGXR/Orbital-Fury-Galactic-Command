@@ -412,6 +412,8 @@ export class Sim {
     const lk = this.locked(type); if (lk) return { ok: false, why: 'Needs ' + lk.join(' and ') };
     if (this.hasStd(type)) { const sl = this.stdLock(this.stdFor(type, spec)); if (sl) return { ok: false, why: sl + ': build it as a tent or prefab' }; }
     if (this.supplies < this.costOf(type, spec)) return { ok: false, why: 'Not enough supplies' };
+    // (GC 0.96) a lookout, floodlight or turret may stand on the wall itself, on its walkway: no road, no foundation, no door
+    if (this.mountAt(type, x, z)) { if (!this.ownedTile(x, z)) return { ok: false, why: 'Outside your land: buy the parcel first (LAND)' }; if (this.occ[z * this.N + x]) return { ok: false, why: 'Something is already mounted here' }; if (this.sweeping(x, z)) return { ok: false, why: 'This parcel is still being swept: build here once it is declared secure' }; return { ok: true, lv: -1, mount: true }; }
     if (d.atGate && !(this.gates || []).some(g => Math.hypot(g.x - x - 1, g.z - z - 0.5) < 4.5)) return { ok: false, why: 'Stands at a gate: within four tiles of one' };
     const dz = spec?.design || 0, f = this.fits(type, x, z, rot, dz); if (!f.ok) return f;
     const sf = this.slabFit(type, x, z, rot, dz, spec); if (!sf.ok) return sf;     // (GC 0.87) on the right foundation, or bare ground where it may
@@ -421,6 +423,11 @@ export class Sim {
     if (sf.lv < 0 && !LOOSE.has(type) && !this.frontage(type, x, z, rot, dz)) return { ok: false, why: 'Needs a road out front: build along a road' };
     return f;
   }
+  // (GC 0.96) on a wall tile: what stands at the wall (a single tile of it) is mounted on top
+  mountAt(type, x, z) { const d = B[type]; return !!d?.atWall && d.w === 1 && d.d === 1 && x >= 0 && z >= 0 && x < this.N && z < this.N && this.walls?.[z * this.N + x] === 1; }
+  mounted(b) { return !!b && this.mountAt(b.type, b.x, b.z); }
+  // (GC 0.96) a wall on a finished foundation is taller and stronger
+  wallOnSlab(x, z) { const s = this.slabAt?.(x, z); return !!(s && s.done); }
   // a building's door has to open onto a road
   frontage(type, x, z, rot, dz = 0) { const [w, d] = dims(type, rot, dz), [tx, tz] = this.door({ x, z, w, d, rot }); return this.road(tx, tz); }
   // the roadside plot nearest the pointer that this building fits: it faces the road with its door on the street
@@ -482,7 +489,7 @@ export class Sim {
     if (this.hasStd(type)) { b.std = this.stdFor(type, spec); b.cost = cost; b.time = this.buildTime(type, b.std); }
     if (!free) { b.clr = this.scrubUnder(x, z, w, dd); if (!b.clr.length) delete b.clr; }
     for (let j = 0; j < dd; j++) for (let i = 0; i < w; i++) this.occ[(z + j) * this.N + x + i] = b.id;
-    if (!this.slabAt(x, z)) this.levelFoot(x, z, w, dd);     // (GC 0.87) a foundation is level already
+    if (!this.slabAt(x, z) && !this.mountAt(type, x, z)) this.levelFoot(x, z, w, dd);     // (GC 0.87) a foundation is level already
     this.b.push(b);
     if (!free) this.events.push({ t: 'placed', id: b.id });
     this.roadsV = (this.roadsV || 0) + 1;   // roadside lamps step around new buildings
@@ -1426,7 +1433,7 @@ export class Sim {
     let manned = 0;
     gs.forEach((g, i) => { if (this.troops.some(t => t.gate === i && t.state === 'guard')) { manned++; posts.push([g.x, g.z, 5]); } });
     let wall = 0, seen = 0, armed = 0, works = 0, str = 0; const wt = [];
-    const W = this.win(); for (let zz = W[1]; zz < W[3]; zz++) for (let xx = W[0], i = zz * N + xx; xx < W[2]; xx++, i++) if (this.walls[i] === 1) { wall++; str += this.wallStr?.get(i) ?? 1; const x = xx + 0.5, z = zz + 0.5; wt.push(x, z); if (posts.some(p => Math.hypot(p[0] - x, p[1] - z) <= p[2])) seen++; if (guns.some(p => Math.hypot(p[0] - x, p[1] - z) <= p[2])) armed++; }
+    const W = this.win(); for (let zz = W[1]; zz < W[3]; zz++) for (let xx = W[0], i = zz * N + xx; xx < W[2]; xx++, i++) if (this.walls[i] === 1) { wall++; str += (this.wallStr?.get(i) ?? 1) * (this.wallOnSlab(xx, zz) ? C.WALL_SLAB : 1); const x = xx + 0.5, z = zz + 0.5; wt.push(x, z); if (posts.some(p => Math.hypot(p[0] - x, p[1] - z) <= p[2])) seen++; if (guns.some(p => Math.hypot(p[0] - x, p[1] - z) <= p[2])) armed++; }
     for (const sg of this.net.segs) if (FIELD.has(sg.k)) works += Math.ceil(segLen(this.net, sg)) * C.WORKS[sg.k].per;     // (GC 0.64) the field works: wire, sandbags, trenches
     const key = this.b.filter(b => b.done && (b.type === 'hq' || b.type === 'fueldepot'));
     let depth = 0;

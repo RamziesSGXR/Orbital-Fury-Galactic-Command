@@ -1,6 +1,6 @@
 # Orbital Fury: Galactic Command
 
-**Prototype 0.95.** One war, run from four posts, in one game.
+**Prototype 0.96.** One war, run from four posts, in one game.
 
 You found a command (a name, a livery: emblem and colours) and hold the centre of the galaxy against three enemies. Everything in
 the war is yours to run, and each part changes the others:
@@ -21,6 +21,18 @@ game into your user folder (no admin needed) and puts **Galactic Command** on th
 double-click **PLAY.bat** in the unzipped folder to play without installing. Either opens the game full screen in its own
 Microsoft Edge window, served from your own computer only (nothing goes online); closing the window stops it. Touch screens
 work: tap, drag and pinch. `INSTALL.bat -Remove` takes it away again.
+
+## What's new in 0.96: walls, finished
+
+- **On a foundation a wall stands taller and stronger.** Any wall but a fence, laid along a finished foundation, rises
+  about a third higher and thicker and counts 1.4 times as strong when the base's defence is scored.
+- **A walkway along its inside**: a steel deck a little under the top, so a trooper on it looks over, with a yellow rail and
+  legs down to the foundation.
+- **Lamps along every wall**, lit at night with a soft pool at its foot, and **banners** in the base's colours down the
+  outer face of a wall on a foundation.
+- **Searchlights** on every corner tower and every Floodlight Tower sweep the ground outside after dark.
+- **Lookouts, Floodlight Towers and Defence Turrets mount on the wall itself**: put one on a tile of wall and it stands
+  on the top, with no road or foundation needed under it. They watch and arm the wall as they do from the ground.
 
 ## What's new in 0.95: FOB Commander's light
 

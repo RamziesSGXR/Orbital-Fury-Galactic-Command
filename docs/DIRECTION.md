@@ -82,7 +82,7 @@ Ramzies' realism order (the ground fight, FOB Commander, the station, the galact
 3. ~~**A lusher jungle tree**~~ **(0.94.1)**: the last of the ground fight's scans (item 25): the scan's own leaves photographed into clumps and hung as cards round its trunk (tools/blender/jungle.py).
 4. ~~**FOB Commander's light**~~ **(0.95: contact shadows shared from js/ssao.js; pbr on its Blender pieces and people; the buildings made in code keep their own until item 7)**: 0.93's contact shadows in the base view, its buildings' roughness and metalness by
    material (js/surface.js pbr), so the base is lit as the ground fight now is.
-5. **Walls, finished** (0.96, item 21): taller and stronger on a foundation, a walkway, turrets, lamps, banners and searchlights on them.
+5. ~~**Walls, finished** (0.96, item 21): taller and stronger on a foundation, a walkway, turrets, lamps, banners and searchlights on them.~~ **(0.96)**
 6. **Defensive waves** (0.97+, item 16): the enemy comes at the base in 3D; prepare in the warning, pause, build, repair
    and call strikes mid-wave; ruins, wounds and stolen supplies when it goes badly; in the campaign when the system is attacked.
 7. **FOB Commander's buildings remade** in Blender with scanned materials, their own texture layouts and far forms; the
@@ -131,14 +131,14 @@ FOB Commander's goals (agreed at 0.83 and 0.84, from Ramzies):
     a short task board; paragraphs into tips.~~ **(0.85)**
 18. More like Ramzies' clip (a night-time citadel builder): ~~blueprint holograms for the ghost and for what is going up,
     construction sparks, a label at the pointer, domes over reach and beams off what is served, glow~~ **(0.86)**; still
-    to do: raised foundations, ramps and terraces with sizes shown; banners, wall turrets and lamps along the walls; a
+    to do: raised foundations, ramps and terraces with sizes shown; ~~banners, wall turrets and lamps along the walls~~ (0.96); a
     leaner bottom bar (category words that open into small cards); people about at night.
     (0.87, Ramzies: not holograms but blueprints that get built: done.)
 19. ~~Foundations instead of zones: typed slabs, raised in steps, ramps where roads meet them, roads joining them up;
     anything permanent on one; no growth by itself.~~ **(0.87)**
 20. ~~Utilities through the foundations and the paved roads between them, up to what the sources put out: no circles.~~ **(0.88)**
-21. (0.89: four kinds of wall, the fortified one only on a foundation.) Still to do on walls: taller and stronger than on bare ground, with a walkway, and turrets, lamps, banners and
-    searchlights mounted on them. Then the defensive waves (16) come at them.
+21. ~~(0.89: four kinds of wall, the fortified one only on a foundation.) Still to do on walls: taller and stronger than on bare ground, with a walkway, and turrets, lamps, banners and
+    searchlights mounted on them.~~ **(0.96)** Then the defensive waves (16) come at them.
 25. (0.92.6: the scanned ground hex-tiled in the ground fight and FOB Commander, at one size, no repeat; the ground fight's land
     one mesh past the map picture, its fog worked out on the land. ~~Next there: water in the ground fight~~ (0.94: rivers and lakes as water, ice in the snow).)
     (0.92.2: every model in every mode wears real scanned cloth, paint, concrete, wood, rock and bark as its detail; ground
