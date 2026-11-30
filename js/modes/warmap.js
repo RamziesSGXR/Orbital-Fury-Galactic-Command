@@ -130,8 +130,9 @@ function openBattle(id) {
   if (!ui.paused) $('th-pause').click();
   swoop(b.world); selectWorld(b.world, false);
   const w0 = g.W(b.world), hold = b.kind === 'land' && b.attacker === 'foundry' && w0.post && w0.post.base;
-  const stn = b.kind === 'space' && w0.owner && w0.station > 0;     // (until the fleet battle has the station, only the resolve counts it)
-  $('wm-battle').innerHTML = P.battleHtml(g, b, odds, { fight: { ...fightOk(b), label: hold ? 'HOLD THE BASE' : null, note: stn ? 'the station is not in the fleet battle yet' : null } }); $('wm-battle').classList.remove('hidden'); hud.classList.add('dim');
+  // (our station fights in the fleet battle; the Foundry's is in the resolve only until its model lands)
+  const stn = b.kind === 'space' && w0.owner === 'foundry' && w0.station > 0;
+  $('wm-battle').innerHTML = P.battleHtml(g, b, odds, { fight: { ...fightOk(b), label: hold ? 'HOLD THE BASE' : null, note: stn ? 'their station is not in the fleet battle yet' : null } }); $('wm-battle').classList.remove('hidden'); hud.classList.add('dim');
   tip('');
 }
 function closeBattle() { battleOpen = null; odds = null; $('wm-battle').classList.add('hidden'); $('wm-battle').innerHTML = ''; hud.classList.remove('dim'); }
@@ -291,7 +292,8 @@ function stationBack(w, R) {
   if (!(w.post && w.post.orbit)) return;     // a station on paper keeps only its level (the battle's rule on the map)
   const data = app.siteLoad('orbit', postId(w)), M = data && data.parts && data.parts.__m; if (!M) return;
   const hp = new Map((R.parts || []).map((q) => [q.id, q.hp])), gone = new Set(R.lost || []);
-  for (const [id, part] of M) { if (hp.has(id)) part.hp = hp.get(id); if (gone.has(id)) { part.hp = 0; part.lost = true; } }
+  // (hp: a share, 0..1, of each targetable part's hit points, as the fleet battle gives it; the station game opens on it)
+  for (const [id, part] of M) { if (hp.has(id)) part.hp = Math.max(0, Math.min(1, hp.get(id))); if (gone.has(id)) { part.hp = 0; part.lost = true; } }
   app.siteSave('orbit', postId(w), data); w.post.orbit.hurt = (w.post.orbit.hurt || 0) + (gone.size ? 1 : 0); w.post.orbit.hull = R.hull;
 }
 // a landing, fought: the ground fight (Orbital Fury), attacking with our troops under the fleet's guns, or defending the

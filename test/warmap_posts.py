@@ -97,6 +97,27 @@ with sync_playwright() as pw:
     t1 = pg.evaluate("gc.mode.station.t"); print('away: station seconds', round(t0 or 0), '->', round(t1))
     assert t1 - (t0 or 0) >= 9 * 40, 'the station did not keep working while away'
     pg.click('#th-leave'); pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden", timeout=60000); pg.wait_for_timeout(800)
+    # a battle in orbit over the capital, its station played: FIGHT IT puts the station in the fleet battle, and what the
+    # fight did to its parts comes back into its save (each part's hp a share of its hit points)
+    G(f"g.mkFleet('foundry', {cap}, [{{ key: 'foundry_frigate', hull: 1, troops: 0 }}, {{ key: 'foundry_frigate', hull: 1, troops: 0 }}]); g.startBattle('space', {cap}, 'foundry'); return 1;")
+    if not pg.evaluate("document.getElementById('th-stage').classList.contains('paused')"): pg.click('#th-pause')
+    pg.wait_for_selector('#wm-battle:not(.hidden) [data-act=fight]', timeout=15000); pg.wait_for_timeout(800)
+    note = pg.inner_text('#wm-battle [data-act=fight]'); print('fight over our station:', note.replace('\n', ' '))
+    assert 'not in the fleet battle' not in note, 'the panel still says our station is not in the fleet battle'
+    pg.click('#wm-battle [data-act=fight]')
+    pg.wait_for_function("gc.state === 'space' && document.getElementById('trans').hidden && gc.mode.battle", timeout=90000); pg.wait_for_timeout(1500)
+    stn = pg.evaluate("(() => { const b = gc.mode.battle, s = b.ships.find(x => x.cls === 'station'); return s ? { side: s.side, parts: (s.parts || []).length } : null; })()")
+    print('station in the battle:', stn)
+    assert stn and stn['side'] == 'a', 'our station is not in the fleet battle'
+    pg.evaluate("(() => { const b = gc.mode.battle; for (let i = 0; i < 30 * 60 * 25 && !b.over; i++) b.step(1 / 30); })()")
+    pg.wait_for_selector('#modal [data-x=map]', timeout=20000); pg.click('#modal [data-x=map]')
+    pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden", timeout=60000); pg.wait_for_timeout(1200)
+    wb = pg.evaluate("(() => { const k = Object.keys(localStorage).find(k => k.startsWith('ofgc.warmap.site.orbit.')); const d = JSON.parse(localStorage.getItem(k)); const hp = d.parts.__m.map(e => e[1].hp).filter(v => v != null); return { withHp: hp.length, allShares: hp.every(v => v >= 0 && v <= 1) }; })()")
+    so = G(f"const w = g.W({cap}); return {{ station: w.station, hull: w.post.orbit && w.post.orbit.hull, last: g.log.slice(-2).map(l => l.text).join(' | ') }};")
+    print('the station after the fight:', wb, so)
+    assert so['station'] > 0 and (wb['withHp'] > 0 or so['hull'] is not None) and wb['allShares'], "the fight's damage to the station did not come back into its save"
+    pg.screenshot(path=f'{out}/warmap-station-fought.png')
+    while G('return !!g.waiting();'): pg.click('#wm-battle [data-act=resolve]'); pg.wait_for_timeout(1100)
     # a Foundry landing on the capital, where the base is: HOLD THE BASE opens FOB Commander with the map's wave coming
     G(f"""for (const f of g.fleetsAt('fed', {cap})) {{ f.at = g.neighbours({cap})[0]; }}
       g.mkFleet('foundry', {cap}, [{{ key: 'foundry_cruiser', hull: 1, troops: 1 }}, {{ key: 'foundry_cruiser', hull: 1, troops: 1 }}]);

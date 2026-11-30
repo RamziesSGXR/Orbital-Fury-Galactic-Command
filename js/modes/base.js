@@ -60,7 +60,7 @@ function deliverSlots(want) {
     let best = null;
     for (let r = 0; r <= 4 && !best; r++) for (let dz = -r; dz <= r && !best; dz++) for (let dx = -r; dx <= r; dx++) {
       const x = q.x + dx, z = q.z + dz; if (!sim.fits(type, x, z, 0).ok) continue;
-      if (B[type].deposit) { let on = 0; for (let j = 0; j < B[type].d; j++) for (let i = 0; i < B[type].w; i++) if (sim.terr?.[(z + j) * sim.N + x + i] === B[type].deposit) on++; if (on < 2) continue; }
+      if (B[type].deposit && (q.kind === 'ore' || q.kind === 'seep')) { let on = 0; for (let j = 0; j < B[type].d; j++) for (let i = 0; i < B[type].w; i++) if (sim.terr?.[(z + j) * sim.N + x + i] === B[type].deposit) on++; if (on < 2) continue; }     // (on a world with no deposit near, a mine stands on a flat)
       best = [x, z]; break;
     }
     if (!best) continue;
