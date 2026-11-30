@@ -58,14 +58,14 @@ export const SHIPS = {
                    guns: [['mdLight', -1], ['pd', 1], ['pd', 2], ['pd', 3]], parts: [P('engine', 180, -0.9, 0, 0), P('pd', 100, 0.3, 0, 0.9), P('pd', 100, -0.3, 0.9, 0), P('pd', 100, -0.3, -0.9, 0)],
                    cost: 300, ability: 'pdBoost', role: 'Fast escort. Its point defence shoots down missiles, torpedoes, fighters and drones.' },
   fed_frigate:   { faction: 'fed', cls: 'frigate', name: 'Frigate', L: 120, W: 30, H: 22, speed: 115, accel: 26, turn: 26, hull: 1860, armour: { rating: 0.35, wear: 660 }, shield: 90,
-                   guns: [['missile', 1], ['missile', 2], ['mdLight', -1], ['pd', 3]], parts: [P('engine', 280, -0.9, 0, 0), P('launcher', 180, 0.35, -0.5, 0.95), P('launcher', 180, 0.35, 0.5, 0.95), P('pd', 100, -0.2, 0, 0.95)],
+                   guns: [['missile', 1], ['missile', 2], ['mdLight', -1], ['pd', 3]], parts: [P('engine', 280, -0.9, 0, 0), P('launcher', 180, 0.3, -0.75, 0.6), P('launcher', 180, 0.3, 0.75, 0.6), P('pd', 100, -0.2, 0, 0.95)],     /* (GC 0.99.3) the missile cells in boxes on its flanks */
                    cost: 450, ability: 'salvo', role: 'The line. Missiles at long range, many of them.' },
   fed_destroyer: { faction: 'fed', cls: 'destroyer', name: 'Destroyer', L: 180, W: 34, H: 30, speed: 98, accel: 20, turn: 19, hull: 3150, armour: { rating: 0.45, wear: 960 }, shield: 130,
                    guns: [['torpedo', 1], ['mdHeavy', 2], ['pd', 3], ['pd', 4]], parts: [P('engine', 440, -0.92, 0, 0), P('tube', 320, 0.95, 0, 0), P('turret', 360, 0.25, 0, 0.95), P('pd', 120, -0.3, 0.9, 0.3), P('pd', 120, -0.3, -0.9, 0.3), P('reactor', 520, -0.35, 0, 0), P('shieldgen', 240, -0.55, 0, 0.9)],
                    cost: 800, ability: 'torpSpread', role: 'The ship-killer. Torpedoes and a heavy gun; fast enough to reach the flank.' },
   fed_cruiser:   { faction: 'fed', cls: 'cruiser', name: 'Cruiser', L: 300, W: 60, H: 50, speed: 62, accel: 12, turn: 10, hull: 8100, armour: { rating: 0.6, wear: 1950 }, shield: 220,
                    guns: [['mdHeavy', 1], ['mdHeavy', 2], ['mdHeavy', 3], ['mdHeavy', 4], ['missile', 5], ['pd', 6], ['pd', 7], ['pd', 8], ['pd', 9]],
-                   parts: [P('engine', 760, -0.93, 0, 0), P('turret', 520, 0.55, 0, 0.95), P('turret', 520, 0.3, 0, 0.98), P('turret', 520, -0.45, 0, 0.95), P('turret', 520, 0.35, 0, -0.95), P('launcher', 300, 0.05, 0, 0.95),
+                   parts: [P('engine', 760, -0.93, 0, 0), P('turret', 520, 0.4, 0.6, 0.85), P('turret', 520, 0.4, -0.6, 0.85), P('turret', 520, -0.45, 0, 0.95), P('turret', 520, 0.35, 0, -0.95), P('launcher', 300, 0.05, 0, 0.95),     /* (GC 0.99.3) not in a row: two on the upper corners, one aft, one under the belly */
                            P('pd', 140, 0.7, 0.8, 0.3), P('pd', 140, 0.7, -0.8, 0.3), P('pd', 140, -0.6, 0.85, 0.2), P('pd', 140, -0.6, -0.85, 0.2), P('reactor', 1040, -0.25, 0, 0), P('shieldgen', 400, -0.65, 0, 0.9)],
                    cost: 1800, ability: 'flank', role: 'The backbone. Heavy guns and thick armour; build the fleet round it.' },
   fed_carrier:   { faction: 'fed', cls: 'carrier', name: 'Carrier', L: 340, W: 90, H: 50, speed: 52, accel: 10, turn: 8, hull: 7500, armour: { rating: 0.45, wear: 1560 }, shield: 200,

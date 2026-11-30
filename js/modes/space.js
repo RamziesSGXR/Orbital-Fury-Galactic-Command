@@ -317,6 +317,8 @@ async function start(a) {
   a.title = a.title && a.title !== 'FLEET BATTLE' ? a.title : `BATTLE AT ${WORLD_NAMES[(a.seed || 1) % WORLD_NAMES.length].toUpperCase()}`;
   v0 = { a: Math.max(1, valueOf('a')), b: Math.max(1, valueOf('b')) };
   own = ownColour(); view.setColours(own, FOE_COL[a.b.faction] || '#ff6a4d'); hud.style.setProperty('--sp-own', own); hud.style.setProperty('--sp-foe', FOE_COL[a.b.faction] || '#ff6a4d');
+  // (GC 0.99.3) our hulls in your livery: its trim colour on the bands, its accent on the emblem, your glow on the running lights
+  { let L = null; try { L = livery().colours; } catch { /* no livery yet */ } view.setLivery({ sp_fed_livery: (L && L.secondary) || '#7fe9e0', sp_fed_livery_accent: (L && L.accent) || '#e8eef0', sp_fed_glow: own }); }
   await view.loadModels([...a.a.ships, ...a.b.ships].map((k) => (typeof k === 'string' ? k : k.key)).concat(Object.keys(CRAFT)));
   view.setBattle(b, { own: 'a', seed: a.seed || 1, world: a.world || null }); view.sel = sel;
   for (const m of marks.values()) m.remove(); marks.clear();
@@ -359,7 +361,7 @@ const mode = {
     if (dt > 0 && !b.over) { try { b.step(Math.min(dt, 0.25)); } catch (err) { console.error(err); } }     // (the battle runs every step owed: a long frame is clamped here)
     hear(b.events); sound.update(b, b.events, view, real, { paused: !!ui.paused, tactical }); view.drain(b.events); b.events.length = 0;
     if (held.size) { const h = (k) => (held.has(k) ? 1 : 0); view.pan(h('arrowright') - h('arrowleft'), h('arrowup') - h('arrowdown'), real); }
-    view.sync(real); view.render();
+    view.sync(real, dt); view.render();
     drawMarks();
     // paused: the frame says so (tinted, the clock blinking); the briefing goes once the battle begins
     $('th-stage').classList.toggle('paused', !!ui.paused);
