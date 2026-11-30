@@ -68,6 +68,13 @@ brought into line.
    in bronze and old patched plate, worn stone and old leather on the ground; the violet shields and beams are the relic
    tech they still have. Fast and few, so they raid rather than hold.
 
+14. **The game's identity** (settled by the user later on 30 November 2026; it wins over any guide where they differ):
+    "Cyberpunk 2077 meets the Expanse", with StarCraft's bold enemies, gritty grunt tone and fast, punchy fights; Empire
+    at War's campaign but not Star Wars. Cyberpunk at full strength where people live (the ground, the base, the
+    station's living spaces, the menus, the news), and as lit livery, signage and screens on the hardware in space; the
+    hardware realistic in proportion (not chunky). Battles stay short and punchy (this overrides the space battle
+    guide's "ten to fifteen minutes"). The full text is in DIRECTION.md, at the top.
+
 **Taken from the guides** (no guide disagreed; the user can overturn any):
 5. **Coming back to the map.** Each game ends on its own short debrief (the space battle's, the ground fight's, FOB
    Commander's Held or Lost card); then the map, still paused, shows what changed, with no result card of its own (the

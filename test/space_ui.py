@@ -3,7 +3,7 @@
 #   - the battle runs: ships drawn, shots flying, the HUD's fleet list and orders
 #   - orders by the HUD and by the mouse: select, move (with the disc), attack, a part aimed at, a stance, the ability
 #   - the sound runs (the hull's hum, the score) on the game's buses
-#   - played out at speed it ends, with a result, and MAIN MENU goes back to the menu
+#   - played out at speed it ends: a hold on the field, then the debrief, and MAIN MENU goes back to the menu
 import sys, os
 from playwright.sync_api import sync_playwright
 out = sys.argv[1] if len(sys.argv) > 1 else '/tmp/shots'; os.makedirs(out, exist_ok=True); errs = []
@@ -56,7 +56,7 @@ with sync_playwright() as pw:
     pg.screenshot(path=f'{out}/space-battle.png')
     # played out at speed: it ends with a result
     pg.evaluate("(() => { const b = gc.mode.battle; for (const s of b.ships.filter(s => s.side === 'a')) s.order = null; for (let i = 0; i < 30 * 60 * 25 && !b.over; i++) b.step(1 / 30); })()")
-    pg.wait_for_timeout(2500)
+    pg.wait_for_function("!document.getElementById('modal').hidden", timeout=15000)     # (GC 0.99.4: the camera holds on the field a few seconds, then the debrief)
     end = B("return { over: b.over, modal: !document.getElementById('modal').hidden && document.getElementById('modal').innerText.slice(0, 60) };")
     print('end:', end)
     assert end['over'] and end['modal'], 'the battle did not end with a result'

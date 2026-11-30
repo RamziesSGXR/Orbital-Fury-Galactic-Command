@@ -3,6 +3,22 @@
 Where the game is going, as set by Ramzies on 22 November 2026. This is the record of intent; the README says what is built.
 Items marked **(built)** exist; everything else is to come.
 
+**The game's identity** (Ramzies, 30 November 2026): "Empire at War but not Star Wars", "more mixed with StarCraft with
+our own Cyberpunk 2077 style"; "Cyberpunk 2077 meets the Expanse". In one line: *Empire at War's campaign, the
+Expanse's hardware, Cyberpunk 2077's people, StarCraft's enemies and punch.*
+- **Empire at War:** the shape of the campaign (the map in real time, every battle fought or resolved, orbit then the
+  ground).
+- **The Expanse:** how things work: ships built round their drives, no gravity magic, real light, slugs, point defence,
+  torpedoes. The hardware is realistic in proportion and materials (not StarCraft's chunky units).
+- **Cyberpunk 2077:** the people and the culture: neon and holo-adverts, corporate branding, chrome cyberware (the
+  Vanguards), grime, a war sold like a product (the satire). Full strength on the ground, in the base, the station's
+  living spaces, the menus and the news; on the hardware in space as lit livery, signage and screens.
+- **StarCraft:** bold enemies who play nothing alike (the Molt a swarm, the Foundry machines, the Talon an old relic
+  race); a gritty grunt tone (worn kit, dark humour in the barks, as the babbled voice with the line on screen); fast,
+  punchy fights: more happening a minute and quicker kills. Big ships keep their weight, but battles stay short (today's
+  two to six minutes is the right length, not the space battle guide's ten to fifteen).
+- **Not Star Wars:** no space opera, no Star Wars look, names or sounds.
+
 **The other docs** (30 November 2026):
 - **docs/vision/** (start at its README.md): one vision guide per game, agreed with Ramzies, and the calls made between
   them. They are the authority on **how each game looks and feels**; this file stays the authority on **what each game

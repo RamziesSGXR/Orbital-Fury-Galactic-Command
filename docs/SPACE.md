@@ -161,6 +161,22 @@ on the Kite", "Torpedoes away", "Torpedoes inbound on the Kite", "The Picket 3-4
 The score: a low drone, a pulse as the fleets close, drums and ticking metal as they meet (with a swell the first time),
 a bass figure when it is thick; easing off when one side is nearly gone, and falling away after.
 
+**Built in 0.99.3 to 0.99.4** (docs/vision/space-battle.md section 9, items 4 to 8; drawn only, the rules unchanged):
+- *The ships:* the Federation as thrust towers (tools/blender/space.py), worn realistic greys, the livery as lit bands, hull
+  numbers and an emblem, painted in the player's livery in the game; the fighter and bomber as lifting bodies; the Drone
+  Tender's launch tubes. The cruiser's two forward turrets on its upper corners, the frigate's missile cells on its flanks.
+- *Effects* (`js/space/fx.js`): muzzle flashes and recoil; missiles and torpedoes on drive plumes; the torpedo warning ring;
+  our shield a skin flaring where hit; holes, scorch, dark parts, flicker and venting on the hull; big ships dying in stages
+  and breaking into pieces that drift on and stay; small ships flash and scatter; shards, not boxes. Punchy: a white core
+  in every hit, a heavy hit's light on the hulls near it, a ring out of a reactor going.
+- *Movement:* the flip and burn to brake at the end of a move, thruster puffs as a ship turns, the drive flaring as it pushes,
+  and burning hard under the jump count.
+- *Light and field:* where in the orbit (a setup choice: day side, terminator, the world's shadow), the sun by the world,
+  the world's cities on its night face, a few satellites and a blinking beacon.
+- *Arriving and leaving:* the fleets arrive flipped on a hard burn (five seconds; space or a click ends it), then the paused
+  briefing; at the end the camera holds on the field a few seconds, then the debrief: lost, hurt (and what is down), what you
+  did well (ships crippled before they were killed, their parts knocked out, not a ship lost).
+
 ## The first version
 
 1. **The Federation against the Foundry**: corvette, frigate, destroyer, cruiser and carrier, with fighter and bomber
