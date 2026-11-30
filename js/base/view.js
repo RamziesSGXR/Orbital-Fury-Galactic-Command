@@ -881,6 +881,26 @@ float tpGrain(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y
       im.frustumCulled = false; this.plotG.add(im);
     }
   }
+  // (the war map) the world's sites, in a campaign (js/base/sites.js): a ring on the land in the site's colour, a beam of light
+  // to find it from afar, and its name. built: the slot building standing there now (its name), or null
+  showSites(list) {
+    if (this.siteG) { this.world.remove(this.siteG); this.siteG.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); }); this.siteG = null; }
+    if (!list || !list.length) return;
+    const G = this.siteG = new THREE.Group();
+    for (const s of list) {
+      const col = new THREE.Color(s.col || '#e6eadc'), y = (this.sim.surfAt ? this.sim.surfAt(s.x + 0.5, s.z + 0.5) : 0) + 0.06, X = this.wx(s.x + 0.5), Z = this.wx(s.z + 0.5);
+      const ring = new THREE.Mesh(new THREE.RingGeometry(2.6, 3.0, 48), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: s.built ? 0.35 : 0.8, depthWrite: false, side: THREE.DoubleSide }));
+      ring.rotation.x = -Math.PI / 2; ring.position.set(X, y, Z); G.add(ring);
+      if (!s.built) { const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 9, 6, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending })); beam.position.set(X, y + 4.5, Z); G.add(beam); }
+      const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d');
+      g.fillStyle = 'rgba(8,11,10,0.72)'; g.fillRect(0, 0, 256, 64); g.strokeStyle = col.getStyle(); g.lineWidth = 3; g.strokeRect(1.5, 1.5, 253, 61);
+      g.fillStyle = '#e6eadc'; g.font = '600 22px Chakra Petch, sans-serif'; g.textAlign = 'center'; g.fillText(`SITE ${s.i + 1} · ${s.label}`, 128, 28);
+      g.fillStyle = col.getStyle(); g.font = '18px Share Tech Mono, monospace'; g.fillText(s.built || 'free: a slot building goes here', 128, 52);
+      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+      const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false })); spr.scale.set(8, 2, 1); spr.position.set(X, y + (s.built ? 6 : 9.6), Z); spr.renderOrder = 5; G.add(spr);
+    }
+    this.world.add(G);
+  }
   // a line being drawn: a see-through strip, green if it can go there; w: its width
   showLine(a, b, w, ok, wall) {
     this.roadGhost.clear(); if (!a || !b) return;

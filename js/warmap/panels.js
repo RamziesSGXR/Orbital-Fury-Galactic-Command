@@ -23,7 +23,7 @@ export const YARD_KEYS = Object.fromEntries(Object.entries(KEYS).map(([c, k]) =>
 // ---------------------------------------------------------------- the top strip's numbers
 export function stats(g) {
   const inc = Math.round(g.income('fed')), used = g.used('fed'), cap = g.cap('fed');
-  return [{ k: `CREDITS +${inc} A DAY`, v: Math.floor(g.credits.fed).toLocaleString('en-US') }, { k: 'FLEET CAP', v: `${used}/${cap}`, tone: used >= cap ? 'a' : '' }, { k: 'DAY', v: String(Math.floor(g.day) + 1) }];
+  return [{ k: `CREDITS +${inc} A DAY`, v: Math.floor(g.credits.fed).toLocaleString('en-US'), tone: g.credits.fed < 0 ? 'r' : '' }, { k: 'FLEET CAP', v: `${used}/${cap}`, tone: used >= cap ? 'a' : '' }, { k: 'DAY', v: String(Math.floor(g.day) + 1) }];
 }
 
 // ---------------------------------------------------------------- what's coming: one list, in time order

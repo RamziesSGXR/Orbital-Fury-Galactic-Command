@@ -75,7 +75,7 @@ with sync_playwright() as pw:
     want = G("const b = g.waiting(), S = g.sides(b); g.F(S.fed[0].fleet).ships[S.fed[0].i].hull = 0.6; S.fed[0].hull = 0.6; return { fed: S.fed.length, foundry: S.foundry.length, hull: +(S.fed.reduce((a, s) => a + s.hull, 0)).toFixed(3), world: g.W(b.world).name };")
     pg.click('#wm-battle [data-act=fight]')
     pg.wait_for_function("gc.state === 'space' && document.getElementById('trans').hidden && gc.mode.battle", timeout=90000); pg.wait_for_timeout(1500)
-    got = pg.evaluate("(() => { const b = gc.mode.battle; const a = b.ships.filter(s => s.side === 'a'); return { fed: a.length, foundry: b.ships.filter(s => s.side === 'b').length, hull: +(a.reduce((x, s) => x + s.hull / s.hullMax, 0)).toFixed(3), title: document.getElementById('th-where').innerText, leave: document.getElementById('th-leave').innerText }; })()")
+    got = pg.evaluate("(() => { const b = gc.mode.battle; const a = b.ships.filter(s => s.side === 'a' && s.cls !== 'station'); return { fed: a.length, foundry: b.ships.filter(s => s.side === 'b').length, hull: +(a.reduce((x, s) => x + s.hull / s.hullMax, 0)).toFixed(3), title: document.getElementById('th-where').innerText, leave: document.getElementById('th-leave').innerText }; })()")
     print('fight:', want, '->', got)
     assert got['fed'] == want['fed'] and got['foundry'] == want['foundry'], 'the fleet battle does not have the map\'s fleets'
     assert abs(got['hull'] - want['hull']) < 0.01, 'the ships\' damage did not come into the fleet battle'

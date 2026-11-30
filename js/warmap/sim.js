@@ -396,7 +396,8 @@ export class War {
     if (this.shipsAt(loser, w.id).length) this.retreat(loser, w.id, false);
     // the station over the world, on the side that lost: crippled, a level down (one played in the station game keeps the
     // damage, for when it is next opened)
-    if (w.owner && w.station > 0 && (winner === FOE[w.owner] || (r.station && r.station.destroyed))) {
+    // (a fought battle with the station in it says what became of it itself, in r.station: the mode writes that back)
+    if (w.owner && w.station > 0 && !r.station && winner === FOE[w.owner]) {
       if (w.post && w.post.orbit) w.post.orbit.hurt = (w.post.orbit.hurt || 0) + 1; else w.station = Math.max(0, w.station - 1);
       if (w.owner === 'fed' || this._vis.has(w.id)) this.note(`The station at ${w.name} is crippled${w.post && w.post.orbit ? ': open it to mend it' : `: level ${w.station} now`}.`, { world: w.id, tone: w.owner === 'fed' ? 'bad' : 'good', kind: 'battle' });
     }
