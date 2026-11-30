@@ -1,7 +1,8 @@
-# (GC 0.99) The fleet battle from the menu: python3 test/space_ui.py [out]   (needs the server on 8080)
+# (GC 0.99) The fleet battle from the menu: python3 test/space_ui.py [out]   (needs the server on 8080, or BASE=http://localhost:port)
 #   - PLAY has its card; the setup builds a fleet within the budget; FIGHT opens the battle
 #   - the battle runs: ships drawn, shots flying, the HUD's fleet list and orders
 #   - orders by the HUD and by the mouse: select, move (with the disc), attack, a part aimed at, a stance, the ability
+#   - the sound runs (the hull's hum, the score) on the game's buses
 #   - played out at speed it ends, with a result, and MAIN MENU goes back to the menu
 import sys, os
 from playwright.sync_api import sync_playwright
@@ -11,7 +12,7 @@ with sync_playwright() as pw:
     pg = br.new_page(viewport={'width': 1280, 'height': 720})
     pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
     pg.on('console', lambda m: errs.append('console: ' + m.text) if m.type == 'error' and 'fonts.g' not in m.text and 'ERR_' not in m.text and '404' not in m.text else None)
-    pg.goto('http://localhost:8080/?seed=7'); pg.wait_for_timeout(400); pg.evaluate('localStorage.clear()'); pg.reload(); pg.wait_for_timeout(500)
+    pg.goto(os.environ.get('BASE', 'http://localhost:8080') + '/?seed=7'); pg.wait_for_timeout(400); pg.evaluate('localStorage.clear()'); pg.reload(); pg.wait_for_timeout(500)
     pg.click('#t-tabs [data-tab=play]'); pg.wait_for_timeout(250)
     assert pg.locator('#t-page .gcard[data-g=space]').count() == 1, 'PLAY has no fleet battle'
     pg.click('#t-page .gcard[data-g=space]'); pg.wait_for_selector('.sp-setup', timeout=10000)
@@ -48,6 +49,10 @@ with sync_playwright() as pw:
     pg.wait_for_timeout(6000)
     mid = B("return { t: Math.round(b.t), shots: b.shots.filter(s => !s.dead).length, drawnShells: v.shellMesh.count, missiles: v.missMesh.count, craft: b.craft.filter(c => !c.dead && c.state !== 'docked').length };")
     print('fighting:', mid)
+    # (GC 0.99.2) the sound: the hull's hum and the score running, through the game's own buses
+    snd = B("return gc.mode.sound.info();")
+    print('sound:', snd)
+    assert snd['built'] and snd['loops'] and snd['music']['on'], f'the fleet battle has no sound: {snd}'
     pg.screenshot(path=f'{out}/space-battle.png')
     # played out at speed: it ends with a result
     pg.evaluate("(() => { const b = gc.mode.battle; for (const s of b.ships.filter(s => s.side === 'a')) s.order = null; for (let i = 0; i < 30 * 60 * 25 && !b.over; i++) b.step(1 / 30); })()")
