@@ -52,3 +52,32 @@ export async function showArt(box, art) {
   raf = requestAnimationFrame(frame);
   return true;
 }
+
+// (GC 0.99, the war map's Vanguards) the same drawing as a still picture, once: a PNG data URL of art ({ model, frame }) at
+// w x h pixels, turned yaw about its middle; kept, so asking again costs nothing. Drawn on a renderer of its own, let go at
+// once (the one above may be turning in a box). null if it could not be drawn.
+const stills = new Map();
+export function artStill(art, w = 160, h = 240, yaw = -0.6) {
+  const id = JSON.stringify([art && art.model, art && art.part, art && art.frame, w, h, yaw]);
+  if (stills.has(id)) return stills.get(id);
+  const p = (async () => {
+    if (!art || !art.model) return null;
+    let d; try { d = await file(art.model); if (art.part) d = d[art.part]; } catch { return null; }
+    if (!d || !d.tris) return null;
+    let r; try { r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); } catch { return null; }
+    try {
+      r.setClearColor(0x000000, 0); r.setPixelRatio(1); r.setSize(w, h, false);
+      const sc = new THREE.Scene(), c = new THREE.PerspectiveCamera(24, w / h, 0.05, 400), g = geo(d, art.frame), o = new THREE.Group(), inner = new THREE.Group();
+      inner.add(new THREE.Mesh(g, fill)); inner.add(new THREE.LineSegments(new THREE.EdgesGeometry(g, 28), edge));
+      g.computeBoundingBox(); const b = g.boundingBox, mid = new THREE.Vector3(), size = new THREE.Vector3(); b.getCenter(mid); b.getSize(size);
+      inner.position.set(-mid.x, -mid.y, -mid.z); o.add(inner); o.rotation.y = yaw; sc.add(o);
+      // framed on its height, a little from above
+      const fov = THREE.MathUtils.degToRad(c.fov) / 2, dist = (size.y * 0.56) / Math.tan(fov) + size.z * 0.5;
+      c.position.set(0, size.y * 0.12, dist); c.lookAt(0, 0, 0);
+      r.render(sc, c); const url = r.domElement.toDataURL('image/png');
+      sc.remove(o); g.dispose(); o.traverse((x) => { if (x.geometry && x.geometry !== g) x.geometry.dispose(); });
+      return url;
+    } catch { return null; } finally { r.dispose(); try { r.forceContextLoss(); } catch { /* gone already */ } }
+  })();
+  stills.set(id, p); return p;
+}

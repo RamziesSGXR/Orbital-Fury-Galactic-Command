@@ -2,11 +2,13 @@
 // check, then 'no faults found' or the FAULTS. A fault is anything thrown, a number that is not a number, a map that does
 // not read (lanes crossing, worlds cut off, capitals too close), a fleet in two places or none, credits below nothing, a
 // war that does not end, a Foundry that does not move or does not attack, a save that does not go on the same, a pull
-// back that does not pull back, or a step too slow.
+// back that does not pull back, or a step too slow. (Step 4) A Vanguard team that is nowhere, aboard a fleet that is gone,
+// or not five; a war that does not start with its team aboard at the capital; a team lost with its fleet.
 import { War } from '../js/warmap/sim.js';
 import { makeMap, hops } from '../js/warmap/map.js';
 import { botThink } from '../js/warmap/bot.js';
-import { TROOPS, CAP } from '../js/warmap/config.js';
+import { TROOPS, CAP, VG } from '../js/warmap/config.js';
+import * as V from '../js/warmap/vanguards.js';
 import { SHIPS } from '../js/space/config.js';
 
 const bad = [];
@@ -72,6 +74,11 @@ function sound(g, where) {
     if ((f.at == null) === (f.lane == null)) f1(`fleet ${f.id} is ${f.at == null ? 'nowhere' : 'in two places'}`);
     if (f.lane && g.laneDays(f.lane.from, f.lane.to) == null) f1(`fleet ${f.id} on a lane that is not there`);
     for (const s of f.ships) { if (!(s.hull > 0 && s.hull <= 1)) f1(`a ship with hull ${s.hull}`); if (s.troops < -1e-9 || s.troops > (TROOPS.carry[s.key] || 0) + 1e-9) f1(`a ${s.key} with ${s.troops} troops`); if (SHIPS[s.key].faction !== f.side) f1(`a ${s.key} in a ${f.side} fleet`); }
+  }
+  for (const t of g.teams || []) {     // (step 4) every team is somewhere: aboard a fleet of ours, or at a world
+    if (t.members.length !== VG.size) f1(`team ${t.n} has ${t.members.length} members`);
+    if (t.fleet != null) { const f = g.F(t.fleet); if (!f || f.side !== 'fed') f1(`team ${t.n} is aboard fleet ${t.fleet}, which is ${f ? 'not ours' : 'gone'}`); }
+    else if (!g.W(t.world)) f1(`team ${t.n} is nowhere`);
   }
   for (const b of g.battles) { if (!g.W(b.world)) f1('a battle at no world'); else if (b.kind === 'space' && (!g.shipsAt('fed', b.world).length || !g.shipsAt('foundry', b.world).length)) f1(`a battle at ${g.W(b.world).name} with a side that has no ships`); }
 }
@@ -209,6 +216,49 @@ say({ check: 'wars', ...tally, medianDay: days.length ? Math.round(days.sort((a,
   const h = new War({ seed: 21 }); while (h.day < 26) { h.tick(0.25); while (h.waiting()) h.resolveBattle(h.waiting().id); }
   if (h.clear.foundry < 2) fault(`the Foundry is still at clearance ${h.clear.foundry} on day ${Math.round(h.day)}`);
   say({ check: 'clearance', researchDays: +d.toFixed(1), twoLabs: two, afterForge: g.clear.fed, foundryDay26: h.clear.foundry });
+}
+
+// ---------------------------------------------------------------- (step 4) the Vanguards: a team of five to start, aboard at the capital; where it goes
+{
+  const names = new Set(); let wars = 0;
+  for (const size of ['small', 'medium', 'large']) for (let seed = 1; seed <= 8; seed++) {
+    const g = new War({ seed, size }), t = g.teams[0], cap = g.capitalOf('fed'); wars++;
+    if (g.teams.length !== 1 || t.members.length !== 5) fault(`war ${seed} ${size}: ${g.teams.length} teams, the first of ${t && t.members.length}`);
+    const f = g.F(t.fleet); if (!f || f.at !== cap.id) fault(`war ${seed} ${size}: the first team is not aboard a fleet at the capital`);
+    const roles = new Set(t.members.map(V.roleOf)); if (roles.size !== 5) fault(`war ${seed} ${size}: the team's roles are ${[...roles]}`);
+    if (new Set(t.members.map((m) => m.name)).size !== 5) fault(`war ${seed} ${size}: two members share a name`);
+    if (new Set(t.members.map((m) => m.name.split(' ')[1])).size !== 5) fault(`war ${seed} ${size}: two members share a family name`);
+    if (t.members.some((m) => V.rankOf(m).name !== 'Private')) fault(`war ${seed} ${size}: the first team are not privates`);
+    names.add(t.members.map((m) => m.name).join());
+    if (V.teamSlots(g) !== Math.max(VG.teams.min, Math.floor(g.used('fed') / VG.teams.perCap))) fault(`war ${seed} ${size}: team slots ${V.teamSlots(g)} for ${g.used('fed')} points`);
+  }
+  if (names.size < 8) fault(`the first teams' names repeat: ${names.size} different in 8 seeds`);     // (a seed's names are the same on any size of map)
+  // a war's own random stream is untouched by the names: the same seed plays the same with the teams as without them
+  const g = new War({ seed: 4 }), f = g.F(g.teams[0].fleet), t = g.teams[0], cap = g.capitalOf('fed');
+  // split, and joined back: the team goes with the fleet that is kept
+  const n = g.split(f.id, [0, 1]); g.merge(f.id, n.id); if (t.fleet !== n.id) fault(`a team did not go with its fleet when it joined another (${t.fleet}, not ${n.id})`);
+  // its fleet sent off and arriving where another of ours rests: it joins that fleet, and the team with it
+  const away = g.split(n.id, [0]); const there = g.neighbours(cap.id)[0]; g.move(away.id, there); g.move(n.id, there);
+  for (let q = 0; q < 60 && g.F(n.id) && g.F(away.id); q++) { g.step(0.25); while (g.waiting()) g.resolveBattle(g.waiting().id); }
+  const host = g.fleetsAt('fed', there)[0]; if (!host || t.fleet !== host.id) fault(`a team aboard a fleet that joined another at ${g.W(there).name} is aboard ${t.fleet}, not ${host && host.id}`);
+  // its fleet lost: the team gets back to the capital, and says so
+  g.drop(g.F(t.fleet)); if (t.fleet != null || t.world !== cap.id) fault(`a team whose fleet was lost is at ${t.world} aboard ${t.fleet}, not at the capital`);
+  if (!/back at/.test(g.log[g.log.length - 1].text)) fault('a team getting back from a lost fleet is not in the log');
+  // repair counts down, and is said when it is done
+  t.members[2].repair = 1.2; for (let q = 0; q < 8; q++) g.step(0.25); if (t.members[2].repair !== 0) fault(`repair did not count down: ${t.members[2].repair}`);
+  if (!g.log.some((l) => /out of repair/.test(l.text))) fault('a member out of repair is not in the log');
+  // names: yours, cleaned; kept in the save
+  V.rename(g, t.id, null, '  Night<b>shade  '); V.rename(g, t.id, t.members[0].id, 'Ana  Reyes-Okoro');
+  const h = War.load(JSON.stringify(g.save()));
+  if (h.teams[0].name !== 'Nightbshade' || h.teams[0].members[0].name !== 'Ana Reyes-Okoro') fault(`names after a save: ${h.teams[0].name}, ${h.teams[0].members[0].name}`);
+  // more teams with a bigger fleet
+  const k = new War({ seed: 5 }), s0 = V.teamSlots(k); for (const w of k.worlds) if (w.owner === 'fed') w.station = 5;
+  const kc = k.capitalOf('fed'); for (let i = 0; i < 4; i++) k.shipDone(kc, { key: 'fed_cruiser' });
+  if (!(V.teamSlots(k) > s0)) fault(`team slots did not grow with the fleet: ${s0} at ${10} points, ${V.teamSlots(k)} at ${k.used('fed')}`);
+  // a save from before step 4 is given its first team when loaded
+  const old = new War({ seed: 6 }).save(); delete old.teams; delete old.wall; delete old.vg; const o2 = War.load(JSON.stringify(old));
+  if (!o2.teams || o2.teams.length !== 1 || !o2.F(o2.teams[0].fleet)) fault('a save from before the Vanguards was not given its first team');
+  say({ check: 'vanguards', wars, teamNames: names.size, slots: [s0, V.teamSlots(k)], points: [10, k.used('fed')], team: t.members.map((m) => `${m.letter} ${m.name} (${V.roleName(m)})`).join(', ') });
 }
 
 // ---------------------------------------------------------------- the fleet cap holds at the yard

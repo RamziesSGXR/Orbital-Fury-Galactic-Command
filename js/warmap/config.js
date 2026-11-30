@@ -89,6 +89,22 @@ export const TROOPS = {
   aiLand: 0.5,               // days the Foundry waits in orbit before it lands
 };
 
+// (step 4) THE VANGUARDS: teams of five, each member the same standard frame, the loadout making the role
+// (js/warmap/vanguards.js). How many teams the war gives you follows the size of the fleet (Ramzies, 30 November 2026:
+// "it should depend on the size of the fleet"): one for every perCap command points of ships in service, never fewer
+// than min. A team raised is raw recruits, paid for one at a time, and takes the recruits' days to arrive at the capital.
+// A member downed and brought out is repaired: days out of action and the parts (at least this, Ramzies: "that minimum
+// right now"); each down after the first in the same fight adds days.
+export const VG = {
+  size: 5,
+  teams: { min: 1, perCap: 10 },
+  recruit: { cost: 150, days: 6 },
+  repair: { days: 5, cost: 100, perDown: 2 },
+  // a member's rank by experience: the xp each rank needs (a raised team is recruits; the war's first team privates)
+  ranks: [['Recruit', 0], ['Private', 10], ['Corporal', 40], ['Sergeant', 100], ['Staff sergeant', 200], ['Lieutenant', 350]],
+  firstXp: 10,
+};
+
 // moving: a lane takes `days` (1 to 3) at speed 1; a fleet goes at its slowest ship's pace
 export const SPEED = { cls: { corvette: 1.25, frigate: 1.1, transport: 0.95, destroyer: 1, cruiser: 0.85, carrier: 0.85 }, faction: { fed: 1, foundry: 0.85 } };
 // (step 3) a post you have played keeps running while you are away, at half its pace (Ramzies; DIRECTION rule 5): when it is
