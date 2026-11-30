@@ -16,7 +16,7 @@ export const K = 0.1;
 const SIDE_COL = { a: new THREE.Color('#59e6d8'), b: new THREE.Color('#ff7a3d') };
 const SHOT_COL = { fed: new THREE.Color('#bff6ff'), foundry: new THREE.Color('#ffb36b') };
 // (GC 0.99.3) hits spark brighter on thin armour than on the bow; plumes and drive points in each side's light
-const FACE_K = { front: 0.6, side: 1, top: 1, belly: 1.25, rear: 1.35 }, UNIT_Z = new THREE.Vector3(0, 0, 1), BLAST = 2.0;
+const FACE_K = { front: 0.6, side: 1, top: 1, belly: 1.25, rear: 1.35 }, UNIT_Z = new THREE.Vector3(0, 0, 1), BLAST = 2.0, ARRIVE_M = 2200;     // (how far back a ship starts its arrival's burn, metres)
 const HEAD_OWN = [0.85, 0.97, 1], HEAD_FOE = [1, 0.78, 0.5], PLUME_OWN = [0.62, 0.9, 1], PLUME_OWN_T = [0.9, 0.97, 1], PLUME_FOE = [1, 0.62, 0.32], PLUME_FOE_T = [1, 0.72, 0.42];
 const CRAFT_OWN = [0.6, 0.95, 1], CRAFT_FOE = [1, 0.55, 0.22];
 // (GC 0.99.4) where in the orbit, and the sun by the world: its size, colour and strength
@@ -351,6 +351,8 @@ export class SpaceView {
     if (!ray.ray.intersectPlane(pl, hit)) return null;
     return [hit.x / K, hit.y / K, hit.z / K];
   }
+  // the arrival: seconds of ships coming in on their burns before the battle opens (any order or the battle's start ends it)
+  arrive(T = 5) { this.arriving = { t: 0, T }; }
   focus(ids, snap = false) {
     const list = this.b.ships.filter((s) => ids.includes(s.id) && !s.dead); if (!list.length) return;
     const c = this._centre(list), off = c.clone().sub(this.controls.target);
@@ -535,6 +537,7 @@ export class SpaceView {
   // battle (0 while it is paused: then the effects stand still too)
   sync(real, dt = real) {
     const b = this.b; if (!b) return; const ft = Math.min(0.25, Math.max(0, dt));
+    const A = this.arriving; if (A) { A.t += real; if (A.t >= A.T) this.arriving = null; }
     // the camera eases to a focus asked for
     if (this.focusTo) { const f = this.focusTo; f.t = Math.min(1, f.t + real * 2.5); const k = f.t * f.t * (3 - 2 * f.t), at = this.controls.target.clone().lerp(f.to, k), d = at.clone().sub(this.controls.target); this.controls.target.copy(at); this.camera.position.add(d); if (f.t >= 1) this.focusTo = null; }
     this.controls.update();
@@ -589,6 +592,15 @@ export class SpaceView {
         }
       }
       if (dts > 0.02 || dts < 0) { v.pv.set(s.vel[0], s.vel[1], s.vel[2]); v.pf.set(s.fwd[0], s.fwd[1], s.fwd[2]); v.pt = b.t; }
+      if (s.jump != null && s.side === this.own) v.thr += (1 - v.thr) * Math.min(1, real * 3);     // pulling back: burning hard while the jump drives spin up
+      // (GC 0.99.4) the arrival: every ship comes in flipped on a hard burn, its drive pointed at the enemy, slowing into its place,
+      // and swings round to face it in the last second and a half (drawn only: the battle has not begun)
+      if (A) {
+        const left = Math.max(0, A.T - A.t), off = 0.5 * (2 * ARRIVE_M / (A.T * A.T)) * left * left;
+        v.g.position.addScaledVector(TMP.set(s.fwd[0], s.fwd[1], s.fwd[2]), -off * K);
+        const e = Math.max(0, Math.min(1, (A.T - 0.3 - A.t) / 1.4)), q = e * e * (3 - 2 * e);
+        basis([-s.fwd[0], -s.fwd[1], -s.fwd[2]], s.up, M2); v.g.quaternion.slerp(TMPQ4.setFromRotationMatrix(M2), q); v.thr = Math.max(v.thr * 0.9, q); v.arr = q;
+      } else v.arr = 0;
       if (v.flip > 0.001 && spd > 1) {     // the flip: its stern toward its way, the drive along it
         const e = v.flip * v.flip * (3 - 2 * v.flip);
         basis([-s.vel[0] / spd, -s.vel[1] / spd, -s.vel[2] / spd], s.up, M2); v.g.quaternion.slerp(TMPQ4.setFromRotationMatrix(M2), e);
@@ -605,7 +617,7 @@ export class SpaceView {
       D.parts.forEach((p, i) => { if (p.kind !== 'engine') return; const e = v.engines[ei++]; if (!e) return; const on = !s.parts || !s.parts[i] || s.parts[i].alive !== false; e.visible = on;
         e.material.opacity = 0.25 + 0.6 * fl; e.scale.setScalar(D.W * K * (0.35 + 0.55 * fl));
         if (on && fl > 0.12) {     // the drive flaring: a short plume out of the bell as it pushes
-          const pl = e.userData.pl || (e.userData.pl = [new THREE.Vector3(), new THREE.Vector3()]); pl[1].copy(e.position).applyQuaternion(v.g.quaternion).add(v.g.position); pl[0].copy(pl[1]).addScaledVector(back, D.L * K * 0.35 * fl);
+          const pl = e.userData.pl || (e.userData.pl = [new THREE.Vector3(), new THREE.Vector3()]); pl[1].copy(e.position).applyQuaternion(v.g.quaternion).add(v.g.position); pl[0].copy(pl[1]).addScaledVector(back, D.L * K * (0.35 + 1.4 * (v.arr || 0)) * fl);     // (long on the arrival's burn)
           this.ribbons.strip(pl, D.W * K * 0.28, D.W * K * 0.08, pc[0], pc[1], pc[2], 0.9 * fl, 2.0, 1.2); } });
       // turrets turn to aim: the gun's aim (world) into the ship's frame, then into the mount's own (its deck up), as a turn about
       // the mount (yaw) and a lift of the barrels (pitch); a turret whose part is down stops, its barrels sagging; a gun that fired
@@ -704,7 +716,9 @@ export class SpaceView {
   _fac(side) { const s = this.b && this.b.ships.find((x) => x.side === side); return s ? s.faction : side === 'a' ? 'fed' : 'foundry'; }
 
   _syncAids() {
-    const b = this.b, sel = b.ships.filter((s) => this.sel.has(s.id) && !s.dead);
+    const b = this.b, sel = b.ships.filter((s) => this.sel.has(s.id) && !s.dead), shown = !this.arriving;
+    this.grid.visible = this.drops.visible = this.ranges.visible = shown;
+    if (!shown) { for (const r of this.rings) r.visible = false; return; }
     // the grid sits at the selected ships' height, or at the height the camera looks at
     const gy = sel.length ? sel.reduce((a, s) => a + s.pos[1], 0) / sel.length * K : this.controls.target.y;
     const gc = sel.length ? this._centre(sel) : this.controls.target;

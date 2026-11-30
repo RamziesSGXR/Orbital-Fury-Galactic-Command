@@ -175,6 +175,11 @@ export class FleetSound {
     if (lock) { this._play('lock', 1, 0); if (b.t - this.torpCall > 12) { this.torpCall = b.t; this.onTorp && this.onTorp(lock); } }
     if (tti < 1e9) { this.chirpT -= real; if (this.chirpT <= 0) { this.chirpT = Math.max(0.2, Math.min(1.1, tti / 9)); this._play('chirp', tti < 6 ? 1 : 0.7, 0); } }
   }
+  // the fleet arriving on its burn: the flagship's drive felt through the hull, a long low rumble that eases as it slows into place
+  arrive(sec = 5) {
+    if (!this._ready() || !this.bus) return; const c = this.ctx, t = c.currentTime + 0.05, o = this._out(this.bus.hull, 0.7, 0);
+    this._nz(o, t, sec, 0.5, 260, 70, 'lowpass', 0.9, 0.4); this._t(o, t, 44, 30, sec, 0.45, 'sine', 0.5); this._t(o, t + sec - 1.2, 90, 40, 1.2, 0.25, 'triangle', 0.05);
+  }
   // the jump drives spinning up: a whine that climbs for the count
   _spinUp() {
     const c = this.ctx; if (!c || this.spin || !this.bus) return; const t = c.currentTime;
