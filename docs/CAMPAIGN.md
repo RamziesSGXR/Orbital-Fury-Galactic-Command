@@ -118,8 +118,9 @@ ammunition, tech) and the market go.
 ## The Vanguards
 
 The heroes of the war, as Empire at War has heroes, but yours.
-- **Teams of five cyborg soldiers**: "super soldiers without being super heroes" (Ramzies). One team to start; more come
-  with clearance (up to three or four).
+- **Teams of five cyborg soldiers**: "super soldiers without being super heroes" (Ramzies). One team to start; more as the fleet
+  grows (Ramzies, 30 November 2026: "it should depend on the size of the fleet"; one team for every 10 command points
+  in service).
 - **Generic, and yours to shape.** Every member is the same standard frame; the loadout makes the role (rifleman, heavy
   weapons, medic, engineer, marksman). Names come by default; rename them if you like.
 - **On the map** a team travels with a fleet or alone in its own fast ship. At a world it helps (faster building, a
@@ -189,5 +190,6 @@ Each step is a version, played by players before the next is started.
 ## Open questions (for later steps)
 
 - Do the three enemies also fight each other, or only you?
-- How many Vanguard teams at most, and how long a repair takes.
+- ~~How many Vanguard teams at most, and how long a repair takes.~~ Answered (30 November 2026): teams by the size of
+  the fleet; a repair 5 days and 100 CR at least.
 - What exactly a world's ground slots are, and how they match the buildings in FOB Commander.
