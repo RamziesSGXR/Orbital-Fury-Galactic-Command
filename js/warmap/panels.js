@@ -79,8 +79,10 @@ export function worldHtml(g, id, ui) {
   // ORBIT
   h += `<section class="wm-half"><h4>ORBIT</h4><p>${w.station ? `Station level ${w.station}` : 'No station'}${w.sBuild ? ` · rising to ${w.sBuild.to}: ${days(w.sBuild.left)}` : ''}${mine ? ` · <span class="dim">${w.station * CAP.perStation} fleet cap</span>` : ''}</p>`;
   if (mine) {
-    const q = g.canRaise(id), blk = g.shipsAt('foundry', id).length;
-    if (w.station < 5 && !w.sBuild) h += `<button class="plate btn sm wm-wide" data-act="raise" ${q.ok ? '' : 'disabled'} title="${esc(q.why || '')}">${w.station ? `RAISE TO LEVEL ${q.to}` : 'BUILD A STATION'} · ${q.cost} CR · ${q.days} DAYS <kbd>S</kbd></button>`;
+    const q = g.canRaise(id), blk = g.shipsAt('foundry', id).length, O = w.post && w.post.orbit;
+    // a station you have played is grown in the station game (Ramzies, step 3); until then the map raises it with credits
+    if (w.station >= 1) h += `<button class="plate btn sm wm-wide wm-open" data-act="post" data-kind="orbit"><span>OPEN THE STATION <kbd>O</kbd></span><small>${O ? `${esc(O.tier || '')} · as you left it on day ${Math.floor(O.day) + 1}` : 'the station game, on this world: its credits are the war’s'}</small></button>`;
+    if (!O && w.station < 5 && !w.sBuild) h += `<button class="plate btn sm wm-wide" data-act="raise" ${q.ok ? '' : 'disabled'} title="${esc(q.why || '')}">${w.station ? `RAISE TO LEVEL ${q.to}` : 'BUILD A STATION'} · ${q.cost} CR · ${q.days} DAYS <kbd>S</kbd></button>`;
     else if (w.sBuild) h += `<button class="plate btn sm wm-wide" data-act="unraise">CANCEL THE STATION WORK (REFUND)</button>`;
     if (blk) h += '<p class="wm-warn">The enemy is in orbit: the yard and the station wait.</p>';
     if (w.yard.length) h += `<div class="wm-yard">${w.yard.map((y, i) => `<span>${esc(shipName(y.key))} <small>${i === 0 ? days(y.left) : 'queued'}</small><button data-act="unqueue" data-i="${i}" aria-label="Cancel">×</button></span>`).join('')}</div>`;
@@ -98,6 +100,8 @@ export function worldHtml(g, id, ui) {
   if (mine && ui.slot != null && !w.slots[ui.slot] && !w.gBuild) h += `<div class="wm-gchoice">${GROUND_LIST.map((k) => { const G = GROUND[k], q = G.later ? { ok: false, why: 'Comes later.' } : g.canBuild(id, ui.slot, k);
     return `<button class="plate btn sm" data-act="ground" data-kind="${k}" ${q.ok ? '' : 'disabled'} title="${esc(q.ok ? G.text : q.why)}"><b>${esc(G.name.toUpperCase())}</b><small>${G.later ? 'LATER' : `${G.cost} CR · ${G.days}D`}</small></button>`; }).join('')}<p class="dim sm">${esc(GROUND.barracks.text)} ${esc(GROUND.mine.text)} ${esc(GROUND.defences.text)}</p></div>`;
   if (mine && w.gBuild) h += `<button class="plate btn sm wm-wide" data-act="unground">CANCEL ${esc(GROUND[w.gBuild.kind].name.toUpperCase())} (REFUND)</button>`;
+  if (mine) { const Bp = w.post && w.post.base;
+    h += `<button class="plate btn sm wm-wide wm-open" data-act="post" data-kind="base"><span>${Bp ? 'OPEN THE BASE' : 'FOUND A BASE'} <kbd>B</kbd></span><small>${Bp ? `Fort ${esc(w.name)} · ${esc(Bp.charter || '')} · defence ${Math.round(Bp.def)} · ${Bp.troops} troopers (day ${Math.floor(Bp.day) + 1})` : 'FOB Commander, on this world: walls, turrets and troopers to hold it'}</small></button>`; }
   h += '</section>';
   // HERE: the fleets in orbit, and those on their way
   const here = g.fleets.filter((f) => g.fleetSeen(f) && (f.at === id));
@@ -110,10 +114,12 @@ export function fleetHtml(g, id, ui) {
 }
 
 // ---------------------------------------------------------------- the battle panel
+// High Command: the Federation's brass you report to (docs/vision/war-map.md, layered). The voice is a war run and sold like a
+// product by a corporation, dark and dry (Ramzies, call 14: "Cyberpunk 2077 meets the Expanse")
 const HC = {
-  space: ['"{w} will be ours by supper. Do not disappoint." High Command', '"The Foundry has parked iron over {w}. Remove it." High Command', '"History is watching {w}, Commander. So are the shareholders." High Command'],
-  landFed: ['"Put boots on {w}. I want our flag there by morning." High Command', '"Orbit is yours. Now earn the ground." High Command'],
-  landFoe: ['"{w} is not to fall. That is not a request." High Command', '"The Foundry is landing on {w}. Hold it, or explain why." High Command'],
+  space: ['"{w} is a quarterly target, Commander. Hit it." High Command', '"The Foundry is parked over {w}. That is unlicensed use of our orbit." High Command', '"Losses at {w} are pre-approved. Results are not." High Command'],
+  landFed: ['"Boots on {w}. The board wants a flag in the next report." High Command', '"Orbit is ours. The ground is a separate line item. Take it." High Command'],
+  landFoe: ['"{w} is a company asset. Assets do not fall." High Command', '"The Foundry is landing on {w}. Hold it, or file the loss yourself." High Command'],
 };
 const pickLine = (list, n) => list[n % list.length];
 function sideList(keys, side) {
@@ -129,18 +135,18 @@ export function battleHtml(g, b, odds, o = {}) {
   const line = pickLine(land ? (ours ? HC.landFed : HC.landFoe) : HC.space, b.id).replace('{w}', w.name);
   let h = `<div class="plate wm-bp"><p class="wm-hc">${esc(line)}</p><h2>${land ? 'LANDING' : 'BATTLE'} AT ${esc(w.name.toUpperCase())}</h2>`;
   if (!land) {
-    const S = g.sides(b);
-    h += `<div class="wm-sides"><div><h4 class="own">YOURS</h4><ul>${sideList(S.fed.map((s) => s.key), 'fed')}</ul><p class="dim sm">hulls ${Math.round(S.fed.reduce((a, s) => a + s.hull, 0) / Math.max(1, S.fed.length) * 100)}%</p></div>
-      <div><h4 class="foe">THE FOUNDRY</h4><ul>${sideList(S.foundry.map((s) => s.key), 'foundry')}</ul><p class="dim sm">${w.station && w.owner === 'foundry' ? `their station, level ${w.station}, stays out of it for now` : '&nbsp;'}</p></div></div>`;
+    const S = g.sides(b), st = (side) => (w.owner === side && w.station > 0 ? `<li class="wm-stn">${shape(side)}<b>S${w.station}</b> ${side === 'fed' ? 'our' : 'their'} station, level ${w.station}</li>` : '');
+    h += `<div class="wm-sides"><div><h4 class="own">YOURS</h4><ul>${sideList(S.fed.map((s) => s.key), 'fed')}${st('fed')}</ul><p class="dim sm">hulls ${Math.round(S.fed.reduce((a, s) => a + s.hull, 0) / Math.max(1, S.fed.length) * 100)}%</p></div>
+      <div><h4 class="foe">THE FOUNDRY</h4><ul>${sideList(S.foundry.map((s) => s.key), 'foundry')}${st('foundry')}</ul></div></div>`;
   } else {
     const L = g.landing(b), att = b.attacker;
     h += `<div class="wm-sides"><div><h4 class="${att === 'fed' ? 'own' : 'foe'}">GOING DOWN</h4><ul><li>${shape(att)}<b>${L.troops.toFixed(1)}</b> companies of ${att === 'fed' ? 'troops' : 'Foundry troops'}</li><li>${shape(att)}the fleet overhead's guns: <b>+${Math.round(L.support)}</b></li></ul><p class="dim sm">strength ${Math.round(L.A)}</p></div>
-      <div><h4 class="${att === 'fed' ? 'foe' : 'own'}">HOLDING ${esc(w.name.toUpperCase())}</h4><ul><li>${shape(w.owner)}garrison <b>${Math.round(L.D)}</b></li>${w.slots.includes('defences') ? `<li>${shape(w.owner)}defences: ${w.slots.filter((k) => k === 'defences').length}</li>` : ''}</ul><p class="dim sm">strength ${Math.round(L.D)}</p></div></div>`;
+      <div><h4 class="${att === 'fed' ? 'foe' : 'own'}">HOLDING ${esc(w.name.toUpperCase())}</h4><ul><li>${shape(w.owner)}garrison <b>${Math.round(L.D)}</b></li>${w.slots.includes('defences') ? `<li>${shape(w.owner)}defences: ${w.slots.filter((k) => k === 'defences').length}</li>` : ''}${w.post && w.post.base && w.owner === 'fed' ? `<li>${shape(w.owner)}Fort ${esc(w.name)}: defence <b>${Math.round(w.post.base.def)}</b></li>` : ''}</ul><p class="dim sm">strength ${Math.round(L.D)}</p></div></div>`;
   }
   const p = odds ? odds.win : 0.5;
   h += `<div class="wm-odds"><span>ODDS IF RESOLVED</span><i><u style="width:${Math.round(p * 100)}%"></u></i><p>${esc(oddsWords(p, land ? null : odds && odds.lostFed))}</p></div>`;
   const fight = o.fight || {};
-  h += `<div class="wm-bb"><button class="plate btn go" data-act="fight" ${fight.ok ? '' : 'disabled'} title="${esc(fight.why || '')}">FIGHT IT <kbd>F</kbd>${fight.ok ? '' : `<small>${esc(fight.why || '')}</small>`}</button><button class="plate btn" data-act="resolve">RESOLVE <kbd>R</kbd></button>`;
+  h += `<div class="wm-bb"><button class="plate btn go" data-act="fight" ${fight.ok ? '' : 'disabled'} title="${esc(fight.why || fight.note || '')}">${esc(fight.label || 'FIGHT IT')} <kbd>F</kbd>${fight.ok ? (fight.note ? `<small>${esc(fight.note)}</small>` : '') : `<small>${esc(fight.why || '')}</small>`}</button><button class="plate btn" data-act="resolve">RESOLVE <kbd>R</kbd></button>`;
   if (!land) { const c = g.pullBackCost(b.id); h += `<button class="plate btn" data-act="pull" ${c && c.to != null ? '' : 'disabled'}>PULL BACK <kbd>P</kbd><small>${c && c.to != null ? `to ${esc(g.W(c.to).name)} · every ship hit${c.lost.length ? ` · ${c.lost.length} lost` : ''}` : 'nowhere to go'}</small></button>`; }
   else if (ours) h += '<button class="plate btn" data-act="calloff">CALL IT OFF <kbd>P</kbd><small>the troops stay aboard</small></button>';
   return h + '</div></div>';
@@ -148,13 +154,13 @@ export function battleHtml(g, b, odds, o = {}) {
 
 // ---------------------------------------------------------------- the ticker: the story (the plain fact is always in the list too)
 const SPIN = {
-  taken: ['{w} liberated in textbook operation. Locals "mostly pleased".', 'Federation flag over {w}. Analysts call it "inevitable".'],
-  lost: ['Strategic repositioning at {w} hailed as triumph of flexibility.', '{w} "temporarily entrusted" to the Foundry, says spokesman.'],
-  claim: ['Foundry "expansion" at {w} called desperate by experts.', 'Iron creeps to {w}. Nobody here is worried, sources say.'],
-  battleWon: ['Decisive victory at {w}. Foundry morale "at an all-time low".', 'Fleet sweeps the sky over {w}. Shareholders applaud.'],
-  battleLost: ['Fleet "regroups with purpose" after spirited action at {w}.', 'Brave stand at {w} buys "valuable time", says High Command.'],
-  built: ['Yards at {w} turn out another proud hull.', 'Production at {w} beats targets nobody set.'],
-  idle: ['Recruitment up four hundred percent, says the recruiting office.', 'The war is going well, High Command confirms.', 'Foundry machines "cannot feel fear", which experts call a weakness.', 'Contractors report record quarter. The front sends its regards.'],
+  taken: ['{w} acquired. Shareholders welcome a new market.', 'NOW UNDER FEDERATION MANAGEMENT: {w}. Terms and conditions apply.'],
+  lost: ['{w} "strategically divested", says a spokesperson.', 'Service at {w} temporarily discontinued. We apologise for any inconvenience.'],
+  claim: ['Foundry expansion to {w} "unsustainable", say analysts we pay.', 'Machines move on {w}. Your premium protection plan is unaffected.'],
+  battleWon: ['Decisive result over {w}. Enlistment bonuses extended through the quarter.', 'Fleet delivers over {w}. Defence stocks up four points.'],
+  battleLost: ['Action at {w} "within acceptable loss parameters".', 'Fleet repositions after {w}. Remember: every hull is insured.'],
+  built: ['Yards at {w} roll out another hull. Financing available.', 'New tonnage at {w}. On spec, on budget, mostly.'],
+  idle: ['Enlist today. Die tomorrow, fully covered.', 'The war is going well, confirms the department that sells it.', 'Foundry machines feel no fear. Ours are trained not to mention it.', 'Record quarter for defence contractors. The front sends its regards.', 'Reminder: desertion voids your pension.'],
 };
 export function tickerLine(g, n) {
   const ev = g.log.slice(-6).reverse().find((l) => l.kind && SPIN[l.kind === 'battle' ? (l.tone === 'good' ? 'battleWon' : 'battleLost') : l.kind]);

@@ -17,7 +17,8 @@
 //   g.events            // [{ t: 'arrive'|'battle'|'owner'|'built'|'lost'|'over', ... }]: the view drains it (events.length = 0)
 // Worlds: { id, name, x, y, type, size, bonus, owner: 'fed'|'foundry'|null, capital: side|null, station: 0..5,
 //   sBuild: { to, left }|null, yard: [{ key, left }], slots: [kind|null] (size of them), gBuild: { slot, kind, left }|null,
-//   hurt (garrison lost, mending), claim: { side, t }|null, landT, seen: what you last saw there { day, owner, station, foe } }
+//   hurt (garrison lost, mending), claim: { side, t }|null, landT, seen: what you last saw there { day, owner, station, foe },
+//   post: { base, orbit }: what FOB Commander and the station game reported when last left (null: never opened) }
 // Fleets: { id, side, name, ships: [{ key, hull: 0..1, troops }], at: worldId|null, lane: { from, to, t, days }|null,
 //   path: [worldIds still to go], from: the world it last left }
 // Battles: { id, kind: 'space'|'land', world, attacker: side, day, seed }
@@ -47,7 +48,7 @@ export class War {
     this.level = LEVELS[opt.level] ? opt.level : 'normal';
     this.day = 0; this.acc = 0; this.nid = 1; this.over = null; this.n = { fed: 0, foundry: 0 };
     const m = makeMap(this.seed, { capital: opt.capital || 'Solace' });
-    this.worlds = m.worlds.map((w) => ({ ...w, station: 0, sBuild: null, yard: [], slots: Array(w.size).fill(null), gBuild: null, hurt: 0, claim: null, landT: 0, seen: null }));
+    this.worlds = m.worlds.map((w) => ({ ...w, station: 0, sBuild: null, yard: [], slots: Array(w.size).fill(null), gBuild: null, hurt: 0, claim: null, landT: 0, seen: null, post: { base: null, orbit: null } }));
     this.lanes = m.lanes;
     this.credits = { ...START.credits };
     this.fleets = []; this.battles = []; this.log = []; this.events = [];
@@ -70,6 +71,7 @@ export class War {
   }
   save() { const o = {}; for (const k of Object.keys(this)) if (!k.startsWith('_') && k !== 'events') o[k] = this[k]; return JSON.parse(JSON.stringify(o)); }
   _init() {
+    for (const w of this.worlds) w.post ||= { base: null, orbit: null };     // (a save from before step 3)
     this._adj = this.worlds.map(() => []);
     for (const [a, b, d] of this.lanes) { this._adj[a].push([b, d]); this._adj[b].push([a, d]); }
     this._vis = new Set(); this.see();
@@ -101,6 +103,7 @@ export class War {
   garrison(w) {
     let v = WORLD.garrison.base + WORLD.garrison.perSize * w.size + (w.capital && w.capital === w.owner ? WORLD.garrison.capital : 0);
     for (const k of w.slots) if (k && GROUND[k].garrison) v += GROUND[k].garrison;
+    if (w.post && w.post.base && w.owner === 'fed') v += w.post.base.def * WORLD.baseDef;     // the base you built there: its walls, turrets and troopers
     if (w.owner === 'foundry') v *= WORLD.garrison.foundry;
     if (w.bonus && BONUS[w.bonus].garrison) v *= BONUS[w.bonus].garrison;
     return Math.max(1, v - w.hurt);
@@ -284,6 +287,7 @@ export class War {
   }
   canRaise(wid, side = 'fed') {
     const w = this.worlds[wid]; if (!w || w.owner !== side) return { ok: false, why: 'Not yours.' };
+    if (w.post && w.post.orbit) return { ok: false, why: 'Grown in the station game: open the station.' };     // (Ramzies: a station you have played follows the station game)
     if (w.station >= 5) return { ok: false, why: 'The station is at its highest level.' };
     if (w.sBuild) return { ok: false, why: 'Already being raised.' };
     const to = w.station + 1, cost = STATION.cost[to];
@@ -306,10 +310,10 @@ export class War {
 
   // ---------------------------------------------------------------- worlds changing hands
   take(w, side, how) {
-    const was = w.owner; w.owner = side; w.claim = null; w.landT = 0; w.hurt = 0;
-    w.yard = []; w.sBuild = null; w.gBuild = null;
+    const was = w.owner, posts = w.post ? { base: !!w.post.base, orbit: !!w.post.orbit } : null; w.owner = side; w.claim = null; w.landT = 0; w.hurt = 0;
+    w.yard = []; w.sBuild = null; w.gBuild = null; w.post = { base: null, orbit: null };     // its base and station are lost with it
     if (was) { w.station = Math.max(0, w.station - 1); w.slots = w.slots.map((k) => (k === 'defences' ? null : k)); }
-    this.events.push({ t: 'owner', world: w.id, side, was });
+    this.events.push({ t: 'owner', world: w.id, side, was, posts });
     if (side === 'fed') this.note(how === 'claim' ? `${w.name} is ours: claimed.` : `${w.name} is ours: taken from the Foundry.`, { world: w.id, tone: 'good', kind: 'taken' });
     else if (was === 'fed') this.note(`${w.name} has fallen to the Foundry.`, { world: w.id, tone: 'bad', kind: 'lost' });
     else if (this._vis.has(w.id)) this.note(`The Foundry has claimed ${w.name}.`, { world: w.id, tone: 'warn', kind: 'claim' });
@@ -336,6 +340,14 @@ export class War {
     const list = (side) => this.fleetsAt(side, b.world).flatMap((f) => f.ships.map((s, i) => ({ fleet: f.id, i, key: s.key, hull: s.hull })));
     return { fed: list('fed'), foundry: list('foundry') };
   }
+  // (step 3) the station over a world fights for its owner: its guns, as its side's ships, for the resolve
+  stationGuns(w) { return w.owner && w.station > 0 ? (STATION.guns[Math.min(5, w.station)] || []).map((c) => `${w.owner}_${c}`).filter((k) => SHIPS[k]) : []; }
+  // what the resolve weighs: each side's ships at the world, then its station's guns
+  fighters(b) {
+    const S = this.sides(b), w = this.worlds[b.world], V = { fed: [], foundry: [] }; if (w.owner) V[w.owner] = this.stationGuns(w);
+    const list = (side) => [...S[side].map((s) => ({ key: s.key, hull: s.hull })), ...V[side].map((key) => ({ key, hull: 1 }))];
+    return { a: { faction: 'fed', ships: list('fed') }, b: { faction: 'foundry', ships: list('foundry') }, V };
+  }
   // the landing's strengths: the troops going down and the fleet overhead's guns against the garrison
   landing(b) { return this.landingOf(b.attacker, this.shipsAt(b.attacker, b.world), this.worlds[b.world]); }
   // what these ships would bring down on world w (also how the Foundry and the test bot weigh a landing before they go)
@@ -348,37 +360,46 @@ export class War {
   // the odds of a space battle, from the resolve run on other seeds than the one that will decide it
   odds(b, n = 9) {
     if (b.kind === 'land') { const L = this.landing(b), p = b.attacker === 'fed' ? L.p : 1 - L.p; return { win: p, n: 1 }; }
-    const S = this.sides(b); let win = 0, lostA = 0, lostB = 0;
+    const X = this.fighters(b); let win = 0, lostA = 0, lostB = 0;
     for (let i = 0; i < n; i++) {
-      const r = spaceResolve({ seed: b.seed * 31 + 7 * i + 1, a: { faction: 'fed', ships: S.fed.map((s) => ({ key: s.key, hull: s.hull })) }, b: { faction: 'foundry', ships: S.foundry.map((s) => ({ key: s.key, hull: s.hull })) } });
+      const r = spaceResolve({ seed: b.seed * 31 + 7 * i + 1, a: X.a, b: X.b });
       if (r.winner === 'a') win++; else if (r.winner == null) win += 0.5;
-      lostA += r.a.lost.length; lostB += r.b.lost.length;
+      lostA += Math.max(0, r.a.lost.length - X.V.fed.length); lostB += Math.max(0, r.b.lost.length - X.V.foundry.length);     // (the station's guns soak losses first)
     }
     return { win: win / n, lostFed: lostA / n, lostFoundry: lostB / n, n };
   }
   resolveBattle(id) {
     const b = this.B(id); if (!b) return null;
     if (b.kind === 'land') { const L = this.landing(b); return this.applyLand(id, rand(this) < L.p); }
-    const S = this.sides(b);
-    const r = spaceResolve({ seed: b.seed, a: { faction: 'fed', ships: S.fed.map((s) => ({ key: s.key, hull: s.hull })) }, b: { faction: 'foundry', ships: S.foundry.map((s) => ({ key: s.key, hull: s.hull })) } });
-    return this.applySpace(id, r);
+    const X = this.fighters(b), r = spaceResolve({ seed: b.seed, a: X.a, b: X.b });
+    return this.applySpace(id, r, 'resolved', null, X.V);
   }
   // a space battle's result (the resolve's, or the fleet battle's own b.result()), side a ours: what is left of each
   // fleet goes back to the map; the loser's survivors pull back
-  applySpace(id, r, how = 'resolved', est = null) {
+  // (V: the station's guns the resolve counted, by side: they took the first losses of their kind, and are not ships)
+  applySpace(id, r, how = 'resolved', est = null, V = null) {
     const b = this.B(id); if (!b) return null;
     const w = this.worlds[b.world], S = this.sides(b), lost = { fed: [], foundry: [] };
+    const n = (arr, key) => arr.reduce((a, x) => a + ((x && x.key) === key || x === key ? 1 : 0), 0);
     for (const [side, k] of [['fed', 'a'], ['foundry', 'b']]) {
-      const left = [...(r[k] && r[k].left ? r[k].left : [])], dead = new Set();
-      for (const e of S[side]) {
-        const j = left.findIndex((x) => x.key === e.key); const f = this.F(e.fleet), s = f.ships[e.i];
-        if (j >= 0) { s.hull = Math.max(0.01, Math.min(1, left[j].hull)); left.splice(j, 1); } else { dead.add(s); lost[side].push(e.key); }
+      const left = [...(r[k] && r[k].left ? r[k].left : [])], gone = (r[k] && r[k].lost) || [], v = (V && V[side]) || [], dead = new Set();
+      for (const key of new Set([...S[side].map((e) => e.key), ...v])) {
+        const vk = n(v, key), lk = n(gone, key), vLost = Math.min(vk, lk); let vLeft = vk - vLost;
+        for (let i = left.length - 1; i >= 0 && vLeft > 0; i--) if (left[i].key === key) { left.splice(i, 1); vLeft--; }     // the station's guns still standing
+        const reals = S[side].filter((e) => e.key === key).map((e) => this.F(e.fleet).ships[e.i]).sort((p, q) => p.hull - q.hull), rest = left.filter((x) => x.key === key);
+        reals.forEach((s, j) => { if (j < lk - vLost) { dead.add(s); lost[side].push(key); } else { const L = rest[j - (lk - vLost)]; if (L) s.hull = Math.max(0.01, Math.min(1, L.hull)); } });
       }
       for (const f of this.fleetsAt(side, w.id)) { f.ships = f.ships.filter((s) => !dead.has(s)); if (!f.ships.length) this.drop(f); }
     }
     this.battles = this.battles.filter((x) => x !== b);
     const winner = r.winner === 'a' ? 'fed' : r.winner === 'b' ? 'foundry' : null, loser = winner ? FOE[winner] : b.attacker;
     if (this.shipsAt(loser, w.id).length) this.retreat(loser, w.id, false);
+    // the station over the world, on the side that lost: crippled, a level down (one played in the station game keeps the
+    // damage, for when it is next opened)
+    if (w.owner && w.station > 0 && (winner === FOE[w.owner] || (r.station && r.station.destroyed))) {
+      if (w.post && w.post.orbit) w.post.orbit.hurt = (w.post.orbit.hurt || 0) + 1; else w.station = Math.max(0, w.station - 1);
+      if (w.owner === 'fed' || this._vis.has(w.id)) this.note(`The station at ${w.name} is crippled${w.post && w.post.orbit ? ': open it to mend it' : `: level ${w.station} now`}.`, { world: w.id, tone: w.owner === 'fed' ? 'bad' : 'good', kind: 'battle' });
+    }
     const out = { kind: 'space', world: w.id, winner, lost, how, est };
     this.events.push({ t: 'result', ...out });
     // fought, it says how it went against the resolve (docs/vision/war-map.md section 5: feedback for good play)
@@ -394,9 +415,9 @@ export class War {
     const out = { kind: 'land', world: w.id, winner: won ? att : FOE[att], attacker: att, how, est };
     this.events.push({ t: 'result', ...out });
     // fought, it says what the odds were if it had been resolved
-    const vs = how === 'played' && est != null ? ` Resolved, the odds were ${Math.round(est * 100)} in 100.` : '';
-    if (won) { this.take(w, att, 'landing'); if (vs) this.note(`The ground fight at ${w.name}: ${att === 'fed' ? 'won' : 'lost'}.${vs}`, { world: w.id, tone: att === 'fed' ? 'good' : 'bad', kind: 'land' }); }
-    else if (vs) { w.hurt = Math.min(this.garrison(w) - 1, w.hurt + L.A * 0.5); this.note(`The ground fight at ${w.name}: ${att === 'fed' ? 'the landing was thrown back; the troops are lost' : 'their landing was thrown back'}.${vs}`, { world: w.id, tone: att === 'fed' ? 'bad' : 'good', kind: 'land' }); }
+    const fought = how === 'played' || how === 'wave', vs = fought && est != null ? ` Resolved, the odds were ${Math.round(est * 100)} in 100.` : '', at = how === 'wave' ? `The wave at Fort ${w.name}` : `The ground fight at ${w.name}`;
+    if (won) { this.take(w, att, 'landing'); if (fought) this.note(`${at}: ${att === 'fed' ? 'won' : how === 'wave' ? 'the base was overrun' : 'lost'}.${vs}`, { world: w.id, tone: att === 'fed' ? 'good' : 'bad', kind: 'land' }); }
+    else if (fought) { w.hurt = Math.min(this.garrison(w) - 1, w.hurt + L.A * 0.5); this.note(`${at}: ${att === 'fed' ? 'the landing was thrown back; the troops are lost' : 'held; their landing was thrown back'}.${vs}`, { world: w.id, tone: att === 'fed' ? 'bad' : 'good', kind: 'land' }); }
     else {
       w.hurt = Math.min(this.garrison(w) - 1, w.hurt + L.A * 0.5);
       this.note(att === 'fed' ? `The landing at ${w.name} was thrown back${how === 'resolved' ? ' (resolved)' : ''}. The troops are lost.` : `The Foundry's landing at ${w.name} was thrown back${how === 'resolved' ? ' (resolved)' : ''}.`, { world: w.id, tone: att === 'fed' ? 'bad' : 'good', kind: 'land' });
