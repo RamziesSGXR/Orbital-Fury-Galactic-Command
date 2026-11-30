@@ -79,8 +79,10 @@ export function worldHtml(g, id, ui) {
   // ORBIT
   h += `<section class="wm-half"><h4>ORBIT</h4><p>${w.station ? `Station level ${w.station}` : 'No station'}${w.sBuild ? ` · rising to ${w.sBuild.to}: ${days(w.sBuild.left)}` : ''}${mine ? ` · <span class="dim">${w.station * CAP.perStation} fleet cap</span>` : ''}</p>`;
   if (mine) {
-    const q = g.canRaise(id), blk = g.shipsAt('foundry', id).length;
-    if (w.station < 5 && !w.sBuild) h += `<button class="plate btn sm wm-wide" data-act="raise" ${q.ok ? '' : 'disabled'} title="${esc(q.why || '')}">${w.station ? `RAISE TO LEVEL ${q.to}` : 'BUILD A STATION'} · ${q.cost} CR · ${q.days} DAYS <kbd>S</kbd></button>`;
+    const q = g.canRaise(id), blk = g.shipsAt('foundry', id).length, O = w.post && w.post.orbit;
+    // a station you have played is grown in the station game (Ramzies, step 3); until then the map raises it with credits
+    if (w.station >= 1) h += `<button class="plate btn sm wm-wide wm-open" data-act="post" data-kind="orbit"><span>OPEN THE STATION <kbd>O</kbd></span><small>${O ? `${esc(O.tier || '')} · as you left it on day ${Math.floor(O.day) + 1}` : 'the station game, on this world: its credits are the war’s'}</small></button>`;
+    if (!O && w.station < 5 && !w.sBuild) h += `<button class="plate btn sm wm-wide" data-act="raise" ${q.ok ? '' : 'disabled'} title="${esc(q.why || '')}">${w.station ? `RAISE TO LEVEL ${q.to}` : 'BUILD A STATION'} · ${q.cost} CR · ${q.days} DAYS <kbd>S</kbd></button>`;
     else if (w.sBuild) h += `<button class="plate btn sm wm-wide" data-act="unraise">CANCEL THE STATION WORK (REFUND)</button>`;
     if (blk) h += '<p class="wm-warn">The enemy is in orbit: the yard and the station wait.</p>';
     if (w.yard.length) h += `<div class="wm-yard">${w.yard.map((y, i) => `<span>${esc(shipName(y.key))} <small>${i === 0 ? days(y.left) : 'queued'}</small><button data-act="unqueue" data-i="${i}" aria-label="Cancel">×</button></span>`).join('')}</div>`;
@@ -98,6 +100,8 @@ export function worldHtml(g, id, ui) {
   if (mine && ui.slot != null && !w.slots[ui.slot] && !w.gBuild) h += `<div class="wm-gchoice">${GROUND_LIST.map((k) => { const G = GROUND[k], q = G.later ? { ok: false, why: 'Comes later.' } : g.canBuild(id, ui.slot, k);
     return `<button class="plate btn sm" data-act="ground" data-kind="${k}" ${q.ok ? '' : 'disabled'} title="${esc(q.ok ? G.text : q.why)}"><b>${esc(G.name.toUpperCase())}</b><small>${G.later ? 'LATER' : `${G.cost} CR · ${G.days}D`}</small></button>`; }).join('')}<p class="dim sm">${esc(GROUND.barracks.text)} ${esc(GROUND.mine.text)} ${esc(GROUND.defences.text)}</p></div>`;
   if (mine && w.gBuild) h += `<button class="plate btn sm wm-wide" data-act="unground">CANCEL ${esc(GROUND[w.gBuild.kind].name.toUpperCase())} (REFUND)</button>`;
+  if (mine) { const Bp = w.post && w.post.base;
+    h += `<button class="plate btn sm wm-wide wm-open" data-act="post" data-kind="base"><span>${Bp ? 'OPEN THE BASE' : 'FOUND A BASE'} <kbd>B</kbd></span><small>${Bp ? `Fort ${esc(w.name)} · ${esc(Bp.charter || '')} · defence ${Math.round(Bp.def)} · ${Bp.troops} troopers (day ${Math.floor(Bp.day) + 1})` : 'FOB Commander, on this world: walls, turrets and troopers to hold it'}</small></button>`; }
   h += '</section>';
   // HERE: the fleets in orbit, and those on their way
   const here = g.fleets.filter((f) => g.fleetSeen(f) && (f.at === id));

@@ -221,7 +221,10 @@ const mode = {
     let loaded = null; try { if (saved) loaded = new Sim({ state: saved }); } catch (err) { console.error(err); }
     if (saved && !loaded && app.siteBad) app.siteBad('base', sys.id, saved);     // (GC 0.98.2) set aside, not written over
     sim = loaded || new Sim({ faction: f, diff: 'recruit', seed: 5000 + sys.id * 101 + (((app.camp.war && app.camp.war.seed) || app.camp.soloSeed || 0) % 997) });
-    if (!loaded && !app.tutorial) { const n = upgrade('seed'); sim.credits += n * 200; sim.supplies += n * 600; }     // (GC 0.69) the STORE's seed money
+    if (!loaded && !app.tutorial && !a.warmap) { const n = upgrade('seed'); sim.credits += n * 200; sim.supplies += n * 600; }     // (GC 0.69) the STORE's seed money (not in a campaign: one purse)
+    // (the war map) opened from the new map: its credits are the war's (one purse, hub call 3), and its attacks come from the
+    // map (a Foundry landing is its wave), not from its own threat meter
+    if (a.warmap) { sim.credits = a.warmap.credits; sim.noRaids = true; if (sim.raid && !sim.raid.map) sim.raid = null; }
     sim.faction = { ...sim.faction, ...f };
     await ensureLogo(sim.faction.logo);
     if (!view) { view = new View(canvas); bind(); watchView(); }
@@ -242,7 +245,7 @@ const mode = {
     else ui.feed(`BASE: Welcome back, Commander. Day ${(sim.time && sim.time.cday) || 1}.`, 'radio');     // (GC 0.79: the day the top bar shows)
   },
   store() { if (sim && args) { try { app.siteSave('base', args.system.id, sim.save()); } catch (err) { console.error(err); } } },
-  report() { const s = sim.stage || 0, r = sim.rates(), net = r.crNet + r.supNet; return { air: Math.min(5, sim.b.filter((b) => b.done && !b.off && SHOWS.has(b.type)).length), profit: sim.flow.days.length > 0 ? net > 0 : null, net,     /* (GC 0.98.1) null: no day closed yet, too soon to say */ level: Math.min(4, s + 1), charter: C.STAGES[s].name, troops: sim.troops.length }; },
+  report() { const s = sim.stage || 0, r = sim.rates(), net = r.crNet + r.supNet; return { ...(args && args.warmap ? { credits: sim.credits, def: sim.raidStrength(), troops: sim.troops.length } : {}), air: Math.min(5, sim.b.filter((b) => b.done && !b.off && SHOWS.has(b.type)).length), profit: sim.flow.days.length > 0 ? net > 0 : null, net,     /* (GC 0.98.1) null: no day closed yet, too soon to say */ level: Math.min(4, s + 1), charter: C.STAGES[s].name, troops: sim.troops.length }; },
   leave() { mode.store(); mode.off = true; held.clear(); if ($('wavebar')) $('wavebar').hidden = true; if (hud) hud.show(false); if (tut) tut.hide(); tut = null; if (view) { view.setGhost(null); view.showLine(null); view.showPlots(null); view.setSlabGhost(null); } },
   frame(dt, now, real) {
     if (!sim) return;

@@ -31,6 +31,7 @@ export const WORLD = {
   income: { base: 14, perSize: 6, capital: 30 },     // credits a day
   garrison: { base: 3, perSize: 1.5, capital: 14, foundry: 1.3 },     // ground strength with no buildings; the Foundry's worlds are fortresses
   heal: 1,                                          // a garrison hurt in a landing mends this much a day
+  baseDef: 0.25,                                    // a base's defence strength (FOB Commander's) counts this much toward the garrison
 };
 export const BONUS = {
   yard:     { name: 'Shipyard', text: 'Ships built here cost a fifth less.', ship: 0.8 },

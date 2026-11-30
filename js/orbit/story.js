@@ -347,7 +347,7 @@ export function installStory(Station) {
     _raids(dt) {
       const R = C.raid;
       if (!this.raid) {
-        if (this.sandbox || this.tier < 1) return;
+        if (this.sandbox || this.tier < 1 || this.noRaids) return;     // (the war map: its attacks come from the map)
         if ((this.timers.raid -= dt) <= 0) { this.timers.raid = this.rng.range(R.everySec[0], R.everySec[1]); this._raidStart(); }
         return;
       }

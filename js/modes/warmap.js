@@ -176,6 +176,7 @@ function act(a, d) {
     case 'slot': slot = slot === +d.i ? null : +d.i; audio.click(); return drawPanels(true);
     case 'ground': if (g.buildGround(sel, slot, d.kind)) { audio.coin(); slot = null; } else audio.deny(); return drawPanels(true);
     case 'unground': g.cancelGround(sel); audio.click(); return drawPanels(true);
+    case 'post': return openPost(d.kind);
   }
 }
 
@@ -224,6 +225,8 @@ function onKey(e) {
   if (k === 'f' && sel != null) return swoop(sel);
   if (k === 'home') return view.home();
   if (sel == null) return;
+  if (k === 'o') return openPost('orbit');
+  if (k === 'b') return openPost('base');
   if (k === 's') return act('raise', {});
   if (k === 'l') return act('land', {});
   if (P.YARD_KEYS[k] && g.W(sel).owner === 'fed') return act('queue', { key: 'fed_' + P.YARD_KEYS[k] });
@@ -248,7 +251,10 @@ function start(a) {
   closeBattle(); overShown = false; sel = null; fleet = null; tool = null; pick = new Set(); slot = null; seenBattles = new Set(); sigL = sigW = '';
   g = null;
   if (a.mode === 'continue') { try { g = War.load(localStorage.getItem(SAVE_KEY)); } catch (err) { console.error(err); app.toast('The saved war could not be read. A new one begins.', 5000); } }
-  if (!g) g = new War({ seed: a.seed || 1 + Math.floor(Math.random() * 99991), level: a.level || 'normal', capital: a.capital || 'Solace' });
+  if (!g) {
+    try { for (const k of Object.keys(localStorage)) if (k.startsWith('ofgc.warmap.site.')) localStorage.removeItem(k); } catch { /* no storage */ }     // the last war's posts
+    g = new War({ seed: a.seed || 1 + Math.floor(Math.random() * 99991), level: a.level || 'normal', capital: a.capital || 'Solace' });
+  }
   for (const el of els.values()) el.remove(); els.clear();
   view.setWar(g); view.setColours(ownColour()); hud.style.setProperty('--wm-own', ownColour());
   $('th-where').textContent = `${g.capitalOf('fed').name} · THE WAR MAP`;
@@ -259,6 +265,15 @@ function start(a) {
   store();
 }
 
+// a post, opened from its world's panel: FOB Commander (the base) or the station game, on this world, with its own save;
+// the war's credits are its credits while you are there (one purse); the map waits, paused, and shows what changed after
+const postId = (w) => (g.seed % 100000) * 100 + w.id;
+function openPost(kind) {
+  const w = sel != null ? g.W(sel) : null; if (!w || w.owner !== 'fed' || battleOpen != null) return audio.deny();
+  if (kind === 'orbit' && w.station < 1) { app.toast('Build a station here first.'); return audio.deny(); }
+  audio.click(); pending = { post: kind, world: w.id }; store();
+  app.door(kind, { system: { id: postId(w), name: w.name, worlds: [{ name: w.name, type: w.type }], key: 0, kind: w.capital ? 'capital' : 'colony' }, warmap: { credits: Math.floor(g.credits.fed), world: w.id, level: w.station } });
+}
 // a landing, fought: the ground fight (Orbital Fury), attacking with our troops under the fleet's guns, or defending the
 // world against the Foundry's. How hard it is follows the garrison it has to beat (or that holds) and the war's difficulty;
 // the fleet overhead gives our Vanguards more lives, the defences more troopers at the landing zone.
@@ -276,6 +291,17 @@ function back(out) {
   $('th-where').textContent = `${g.capitalOf('fed').name} · THE WAR MAP`;
   if (!ui.paused) $('th-pause').click();
   const p = pending; pending = null; let res = null;
+  if (p && p.post) {
+    const w = g.W(p.world);
+    if (w.owner === 'fed') {
+      if (out.credits != null && Number.isFinite(out.credits)) g.credits.fed = Math.max(0, out.credits);
+      if (p.post === 'base') { w.post.base = { level: out.level || 1, charter: out.charter || '', def: out.def || 0, troops: out.troops || 0, day: g.day }; ui.message(`FORT ${w.name.toUpperCase()}: DEFENCE ${Math.round(out.def || 0)}`, 3600); }
+      else { if (w.sBuild) g.cancelStation(w.id); w.station = Math.max(1, out.level || 1); w.post.orbit = { level: w.station, tier: out.tier || '', day: g.day }; ui.message(`${w.name.toUpperCase()} STATION: ${String(out.tier || '').toUpperCase()}`, 3600); }
+    }
+    swoop(w.id); selectWorld(w.id, false); drawPanels(true); store();
+    if (g.waiting()) openBattle(g.waiting().id);
+    return;
+  }
   if (p && g.B(p.id) && out.space && out.result) res = g.applySpace(p.id, out.result, 'played', p.est);
   else if (p && g.B(p.id) && out.ground && !out.abandon) { const b = g.B(p.id); res = g.applyLand(p.id, b.attacker === 'fed' ? !!out.win : !out.win, 'played', p.est); }
   // what the ground fight spent comes off the war's credits; what it earned comes in at a quarter (GC.link.creditShare, as the old war room)
@@ -307,7 +333,7 @@ const mode = {
     // what happened: a sound for each thing that matters
     for (const e of g.events) {
       if (e.t === 'battle' && !seenBattles.has(e.battle)) { seenBattles.add(e.battle); audio.alarm(); }
-      else if (e.t === 'owner') { if (e.side === 'fed') audio.ready(); else if (e.was === 'fed') audio.deny(); }
+      else if (e.t === 'owner') { if (e.side === 'fed') audio.ready(); else if (e.was === 'fed') audio.deny(); if (e.posts) for (const k of ['base', 'orbit']) if (e.posts[k]) app.siteDrop(k, postId(g.W(e.world))); }
     }
     g.events.length = 0;
     // a battle waiting: the map stops, the camera goes to it, the panel opens

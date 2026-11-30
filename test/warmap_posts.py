@@ -1,0 +1,63 @@
+# The war map's posts (docs/CAMPAIGN.md step 3): python3 test/warmap_posts.py [out]   (BASE: the served game, default :8080)
+#   - from the capital's panel, FOUND A BASE opens FOB Commander on that world, with the war's credits (one purse) and no
+#     raids of its own; TO THE MAP comes back to the map, paused, with the base's report on the world and its credits the war's
+#   - OPEN THE STATION opens the station game on that world the same way; back, the station's level follows the station game
+#     and the map's RAISE is gone
+#   - neither touches FOB Commander's or the station's own saves played alone
+import sys, os
+from playwright.sync_api import sync_playwright
+out = sys.argv[1] if len(sys.argv) > 1 else '/tmp/shots'; os.makedirs(out, exist_ok=True); errs = []
+BASE = os.environ.get('BASE', 'http://localhost:8080').rstrip('/')
+with sync_playwright() as pw:
+    br = pw.chromium.launch(executable_path=os.environ.get('CHROME', '/usr/bin/google-chrome'), args=['--mute-audio', '--no-sandbox', '--use-gl=angle', '--use-angle=' + os.environ.get('ANGLE', 'swiftshader'), '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
+    pg = br.new_page(viewport={'width': int(os.environ.get('W', 1366)), 'height': int(os.environ.get('H', 768))})
+    pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
+    pg.on('console', lambda m: errs.append('console: ' + m.text) if m.type == 'error' and 'fonts.g' not in m.text and 'ERR_' not in m.text and '404' not in m.text else None)
+    pg.goto(BASE + '/?seed=7'); pg.wait_for_timeout(400); pg.evaluate('localStorage.clear()'); pg.reload(); pg.wait_for_timeout(600)
+    pg.evaluate("localStorage.setItem('ofgc.solo.base', JSON.stringify({ mark: 'alone' })); localStorage.setItem('ofgc.solo.orbit', JSON.stringify({ mark: 'alone' }))")
+    pg.click('#t-tabs [data-tab=play]'); pg.wait_for_timeout(300)
+    pg.click('#t-page .gcard[data-g=warmap]'); pg.wait_for_selector('.wm-setup', timeout=10000); pg.click('.wm-setup [data-g=new]')
+    pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden && gc.mode.war", timeout=90000); pg.wait_for_timeout(1200)
+    G = lambda js: pg.evaluate('(() => { const g = gc.mode.war; ' + js + ' })()')
+    cap = G("return g.capitalOf('fed').id;")
+    pg.click('#th-pause'); pg.wait_for_timeout(200)     # paused, so the purse is read and passed at the same figure
+    def pick_capital():
+        G(f"document.querySelector('#wm-marks [data-world=\"{cap}\"]').dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, button: 0 }})); return 1;"); pg.wait_for_timeout(400)
+    # the base
+    pick_capital(); cr = G('return Math.floor(g.credits.fed);')
+    pg.click('#wm-world [data-act=post][data-kind=base]')
+    pg.wait_for_function("gc.state === 'base' && document.getElementById('trans').hidden && gc.mode.sim", timeout=90000); pg.wait_for_timeout(2500)
+    b = pg.evaluate("(() => { const s = gc.mode.sim; return { credits: Math.floor(s.credits), noRaids: !!s.noRaids, raid: !!s.raid, leave: document.getElementById('th-leave').innerText, where: document.getElementById('th-where').innerText }; })()")
+    print('base:', b, 'war credits', cr)
+    assert abs(b['credits'] - cr) <= 1 and b['noRaids'] and not b['raid'], 'the base did not open on the war\'s purse, or keeps its own raids'
+    assert b['leave'] == 'TO THE MAP', 'the base does not lead back to the map'
+    pg.screenshot(path=f'{out}/warmap-base.png')
+    pg.evaluate("gc.mode.sim.credits -= 100")     # spent at the base
+    pg.click('#th-leave'); pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden", timeout=60000); pg.wait_for_timeout(1200)
+    back = G(f"const w = g.W({cap}); return {{ post: w.post.base, credits: Math.floor(g.credits.fed), paused: document.getElementById('th-stage').classList.contains('paused'), garrison: g.garrison(w) }};")
+    print('back from the base:', back)
+    assert back['post'] and back['paused'] and abs(back['credits'] - (b['credits'] - 100)) <= 1, 'the base\'s report and purse did not come back to the map'
+    pg.screenshot(path=f'{out}/warmap-base-back.png')
+    # the station
+    pick_capital(); lv0 = G(f"return g.W({cap}).station;"); cr = G('return Math.floor(g.credits.fed);')
+    pg.click('#wm-world [data-act=post][data-kind=orbit]')
+    pg.wait_for_function("gc.state === 'orbit' && document.getElementById('trans').hidden && gc.mode.station", timeout=90000); pg.wait_for_timeout(2500)
+    s = pg.evaluate("(() => { const s = gc.mode.station; return { credits: Math.floor(s.credits), noRaids: !!s.noRaids, foe: s.foe, tier: s.tier }; })()")
+    print('station:', s, 'war credits', cr)
+    assert abs(s['credits'] - cr) <= 1 and s['noRaids'] and s['foe'] == 'foundry', 'the station did not open on the war\'s purse, its enemy or without its own raids'
+    pg.screenshot(path=f'{out}/warmap-station.png')
+    pg.click('#th-leave'); pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden", timeout=60000); pg.wait_for_timeout(1200)
+    sb = G(f"const w = g.W({cap}); return {{ post: w.post.orbit, station: w.station, raise: !!document.querySelector('#wm-world [data-act=raise]'), open: !!document.querySelector('#wm-world [data-act=post][data-kind=orbit]'), can: g.canRaise(w.id).why }};")
+    print('back from the station:', sb, 'map level before', lv0)
+    assert sb['post'] and sb['open'] and not sb['raise'], 'the station\'s level does not follow the station game'
+    assert sb['station'] == lv0, f"the station's level fell from {lv0} to {sb['station']} when it was first opened"
+    pg.screenshot(path=f'{out}/warmap-station-back.png')
+    # the posts alone are untouched; the war map's posts have their own saves
+    keys = pg.evaluate("[localStorage.getItem('ofgc.solo.base'), localStorage.getItem('ofgc.solo.orbit'), Object.keys(localStorage).filter(k => k.startsWith('ofgc.warmap.site.')).sort()]")
+    print('saves:', keys)
+    assert keys[0] == '{"mark":"alone"}' and keys[1] == '{"mark":"alone"}', 'a post opened from the war map wrote over a post played alone'
+    assert any(k.startswith('ofgc.warmap.site.base.') for k in keys[2]) and any(k.startswith('ofgc.warmap.site.orbit.') for k in keys[2]), 'the war map\'s posts were not saved'
+    br.close()
+bad = [e for e in errs if 'GPU stall' not in e and 'GL Driver' not in e]
+if bad: print('\n'.join(bad[:10])); raise SystemExit('errors in the page')
+print('war map posts OK')
