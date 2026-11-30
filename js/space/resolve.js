@@ -6,6 +6,10 @@
 // by the enemy's fighters and drones; bombers come in sorties. Damage falls on the weakest ships first (a share of it is
 // spread over the whole fleet), a little seeded luck moves each side's output, and a side that would pull back in play
 // (its faction's retreatAt) pulls back here. Part targeting is ignored. Returns the shape of Battle.result().
+// (GC 0.99.8) The Talon's and the Molt's ways: beams hit as they fire (no point defence stops them); a strong shield soaks
+// everything until it is down and comes back as its ship breaks off to recharge (which costs that ship fire); spore smoke
+// thins what is fired at the Molt (guided shots lose their lock, guns must close); boarders take ships, worn down on the way
+// in by point defence like any craft.
 import { WEAPONS, SHIPS, CRAFT, FACTIONS, SHIELDS, FACING, BATTLE } from './config.js';
 import { gauss } from './util.js';
 import { K, info, bestStance, wdps } from './ships.js';
@@ -32,15 +36,31 @@ export const RES = {
   uptime: { carrier: 0.05, corvette: 0.34, out: 0.02, guided: 0.7, long: 0.9, heavy: 0.62 },
   kite: { lo: 0.6, span: 0.8, min: 0.45 },   // a gun shorter than the range the enemy keeps fires less, unless its ship is fast enough to close
   backline: 0.3,         // carriers and transports are kept back: they draw this share of the fire a ship of their size would
+  // (GC 0.99.8)
+  shieldBack: 0.004,     // a strong shield comes back this share of its max a second (its ship breaking off to recharge)...
+  shieldRun: 0.8,        // ...and a side whose shields come back so fires this share of the time
+  smoke: { gun: 0.95, guided: 0.7, craft: 0.35, close: 0.7 },   // what of a gun's or a guided weapon's fire still tells against ships in spore smoke (a bomber's torpedo:
+                         // craft); close: what
+                         // of their own fire tells, as they close through the enemy's long guns to fight
+  board: 0.07,           // hull a landed boarder takes a second, as a share of what it takes to take a ship (its crew), on average
+  boardExposure: 0.6,    // boarders spend this much of their time under point defence (straight in, no breaking away)
 };
 
 const facingAvg = () => { let s = 0; for (const f in RES.facingMix) s += RES.facingMix[f] * FACING[f]; return s; };
-// how much of a hit of weapon w gets through ship key's armour (and a light shield, if it stops the weapon)
+const strong = (key) => { const sh = SHIELDS[FACTIONS[SHIPS[key].faction].shields]; return !!sh && sh.stops > 1 && SHIPS[key].shield > 0; };
+// how much of a hit of weapon w gets through ship key's armour (and a light shield, if it stops the weapon; a strong shield
+// is its own pool, below); boarders go through everything
 function through(w, key) {
+  if (w === 'board') return 1;
   const W = WEAPONS[w], D = SHIPS[key], sh = SHIELDS[FACTIONS[D.faction].shields];
   let f = 1 - D.armour.rating * facingAvg() * RES.armourLeft * (1 - W.pen);
-  if (sh && D.shield > 0 && W.pen < sh.stops) f *= 1 - RES.shieldSoak;
+  if (sh && D.shield > 0 && W.pen < sh.stops && !strong(key)) f *= 1 - RES.shieldSoak;
   return Math.max(0.02, f);
+}
+// a hit on a ship: a strong shield takes it first, whole; what is left goes through the armour to the hull
+function hurt(s, w, raw) {
+  if (s.sh > 0 && w !== 'board') { const a = Math.min(s.sh, raw); s.sh -= a; raw -= a; if (raw <= 0) return; }
+  s.hp -= raw * through(w, s.key);
 }
 // how much of the time a gun of this kind on this class is firing
 function uptime(key, w) {
@@ -67,10 +87,10 @@ function leak(W, pdLocal, conc) {
 function mkSide(f) {
   if (!f || !FACTIONS[f.faction] || !Array.isArray(f.ships)) throw new Error('space: resolve needs { faction, ships } for each side');
   // (the war map) a ship may come damaged from the map: { key, hull: 0..1 } as well as a plain key
-  const ships = f.ships.map((k) => { const key = typeof k === 'string' ? k : k && k.key, D = SHIPS[key]; if (!D) throw new Error('space: no such ship ' + key); const h = typeof k === 'object' && k.hull > 0 ? Math.min(1, k.hull) : 1; return { key, hp: D.hull * h, max: D.hull, dead: false }; });
+  const ships = f.ships.map((k) => { const key = typeof k === 'string' ? k : k && k.key, D = SHIPS[key]; if (!D) throw new Error('space: no such ship ' + key); const h = typeof k === 'object' && k.hull > 0 ? Math.min(1, k.hull) : 1; return { key, hp: D.hull * h, max: D.hull, dead: false, sh: strong(key) ? D.shield : 0, shMax: strong(key) ? D.shield : 0 }; });
   const wings = [];
   ships.forEach((s, i) => { const D = SHIPS[s.key]; if (D.wings) for (const [ck, nw] of D.wings) for (let k = 0; k < nw; k++) wings.push({ key: ck, n: CRAFT[ck].n, max: CRAFT[ck].n, car: i, refill: 0 }); });
-  return { faction: f.faction, ships, wings, v0: ships.reduce((a, s) => a + SHIPS[s.key].cost * s.hp / s.max, 0), retreatAt: FACTIONS[f.faction].retreatAt || 0, jump: null, gone: false, left: [], lost: [] };
+  return { faction: f.faction, ships, wings, runs: ships.some((s) => s.shMax > 0), smoke: !!FACTIONS[f.faction].smoke, v0: ships.reduce((a, s) => a + SHIPS[s.key].cost * s.hp / s.max, 0), retreatAt: FACTIONS[f.faction].retreatAt || 0, jump: null, gone: false, left: [], lost: [] };
 }
 const alive = (S) => S.ships.filter((s) => !s.dead);
 const value = (S) => S.gone ? 0 : S.ships.reduce((a, s) => a + (s.dead ? 0 : SHIPS[s.key].cost * s.hp / s.max), 0);
@@ -87,18 +107,22 @@ function output(X, Y, dt, luck) {
   let kd = 0, kv = 0, kw = 0;
   for (const s of ys) { const I = info(s.key); if (!I.dps || I.d.cls === 'carrier' || I.d.cls === 'transport') continue; kd += I.dps * BATTLE.stances[bestStance(s.key)] * I.longest; kv += I.dps * I.d.speed; kw += I.dps; }
   const keep = kw ? kd / kw : 0, keepV = kw ? kv / kw : 1;
+  const run = X.runs ? RES.shieldRun : X.smoke ? RES.smoke.close : 1;
   for (const s of alive(X)) for (const [w] of SHIPS[s.key].guns) {
     const W = WEAPONS[w]; if (W.kind === 'pd') continue;
-    let raw = wdps(w) * uptime(s.key, w) * dt * luck;
+    let raw = wdps(w) * uptime(s.key, w) * dt * luck * run;
     if (W.range < keep * 0.97) raw *= Math.max(RES.kite.min, Math.min(1, (SHIPS[s.key].speed / keepV - RES.kite.lo) / RES.kite.span));
     if (W.kind === 'shell') raw *= hitShell(W);
+    else if (W.kind === 'beam') raw *= W.hit ?? 0.9;
     else raw *= leak(W, pdLocal, W.kind === 'missile' ? (W.salvo || 1) : 1.5);
+    if (Y.smoke) raw *= W.kind === 'shell' || W.kind === 'beam' ? RES.smoke.gun : RES.smoke.guided;
     pool.push([w, raw]);
   }
   // craft at ships: bombers' torpedoes in sorties, drones strafing what their cannon can hurt
   for (const w of X.wings) {
     const CD = CRAFT[w.key]; if (w.n <= 0) continue;
-    if (CD.torps) { const T = WEAPONS[CD.torp]; pool.push([CD.torp, w.n * CD.torps * T.dmg / RES.sortie * (carrierAlive(X, w) ? 1 : 0.2) * leak(T, pdLocal, CD.n) * dt * luck]); }
+    if (CD.torps) { const T = WEAPONS[CD.torp]; pool.push([CD.torp, w.n * CD.torps * T.dmg / RES.sortie * (carrierAlive(X, w) ? 1 : 0.2) * leak(T, pdLocal, CD.n) * dt * luck * (Y.smoke ? RES.smoke.craft : 1)]); }
+    else if (CD.board) { const avg = ys.reduce((a, s) => a + s.max, 0) / ys.length; pool.push(['board', w.n * RES.board * avg / 100 * dt * luck]); }     // (a ship's worth of hull per its crew's worth of boarders)
     else if (CD.hunts.includes('ship')) { const G = WEAPONS[CD.gun]; pool.push([CD.gun, w.n * G.rof * G.dmg * K.craftHit.ship * RES.strafe * dt * luck]); }
   }
   // X's point defence and its hunting craft against Y's craft
@@ -117,7 +141,7 @@ function apply(Y, pool, trace) {
   const totalMax = ys.reduce((a, s) => a + size(s), 0), chain = [];
   for (const [w, raw] of pool) {
     if (raw <= 0) continue;
-    for (const s of ys) s.hp -= raw * (1 - RES.focus) * (size(s) / totalMax) * through(w, s.key);
+    for (const s of ys) hurt(s, w, raw * (1 - RES.focus) * (size(s) / totalMax));
     chain.push([w, raw * RES.focus]);
   }
   // the weakest first; the ships kept back last, while there is anything in front of them
@@ -125,7 +149,9 @@ function apply(Y, pool, trace) {
   let i = 0;
   for (const c of chain) {
     while (c[1] > 1e-9 && i < order.length) {
-      const s = order[i], f = through(c[0], s.key), d = c[1] * f;
+      const s = order[i];
+      if (s.sh > 0 && c[0] !== 'board') { const a = Math.min(s.sh, c[1]); s.sh -= a; c[1] -= a; if (c[1] <= 1e-9) break; }
+      const f = through(c[0], s.key), d = c[1] * f;
       if (d < s.hp) { s.hp -= d; c[1] = 0; }
       else { c[1] -= s.hp / f; s.hp = 0; i++; }
     }
@@ -135,7 +161,7 @@ function apply(Y, pool, trace) {
 // craft lost to point defence and to the enemy's fighters and drones, by how exposed each kind is
 function attrition(Y, pdDps, huntDps, dt) {
   const ws = Y.wings.filter((w) => w.n > 0); if (!ws.length) return;
-  const exp = (w) => { const CD = CRAFT[w.key]; return CD.torps ? RES.exposure.bomber : CD.hunts.includes('ship') ? RES.exposure.strafer : RES.exposure.fighter; };
+  const exp = (w) => { const CD = CRAFT[w.key]; return CD.board ? RES.boardExposure : CD.torps ? RES.exposure.bomber : CD.hunts.includes('ship') ? RES.exposure.strafer : RES.exposure.fighter; };
   const wPd = ws.reduce((a, w) => a + w.n * exp(w), 0), wAll = ws.reduce((a, w) => a + w.n, 0);
   for (const w of ws) {
     const hp = CRAFT[w.key].hp, dmg = (wPd ? pdDps * w.n * exp(w) / wPd : 0) + (wAll ? huntDps * w.n / wAll : 0);
@@ -155,6 +181,7 @@ export function resolve(opt = {}) {
     const oa = output(S.a, S.b, dt, la), ob = output(S.b, S.a, dt, lb);
     apply(S.b, oa.pool, opt.trace && (opt.trace.a ||= {})); apply(S.a, ob.pool, opt.trace && (opt.trace.b ||= {}));
     attrition(S.b, oa.pdDps, oa.huntDps, dt); attrition(S.a, ob.pdDps, ob.huntDps, dt);
+    for (const k of ['a', 'b']) for (const s of alive(S[k])) if (s.shMax > 0 && s.sh < s.shMax) s.sh = Math.min(s.shMax, s.sh + RES.shieldBack * s.shMax * dt);     // (GC 0.99.8) strong shields come back
     for (const k of ['a', 'b']) {
       const X = S[k], Y = S[k === 'a' ? 'b' : 'a'];
       for (const w of X.wings) { if (w.n < w.max && carrierAlive(X, w) && w.n > -1) { w.refill += dt; if (w.refill >= K.refill) { w.refill = 0; w.n = Math.min(w.max, w.n + 1); } } }

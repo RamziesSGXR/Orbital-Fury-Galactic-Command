@@ -146,17 +146,20 @@ export class Puffs {
 // ---------------------------------------------------------------- our light shield
 // hits: up to four places on the skin (directions on the unit sphere) with how fresh each is; drop: the whole skin
 // flashing as it goes down. Seen only while something is lit on it.
-export function shieldMaterial(col = '#9fe6ff') {
-  return new THREE.ShaderMaterial({ uniforms: { c: { value: new THREE.Color(col) }, hits: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, charge: { value: 1 }, drop: { value: 0 } },
+// (GC 0.99.8) bubble: the Talon's strong shield, a full bubble always faintly there while it holds, rippling, thinner as it drains
+export function shieldMaterial(col = '#9fe6ff', bubble = false) {
+  return new THREE.ShaderMaterial({ uniforms: { c: { value: new THREE.Color(col) }, hits: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, charge: { value: 1 }, drop: { value: 0 }, bubble: { value: bubble ? 1 : 0 }, t: { value: 0 } },
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
     vertexShader: 'varying vec3 vN; varying vec3 vV; varying vec3 vP; void main() { vP = normalize(position); vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
-    fragmentShader: `uniform vec3 c; uniform vec4 hits[4]; uniform float charge; uniform float drop; varying vec3 vN; varying vec3 vV; varying vec3 vP;
+    fragmentShader: `uniform vec3 c; uniform vec4 hits[4]; uniform float charge; uniform float drop; uniform float bubble; uniform float t; varying vec3 vN; varying vec3 vV; varying vec3 vP;
 void main() {
   float f = 1.0 - abs(dot(vN, vV)), s = 0.0;
   for (int i = 0; i < 4; i++) { vec4 h = hits[i]; if (h.w <= 0.0) continue; float d = distance(vP, h.xyz), age = 1.0 - h.w;
     s += h.w * (exp(-d * d * 14.0) * 1.1 + 0.9 * exp(-pow((d - 0.1 - age * 0.9) * 9.0, 2.0))); }
   float cell = 0.75 + 0.25 * sin(vP.x * 38.0) * sin(vP.y * 38.0 + 1.3) * sin(vP.z * 38.0 + 0.7);
   float a = s * cell * (0.35 + 0.65 * charge) * (0.6 + 0.6 * f) + drop * (0.12 + pow(f, 2.0) * 0.9);
+  float rip = 0.7 + 0.3 * sin(vP.y * 9.0 + t * 2.3) * sin(vP.x * 7.0 - t * 1.7);
+  a += bubble * charge * (0.02 + pow(f, 2.5) * 0.32) * rip;
   gl_FragColor = vec4(c * a * (0.9 + 0.6 * s), 1.0);
 }` });
 }

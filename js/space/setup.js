@@ -1,14 +1,14 @@
 // THE FLEET BATTLE'S SETUP (GC 0.99): a skirmish from PLAY. The enemy, how big a battle, your fleet (a ready-made one or
 // your own, ship by ship, within the budget), how hard, and the world over which it is fought. The enemy's fleet is built
 // to the same budget, times the difficulty; and where in the orbit (the light: day side, terminator, the world's shadow). The last choices are kept in this browser.
-import { SHIPS, FACTIONS } from './config.js';
+import { SHIPS, FACTIONS, STATIONS } from './config.js';
 import { WORLD_TYPES } from '../orbit/planets.js';
 
 const KEY = 'ofgc.space.setup';
 const SIZES = { small: { name: 'SMALL', budget: 3200, note: 'about 6 ships a side' }, medium: { name: 'MEDIUM', budget: 6500, note: 'about 10' }, large: { name: 'LARGE', budget: 13000, note: 'about 20' } };
 const LEVELS = { easy: { name: 'EASY', k: 0.8 }, normal: { name: 'NORMAL', k: 1 }, hard: { name: 'HARD', k: 1.25 } };
-const ENEMIES = { foundry: { name: 'THE FOUNDRY', ok: true }, molt: { name: 'THE MOLT', ok: false }, talon: { name: 'THE TALON', ok: false } };
-const STATION_NAME = { none: 'NONE', small: 'A SMALL ONE OF YOURS', large: 'A LARGE ONE OF YOURS', yours: 'YOUR STATION', theirs: "THE FOUNDRY'S: ATTACK IT" };     // (GC 0.99.5) a station over the battle
+const ENEMIES = { foundry: { name: 'THE FOUNDRY', ok: true }, molt: { name: 'THE MOLT', ok: true }, talon: { name: 'THE TALON', ok: true } };     // (GC 0.99.8) all three
+const STATION_NAME = { none: 'NONE', small: 'A SMALL ONE OF YOURS', large: 'A LARGE ONE OF YOURS', yours: 'YOUR STATION', theirs: 'THEIRS: ATTACK IT' };     // (GC 0.99.5) a station over the battle (theirs: the enemy's own)
 const ORBIT_NAME = { random: 'ANY', day: 'DAY SIDE', terminator: 'TERMINATOR', shadow: "THE WORLD'S SHADOW" };     // (GC 0.99.4) where in the orbit: the light
 const WORLD_NAME = { mars: 'RED DESERT', ice: 'ICE', highlands: 'HIGHLANDS', desert: 'DUNES', jungle: 'JUNGLE', moon: 'BARE ROCK' };
 // a ready-made fleet: the classes it buys, in turn, till the budget is spent
@@ -32,7 +32,7 @@ const write = (v) => { try { localStorage.setItem(KEY, JSON.stringify(v)); } cat
 
 export function openSetup({ app, audio, modal }, go) {
   const was = read() || {};
-  const S = { enemy: 'foundry', size: SIZES[was.size] ? was.size : 'medium', level: LEVELS[was.level] ? was.level : 'normal', mix: MIXES[was.mix] || was.mix === 'custom' ? was.mix : 'balanced', world: was.world || 'random', orbit: ORBIT_NAME[was.orbit] ? was.orbit : 'random', station: STATION_NAME[was.station] ? was.station : 'none', counts: was.counts || null };
+  const S = { enemy: ENEMIES[was.enemy] && ENEMIES[was.enemy].ok ? was.enemy : 'foundry', size: SIZES[was.size] ? was.size : 'medium', level: LEVELS[was.level] ? was.level : 'normal', mix: MIXES[was.mix] || was.mix === 'custom' ? was.mix : 'balanced', world: was.world || 'random', orbit: ORBIT_NAME[was.orbit] ? was.orbit : 'random', station: STATION_NAME[was.station] ? was.station : 'none', counts: was.counts || null };
   let mine = null; try { mine = localStorage.getItem('ofgc.solo.orbit') ? 'ofgc.solo.orbit' : null; } catch { /* no storage */ }
   const budget = () => SIZES[S.size].budget;
   const fleet = () => S.mix === 'custom' ? CLASSES.flatMap((c) => Array(Math.max(0, (S.counts && S.counts[c]) || 0)).fill(keyOf('fed', c))) : buildFleet('fed', budget(), S.mix);
@@ -58,8 +58,8 @@ export function openSetup({ app, audio, modal }, go) {
     if (g === 'back') { modal.hidden = true; modal.onclick = null; return; }
     if (g === 'go') {
       const seed = 1 + Math.floor(Math.random() * 99991), a = fleet(), enemyBudget = Math.round(cost(a) * LEVELS[S.level].k);
-      write({ size: S.size, level: S.level, mix: S.mix, world: S.world, orbit: S.orbit, station: S.station, counts: S.counts });
-      const station = S.station === 'none' || (S.station === 'yours' && !mine) ? null : S.station === 'theirs' ? { side: 'b', faction: 'foundry', level: 3, world: null, name: 'Foundry Station', save: null } : { side: 'a', faction: 'fed', level: S.station === 'small' ? 2 : S.station === 'large' ? 4 : 3, world: null, name: S.station === 'yours' ? 'Your Station' : 'Station', save: S.station === 'yours' ? mine : null };
+      write({ enemy: S.enemy, size: S.size, level: S.level, mix: S.mix, world: S.world, orbit: S.orbit, station: S.station, counts: S.counts });
+      const station = S.station === 'none' || (S.station === 'yours' && !mine) ? null : S.station === 'theirs' ? { side: 'b', faction: S.enemy, level: 3, world: null, name: (STATIONS[S.enemy + '_station'] || STATIONS.foundry_station).name, save: null } : { side: 'a', faction: 'fed', level: S.station === 'small' ? 2 : S.station === 'large' ? 4 : 3, world: null, name: S.station === 'yours' ? 'Your Station' : 'Station', save: S.station === 'yours' ? mine : null };
       modal.hidden = true; modal.onclick = null;
       return go({ seed, title: 'FLEET BATTLE', world: S.world === 'random' ? null : S.world, orbit: S.orbit === 'random' ? null : S.orbit, station, level: S.level,
         a: { faction: 'fed', ships: a }, b: { faction: S.enemy, ships: buildFleet(S.enemy, enemyBudget, ['balanced', 'line', 'carrier'][seed % 3]) } });

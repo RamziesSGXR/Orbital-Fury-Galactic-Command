@@ -7,7 +7,7 @@
 //   BASE    the base on its key world                      (js/modes/base.js,   rules in js/base)
 // The theatres are loaded when first entered. Each one fills the same frame (#s-theatre) and hands back what the map
 // needs to know: who won, what tier the station is, what rank the base is.
-import * as WarRoom from './core/warroom.js';
+import * as Backdrop from './core/fleetbg.js';     // (GC 0.99) the fleet in orbit behind the menu (it replaces the war room, 0.72)
 import './core/debug.js';     // (GC 0.92) F3: the debug readout, over every mode
 import './surface.js';     // (GC 0.70) surface detail on every 3D model: extends three.js's shaders before anything is drawn
 import { MSG_TIMES, msgKey, setMsg, timeMessage } from './core/msgtime.js';
@@ -22,6 +22,7 @@ import { words } from './core/words.js';
 import { career } from './core/career.js';
 import { catalogue, KINDS, FACTION_ABOUT } from './core/collection.js';
 import { keysPanel, bindKeysPanel } from './core/keys-ui.js';
+import { advert, ticker } from './core/front.js';     // (GC 0.99) HOME's Federation advert and the FRONT ticker
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
@@ -125,7 +126,7 @@ window.gc.openGame = async (kind, o = {}) => {
   return enterTheatre(kind, { system: { id: o.id || 1, name, worlds: [{ name, type: 'capital' }], key: 0, kind: 'capital' } }, true);
 };
 
-function show(id) { for (const s of document.querySelectorAll('.scr')) s.classList.toggle('on', s.id === id); if (id === 's-title' && !WarRoom.running()) { if (WarRoom.start($('tbg'))) WarRoom.play(true); } else if (id !== 's-title') WarRoom.play(false); }   // (0.72) the live war room draws only while the menu shows
+function show(id) { for (const s of document.querySelectorAll('.scr')) s.classList.toggle('on', s.id === id); if (id === 's-title' && !Backdrop.running()) { if (Backdrop.start($('tbg'))) Backdrop.play(true); } else if (id !== 's-title') Backdrop.play(false); }   // (0.72) the live backdrop draws only while the menu shows
 
 // ---------------------------------------------------------------- title
 // who you are when there is no war on: the identity kept from the last founding, or the saved campaign's
@@ -196,8 +197,6 @@ function playSlot(g, n) {
 function campaignNew() { if (!identity()) return toFound('war'); warmapSetup(); }
 
 // ---- the pictures: line art for each game, drawn here so the menu needs no image files for them
-// (0.61) each game's picture: its own models drawn as glowing line art (tools/lineart.html, test/lineart.py)
-const PIC = (g) => `<img src="assets/menu/art-${g}.png" alt="" draggable="false">`;
 // (GC 0.75, Ramzies: "the play menu images don't really show what each game is about") each game's card shows the game itself: a 16:9 picture taken in it
 const SHOT = (g) => `<img src="assets/menu/play-${g}.jpg" alt="${GAMES[g] ? GAMES[g].name : ''}" draggable="false">`;
 const ART = {
@@ -221,15 +220,19 @@ const KEYS = {
   orbit: [['Drag', 'Turn the view'], ['Mouse wheel', 'Zoom'], ['Click a part, then a green ring', 'Build it there'], ['Click a part', 'What it is and does'], ['Esc', 'The menu']],
 };
 const panel = (title, body, cls = '') => `<section class="tpan ${cls}"><h3>${title}</h3>${body}</section>`;
+// (GC 0.99) HOME in the menu's new look ("the contractor's terminal", Ramzies' pick): the campaign as the contract in hand,
+// three tiles under it (jump back in, what's new, about the game); a Federation advert at the right and the FRONT ticker
+// along the foot (js/core/front.js). The daily challenges, never built, are gone with the old page.
 function pageHome() {
   const S = saves(), w = S.war, last = read(LAST, null), li = last && GAMES[last.g] ? slotInfo(last.g, last.n) : null;
-  return `<div class="trow">${panel('News', `<div class="hgrid">
-      <button class="tile hot" style="background:linear-gradient(180deg,rgba(8,10,9,.2) 25%,rgba(8,10,9,.95)),url(assets/menu/warroom.jpg) 70% 60%/cover" data-act="news"><em>UPDATE ${VERSION}</em><b>WHAT'S NEW</b><span>${esc(NEWS.title)}</span></button>
-      <button class="tile" data-act="jump"><i class="tart">${PIC(last && GAMES[last.g] ? last.g : 'war')}</i><em>${last && GAMES[last.g] ? GAMES[last.g].name : 'NOTHING PLAYED YET'}</em><b>JUMP IN</b><span>${li ? `${esc(li.title)} · ${esc(li.text)}` : last && GAMES[last.g] ? 'Pick up where you left off' : 'Choose a game on the PLAY tab'}</span></button>
-      <button class="tile" data-act="credits"><i class="tart"><img src="assets/icon.svg" alt=""></i><em>ABOUT THE GAME</em><b>LEARN MORE</b><span>Credits, and how the war fits together</span></button></div>`)}
-    <div class="hcamp">${panel('Galactic campaign', `<p>${GAMES.war.text}</p><p class="msave${w ? '' : ' none'}" id="ms-war">${w ? `<b>${esc(w.title)}</b>${esc(w.text)}${w.at ? ' · ' + ago(w.at) : ''}` : 'No campaign in this save yet.'}</p>
-      ${w ? '<button class="plate btn go" id="b-continue" data-act="war-continue">CONTINUE</button>' : ''}<button class="plate btn${w ? '' : ' go'}" id="b-new" data-act="war-new" style="margin-top:6px">NEW CAMPAIGN</button>`, 'pcard main pic')}
-      ${panel('Daily challenges', `<div class="chal"><div><span>FIRST BLOOD<small>Win a ground fight</small></span><i>SOON</i></div><div><span>QUARTERMASTER<small>End a day at the base in profit</small></span><i>SOON</i></div><div><span>DOCKMASTER<small>Raise a station a tier</small></span><i>SOON</i></div></div>`, 'pic cons')}</div></div>`;
+  return `<div class="hlay">${panel(w ? 'Active contract · the Foundry war' : 'Open for tender · the Foundry war', `<b class="hhead">GALACTIC<br>CAMPAIGN</b><p>${GAMES.war.text}</p>
+      <p class="msave${w ? '' : ' none'}" id="ms-war">${w ? `${esc(w.title)}<i>//</i>${esc(w.text)}${w.at ? `<i>//</i>${ago(w.at)}` : ''}` : 'No campaign in this save yet.'}</p>
+      ${w ? '<button class="plate btn go" id="b-continue" data-act="war-continue">CONTINUE</button>' : ''}<button class="plate btn${w ? '' : ' go'}" id="b-new" data-act="war-new">NEW CAMPAIGN</button>`, 'hcon')}
+    <div class="htiles">
+      <button class="tile" data-act="jump"><em>${last && GAMES[last.g] ? GAMES[last.g].name : 'NOTHING PLAYED YET'}</em><b>JUMP IN</b><span>${li ? `${esc(li.title)} · ${esc(li.text)}` : last && GAMES[last.g] ? 'Pick up where you left off' : 'Choose a game on the PLAY tab'}</span></button>
+      <button class="tile" data-act="news"><em>UPDATE ${VERSION}</em><b>WHAT'S NEW</b><span>${esc(NEWS.title)}</span></button>
+      <button class="tile" data-act="credits"><em>ABOUT THE GAME</em><b>LEARN MORE</b><span>Credits, and how the war fits together</span></button></div></div>
+    ${advert()}${ticker(read(CAMP, null))}`;
 }
 // PLAY: a picture card for each game. A game with nothing saved starts straight away; one with a save shows its three
 // saves first (playGame), to load one or start another beside it.
@@ -377,9 +380,9 @@ function barCrest() {
   $('t-who').textContent = id ? id.name.toUpperCase() : 'NO LIVERY YET';
   if (id) paintCrest($('t-crest'), id.logo); else emptyShield($('t-crest'));
 }
-// after the livery changes, wherever it was changed: every crest on show, and the war room behind the menu
+// after the livery changes, wherever it was changed: every crest on show, and the fleet behind the menu
 function liveryChanged() {
-  barCrest(); WarRoom.restyle();
+  barCrest(); Backdrop.restyle();
   for (const id of ['crest-th', 'crest-war']) if ($(id)) app.crest($(id));
   const mc = $('m-crest'); if (mc) { const id = identity(); if (id) paintCrest(mc, id.logo); }
 }
@@ -459,7 +462,7 @@ function enterFury(training = false) {
   if (fury) return;
   const me = identity();
   window.gcFury = { livery: asFaction(livery(), me || draft), hints: settings.hints, training, direct: !training, onExit: () => setTimeout(leaveFury, 0) };
-  WarRoom.play(false);   // (0.72) the ground game's frame covers the menu: the war room rests under it
+  Backdrop.play(false);   // (0.72) the ground game's frame covers the menu: the backdrop rests under it
   state = 'fury'; fury = document.createElement('iframe'); fury.id = 'g-frame'; fury.title = 'Orbital Fury'; fury.setAttribute('allow', 'autoplay; fullscreen');
   fury.onload = () => { try { fury.contentWindow.focus(); } catch { /* not focusable yet */ } };
   fury.src = 'ground.html' + (qs.has('debug') ? '?debug' : ''); document.body.appendChild(fury);
@@ -686,7 +689,7 @@ function loop(ms) {
   if (cap) { if (ms < nextDraw - 1.5) return; nextDraw = Math.max(nextDraw + 1000 / cap, ms); }
   const now = ms / 1000, dt = Math.min(0.1, Math.max(0, (ms - last) / 1000)); last = ms;
   try {
-    // (0.72: the title's backdrop is the live war room, js/core/warroom.js, on its own clock while the menu shows)
+    // (0.72: the title's backdrop is live, js/core/fleetbg.js since 0.99, on its own clock while the menu shows)
     if (mode) mode.frame(frameUi.paused ? 0 : dt * frameUi.speed, now, dt);
   } catch (err) { const n = Date.now(); if (n - (loop.at || 0) > 1000) console.error(err); if (n - (loop.said || 0) > 30000) { loop.said = n; app.toast('Something went wrong on this screen: ' + err.message, 6000); } loop.at = n; }     // (GC 0.98.2)
 }

@@ -3,8 +3,9 @@
 // a result that does not add up, a counter that does not counter, a save that does not continue the same, a resolve far
 // from what play gives, or a step too slow.
 import { Battle, resolve, damage, partWorld } from '../js/space/sim.js';
-import { SHIPS, BATTLE } from '../js/space/config.js';
-import { partDown } from '../js/space/combat.js';
+import { SHIPS, BATTLE, SMOKE } from '../js/space/config.js';
+import { partDown, canBear } from '../js/space/combat.js';
+import { gunWorld } from '../js/space/ships.js';
 
 const bad = [], DT = BATTLE.dt;
 const say = (o) => console.log(JSON.stringify(o));
@@ -196,13 +197,22 @@ try {
     ['foundry bigger', fleet('fed', 6, 7), fleet('foundry', 10, 8)],
     ['missiles into point defence', F('fed_frigate*6,fed_cruiser'), F('foundry_corvette*4,foundry_cruiser,foundry_destroyer')],
     ['carriers against the line', F('fed_carrier*2,fed_corvette*2,fed_cruiser'), F('foundry_frigate*4,foundry_destroyer*2,foundry_cruiser')],
+    // (GC 0.99.8) the Talon (strong shields, beams, hit and run) and the Molt (smoke, boarders)
+    ['talon even', fleet('fed', 8, 11), fleet('talon', 8, 12)],
+    ['talon bigger', fleet('fed', 6, 7), fleet('talon', 10, 8)],
+    ['fed bigger than the talon', fleet('fed', 12, 31), fleet('talon', 8, 32)],
+    ['missiles into strong shields', F('fed_frigate*6,fed_cruiser'), F('talon_frigate*3,talon_cruiser,talon_destroyer')],
+    ['molt even', fleet('fed', 8, 11), fleet('molt', 8, 12)],
+    ['molt bigger', fleet('fed', 6, 7), fleet('molt', 10, 8)],
+    ['fed bigger than the molt', fleet('fed', 12, 31), fleet('molt', 8, 32)],
+    ['carriers against the swarm', F('fed_carrier*2,fed_corvette*2,fed_cruiser'), F('molt_carrier,molt_frigate*3,molt_cruiser,molt_corvette*3')],
   ];
   let agree = 0;
   for (const [name, A, B] of pairs) {
-    const P = [], Q = [];
-    for (let s = 1; s <= 4; s++) { const b = new Battle({ seed: 500 + s * 17, a: { faction: 'fed', ships: A }, b: { faction: 'foundry', ships: B }, ai: { a: true, b: true } }); while (!b.over) { b.step(DT); b.events.length = 0; } const r = sane(b, A, B, 'resolve play ' + name); P.push({ w: r.winner, la: lostShare(r, 'a', A), lb: lostShare(r, 'b', B), t: r.t }); }
+    const P = [], Q = [], fb = SHIPS[B[0]].faction;
+    for (let s = 1; s <= 4; s++) { const b = new Battle({ seed: 500 + s * 17, a: { faction: 'fed', ships: A }, b: { faction: fb, ships: B }, ai: { a: true, b: true } }); while (!b.over) { b.step(DT); b.events.length = 0; } const r = sane(b, A, B, 'resolve play ' + name); P.push({ w: r.winner, la: lostShare(r, 'a', A), lb: lostShare(r, 'b', B), t: r.t }); }
     for (let s = 1; s <= 16; s++) {
-      const r = resolve({ seed: s, a: { faction: 'fed', ships: A }, b: { faction: 'foundry', ships: B } });
+      const r = resolve({ seed: s, a: { faction: 'fed', ships: A }, b: { faction: fb, ships: B } });
       for (const k of ['a', 'b']) if (r[k].lost.length + r[k].left.length !== (k === 'a' ? A : B).length || r[k].left.some((x) => !(x.hull > 0 && x.hull <= 1))) fault(`resolve ${name}: side ${k} does not add up`);
       if (!Number.isFinite(r.t)) fault(`resolve ${name}: t is ${r.t}`);
       Q.push({ w: r.winner, la: lostShare(r, 'a', A), lb: lostShare(r, 'b', B), t: r.t });
@@ -281,6 +291,103 @@ try {
     if (!r.station || r.station.side !== 'b' || r.station.parts.length !== st.parts.length || r.station.parts.some((q, i) => q.id !== 'p' + i)) fault(`${where}: the result's station is wrong`);
   }
 } catch (e) { fault('station check threw: ' + e.message + ' ' + String(e.stack).split('\n')[1]); }
+
+// ---------------------------------------------------------------- (GC 0.99.8) the Talon and the Molt
+// each fights its own way: AI against AI it ends, in a few minutes, with hits and kills (and beams, boarders); a strong
+// shield soaks a heavy shell whole and is gone with its generator; a beam strikes as it fires; a Talon whose shield is low
+// breaks off; a ship in spore smoke cannot be fired at from far, only close, and a missile loses its lock on it; a Molt
+// ship whose siphon is out breathes no more smoke; boarders take a frigate and are thrown off a cruiser; their stations fight
+try {
+  for (const [E, n, seed] of [['talon', 8, 23], ['talon', 16, 41], ['molt', 8, 23], ['molt', 16, 41]]) {
+    const A = fleet('fed', n, seed), B = fleet(E, n, seed + 1), where = `${E} battle ${n}v${n} seed ${seed}`;
+    const b = new Battle({ seed, a: { faction: 'fed', ships: A }, b: { faction: E, ships: B }, ai: { a: true, b: true } });
+    const ev = {}; let i = 0, clouds = 0;
+    while (!b.over && b.t < 1900) { b.step(DT); for (const e of b.events) ev[e.t] = (ev[e.t] || 0) + 1; b.events.length = 0; clouds = Math.max(clouds, b.clouds.length); if (++i % 900 === 0) finite(b, where); }
+    finite(b, where); const r = sane(b, A, B, where);
+    say({ check: E + ' battle', n, seed, winner: r.winner, why: b.over && b.over.why, t: Math.round(r.t), lost: [r.a.lost.length, r.b.lost.length], shieldSoaked: Math.round(b.stats.shield.b), clouds, boarded: b.stats.boarded.a, taken: b.stats.taken.a, beams: ev.beam || 0 });
+    if (!ev.fire || !ev.hit || !ev.kill) fault(`${where}: a battle with no ${!ev.fire ? 'fire' : !ev.hit ? 'hits' : 'kills'}`);
+    if (r.t > 480) fault(`${where}: it took ${Math.round(r.t)} s (battles stay a few minutes)`);
+    if (E === 'talon' && (!ev.beam || !(b.stats.shield.b > 0))) fault(`${where}: no beams fired or nothing soaked by their shields`);
+    if (E === 'molt' && (!clouds || !ev.board)) fault(`${where}: no smoke or no boarders`);
+  }
+  // a strong shield soaks a heavy shell whole; with its generator down the shell is on the hull
+  {
+    const b = new Battle({ seed: 3, a: { faction: 'fed', ships: ['fed_cruiser'] }, b: { faction: 'talon', ships: ['talon_cruiser'] }, ai: { a: false, b: false } });
+    const T = b.ships[1], h0 = T.hull, s0 = T.shield; damage(b, T, 'mdHeavy', T.fwd.map((v) => -v), T.pos);
+    const soaked = T.hull === h0 && T.shield < s0;
+    partDown(b, T, T.parts.findIndex((p) => p.kind === 'shieldgen')); const h1 = T.hull; damage(b, T, 'mdHeavy', T.fwd.map((v) => -v), T.pos);
+    say({ check: 'strong shield', soaked, shieldAfterGen: T.shield, hullHit: Math.round(h1 - T.hull) });
+    if (!soaked || T.shield !== 0 || !(T.hull < h1)) fault('strong shield: it did not soak a heavy shell, or did not drop with its generator');
+  }
+  // a beam strikes as it fires: its hit in the same step, and no shot in flight
+  {
+    const b = new Battle({ seed: 4, a: { faction: 'talon', ships: ['talon_frigate'] }, b: { faction: 'fed', ships: ['fed_destroyer'] }, ai: { a: false, b: false } });
+    const s = b.ships[0], T = b.ships[1]; T.pos = [s.pos[0], s.pos[1], s.pos[2] + 2400]; s.fwd = [0, 0, 1]; T.vel = [0, 0, 0]; s.vel = [0, 0, 0];
+    let same = null;
+    for (let i = 0; i < 400 && same === null; i++) { b.step(DT); const bm = b.events.find((e) => e.t === 'beam' && e.hit); if (bm) same = b.events.some((e) => e.t === 'hit' && e.ship === T.id); b.events.length = 0; }
+    say({ check: 'beam', hitSameStep: same, beamShots: b.shots.filter((x) => x.w === 'beam' || x.w === 'lance').length });
+    if (!same || b.shots.some((x) => x.w === 'beam' || x.w === 'lance')) fault('beam: it did not strike as it fired');
+  }
+  // a Talon ship whose shield is low breaks off, away from the enemy
+  {
+    const b = new Battle({ seed: 5, a: { faction: 'fed', ships: F('fed_cruiser*2') }, b: { faction: 'talon', ships: ['talon_destroyer'] }, ai: { a: false, b: true } });
+    run(b, 4); const T = b.ships.find((s) => s.side === 'b'); for (const s of b.ships) if (s.side === 'a') { s.pos = [T.pos[0] + (s.id % 2 ? 900 : -900), T.pos[1], T.pos[2] + 2200]; s.order = { k: 'hold', at: s.pos.slice() }; } T.shield = 0.2 * T.shieldMax; T.shT = 0; run(b, 2);
+    const gap = () => Math.min(...b.ships.filter((s) => s.side === 'a' && !s.dead).map((s) => Math.hypot(s.pos[0] - T.pos[0], s.pos[1] - T.pos[1], s.pos[2] - T.pos[2])));
+    const d0 = gap(); run(b, 12); const d1 = gap();
+    say({ check: 'talon breaks off', run: !!T.run, from: Math.round(d0), to: Math.round(d1) });
+    if (T.dead || !T.run || !(d1 > d0 + 500)) fault(`talon breaks off: dead ${T.dead}, run ${T.run}, from ${Math.round(d0)} to ${Math.round(d1)} m`);
+  }
+  // spore smoke: a ship hidden in it cannot be fired at from far, only close; a missile loses its lock; no siphon, no smoke
+  {
+    const b = new Battle({ seed: 6, a: { faction: 'fed', ships: ['fed_cruiser'] }, b: { faction: 'molt', ships: ['molt_frigate'] }, ai: { a: false, b: false } });
+    const s = b.ships[0], T = b.ships[1]; T.order = { k: 'hold', at: T.pos.slice() };
+    run(b, 8); const g = s.guns.find((x) => x.w === 'mdHeavy');
+    const at = (d) => { s.pos = [T.pos[0], T.pos[1] + 30, T.pos[2] - d]; s.fwd = [0, 0, 1]; s.up = [0, 1, 0]; s._r = null; return canBear(s, g, { range: 4200, arc: 160, kind: 'shell' }, T, gunWorld(s, g)); };
+    const far = at(3000), near = at(SMOKE.see * 0.6);
+    const m = { id: 99999, kind: 'missile', w: 'missile', side: 'a', pos: [T.pos[0], T.pos[1], T.pos[2] - 3500], vel: [0, 0, 300], target: T.id, dead: false, life: 20, hp: 1, from: s.id, part: -1, dmul: 1, rt: 0 };
+    s.pos = [T.pos[0] + 6000, T.pos[1], T.pos[2]]; b.shots.push(m); b.index(); b.step(DT); const lost = m.target === null;
+    partDown(b, T, T.parts.findIndex((p) => p.kind === 'engine')); run(b, 15); const fresh = b.clouds.filter((c) => c.from === T.id && c.age < 14).length;
+    say({ check: 'spore smoke', inSmoke: T.smoke, fromFar: far, fromClose: near, missileLost: lost, newCloudsAfterSiphon: fresh });
+    if (far || !near || !lost || fresh > 0) fault(`spore smoke: fired from far ${far}, from close ${near}, missile lost ${lost}, clouds after its siphon ${fresh}`);
+  }
+  // boarders: eight take a frigate; four are thrown off a cruiser, its crew still there
+  {
+    const b = new Battle({ seed: 7, a: { faction: 'fed', ships: ['fed_frigate', 'fed_cruiser'] }, b: { faction: 'molt', ships: ['molt_corvette'] }, ai: { a: false, b: false } });
+    const [fr, cr] = b.ships; fr.boarders = 8; cr.boarders = 4; let taken = false; run(b, 40, (e) => { if (e.t === 'taken' && e.ship === fr.id) taken = true; });
+    say({ check: 'boarders', frigateTaken: taken, frigateDead: fr.dead, cruiserCrew: Math.round(cr.crew), cruiserBoarders: +cr.boarders.toFixed(2) });
+    if (!taken || !fr.dead || cr.dead || cr.boarders > 0 || !(cr.crew > 0.5 * cr.crewMax)) fault(`boarders: frigate taken ${taken}, cruiser crew ${cr.crew.toFixed(0)} boarders ${cr.boarders.toFixed(2)}`);
+    if (!b.result().a.lost.includes('fed_frigate')) fault('boarders: the taken frigate is not among the lost');
+  }
+  // their stations, attacked: they fight, never move, and come back in the result as the Foundry's does
+  const { enemyStationDef, enemyStationKey, registerStation } = await import('../js/space/station.js');
+  for (const [fac, lv] of [['talon', 1], ['talon', 5], ['molt', 1], ['molt', 5]]) {
+    const key = enemyStationKey(fac); registerStation(enemyStationDef(fac, lv), key);
+    const b = new Battle({ seed: 40 + lv, a: { faction: 'fed', ships: F('fed_cruiser*2,fed_destroyer*2,fed_frigate*2,fed_carrier') }, b: { faction: fac, ships: [fac + '_destroyer', fac + '_frigate', key] }, ai: { a: true, b: true } });
+    const st = b.ships.find((s) => s.cls === 'station'), p0 = st.pos.slice(), where = `${fac} station level ${lv}`; let hit = 0;
+    while (!b.over && b.t < 1900) { b.step(DT); for (const e of b.events) if (e.t === 'hit' && e.by === st.id) hit++; b.events.length = 0; }
+    finite(b, where); const r = b.result(), moved = Math.hypot(st.pos[0] - p0[0], st.pos[1] - p0[1], st.pos[2] - p0[2]);
+    say({ check: fac + ' station', level: lv, hull: st.hullMax, shield: st.shieldMax, over: b.over, t: Math.round(b.t), itsHits: hit, station: r.station && { side: r.station.side, hull: +r.station.hull.toFixed(2), lost: r.station.lost.length, destroyed: r.station.destroyed } });
+    if (moved > 0.5) fault(`${where}: it moved ${moved.toFixed(1)} m`);
+    if (!hit) fault(`${where}: it never hit anything`);
+    if (!r.station || r.station.side !== 'b' || r.station.parts.length !== st.parts.length || r.station.parts.some((q, i) => q.id !== 'p' + i)) fault(`${where}: the result's station is wrong`);
+  }
+  // a Molt battle saved and loaded goes on the same (its clouds, boarders and crews are saved with it), as does a Talon one
+  for (const E of ['molt', 'talon']) {
+    const A = fleet('fed', 10, 71), B = fleet(E, 10, 72), b = new Battle({ seed: 73, a: { faction: 'fed', ships: A }, b: { faction: E, ships: B }, ai: { a: true, b: true } });
+    run(b, 70); const c = Battle.load(b.save()); run(b, 40); run(c, 40);
+    const key = (x) => JSON.stringify(x.save().ships.map((s) => [s.id, s.hull, s.crew, s.boarders, s.shield, s.smoke])) + JSON.stringify(x.save().clouds);
+    say({ check: E + ' save and load', clouds: b.clouds.length, same: key(b) === key(c) });
+    if (key(b) !== key(c)) fault(`${E} save and load: the loaded battle went another way`);
+  }
+  // speed with the smoke: 25 Molt and their clouds against 25 of ours
+  {
+    const A = F('fed_carrier*3,fed_corvette*6,fed_frigate*8,fed_destroyer*5,fed_cruiser*3'), B = F('molt_carrier*3,molt_corvette*6,molt_frigate*8,molt_destroyer*5,molt_cruiser*3');
+    const b = new Battle({ seed: 78, a: { faction: 'fed', ships: A }, b: { faction: 'molt', ships: B }, ai: { a: true, b: true } }); run(b, 25);
+    let sum = 0, n = 0; for (let i = 0; i < 450 && !b.over; i++) { const t0 = performance.now(); b.step(DT); sum += performance.now() - t0; n++; b.events.length = 0; }
+    say({ check: 'speed with smoke', ships: 50, clouds: b.clouds.length, msPerStep: +(sum / n).toFixed(3) });
+    if (!(sum / n < 3)) fault(`speed with smoke: ${(sum / n).toFixed(2)} ms a step`);
+  }
+} catch (e) { fault('talon and molt check threw: ' + e.message + ' ' + String(e.stack).split('\n')[1]); }
 
 console.log(bad.length ? 'FAULTS:\n  ' + bad.join('\n  ') : 'no faults found');
 process.exit(bad.length ? 1 : 0);
