@@ -492,6 +492,16 @@ export class War {
   }
   land(wid, side = 'fed') { if (!this.canLand(wid, side).ok) return null; return this.startBattle('land', wid, side); }
 
+  // (step 3, both sides' stations now in the fleet battle) what a fought battle did to the station over a world, on the map:
+  // destroyed, it falls off the world; a Foundry station (no station-game save) drops its level by the hull it has left.
+  // Ours keeps its level: its damage goes into its save (the mode writes it). Returns what changed, or null.
+  stationResult(wid, R) {
+    const w = this.worlds[wid]; if (!R || !w || !w.owner || !(w.station > 0)) return null;
+    if (R.destroyed) { w.station = 0; if (w.post) w.post.orbit = null; this.note(`The station at ${w.name} is destroyed.`, { world: w.id, tone: w.owner === 'fed' ? 'bad' : 'good', kind: 'battle' }); return { destroyed: true }; }
+    if (w.owner === 'foundry') { const was = w.station; w.station = Math.max(1, Math.ceil(was * Math.max(0, Math.min(1, R.hull ?? 1)) - 1e-9)); if (w.station < was) this.note(`The Foundry's station at ${w.name} is battered: level ${w.station} now.`, { world: w.id, tone: 'good', kind: 'battle' }); return { level: w.station, was }; }
+    return null;
+  }
+
   // ---------------------------------------------------------------- (step 5) clearance
   labs(side) { return this.holds(side).reduce((a, w) => a + w.slots.filter((k) => k === 'lab').length, 0); }
   labRate(side) { const n = this.labs(side); return CLEARANCE.labs[Math.min(n, CLEARANCE.labs.length - 1)] || 0; }
