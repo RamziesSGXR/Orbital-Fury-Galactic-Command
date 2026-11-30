@@ -2807,3 +2807,43 @@ body.rts.hud2 #hud #tactical[data-tab="units"] .frm .n { margin: 0; font-size: 8
 #s-pause .gtabs button.on { background: rgba(230, 234, 220, 0.16); color: #e6eadc; } #s-pause .gtabs button.on::after { content: ''; position: absolute; left: 0; right: 0; bottom: -5px; height: 2px; background: #e6eadc; }
 #s-pause .card { margin: 24px 0 0; width: min(620px, 100%); text-align: left; overflow: visible; }
 #s-pause .card > h2 { position: absolute; left: -2px; top: -26px; height: 24px; margin: 0; padding: 3px 28px 0 8px; font-size: 13px; letter-spacing: 1.5px; color: #e6eadc; background: rgba(5, 7, 6, 0.92); border: 2px solid rgba(230, 234, 220, 0.6); border-bottom: 0; clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 100%, 0 100%); }
+
+/* ---------------------------------------------------------------- (the ground fight's guide, piece 5) THE GUNNER'S CONSOLE
+   A desktop with room (body.rts.hud2, main.js dockGame adds .console): a frame round the view like a weapons display, and
+   only five things on it: the team and their orders (left; troops and field works open from it), the arsenal on keys 1 to 5
+   (bottom), the objective and time with the fleet overhead under them (top right), the map with the sights (bottom right),
+   and the radio as subtitles. Amber on near-black, thin lines; light Cyberpunk accents (Ramzies, call 14): the frame's edge
+   lit in the livery's glow, and the command's mark in a corner. */
+.console-only { display: none; }
+body.rts.hud2.console #hud #team-acts, body.rts.hud2.console #hud #brandmark, body.rts.hud2.console #hud #fleet { display: flex; }
+/* off the screen: credits, standing, the troop count and the alert (the bar along the top), the score lines, speed and info */
+body.rts.hud2.console #hud #topbar, body.rts.hud2.console #hud .mb-sc, body.rts.hud2.console #hud #combo,
+body.rts.hud2.console #hud #gamebar #btn-speed, body.rts.hud2.console #hud #gamebar #btn-info { display: none !important; }
+/* troops and field works fold away until wanted; the armory is not on the console (it goes with the fleet as the arsenal) */
+body.rts.hud2.console #hud:not(.tac-open) { --bb: 0px; }
+body.rts.hud2.console #hud:not(.tac-open) #tactical, body.rts.hud2.console #hud:not(.tac-open) #selpanel { display: none !important; }
+body.rts.hud2.console #hud #tactical .tct[data-tab="armory"] { display: none; }
+/* the frame: a thin line in the livery's glow round the view, and a faint glow inside it */
+body.rts.hud2.console #hud::before { content: ''; position: absolute; inset: 3px; border: 1px solid rgba(var(--own-rgb, 127, 233, 224), 0.28); border-radius: 2px;
+  box-shadow: inset 0 0 28px rgba(var(--own-rgb, 127, 233, 224), 0.07), 0 0 6px rgba(var(--own-rgb, 127, 233, 224), 0.12); pointer-events: none; }
+/* the command's mark, top left: its shield in the glow, its name in thin capitals */
+#brandmark { position: absolute; left: calc(var(--L) + 4px); top: calc(var(--T) + 2px); align-items: center; gap: 7px; pointer-events: none;
+  color: var(--blue); font-size: 10px; letter-spacing: 3px; text-transform: uppercase; opacity: 0.85; }
+#brandmark svg { width: 15px; height: 15px; fill: currentColor; filter: drop-shadow(0 0 4px rgba(var(--own-rgb, 127, 233, 224), 0.5)); }
+#brandmark b { font-weight: 600; text-shadow: 0 0 6px rgba(var(--own-rgb, 127, 233, 224), 0.45); }
+/* the team panel's two buttons */
+#team-acts { gap: 4px; margin-top: 5px; }
+#team-acts .btn { flex: 1 1 0; min-height: 0; height: 26px; padding: 0 6px; font-size: 9.5px; letter-spacing: 1px; }
+#team-acts .btn kbd { font-size: 8px; color: var(--g-dim); border: 0; background: none; padding: 0; margin-left: 3px; }
+#team-acts .btn.on { color: var(--yellow); border-color: var(--yellow); }
+/* the fleet overhead, under the objective */
+#fleet { flex-direction: column; gap: 1px; padding: 4px 8px; font-size: 9.5px; letter-spacing: 1px; color: rgba(230, 234, 220, 0.78); }
+#fleet .fl-h { font-size: 8.5px; letter-spacing: 2px; color: rgba(230, 234, 220, 0.5); }
+#fleet .fl-r { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 6px; align-items: baseline; }
+#fleet .fl-r b { color: var(--blue); } #fleet .fl-r span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#fleet .fl-r i { font-style: normal; color: var(--yellow); letter-spacing: 1px; }
+/* the radio as subtitles: low in the middle, over the arsenal */
+body.rts.hud2.console #hud #notices { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(var(--B) + var(--bb) + var(--wsh) + var(--g) * 2);
+  width: min(56vw, 760px); max-height: none; align-items: center; pointer-events: none; }
+body.rts.hud2.console #hud #notices .nt { font-size: 12px; padding: 3px 10px; text-align: center; background: rgba(5, 7, 6, 0.72); }
+body.rts.hud2.console #hud #notices .nt:nth-last-child(n+3) { display: none; }

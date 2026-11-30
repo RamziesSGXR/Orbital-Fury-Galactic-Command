@@ -11,7 +11,7 @@ import { makeBot, botStep, botShop } from './sim/bot.js';
 import { Renderer } from './render/renderer.js';
 import { buildTerrain } from './render/terrain.js';
 import { Input } from './input.js';
-import { setKey, resetKeys, isDefault, onKeysChange, label as keyLabel, canBind, keyLabel as codeLabel } from './keys.js';
+import { setKey, resetKeys, isDefault, onKeysChange, label as keyLabel, canBind, keyLabel as codeLabel, KEYSLOT, SLOTKEY } from './keys.js';
 import { Audio } from './audio.js';
 import { soundSources, resetScape } from './soundscape.js';
 import { Music } from './music.js';
@@ -116,7 +116,9 @@ function lookStart(src) {
   // The pixel look stays a test: only when the game is opened with it (F6 turns it off and on there).
   if (!src.flat) { cam.pixel = src.pixel === true ? 300 : src.pixel || 0; VIEW.ts = src.scale === 0 ? 0 : 1; if (VIEW.ts) { C.world.viewWidth = 170; C.world.zoomMin = 40; }
     window.addEventListener('keydown', (e) => { if (e.repeat) return; if (e.code === 'F6' && src.pixel) { e.preventDefault(); cam.pixel = cam.pixel ? 0 : (src.pixel === true ? 300 : src.pixel); } }, true); }
-  cam.livery = src.livery || null; setOwn(src.livery && src.livery.livery && src.livery.livery.glow); cam.orbit = src.orbit ?? 1; cam.g3d = src.flat ? false : true;     // the land in 3D under the circling view     // the circling view: slow, as from high up; a full turn takes about twenty-six minutes of mission time
+  cam.livery = src.livery || null; setOwn(src.livery && src.livery.livery && src.livery.livery.glow);
+  { const bm = $('brandmark'), nm = String((src.livery && src.livery.name) || '').replace(/[<>&"]/g, '').trim(); if (bm) bm.innerHTML = `${shapeSvg('fed')}<b>${nm || 'THE COMMAND'}</b>`; }     // (piece 5) the command's mark, in a corner of the console
+  cam.orbit = src.orbit ?? 1; cam.g3d = src.flat ? false : true;     // the land in 3D under the circling view     // the circling view: slow, as from high up; a full turn takes about twenty-six minutes of mission time
 }
 function gcStart() {
   lookStart(GCX);
@@ -198,6 +200,8 @@ function pickLayout() {
 // you see by the minimap, orders along the bottom. Pause, speed, info and menu move up beside the clock (and back again for a
 // tablet, a phone or a small window, whose layouts place them by the minimap). The body gets hud2 for the stylesheet.
 function dockGame(on) {
+  document.body.classList.toggle('console', on);     // (the ground fight's guide, piece 5) the gunner's console: a desktop with room
+  { const nt = $('notices'), br = document.querySelector('#hud .hud-br'), mw = document.querySelector('#hud .mm-wrap'); if (nt && br && mw) { if (on && nt.parentNode !== $('hud')) $('hud').appendChild(nt); else if (!on && nt.parentNode !== br) br.insertBefore(nt, mw); } }     // (the radio as subtitles, low in the middle)
   const b = document.body, bar = $('gamebar'), box = document.querySelector('#hud .mm-btns'); if (!bar || !box) return;
   if (b.classList.contains('hud2') === on && (bar.childElementCount > 0) === on) return;
   b.classList.toggle('hud2', on);
@@ -307,7 +311,7 @@ document.body.classList.add('rts');     // (0.20: the HUD as an RTS, css)
   }
 }
 const input = new Input(canvas, $('minimap'), cam, {
-  weapon: (i) => { if (!act()) return; if (live() && hbFilling(mission)) { hbTap(i); return; } if (live() && supplyFilling(mission)) { supTap(i); return; } setDrawing(false); arm(i); },
+  weapon: (i) => { if (!act()) return; if (live() && hbFilling(mission)) { hbTap(i); return; } if (live() && supplyFilling(mission)) { supTap(i); return; } setDrawing(false); arm(KEYSLOT[i] ?? i); },     // (piece 5: the arsenal on 1 to 5)
   strikerRearm: () => strikerRearmNow(),
   cycle: (d) => {
     if (placeTurn(d * Math.PI / 12)) return;      // (0.39) placing a build: Q / E turn it
@@ -729,7 +733,7 @@ $('keys-reset').onclick = () => { audio.click(); resetKeys(); keysEditing(true, 
 function keyHints() {
   document.querySelectorAll('[data-k]').forEach((k) => { if (k.tagName === 'INPUT') return; k.textContent = k.dataset.k === 'pickup' ? '⇧' + keyLabel('infantry') : keyLabel(k.dataset.k); });
   document.querySelectorAll('#tactical .tco[data-o] .k').forEach((k) => { k.textContent = UI.orderKey(k.parentElement.dataset.o); });
-  document.querySelectorAll('#weapons .wbtn .k').forEach((k, i) => { k.textContent = keyLabel('w' + (i + 1)); });
+  document.querySelectorAll('#weapons .wbtn .k').forEach((k, i) => { k.textContent = keyLabel('w' + (SLOTKEY[i] + 1)); });
   const tw = document.querySelector('#tactical .tac-ship'); if (tw) tw._k = null;      // (the panel's weapon row is drawn again with them)
 }
 onKeysChange(keyHints);

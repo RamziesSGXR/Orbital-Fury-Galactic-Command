@@ -144,6 +144,8 @@ export class Tutorial {
   target() {
     const st = this.step, g = this.g;
     if (this.stage !== 'lessons' || !st || !st.hl) return null;
+    // (piece 5) the console keeps troops and field works folded into the team panel: point at its button first
+    if (st.tab && document.body.classList.contains('console') && !document.getElementById('hud').classList.contains('tac-open')) return st.tab === 'build' ? '#btn-works' : '#btn-troops';
     if (st.tab && g.tab !== st.tab) return `#tactical .tct[data-tab="${st.tab}"]`;
     return typeof st.hl === 'function' ? st.hl(g) : st.hl;
   }

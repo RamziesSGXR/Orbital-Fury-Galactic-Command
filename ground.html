@@ -54,6 +54,7 @@ body.photo #showui { display: none !important; }</style>
         <div id="combo" class="combo"></div>
       </div>
       <div id="objective" class="panel fadeable"><div id="obj-main"></div><div id="obj-bar" class="hidden"><i></i></div><div id="obj-sub"></div></div>
+      <div id="fleet" class="panel console-only"></div>
       <div id="place-hint" class="panel hidden"></div>
       <div id="callouts">
           <div id="co-sup" class="callout sup hidden"><span class="co-i">⬢</span><span class="co-t"></span><button class="co-b primary" data-co="accept"><span data-t="hud.loadPod">LOAD CANISTER</span> <kbd data-k="supply">U</kbd></button><button class="co-b" data-co="look-sup"><span data-t="hud.look">LOOK</span> <kbd data-k="look">J</kbd></button><button class="co-b x" data-co="decline" data-ta="hud.declineSup" aria-label="Turn down the supply request">✕</button><i class="co-bar"></i></div>
@@ -96,7 +97,10 @@ body.photo #showui { display: none !important; }</style>
     </div>
     <!-- bottom left: the Vanguards (health, kit, callins, ships), then the Infantry squads and their orders -->
     <!-- (0.20) left: the Vanguards (always shown), just above what is selected -->
-    <div id="hdpanel"><div id="sqpanel" class="panel" data-tt="hud.hdbarTitle"><div id="hdrows"></div><div id="supply"></div></div></div>
+    <div id="hdpanel"><div id="sqpanel" class="panel" data-tt="hud.hdbarTitle"><div id="hdrows"></div><div id="supply"></div>
+      <!-- (the ground fight's guide, piece 5) the console: troops and field works open from the team panel -->
+      <div id="team-acts" class="console-only"><button id="btn-troops" class="btn" type="button"><span data-t="hud.troops">TROOPS</span></button><button id="btn-works" class="btn" type="button"><span data-t="hud.works">FIELD WORKS</span> <kbd data-k="build">B</kbd></button></div></div></div>
+    <div id="brandmark" class="console-only" aria-hidden="true"></div>
     <div id="selpanel" class="panel"><div id="tc-sel" class="tc-sel"></div></div>
     <div id="tray">
     <button class="x-close tray-x" type="button" data-close="tray" data-ta="hud.closeTray">✕</button>
