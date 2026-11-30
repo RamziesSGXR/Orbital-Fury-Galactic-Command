@@ -11,7 +11,7 @@ export const OWN = { col: SIDE.fed.col, rgb: rgbOf(SIDE.fed.col) };
 export function setOwn(glow) {
   OWN.col = ownColour(glow); OWN.rgb = rgbOf(OWN.col);
   TEAM_COLOR.fill(OWN.col); SQUAD_COLOR.fill(OWN.col);
-  try { document.documentElement.style.setProperty('--blue', OWN.col); } catch { /* no page: the sums only */ }
+  try { document.documentElement.style.setProperty('--blue', OWN.col); document.documentElement.style.setProperty('--own-rgb', OWN.rgb); } catch { /* no page: the sums only */ }
 }
 export const foeShape = (fid) => (SIDE[FOE_SIDE[fid]] || SIDE.molt).shape;
 // a side's mark on a 2D canvas: the shape filled, with a dark edge so it reads over any ground

@@ -5,6 +5,7 @@ import { FACTIONS, BIOMES } from './data/data.js';
 import { fmtTime, fmtNum, sessionTotals, MAX_NAME, carriesOn, levelReached } from './session.js';
 import { CALLINS, CAT_COLOR } from './data/callin.js';
 import { LETTERS, TEAM_COLOR } from './data/names.js';
+import { SLOTKEY } from './keys.js';
 import { perkN, perkPct, perksTotal } from './data/perks.js';
 import { siteGain } from './sim/sites.js';
 import { GROUPS as KEY_GROUPS, label as keyLabelOf, keyOf as keyOfAction, defaultOf as defaultKeyOf } from './keys.js';
@@ -148,7 +149,8 @@ export class Hud {
     const bar = $('weapons');
     bar.innerHTML = '';
     for (let i = 0; i < 9; i++) {
-      const b = el('button', 'wbtn', `<span class="k">${esc(keyLabelOf('w' + (i + 1)))}</span><span class="n">--</span><span class="sub">--</span><span class="bar"><i></i></span>`);
+      const b = el('button', 'wbtn', `<span class="k">${esc(keyLabelOf('w' + (SLOTKEY[i] + 1)))}</span><span class="n">--</span><span class="sub">--</span><span class="bar"><i></i></span>`);
+      b.style.order = String(SLOTKEY[i]); b.dataset.slot = String(i);     // (piece 5) in the order of their keys: the ship gun first
       b.addEventListener('pointerdown', (e) => { e.preventDefault(); this.onWeapon && this.onWeapon(i); });
       bar.appendChild(b); this.wb.push({ el: b, n: b.querySelector('.n'), sub: b.querySelector('.sub'), bar: b.querySelector('.bar i'), key: '' });
     }
@@ -240,6 +242,8 @@ export class Hud {
     // (0.19.1) one bottom sheet, five tabs: the troops (with the squad bar), the Vanguards (their rows and the supply), building,
     // the ship's weapons, and the armory (live: the war goes on while you shop)
     this.tcTab = 'units';
+    // (piece 5) the gunner's console: troops and field works open from the team panel, and fold away again
+    for (const [id, tab] of [['btn-troops', 'units'], ['btn-works', 'build']]) $(id).addEventListener('click', (e) => { e.stopPropagation(); this.tacOpen(!($('hud').classList.contains('tac-open') && this.tcTab === tab), tab); });
     document.querySelector('#tactical .tc-sqs').appendChild($('squads'));
     document.querySelector('#tactical .tc-u').appendChild(document.querySelector('#tactical .tac-form'));     // (0.20: formations with the troops)
     document.querySelectorAll('#tactical .tct').forEach((b) => b.addEventListener('pointerdown', (ev) => {
@@ -902,7 +906,7 @@ export class Hud {
     const cb = m.combo.mult > 1.05 && m.t - m.combo.last < C.score.comboResetSec ? t('hud.combo', { n: m.combo.mult.toFixed(1) }) : '';
     this._set('combo', $('combo'), cb);
 
-    this._roster(m); this._supply(m); this._callins(m); this._orders(m); this._squads(m); this._weapons(m); this._callouts(m); this._supgame(m); this._hbgame(m);
+    this._fleet(m); this._roster(m); this._supply(m); this._callins(m); this._orders(m); this._squads(m); this._weapons(m); this._callouts(m); this._supgame(m); this._hbgame(m);
     this.placeCard();
     this.tipTick();
     // a squad picked: its tip over its button (when the button is on screen)
@@ -911,6 +915,7 @@ export class Hud {
         const b = this.sqb.find((q) => q.i === m.infantry.sel), at = b && b.el.offsetParent ? b.el : this.dkSq.offsetParent ? this.dkSq : null;
         if (at) this.tip(at, () => squadShort(m, m.infantry.sel), () => squadInfo(m, m.infantry.sel));
       }
+      if (m.infantry.sel >= 0 && document.body.classList.contains('console') && !$('hud').classList.contains('tac-open')) this.tacOpen(true, 'units');     // (piece 5: troops picked, their orders open)
       this.last.selS = m.infantry.sel;
     }
 
@@ -923,6 +928,13 @@ export class Hud {
     $('btn-follow').classList.toggle('free', !cam.follow);   // phones: the button only shows once the camera has been moved off the squad
   }
 
+  // (piece 5) the fleet overhead, under the objective: each group's fire-support ship and how many of its call-ins are ready
+  _fleet(m) {
+    const box = $('fleet'); if (!box || !m.teams || !m.callin) return;
+    const G = Object.values(m.callin.groups), rows = m.teams.map((tm) => { const g = G.filter((q) => q.team === tm.i), up = g.filter((q) => m.t >= q.readyAt).length; return [tm.letter, tm.ship, up, g.length]; });
+    const key = rows.map((r) => r.join(':')).join('|'); if (this.last.fleet === key) return; this.last.fleet = key;
+    box.innerHTML = `<div class="fl-h">${esc(t('hud.overhead'))}</div>` + rows.map(([l, s, up, n]) => `<div class="fl-r"><b>${esc(l)}</b><span>${esc(s)}</span><i>${'●'.repeat(up)}${'○'.repeat(Math.max(0, n - up))}</i></div>`).join('');
+  }
   // One row per group: letter, who is on the ground, health, and what is coming when nobody is.
   _roster(m) {
     m.teams.forEach((tm, i) => {
@@ -1054,8 +1066,16 @@ export class Hud {
   }
   // The tactical build screen: what is selected, each build's picture, name, level and cost (or LOCKED), and the selected squad's
   // formation.
+  // (piece 5) the console's troop and field-works strip, folded away until wanted
+  tacOpen(on, tab) {
+    const h = $('hud'); if (tab && on) this.setTcTab(tab);
+    h.classList.toggle('tac-open', !!on);
+    $('btn-troops').classList.toggle('on', !!on && this.tcTab === 'units'); $('btn-works').classList.toggle('on', !!on && this.tcTab === 'build');
+    this.layout(true);
+  }
   setTcTab(tab) {
     if (!TC_TABS[tab]) return;
+    if (tab === 'build' && document.body.classList.contains('console') && !$('hud').classList.contains('tac-open')) { $('hud').classList.add('tac-open'); requestAnimationFrame(() => this.layout(true)); }     // (piece 5: B opens field works)
     const was = this.tcTab;
     this.tcTab = tab;
     const tc = $('tactical'); tc.dataset.tab = tab;
