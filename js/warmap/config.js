@@ -75,6 +75,9 @@ export const TROOPS = {
 
 // moving: a lane takes `days` (1 to 3) at speed 1; a fleet goes at its slowest ship's pace
 export const SPEED = { cls: { corvette: 1.25, frigate: 1.1, transport: 0.95, destroyer: 1, cruiser: 0.85, carrier: 0.85 }, faction: { fed: 1, foundry: 0.85 } };
+// (step 3) a post you have played keeps running while you are away, at half its pace (Ramzies; DIRECTION rule 5): when it is
+// opened again it first runs that many of its own days, up to maxDays (a day on the map is a day at the post)
+export const POSTS = { away: 0.5, maxDays: 15 };
 export const PULLBACK = { hit: 0.15, lostBelow: 0.16 };     // each ship loses this much of its hull; one left under lostBelow is lost
 
 export const LEVELS = {

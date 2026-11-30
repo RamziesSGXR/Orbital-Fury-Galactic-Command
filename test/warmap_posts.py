@@ -38,6 +38,15 @@ with sync_playwright() as pw:
     print('back from the base:', back)
     assert back['post'] and back['paused'] and abs(back['credits'] - (b['credits'] - 100)) <= 1, 'the base\'s report and purse did not come back to the map'
     pg.screenshot(path=f'{out}/warmap-base-back.png')
+    # away twenty days on the map: opened again, the base first runs ten of its own (half pace)
+    wk0 = pg.evaluate("(() => { const k = Object.keys(localStorage).find(k => k.startsWith('ofgc.warmap.site.base.')); return JSON.parse(localStorage.getItem(k)).week; })()")
+    G(f"g.W({cap}).post.base.day -= 20; return 1;")
+    pick_capital(); pg.click('#wm-world [data-act=post][data-kind=base]')
+    pg.wait_for_function("gc.state === 'base' && document.getElementById('trans').hidden && gc.mode.sim", timeout=120000); pg.wait_for_timeout(1200)
+    wk1 = pg.evaluate("gc.mode.sim.week"); feed = pg.evaluate("document.getElementById('th-feed').innerText")
+    print('away: base day', wk0, '->', wk1, '|', feed.replace('\n', ' ')[:160])
+    assert wk1 - wk0 >= 9, 'the base did not keep working while away'
+    pg.click('#th-leave'); pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden", timeout=60000); pg.wait_for_timeout(800)
     # the station
     pick_capital(); lv0 = G(f"return g.W({cap}).station;"); cr = G('return Math.floor(g.credits.fed);')
     pg.click('#wm-world [data-act=post][data-kind=orbit]')
@@ -52,6 +61,14 @@ with sync_playwright() as pw:
     assert sb['post'] and sb['open'] and not sb['raise'], 'the station\'s level does not follow the station game'
     assert sb['station'] == lv0, f"the station's level fell from {lv0} to {sb['station']} when it was first opened"
     pg.screenshot(path=f'{out}/warmap-station-back.png')
+    # away twenty days on the map: opened again, the station first runs ten of its own days
+    t0 = pg.evaluate("(() => { const k = Object.keys(localStorage).find(k => k.startsWith('ofgc.warmap.site.orbit.')); return JSON.parse(localStorage.getItem(k)).t; })()")
+    G(f"g.W({cap}).post.orbit.day -= 20; return 1;")
+    pick_capital(); pg.click('#wm-world [data-act=post][data-kind=orbit]')
+    pg.wait_for_function("gc.state === 'orbit' && document.getElementById('trans').hidden && gc.mode.station", timeout=120000); pg.wait_for_timeout(1000)
+    t1 = pg.evaluate("gc.mode.station.t"); print('away: station seconds', round(t0 or 0), '->', round(t1))
+    assert t1 - (t0 or 0) >= 9 * 40, 'the station did not keep working while away'
+    pg.click('#th-leave'); pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden", timeout=60000); pg.wait_for_timeout(800)
     # a Foundry landing on the capital, where the base is: HOLD THE BASE opens FOB Commander with the map's wave coming
     G(f"""for (const f of g.fleetsAt('fed', {cap})) {{ f.at = g.neighbours({cap})[0]; }}
       g.mkFleet('foundry', {cap}, [{{ key: 'foundry_cruiser', hull: 1, troops: 1 }}, {{ key: 'foundry_cruiser', hull: 1, troops: 1 }}]);

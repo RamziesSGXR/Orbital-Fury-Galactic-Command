@@ -13,7 +13,7 @@
 import { WarView } from '../warmap/view.js';
 import { War } from '../warmap/sim.js';
 import * as P from '../warmap/panels.js';
-import { TIME, SAVE_KEY, SIDE, TYPES } from '../warmap/config.js';
+import { TIME, SAVE_KEY, SIDE, TYPES, POSTS } from '../warmap/config.js';
 import { livery } from '../core/livery.js';
 
 let app, ui, audio, canvas, view = null, g = null, hud = null;
@@ -272,11 +272,13 @@ function start(a) {
 // a post, opened from its world's panel: FOB Commander (the base) or the station game, on this world, with its own save;
 // the war's credits are its credits while you are there (one purse); the map waits, paused, and shows what changed after
 const postId = (w) => (g.seed % 100000) * 100 + w.id;
+// the days a post you have played runs to catch up, when it is opened again: half the days you were away, at most POSTS.maxDays
+const catchUp = (w, kind) => { const p = w.post && w.post[kind]; return p && p.day != null ? Math.min(POSTS.maxDays, Math.max(0, g.day - p.day) * POSTS.away) : 0; };
 function openPost(kind) {
   const w = sel != null ? g.W(sel) : null; if (!w || w.owner !== 'fed' || battleOpen != null) return audio.deny();
   if (kind === 'orbit' && w.station < 1) { app.toast('Build a station here first.'); return audio.deny(); }
   audio.click(); pending = { post: kind, world: w.id }; store();
-  app.door(kind, { system: { id: postId(w), name: w.name, worlds: [{ name: w.name, type: w.type }], key: 0, kind: w.capital ? 'capital' : 'colony' }, warmap: { credits: Math.floor(g.credits.fed), world: w.id, level: w.station } });
+  app.door(kind, { system: { id: postId(w), name: w.name, worlds: [{ name: w.name, type: w.type }], key: 0, kind: w.capital ? 'capital' : 'colony' }, warmap: { credits: Math.floor(g.credits.fed), world: w.id, level: w.station, catchUp: catchUp(w, kind) } });
 }
 // a landing, fought: the ground fight (Orbital Fury), attacking with our troops under the fleet's guns, or defending the
 // world against the Foundry's. How hard it is follows the garrison it has to beat (or that holds) and the war's difficulty;
@@ -299,7 +301,7 @@ function fightBase(b, w, L, est) {
   const size = Math.max(1, Math.min(6, Math.round(L.A / WAVE_PER)));
   pending = { post: 'base', world: w.id, wave: true, id: b.id, est }; store(); closeBattle();
   app.door('base', { system: { id: postId(w), name: w.name, worlds: [{ name: w.name, type: w.type }], key: 0, kind: w.capital ? 'capital' : 'colony' },
-    warmap: { credits: Math.floor(g.credits.fed), world: w.id, level: w.station, wave: { size, dir: b.seed % 4, countdown: WAVE_COUNTDOWN } } });
+    warmap: { credits: Math.floor(g.credits.fed), world: w.id, level: w.station, catchUp: catchUp(w, 'base'), wave: { size, dir: b.seed % 4, countdown: WAVE_COUNTDOWN } } });
 }
 // back from a fight in another game: its debrief has been read; the map, still paused, shows what changed and says it plainly
 function back(out) {
