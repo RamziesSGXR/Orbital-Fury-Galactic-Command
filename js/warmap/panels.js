@@ -6,7 +6,7 @@
 import { SHIPS } from '../space/config.js';
 import { SIDE, NONE, TYPES, BONUS, STATION, CAP, BUILD_DAYS, GROUND, GROUND_LIST, CLASSES, TROOPS, FOE, CLEARANCE } from './config.js';
 import { countWords, shipName } from './sim.js';
-import { teamsWith, fitToFight } from './vanguards.js';
+import { teamsWith, fitToFight, teamsAt, fitOf } from './vanguards.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const SHAPE_SVG = {
@@ -154,8 +154,12 @@ export function battleHtml(g, b, odds, o = {}) {
       <div><h4 class="foe">THE FOUNDRY</h4><ul>${sideList(S.foundry.map((s) => s.key), 'foundry')}${st('foundry')}</ul></div></div>`;
   } else {
     const L = g.landing(b), att = b.attacker;
-    h += `<div class="wm-sides"><div><h4 class="${att === 'fed' ? 'own' : 'foe'}">GOING DOWN</h4><ul><li>${shape(att)}<b>${L.troops.toFixed(1)}</b> companies of ${att === 'fed' ? 'troops' : 'Foundry troops'}</li><li>${shape(att)}the fleet overhead's guns: <b>+${Math.round(L.support)}</b></li></ul><p class="dim sm">strength ${Math.round(L.A)}</p></div>
-      <div><h4 class="${att === 'fed' ? 'foe' : 'own'}">HOLDING ${esc(w.name.toUpperCase())}</h4><ul><li>${shape(w.owner)}garrison <b>${Math.round(L.D)}</b></li>${w.slots.includes('defences') ? `<li>${shape(w.owner)}defences: ${w.slots.filter((k) => k === 'defences').length}</li>` : ''}${w.post && w.post.base && w.owner === 'fed' ? `<li>${shape(w.owner)}Fort ${esc(w.name)}: defence <b>${Math.round(w.post.base.def)}</b></li>` : ''}</ul><p class="dim sm">strength ${Math.round(L.D)}</p></div></div>`;
+    // (step 4, piece 2) the Vanguard team in it: who goes down (or holds), and, landing, the choice of a team or none
+    const vt = g.landTeam(b), can = att === 'fed' && g.teams ? teamsAt(g, b.world) : [], fit = fitOf(vt);
+    const vgLi = vt ? `<li class="wm-vgli">${shape('fed')}<span><b>${fit.length}</b> Vanguards: Team ${vt.n} ${esc(vt.name)} <i>+${Math.round(L.vg)}</i><small>${esc(fit.map((m) => m.name).join(', '))}</small>${can.length ? '<button class="plate btn sm" data-act="team">CHANGE <kbd>V</kbd></button>' : ''}</span></li>`
+      : can.length ? `<li class="wm-vgli dim">${shape('fed')}<span>No Vanguards: troops only<button class="plate btn sm" data-act="team">SEND A TEAM <kbd>V</kbd></button></span></li>` : '';
+    h += `<div class="wm-sides"><div><h4 class="${att === 'fed' ? 'own' : 'foe'}">GOING DOWN</h4><ul><li>${shape(att)}<b>${L.troops.toFixed(1)}</b> companies of ${att === 'fed' ? 'troops' : 'Foundry troops'}</li><li>${shape(att)}the fleet overhead's guns: <b>+${Math.round(L.support)}</b></li>${att === 'fed' ? vgLi : ''}</ul><p class="dim sm">strength ${Math.round(L.A)}</p></div>
+      <div><h4 class="${att === 'fed' ? 'foe' : 'own'}">HOLDING ${esc(w.name.toUpperCase())}</h4><ul><li>${shape(w.owner)}garrison <b>${Math.round(L.D - (att === 'fed' ? 0 : L.vg))}</b></li>${att === 'fed' ? '' : vgLi}${w.slots.includes('defences') ? `<li>${shape(w.owner)}defences: ${w.slots.filter((k) => k === 'defences').length}</li>` : ''}${w.post && w.post.base && w.owner === 'fed' ? `<li>${shape(w.owner)}Fort ${esc(w.name)}: defence <b>${Math.round(w.post.base.def)}</b></li>` : ''}</ul><p class="dim sm">strength ${Math.round(L.D)}</p></div></div>`;
   }
   const p = odds ? odds.win : 0.5;
   h += `<div class="wm-odds"><span>ODDS IF RESOLVED</span><i><u style="width:${Math.round(p * 100)}%"></u></i><p>${esc(oddsWords(p, land ? null : odds && odds.lostFed))}</p></div>`;

@@ -103,6 +103,12 @@ export const VG = {
   // a member's rank by experience: the xp each rank needs (a raised team is recruits; the war's first team privates)
   ranks: [['Recruit', 0], ['Private', 10], ['Corporal', 40], ['Sergeant', 100], ['Staff sergeant', 200], ['Lieutenant', 350]],
   firstXp: 10,
+  // (piece 2) in a landing: each fit member going down (or holding) counts this much strength, as troops do (a company is
+  // TROOPS.company); what a fight is worth to each member who went; and a landing resolved on the map, by its outcome
+  // (won, lost): the chance each member goes down, the chance one down is not brought out, the kills each makes
+  land: { per: 1.5 },
+  xp: { fight: 6, won: 4, kill: 0.5 },
+  resolve: { down: [0.18, 0.45], gone: [0.08, 0.4], kills: [[2, 8], [0, 4]] },
 };
 
 // moving: a lane takes `days` (1 to 3) at speed 1; a fleet goes at its slowest ship's pace

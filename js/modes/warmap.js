@@ -17,7 +17,8 @@ import * as P from '../warmap/panels.js';
 import { TIME, SAVE_KEY, SIDE, TYPES, POSTS, CLEARANCE } from '../warmap/config.js';
 import { livery } from '../core/livery.js';
 import { vgHtml } from '../warmap/vgscreen.js';
-import { rename as vgRename } from '../warmap/vanguards.js';
+import { rename as vgRename, recruit as vgRecruit, teamsAt, handOff } from '../warmap/vanguards.js';
+import { remember } from '../core/career.js';
 import { artStill } from '../core/lineart.js';
 
 let app, ui, audio, canvas, view = null, g = null, hud = null;
@@ -102,7 +103,7 @@ function openVg(team = null, tab = 'teams') {
   const t = g.teams.find((x) => x.id === team) || (vg && g.teams.find((x) => x.id === vg.team)) || g.teams[0];
   vg = { tab, team: t.id, pick: vg && vg.team === t.id ? vg.pick : t.members[0].id };
   if (!ui.paused) { $('th-pause').click(); vgPaused = true; } else audio.click();
-  hud.classList.add('dim'); tip(''); drawVg();
+  hud.classList.add('dim'); tip(''); const msg = $('th-msg'); if (msg) msg.classList.remove('show'); drawVg();     // (the last message would show through)
   // the figures: the line drawing of the Vanguard, standing (fit) and sitting (in repair), drawn once
   if (!vgArt) { vgArt = {}; Promise.all([artStill({ model: 'vanguard', frame: 'stand' }, 150, 230, -0.5), artStill({ model: 'vanguard', frame: 'sit' }, 150, 230, -0.5)]).then(([fit, rep]) => { vgArt = { fit, rep: rep || fit }; if (vg) drawVg(); }).catch(() => {}); }
 }
@@ -120,6 +121,7 @@ function vgAct(el) {
     case 'team': vg.team = +d.t; vg.pick = null; audio.click(); return drawVg();
     case 'pick': vg.pick = +d.m; audio.click(); return drawVg();
     case 'rename': { const i = $('wm-vg').querySelector('input[data-vg=tname]'); if (i) { i.focus(); i.select(); } return; }
+    case 'recruit': if (vgRecruit(g, vg.team, +d.n || 1, d.l || null)) { audio.coin(); store(); } else audio.deny(); drawPanels(true); return drawVg();     // (piece 2)
   }
 }
 function vgName(inp) {
@@ -189,7 +191,9 @@ function settled(out) {
   if (out) {
     const w = g.W(out.world), good = out.kind === 'pull' ? null : out.winner === 'fed';
     const t = out.kind === 'pull' ? `Pulled back from ${w.name}.` : out.kind === 'land' ? `${w.name}: the landing ${out.winner === out.attacker ? (out.attacker === 'fed' ? 'took the world' : 'took the world from us') : 'was thrown back'}.` : `Battle at ${w.name}: ${good ? 'won' : out.winner ? 'lost' : 'no winner'}.`;
-    ui.message(t, 4200); audio[good ? 'ready' : 'deny']();
+    // (piece 2) and the Vanguards in it, in a few words (the log has their names)
+    const T = out.team, vgw = T && T.went ? ` Vanguards: ${[T.gone.length ? `${T.gone.length} not brought out` : '', T.wounded.length ? `${T.wounded.length} in repair` : ''].filter(Boolean).join(', ') || 'all back'}.` : '';
+    ui.message(t + vgw, 4200); audio[good ? 'ready' : 'deny']();
   }
   const nxt = g.waiting(); if (nxt) setTimeout(() => { if (g && g.waiting() === nxt && battleOpen == null) openBattle(nxt.id); }, 900);
 }
@@ -198,6 +202,12 @@ function battleAct(a) {
   if (a === 'resolve') { audio.click(); return settled(g.resolveBattle(b.id)); }
   if (a === 'pull' && b.kind === 'space') { const c = g.pullBackCost(b.id); if (!c || c.to == null) return audio.deny(); audio.click(); return settled(g.pullBack(b.id)); }
   if (a === 'calloff' && b.kind === 'land' && b.attacker === 'fed') { audio.click(); g.callOff(b.id); closeBattle(); drawPanels(true); return; }
+  // (step 4, piece 2) the team going down: the next team here, or troops only, in turn
+  if (a === 'team' && b.kind === 'land' && b.attacker === 'fed') {
+    const ids = [...teamsAt(g, b.world).map((t) => t.id), null], i = ids.indexOf(g.landTeam(b) ? b.team : null);
+    if (ids.length < 2) return audio.deny();
+    g.setLandTeam(b.id, ids[(i + 1) % ids.length]); audio.click(); store(); return openBattle(b.id);
+  }
   if (a === 'fight') { const f = fightOk(b); if (!f.ok) { audio.deny(); app.toast(f.why + '.'); } else { audio.click(); fight(b); } }
 }
 
@@ -277,7 +287,7 @@ function onKey(e) {
   if (mode.off || !g) return; if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return; if (!$('modal').hidden || !$('menu').hidden) return;
   const k = e.key.toLowerCase();
   if (vg) { if (k === 'v') closeVg(); if (k === ' ' || k === 'tab') e.preventDefault(); return; }     // (step 4) the Vanguards screen: the map waits under it
-  if (battleOpen != null) { if (k === 'r') battleAct('resolve'); else if (k === 'p') battleAct(g.B(battleOpen) && g.B(battleOpen).kind === 'land' ? 'calloff' : 'pull'); else if (k === 'f') battleAct('fight'); if (k === ' ') e.preventDefault(); return; }
+  if (battleOpen != null) { if (k === 'v') return battleAct('team'); if (k === 'r') battleAct('resolve'); else if (k === 'p') battleAct(g.B(battleOpen) && g.B(battleOpen).kind === 'land' ? 'calloff' : 'pull'); else if (k === 'f') battleAct('fight'); if (k === ' ') e.preventDefault(); return; }
   if (k === ' ') { e.preventDefault(); $('th-pause').click(); return; }
   if (k === '1' || k === '2' || k === '3') return setSpeed(TIME.speeds[+k - 1]);
   if (k === 'm') return act('send', {});
@@ -362,12 +372,14 @@ function fightGround(b, w) {
   const support = atk ? { lives: Math.min(6, Math.round(L.support / 4)), garrison: 0 } : { lives: 0, garrison: w.slots.filter((k) => k === 'defences').length * 2 };
   // one purse (hub call 3): the ground fight's armoury spends the war's credits, and its kit is kept with the war
   const camp = app.camp; if (g.kit) camp.kit = g.kit; else g.kit = camp.kit; camp.wallet.bal = Math.floor(g.credits.fed);
-  pending = { id: b.id, est, land: true }; store(); closeBattle();
+  // (step 4, piece 2) the landing's Vanguard team, as agreed with the ground session: those fit to fight; null, troops only
+  const vt = g.landTeam(b), team = vt ? handOff(vt) : null;
+  pending = { id: b.id, est, land: true, team: vt ? vt.id : null }; store(); closeBattle();
   const tier = CLEARANCE.armoury[g.clear.fed] || 0;     // (step 5) the armoury's gear opens with clearance
   // (the ground fight's item 3) the fleet overhead is the gunner's arsenal: our ships in orbit over the world, by key
   // ('fed_frigate'...); none there, and the gunner has only the flagship's own gun and scan (js/ground/data/fleet.js)
   const fleet = g.shipsAt('fed', w.id).map((s) => s.key);
-  app.door('ground', { system: { id: 9005, name: `LANDING AT ${w.name.toUpperCase()}` }, warmap: { side: atk ? 'atk' : 'def', faction: 'foundry', biome: GROUND_OF[w.type] || 'grass', place: w.name, seed: b.seed, level, support, tier, fleet } });
+  app.door('ground', { system: { id: 9005, name: `LANDING AT ${w.name.toUpperCase()}` }, warmap: { side: atk ? 'atk' : 'def', faction: 'foundry', biome: GROUND_OF[w.type] || 'grass', place: w.name, seed: b.seed, level, support, tier, fleet, team } });
 }
 // (step 3) the Foundry landing on a world with a base of ours: FOB Commander's wave (docs/vision/fob-commander.md section 6):
 // the base opens with the wave coming from a side after a short countdown, its size the landing's; HELD throws the landing
@@ -405,7 +417,7 @@ function back(out) {
     return;
   }
   if (p && g.B(p.id) && out.space && out.result) { const wB = g.W(g.B(p.id).world); stationBack(wB, out.result.station); res = g.applySpace(p.id, out.result, 'played', p.est); }
-  else if (p && g.B(p.id) && out.ground && !out.abandon) { const b = g.B(p.id); res = g.applyLand(p.id, b.attacker === 'fed' ? !!out.win : !out.win, 'played', p.est); }
+  else if (p && g.B(p.id) && out.ground && !out.abandon) { const b = g.B(p.id); res = g.applyLand(p.id, b.attacker === 'fed' ? !!out.win : !out.win, 'played', p.est, out.team); }     // (piece 2: out.team, how each member came out of it)
   // what the ground fight spent comes off the war's credits; what it earned comes in at a quarter (GC.link.creditShare, as the old war room)
   if (p && p.land && out.ground && out.credits) g.credits.fed = Math.max(0, g.credits.fed + (out.credits > 0 ? out.credits * 0.25 : out.credits));
   if (p) { const w = g.W(g.B(p.id) ? g.B(p.id).world : (res ? res.world : null) ?? 0); if (w) { swoop(w.id); selectWorld(w.id, false); } }
@@ -436,6 +448,8 @@ const mode = {
     // what happened: a sound for each thing that matters
     for (const e of g.events) {
       if (e.t === 'battle' && !seenBattles.has(e.battle)) { seenBattles.add(e.battle); audio.alarm(); }
+      // (piece 2) a Vanguard not brought out of a landing resolved on the map: the career's wall too (a fought one, the ground fight writes)
+      else if (e.t === 'vgLost' && e.how !== 'played') remember(e.list);
       else if (e.t === 'owner') { if (e.side === 'fed') audio.ready(); else if (e.was === 'fed') audio.deny(); if (e.posts) for (const k of ['base', 'orbit']) if (e.posts[k]) app.siteDrop(k, postId(g.W(e.world))); }
     }
     g.events.length = 0;

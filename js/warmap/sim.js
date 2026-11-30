@@ -333,7 +333,7 @@ export class War {
     if (was) { w.station = Math.max(0, w.station - 1); w.slots = w.slots.map((k) => (k === 'defences' ? null : k)); }
     this.events.push({ t: 'owner', world: w.id, side, was, posts });
     if (side === 'fed') this.note(how === 'claim' ? `${w.name} is ours: claimed.` : `${w.name} is ours: taken from the Foundry.`, { world: w.id, tone: 'good', kind: 'taken' });
-    else if (was === 'fed') this.note(`${w.name} has fallen to the Foundry.`, { world: w.id, tone: 'bad', kind: 'lost' });
+    else if (was === 'fed') { this.note(`${w.name} has fallen to the Foundry.`, { world: w.id, tone: 'bad', kind: 'lost' }); if (this.teams) VGR.worldLost(this, w); }
     else if (this._vis.has(w.id)) this.note(`The Foundry has claimed ${w.name}.`, { world: w.id, tone: 'warn', kind: 'claim' });
     // (step 5) a Foundry forge taken: its plans raise our clearance at once (once a forge)
     if (w.key && side === 'fed' && !w.keyTaken) {
@@ -358,6 +358,7 @@ export class War {
   startBattle(kind, world, attacker) {
     if (this.battles.some((b) => b.world === world && b.kind === kind)) return null;
     const b = { id: this.nid++, kind, world, attacker, day: this.day, seed: 1 + Math.floor(rand(this) * 999983) };
+    if (kind === 'land' && this.teams) { const w = this.worlds[world], ts = attacker === 'fed' || !(w.post && w.post.base) ? VGR.teamsAt(this, world) : []; b.team = ts.length ? ts[0].id : null; }     // (piece 2)
     this.battles.push(b); this.events.push({ t: 'battle', battle: b.id, world, kind });
     return b;
   }
@@ -376,13 +377,24 @@ export class War {
     return { a: { faction: 'fed', ships: list('fed') }, b: { faction: 'foundry', ships: list('foundry') }, V };
   }
   // the landing's strengths: the troops going down and the fleet overhead's guns against the garrison
-  landing(b) { return this.landingOf(b.attacker, this.shipsAt(b.attacker, b.world), this.worlds[b.world]); }
-  // what these ships would bring down on world w (also how the Foundry and the test bot weigh a landing before they go)
-  landingOf(att, ships, w) {
+  // (step 4, piece 2) and the Vanguard team in it: going down with our troops, or holding the world with its garrison
+  landing(b) { const v = VGR.landStrength(this.landTeam(b)); return this.landingOf(b.attacker, this.shipsAt(b.attacker, b.world), this.worlds[b.world], b.attacker === 'fed' ? v : 0, b.attacker === 'fed' ? 0 : v); }
+  // what these ships would bring down on world w (also how the Foundry and the test bot weigh a landing before they go);
+  // vgA, vgD: a Vanguard team's strength on either side
+  landingOf(att, ships, w, vgA = 0, vgD = 0) {
     const troops = this.troopsOf(ships), warships = this.value(ships.filter((s) => isWarship(s.key) && !(TROOPS.carry[s.key] && att === 'fed')));
     const t = troops * TROOPS.company, support = Math.min(warships / TROOPS.support.per, TROOPS.support.max * t);
-    const A = t + support, D = this.garrison(w);
-    return { troops, A, D, support, p: A > 0 ? 1 / (1 + Math.pow(D / A, TROOPS.odds)) : 0 };
+    const A = t + support + vgA, D = this.garrison(w) + vgD;
+    return { troops, A, D, support, vg: vgA || vgD, p: A > 0 ? 1 / (1 + Math.pow(D / A, TROOPS.odds)) : 0 };
+  }
+  // (piece 2) a landing's Vanguard team: chosen when it begins (ours going down; ours holding a world without a base, where
+  // the base's own wave is the fight), changed in the landing panel; null: troops only
+  landTeam(b) { const t = b && b.team != null && this.teams ? this.teams.find((x) => x.id === b.team) : null; return t && VGR.fitOf(t).length ? t : null; }
+  setLandTeam(bid, teamId) {
+    const b = this.B(bid); if (!b || b.kind !== 'land' || b.attacker !== 'fed') return false;
+    if (teamId == null) { b.team = null; return true; }
+    if (!VGR.teamsAt(this, b.world).some((t) => t.id === teamId)) return false;
+    b.team = teamId; return true;
   }
   // the odds of a space battle, from the resolve run on other seeds than the one that will decide it
   odds(b, n = 9) {
@@ -435,9 +447,10 @@ export class War {
     this.note(`Battle at ${w.name}: ${winner === 'fed' ? 'won' : winner === 'foundry' ? 'lost' : 'no winner'}${how === 'resolved' ? ' (resolved)' : ' (fought)'}. We lost ${countWords(lost.fed)}; the Foundry lost ${countWords(lost.foundry)}.${vs}`, { world: w.id, tone: winner === 'fed' ? 'good' : 'bad', kind: 'battle' });
     return out;
   }
-  applyLand(id, won, how = 'resolved', est = null) {
+  // (piece 2) team: how each member of the landing's Vanguard team came out of a fought landing (the ground fight's res.team)
+  applyLand(id, won, how = 'resolved', est = null, team = null) {
     const b = this.B(id); if (!b) return null;
-    const w = this.worlds[b.world], att = b.attacker, L = this.landing(b);
+    const w = this.worlds[b.world], att = b.attacker, L = this.landing(b), vt = this.landTeam(b);
     for (const s of this.shipsAt(att, w.id)) if (s.troops) s.troops = 0;     // the troops went down: they hold the world now, or they are lost
     this.battles = this.battles.filter((x) => x !== b);
     const out = { kind: 'land', world: w.id, winner: won ? att : FOE[att], attacker: att, how, est };
@@ -450,6 +463,9 @@ export class War {
       w.hurt = Math.min(this.garrison(w) - 1, w.hurt + L.A * 0.5);
       this.note(att === 'fed' ? `The landing at ${w.name} was thrown back${how === 'resolved' ? ' (resolved)' : ''}. The troops are lost.` : `The Foundry's landing at ${w.name} was thrown back${how === 'resolved' ? ' (resolved)' : ''}.`, { world: w.id, tone: att === 'fed' ? 'bad' : 'good', kind: 'land' });
     }
+    // (piece 2) the Vanguard team: as the ground fight gave it back, or resolved on the map (a fight left without a list:
+    // nobody went down with it, nothing changes); ours won if we took the world, or held it
+    if (vt && how !== 'wave') { const ours = att === 'fed' ? won : !won; out.team = how === 'played' ? (Array.isArray(team) ? VGR.afterLanding(this, vt, team, { world: w.id, won: ours, how }) : null) : VGR.resolveTeam(this, vt, ours, w.id); }
     return out;
   }
   // where a side's fleets at a world go when they pull back: where they came from, or a world of theirs next to it, or

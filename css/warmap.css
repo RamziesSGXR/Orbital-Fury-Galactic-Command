@@ -158,7 +158,7 @@
 .vg-tabs button { white-space: nowrap; background: none; border: 0; border-bottom: 2px solid transparent; padding: 7px 14px; font: 600 12px var(--head); letter-spacing: 2px; color: var(--dim); cursor: pointer; }
 .vg-tabs button:hover:not(:disabled) { color: var(--text); } .vg-tabs button.on { color: var(--text); border-bottom-color: var(--cyan); }
 .vg-tabs button:disabled { opacity: 0.45; cursor: default; }
-.vg-tabs small { font: 11px var(--mono); color: var(--cyan); margin-left: 6px; letter-spacing: 0; }
+.vg-tabs small { display: inline; font: 11px var(--mono); color: var(--cyan); margin: 0 0 0 6px; letter-spacing: 0; opacity: 1; }
 .vg-pan .wm-x { top: 10px; right: 10px; }
 .vg-tsel { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 0; }
 .vg-tsel button { display: inline-flex; align-items: center; gap: 8px; padding: 5px 10px; background: rgba(127, 233, 224, 0.04); border: 1px solid rgba(127, 233, 224, 0.22); color: var(--dim); font: 600 12px var(--head); letter-spacing: 1.5px; cursor: pointer; }
@@ -172,7 +172,7 @@
 .vg-tname input:focus, .vg-name input:focus { outline: none; color: var(--text); border-bottom-color: var(--cyan); }
 .vg-tname i, .vg-name i { position: absolute; right: 2px; font-style: normal; font-size: 11px; color: rgba(230, 234, 220, 0.35); pointer-events: none; }
 .vg-where { font: 13px var(--mono); color: var(--dim); }
-.vg-team .btn { margin-left: auto; }
+.vg-team .vg-where { margin-right: auto; }
 .vg-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
 .vg-mem { position: relative; display: flex; flex-direction: column; align-items: stretch; text-align: left; min-width: 0; padding: 10px 12px 12px; background: rgba(127, 233, 224, 0.03); border: 1px solid rgba(127, 233, 224, 0.22); color: var(--text); cursor: pointer; }
 .vg-mem:hover { border-color: rgba(127, 233, 224, 0.5); }
@@ -182,7 +182,18 @@
 .vg-mem .st.w { border-color: var(--amber); color: var(--amber); }
 .vg-mem .fig { display: block; height: clamp(84px, 15vh, 118px); margin: 16px auto 6px; }
 .vg-mem .fig img { display: block; height: 100%; margin: 0 auto; filter: drop-shadow(0 0 6px rgba(127, 233, 224, 0.25)); }
-.vg-mem.wnd .fig img { opacity: 0.45; }
+.vg-mem.wnd .fig img { opacity: 0.45; } .vg-mem.due .fig img { opacity: 0.3; }
+/* (piece 2) a vacant letter: dashed, its role, RECRUIT; a vacant pip hollow */
+.vg-pips i.v { background: none; border-color: rgba(230, 234, 220, 0.3); }
+.vg-mem.vac { border-style: dashed; border-color: rgba(230, 234, 220, 0.25); background: none; cursor: default; }
+.vg-mem.vac .l, .vg-mem.vac .n { color: var(--dim); } .vg-mem .st.v { border-color: rgba(230, 234, 220, 0.35); color: var(--dim); }
+.vg-mem.vac .btn { margin-top: auto; padding-top: 6px; padding-bottom: 6px; }
+.vg-det.wiped { display: block; } .vg-det.wiped p { color: var(--dim); }
+/* (piece 2) the landing panel's team: who goes down, what they add, CHANGE */
+#wm-battle .wm-vgli { align-items: flex-start; } .wm-vgli > span { flex: 1; min-width: 0; }
+.wm-vgli i { font: 11px var(--mono); font-style: normal; color: var(--wm-own); margin-left: 4px; }
+.wm-vgli small { display: block; font-size: 11px; color: var(--dim); white-space: normal; }
+.wm-vgli .btn { display: block; margin-top: 4px; padding: 2px 7px; font-size: 10px; min-height: 0; }
 .vg-mem .n { font: 700 14.5px var(--head); letter-spacing: 0.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vg-mem .r { font: 600 11px var(--head); font-style: normal; letter-spacing: 1.6px; color: var(--cyan); margin: 2px 0 6px; }
 .vg-mem .rk { display: flex; align-items: center; gap: 6px; font: 11px var(--mono); color: var(--dim); }
