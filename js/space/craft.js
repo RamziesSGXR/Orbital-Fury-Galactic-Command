@@ -5,6 +5,7 @@ import { WEAPONS, CRAFT, BATTLE } from './config.js';
 import { rand, gauss, sub, madd, dot, len, norm, dist2, copy, turnToward, DEG } from './util.js';
 import { K, info, partWorld, hangars, rightOf, isBomber, shieldDef, shieldUp } from './ships.js';
 import { damage, craftHit, shotDown, segHit } from './combat.js';
+import { boardLand, boardTarget } from './enemies.js';
 
 // a craft, docked in its carrier
 export function mkCraft(b, w, car) {
@@ -21,7 +22,7 @@ export function craftStep(b, dt) {
     const car = b.get(w.carrier), CD = CRAFT[w.key];
     if (w.n < CD.n && car && !car.dead && !car.gone && hangars(car).length) {
       w.refill += dt;
-      if (w.refill >= K.refill) { w.refill = 0; const c = mkCraft(b, w, car); c.rearm = K.refuel; b.craft.push(c); w.n++; b._wc.get(w.id)?.push(c); }
+      if (w.refill >= (CD.refill || K.refill)) { w.refill = 0; const c = mkCraft(b, w, car); c.rearm = K.refuel; b.craft.push(c); w.n++; b._wc.get(w.id)?.push(c); }
     } else w.refill = 0;
   }
   launches(b, dt);
@@ -65,8 +66,8 @@ function wingThink(b, w) {
     for (let i = 0; i < sc.length && i < 12; i++) w.cands.push(sc[i][1]);
   }
   if (want === 'out' && !tgt && ships && !w.cands.length && !bomber) {
-    // drones with nothing small to chase go for the softest ship near
-    const T = softest(b, w.side, anchor || w.ctr); if (T && (!w.order || w.order.k !== 'escort')) { tgt = T.id; anchor = T.pos; }
+    // drones with nothing small to chase go for the softest ship near; (GC 0.99.8) boarders for the ship best to take
+    const T = CD.board ? boardTarget(b, w.side, anchor || w.ctr, pdNear) : softest(b, w.side, anchor || w.ctr); if (T && (!w.order || w.order.k !== 'escort')) { tgt = T.id; anchor = T.pos; }
   }
   w.tgt = tgt; w.anchor = anchor ? copy(anchor) : null;
   if (want === 'out' && w.st !== 'out') {
@@ -172,7 +173,12 @@ function fly(b, c, dt) {
   let goal, d = 0;
   if (T) {
     const rel = sub(T.pos, c.pos); d = len(rel);
-    if (T.parts) {
+    if (T.parts && CD.board) {
+      // (GC 0.99.8) a boarder: straight in at a spot of its own on the hull, and aboard when it is there
+      const R = info(T.key).R;
+      if (d < R * 0.75 + 15) { boardLand(b, c, T); return; }
+      goal = madd(T.pos, c.off, R * 0.3);
+    } else if (T.parts) {
       // attack runs on a ship: in at a spot of its own on the hull, break away when close, come round again
       const R = info(T.key).R;
       if (c.brk > 0) { c.brk -= dt; goal = madd(c.pos, norm(madd(c.fwd, c.off, 0.6)), 600); }
@@ -187,7 +193,7 @@ function fly(b, c, dt) {
   steer(b, c, CD, goal, dt, w);
   // the cannon, at what is in front of it
   c.cd = Math.max(0, c.cd - dt);
-  if (T && c.cd <= 0) {
+  if (T && c.cd <= 0 && !CD.board) {
     const G = WEAPONS[CD.gun], rel = sub(T.pos, c.pos), dd = len(rel), R = T.parts ? info(T.key).R : 0;
     if (dd < G.range + R && dot(c.fwd, rel) > K.craftCone * dd) {
       c.cd = 1 / G.rof;

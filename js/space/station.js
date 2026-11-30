@@ -92,9 +92,12 @@ export function stationDef(parts, { level = 3, name = 'Station' } = {}) {
 }
 export function registerStation(def, key = STATION_KEY) { SHIPS[key] = def; forget(key); return key; }
 // (GC 0.99.6) the Foundry's station: a model of its own (config.js STATIONS, tools/blender/space.py), its hull by its level; its
-// parts named p0, p1 ... for the map (it has no station game's save)
+// parts named p0, p1 ... for the map (it has no station game's save). (GC 0.99.8) The Talon's and the Molt's the same way
+// (enemyStationDef(faction, ...); its key is `${faction}_station`; the Talon's shield by its level too).
 export const FOUNDRY_STATION = 'foundry_station';
-export function foundryStationDef(level = 3, name = 'Foundry Station') {
-  const S = STATIONS[FOUNDRY_STATION], k = 0.55 + 0.15 * Math.max(1, Math.min(5, Math.round(level))), hull = Math.round(S.hull * k);
-  return { ...S, name, hull, armour: { ...S.armour, wear: Math.round(S.armour.wear * k) }, partIds: S.parts.map((p, i) => 'p' + i), faults: [], level };
+export const enemyStationKey = (faction) => (STATIONS[faction + '_station'] ? faction + '_station' : FOUNDRY_STATION);
+export function enemyStationDef(faction = 'foundry', level = 3, name = null) {
+  const key = enemyStationKey(faction), S = STATIONS[key], k = 0.55 + 0.15 * Math.max(1, Math.min(5, Math.round(level))), hull = Math.round(S.hull * k);
+  return { ...S, name: name || S.name, hull, shield: Math.round((S.shield || 0) * k), armour: { ...S.armour, wear: Math.round(S.armour.wear * k) }, partIds: S.parts.map((p, i) => 'p' + i), faults: [], level };
 }
+export function foundryStationDef(level = 3, name = 'Foundry Station') { return enemyStationDef('foundry', level, name); }

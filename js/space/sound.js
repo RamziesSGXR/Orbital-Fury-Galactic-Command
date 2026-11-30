@@ -114,21 +114,24 @@ export class FleetSound {
         case 'hit': {
           const s = b.get(e.ship); if (!s) break; const H = this._heard(e.at);
           if (/torp/i.test(e.w || '') && !e.shield) { take('blow', s.side === 'a' ? 0.45 + 0.55 * H.g : 0.3 + 0.6 * H.g, H.pan); break; }     // a torpedo through: a deep blow you feel
-          if (s.side !== 'a') { take('impact', H.g * Math.min(1.2, 0.4 + e.dmg / 80), H.pan); break; }
-          if (e.shield) take('fizz', H.g, H.pan); else take('clang', H.g * Math.min(1.4, 0.5 + e.dmg / 60), H.pan, { big: e.dmg > 50 });
+          if (s.side !== 'a') { take(e.shield && s.faction === 'talon' ? 'fizz' : 'impact', H.g * Math.min(1.2, 0.4 + e.dmg / 80), H.pan); break; }
+          if (e.shield) take('fizz', H.g, H.pan); else if (/^(beam|lance)$/.test(e.w || '')) take('sear', H.g * Math.min(1.4, 0.5 + e.dmg / 80), H.pan);     // (GC 0.99.8) a beam on our plating: it burns
+          else take('clang', H.g * Math.min(1.4, 0.5 + e.dmg / 60), H.pan, { big: e.dmg > 50 });
           break;
         }
         case 'partDown': { const s = b.get(e.ship); if (!s) break; const H = this._heard(s.pos); take(s.side === 'a' ? 'partOurs' : 'partTheirs', 0.35 + 0.65 * H.g, H.pan); break; }
         case 'kill': { const s = b.get(e.ship); if (!s) break; const H = this._heard(s.pos), big = SHIPS[s.key].L >= 150; take(big ? 'reactor' : 'small', H.g, H.pan, { ours: s.side === 'a' }); this.heat += 1.2; break; }
         case 'launch': { const w = b.get(e.wing), car = w && b.get(w.carrier); if (car && car.side === 'a') { const H = this._heard(car.pos); take('hangar', H.g, H.pan); } break; }
         case 'ability': { const s = b.get(e.ship); if (s && s.side === 'a') take('ability', 1, 0); break; }
+        case 'board': { const s = b.get(e.ship); if (s && s.side === 'a') { const H = this._heard(e.at); take('latch', Math.max(0.3, H.g), H.pan); } break; }     // (GC 0.99.8)
+        case 'taken': { const s = b.get(e.ship); if (s && s.side === 'a') take('lost', 1, 0); break; }
         case 'jumpStart': if (e.side === 'a') this._spinUp(); else take('theirJump', 1, 0); break;
         case 'jumped': { const s = b.get(e.ship); const H = s ? this._heard(s.pos) : { g: 0.3, pan: 0 }; take('jumped', Math.max(0.25, H.g), H.pan); break; }
       }
       if (e.t === 'fire') this.heat += 0.025; else if (e.t === 'hit') this.heat += 0.04; else if (e.t === 'partDown') this.heat += 0.3;
     }
     // the guns and the hull, near, fade as the view goes far out; sensor reports keep their floor
-    for (const k in hit) { const x = hit[k]; this._play(k, x.v * (/^(heavy|light|missile|torpOut|clang|fizz|hangar|impact)$/.test(k) ? near : 1), x.pan, x); }
+    for (const k in hit) { const x = hit[k]; this._play(k, x.v * (/^(heavy|light|missile|torpOut|clang|fizz|hangar|impact|sear|latch)$/.test(k) ? near : 1), x.pan, x); }
     // point defence: a held buzz as loud as our mounts firing near the camera
     this.pd = this.pd * Math.exp(-real * 7) + pdNow * 0.12;
     L.pd.gain.setTargetAtTime(Math.min(0.32, this.pd) * near, t, 0.05); L.pdOsc.frequency.setTargetAtTime(92 + Math.min(30, this.pd * 40), t, 0.1);
@@ -230,6 +233,9 @@ export class FleetSound {
         break;
       }
       case 'impact': { const o = this._out(B.hull, Math.min(0.8, v) * 0.6, pan); this._t(o, t, 120 * r(), 48, 0.22, 0.4); this._nz(o, t, 0.16, 0.3, 700, 140); break; }     // (theirs hit, felt far off)
+      case 'sear': { const o = this._out(B.hull, Math.min(0.9, v) * 0.7, pan); this._nz(o, t, 0.5, 0.3, 3200, 900, 'bandpass', 1.4, 0.01); this._t(o, t, 180, 90, 0.4, 0.22, 'sawtooth', 0.02); break; }     // (GC 0.99.8) a beam burning into our plating
+      case 'latch': { const o = this._out(B.hull, Math.min(0.8, v) * 0.7, pan); for (let i = 0; i < 3; i++) this._t(o, t + i * 0.09 + r() * 0.04, 260 + 140 * r(), 90, 0.08, 0.3, 'square', 0.002); this._nz(o, t + 0.25, 0.6, 0.2, 400, 1800, 'bandpass', 3, 0.05); break; }     // boarders clamping on, then cutting
+      case 'lost': { const s = this._out(B.sensor, 0.6, 0); for (let i = 0; i < 3; i++) this._t(s, t + i * 0.18, 660 - i * 150, 640 - i * 150, 0.16, 0.12, 'triangle'); break; }     // a ship of ours taken
       case 'fizz': { const o = this._out(B.sensor, v * 0.5, pan); this._nz(o, t, 0.22, 0.18, 2600, 4200, 'bandpass', 2, 0.002); this._t(o, t, 980, 620, 0.16, 0.05); break; }
       case 'blow': { const o = this._out(B.hull, Math.min(0.8, v) * 0.8, pan); this._t(o, t, 58, 22, 1.4, 0.75); this._t(o, t, 110, 40, 0.5, 0.3); this._nz(o, t, 1.2, 0.45, 600, 50); break; }
       case 'partTheirs': {    // a part of theirs knocked out: a distinct clunk, and the sensors' confirmation

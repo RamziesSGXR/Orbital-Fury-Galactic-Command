@@ -1,8 +1,8 @@
 // The space battle's guns, shots and damage: ships' guns firing within range and arc, shells in straight lines, guided
 // missiles and torpedoes, point defence, and what a hit does (shields, armour by facing, parts, the hull).
-import { WEAPONS, SHIPS, FACING, BATTLE } from './config.js';
+import { WEAPONS, SHIPS, FACING, BATTLE, SMOKE } from './config.js';
 import { rand, gauss, sub, madd, dot, len, norm, perp, cross, turnToward, intercept, dist2, copy } from './util.js';
-import { K, info, rightOf, partWorld, gunWorld, gunLive, shieldDef, shieldUp, COSARC, isBomber, powerOf } from './ships.js';
+import { K, info, rightOf, partWorld, gunWorld, gunLive, shieldDef, shieldUp, COSARC, isBomber, powerOf, crewK } from './ships.js';
 
 // ---------------------------------------------------------------- can a gun bear on a target
 // in range of the gun's place, inside its arc off the bow, and (for a mount on a deck or a flank) not through the hull
@@ -10,6 +10,7 @@ export function canBear(s, g, W, T, gp) {
   const tx = T.pos[0] - gp[0], ty = T.pos[1] - gp[1], tz = T.pos[2] - gp[2], d = Math.sqrt(tx * tx + ty * ty + tz * tz) || 1;
   const reach = W.range + (T.parts ? info(T.key).R * 0.5 : 0);
   if (d > reach) return false;
+  if (T.parts && T.smoke && d > SMOKE.see) return false;     // (GC 0.99.8) guns fire into spore smoke only close up (docs/SPACE.md)
   const dx = tx / d, dy = ty / d, dz = tz / d;
   if (COSARC[g.w] > -1 && dx * s.fwd[0] + dy * s.fwd[1] + dz * s.fwd[2] < COSARC[g.w]) return false;
   if (g.part >= 0 && W.kind !== 'missile') {
@@ -26,7 +27,7 @@ export function gunsStep(b, dt) {
   for (const s of b.ships) if (!s.dead && !s.gone) shipGuns(b, s, dt);
 }
 function shipGuns(b, s, dt0) {
-  const ab = s.ability, boost = ab.key === 'pdBoost' && ab.on > 0 ? 2 : 1, dt = dt0 * powerOf(s, 'guns');     // (a station's power to its guns)
+  const ab = s.ability, boost = ab.key === 'pdBoost' && ab.on > 0 ? 2 : 1, dt = dt0 * powerOf(s, 'guns') * crewK(s);     // (a station's power to its guns; a crew fighting boarders)
   let threats = null;
   for (let gi = 0; gi < s.guns.length; gi++) {
     const g = s.guns[gi], W = WEAPONS[g.w];
@@ -66,6 +67,17 @@ export function fireGun(b, s, gi, T, gp, dmul, fan) {
   const g = s.guns[gi], W = WEAPONS[g.w];
   gp = gp || gunWorld(s, g);
   const part = s.order && s.order.k === 'attack' && s.order.target === T.id && s.order.part != null ? s.order.part : -1;
+  if (W.kind === 'beam') {     // (GC 0.99.8) the Talon's: it strikes as it fires; held on the target (W.hit of the time) or wide
+    const dir = norm(sub(T.pos, gp), s.fwd), hit = rand(b) < (W.hit ?? 0.9);
+    let to;
+    if (hit) { const t = segHit(gp, T.pos, T) ?? 1; to = [gp[0] + (T.pos[0] - gp[0]) * t, gp[1] + (T.pos[1] - gp[1]) * t, gp[2] + (T.pos[2] - gp[2]) * t]; }
+    else { const R = info(T.key).R; to = [T.pos[0] + gauss(b) * R * 0.8, T.pos[1] + gauss(b) * R * 0.8, T.pos[2] + gauss(b) * R * 0.8]; }
+    g.aim = dir; b.stats.fired[g.w] = (b.stats.fired[g.w] || 0) + 1;
+    b.events.push({ t: 'fire', ship: s.id, gun: gi, w: g.w, from: copy(gp), dir: copy(dir) });
+    b.events.push({ t: 'beam', ship: s.id, gun: gi, w: g.w, from: copy(gp), to: copy(to), hit });
+    if (hit) damage(b, T, g.w, dir, to, { part, dmul: dmul || 1, by: s.id });
+    return;
+  }
   if (W.kind === 'shell') {
     const rp = sub(T.pos, gp), rv = sub(T.vel, s.vel);
     const tt = intercept(rp, rv, W.speed) ?? len(rp) / W.speed;
@@ -179,11 +191,12 @@ function splash(b, sh, at, W) {
 function guide(b, sh, dt) {
   const W = WEAPONS[sh.w];
   let T = sh.target != null ? b.get(sh.target) : null;
+  if (T && T.smoke && dist2(T.pos, sh.pos) > SMOKE.see * SMOKE.see) { T = null; sh.target = null; sh.rt = 0.5; }     // (GC 0.99.8) lost in the smoke
   if (!T || T.dead || T.gone || !T.parts) {
     T = null; sh.rt -= dt;
     if (sh.rt <= 0) {
       sh.rt = 0.5; let bd = 3500 * 3500; const v = norm(sh.vel);
-      for (const S of b.ships) { if (S.dead || S.gone || S.side === sh.side) continue; const d = dist2(S.pos, sh.pos); if (d < bd && dot(sub(S.pos, sh.pos), v) > 0) { bd = d; T = S; } }
+      for (const S of b.ships) { if (S.dead || S.gone || S.side === sh.side || (S.smoke && dist2(S.pos, sh.pos) > SMOKE.see * SMOKE.see)) continue; const d = dist2(S.pos, sh.pos); if (d < bd && dot(sub(S.pos, sh.pos), v) > 0) { bd = d; T = S; } }
       sh.target = T ? T.id : null;
     }
   }
@@ -257,11 +270,11 @@ export function partDown(b, S, i) {
     if (rand(b) < K.reactorBlow || S.hull <= 0) killShip(b, S);
   }
 }
-export function killShip(b, S) {
+export function killShip(b, S, how = 'kill') {     // (GC 0.99.8) how: 'kill', or 'taken' (its crew lost to boarders: it goes dark, whole)
   if (S.dead) return;
-  S.dead = true; S.hull = 0; S.shield = 0; S.jump = null; S.order = null;
+  S.dead = true; S.hull = how === 'taken' ? Math.max(1, S.hull) : 0; S.shield = 0; S.jump = null; S.order = null; S.boarders = 0;
   for (const g of S.guns) { g.aim = null; g.target = null; }
   b.sides[S.side].lost.push(S.key);
-  b.events.push({ t: 'kill', ship: S.id });
+  b.events.push({ t: how === 'taken' ? 'taken' : 'kill', ship: S.id });
   for (const c of b.craft) if (c.carrier === S.id && c.state === 'docked' && !c.dead) { c.dead = true; c.hp = 0; b.stats.craftLost[c.side]++; }
 }

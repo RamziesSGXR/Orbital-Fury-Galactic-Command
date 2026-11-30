@@ -26,10 +26,12 @@ export const WEAPONS = {
   // the small craft's own guns
   gunCraft: { name: 'Cannon',            kind: 'craft',   range: 650,  rof: 3,      dmg: 1.6,  pen: 0.08 },
   torpCraft:{ name: 'Light torpedo',     kind: 'torpedo', range: 1800, speed: 260,  reload: 0,   dmg: 120, pen: 0.85, salvo: 1, hp: 2, turn: 0.8, arc: 25 },
-  // (GC 0.99.7) the Talon's and the Molt's (not fired yet: the beam comes with their wiring into the fight)
-  beam:     { name: 'Relic beam',        kind: 'beam',    range: 3400, reload: 3.6, dmg: 58,  pen: 0.8,  arc: 160 },
-  lance:    { name: 'Beam lance',        kind: 'beam',    range: 4600, reload: 7,   dmg: 150, pen: 0.95, arc: 12 },
-  spines:   { name: 'Spine launcher',    kind: 'shell',   range: 2200, speed: 700,  reload: 1.1, dmg: 16,  pen: 0.35, spread: 0.01, arc: 150 },
+  // (GC 0.99.8) the Talon's: beams, light that strikes as it fires (no shot to dodge or shoot down; hit: the chance it holds
+  // on its target long enough), seen for `dur` seconds. The lance is fixed down the hull: the ship must face what it kills.
+  beam:     { name: 'Relic beam',        kind: 'beam',    range: 3400, reload: 3.6, dmg: 58,  pen: 0.8,  arc: 160, hit: 0.9, dur: 0.3 },
+  lance:    { name: 'Beam lance',        kind: 'beam',    range: 4600, reload: 7,   dmg: 150, pen: 0.95, arc: 12,  hit: 0.85, dur: 0.6 },
+  // the Molt's: spines grown in the hull and spat, short and many
+  spines:   { name: 'Spine launcher',    kind: 'shell',   range: 2200, speed: 700,  reload: 1.1, dmg: 24,  pen: 0.35, spread: 0.01, arc: 150 },
 };
 
 // ---------------------------------------------------------------- protection
@@ -47,8 +49,20 @@ export const SHIELDS = { light: { stops: 0.25, delay: 4, rate: 0.1 }, strong: { 
 export const FACTIONS = {
   fed:     { name: 'Federation', shields: 'light', look: 'gunmetal plates, pale panels, cyan running lights', retreatAt: 0.25 },
   foundry: { name: 'The Foundry', shields: 'none', look: 'red iron slabs, furnace-orange vents', retreatAt: 0 },      // they never run
-  // (later) talon: { shields: 'strong' }, molt: { shields: 'none', smoke: true, boarders: true }
+  // (GC 0.99.8) the Talon run when they are losing; the Molt never do
+  talon:   { name: 'The Talon', shields: 'strong', look: 'bronze and old patched plate, violet shields and beams', retreatAt: 0.45 },
+  molt:    { name: 'The Molt', shields: 'none', smoke: true, look: 'chitin and bone, sickly green light, spore smoke', retreatAt: 0 },
 };
+// (GC 0.99.8) the Molt's spore smoke: every ship of theirs breathes out a cloud every `every` seconds (and a burst on its
+// ability), which drifts on with `drift` of the ship's way, slowing, and spreads; it lasts `life` seconds (a ship going hard
+// outruns its smoke; one that stops to fight sits in it). Guns fire into a cloud only from within `see` metres (docs/SPACE.md:
+// "guns can only fire into close up"; those inside may fire out), and a missile or torpedo loses its lock on a ship hidden in
+// one. r: a cloud's radius by the class that breathed it.
+export const SMOKE = { every: 5, life: 24, see: 1500, grow: 0.5, drift: 0.35, r: { corvette: 260, frigate: 360, destroyer: 460, cruiser: 620, carrier: 700, station: 950 } };
+// (GC 0.99.8) boarding: a boarder (a Molt tick that reaches a hull) fights the crew. Each second a boarder kills `bite` of
+// the crew, and the crew kills `repel` of a boarder for each of its own; a ship whose crew is gone is taken (lost, dark,
+// drifting). crew: by class (the transport's troops fight too; a station's are many).
+export const BOARD = { bite: 0.8, repel: 0.006, crew: { corvette: 30, frigate: 45, destroyer: 70, cruiser: 120, carrier: 100, transport: 170, station: 320 } };
 
 // ---------------------------------------------------------------- the ships
 // L W H: size in metres. speed (m/s), accel (m/s2), turn (degrees a second). hull: hit points. armour: rating 0..1 and wear
@@ -99,8 +113,8 @@ export const SHIPS = {
                        parts: [P('engine', 840, -0.93, 0, 0), P('turret', 480, 0.6, 0, 0.95), P('hangar', 640, 0, 0.95, 0), P('hangar', 640, 0, -0.95, 0), P('pd', 160, 0.7, 0.8, 0.3), P('pd', 160, -0.6, 0.85, 0.3), P('pd', 160, -0.6, -0.85, 0.3), P('reactor', 1120, -0.3, 0, 0)],
                        wings: [['foundry_drone', 4]], cost: 2000, ability: 'swarm', role: 'Puts out drone swarms that hunt fighters, missiles and anything soft.' },
   // ---- (GC 0.99.7) the Talon: relic raiders in the crescent (Ramzies' pick from the design board, direction C). Fast, strong
-  // shields over thin armour, a beam lance forward; they hit and run. Models and numbers first: not in the fight yet (their beams,
-  // abilities and AI come when they are wired in; FACTIONS has no talon yet).
+  // shields over thin armour, a beam lance forward; they hit and run (GC 0.99.8: in the fight; their shield generator is a part
+  // to aim at, and a ship whose shield runs low breaks off until it is back).
   talon_corvette:  { faction: 'talon', cls: 'corvette', name: 'Shard', L: 61, W: 50, H: 12, speed: 190, accel: 48, turn: 50, hull: 600, armour: { rating: 0.12, wear: 260 }, shield: 320,
                      guns: [['beam', -1], ['pd', 2]], parts: [P('engine', 160, -0.91, 0, -0.26), P('shieldgen', 140, -0.05, 0, 0.41), P('pd', 90, -0.46, 0, 0.41)],
                      cost: 340, ability: null, role: 'A fast raider: a beam forward and a shield that soaks a great deal.' },
@@ -122,28 +136,28 @@ export const SHIPS = {
                              P('pd', 140, 0.55, 0.87, 0), P('pd', 140, 0.55, -0.87, 0), P('pd', 140, -0.39, 0, -0.62)],
                      wings: [['talon_raider', 3]], cost: 1900, ability: null, role: 'Twin hulls on a crescent, raider wings from their hangars.' },
   // ---- (GC 0.99.7) the Molt: grown, not built, in the thorn (Ramzies' pick, direction E). No armour, no shields: they hide in
-  // spore smoke and board. Their guns grow from the hull (spine launchers, no turrets); they move by jet, a siphon astern. Models
-  // and numbers first: not in the fight yet (smoke, boarding and their AI come when they are wired in).
+  // spore smoke and board. Their guns grow from the hull (spine launchers, no turrets); they move by jet, a siphon astern.
+  // (GC 0.99.8: in the fight: SMOKE and BOARD below; their ability, a burst of spores.)
   molt_corvette:   { faction: 'molt', cls: 'corvette', name: 'Burr', L: 57, W: 22, H: 20, speed: 170, accel: 44, turn: 46, hull: 820, armour: { rating: 0, wear: 1 }, shield: 0,
                      guns: [['spines', -1], ['pd', 1]], parts: [P('engine', 200, -1.05, 0.03, -0.15), P('pd', 90, -0.08, -0.01, 0.89)],
-                     cost: 260, ability: null, role: 'A ball of thorns that runs at what it hunts.' },
+                     cost: 220, ability: 'spores', role: 'A ball of thorns that runs at what it hunts.' },
   molt_frigate:    { faction: 'molt', cls: 'frigate', name: 'Thorn', L: 146, W: 25, H: 22, speed: 120, accel: 28, turn: 28, hull: 1900, armour: { rating: 0, wear: 1 }, shield: 0,
                      guns: [['spines', 1], ['spines', 2], ['pd', 3]], parts: [P('engine', 320, -1, -0.05, -0.1), P('launcher', 180, 0.1, 0.82, -0.03), P('launcher', 180, 0.07, -0.92, -0.02), P('pd', 100, -0.3, 0.03, 0.75)],
-                     cost: 420, ability: null, role: 'A twisted spindle of thorns, spine launchers on its flanks.' },
+                     cost: 360, ability: 'spores', role: 'A twisted spindle of thorns, spine launchers on its flanks.' },
   molt_destroyer:  { faction: 'molt', cls: 'destroyer', name: 'Bramble', L: 221, W: 46, H: 46, speed: 100, accel: 22, turn: 21, hull: 3600, armour: { rating: 0, wear: 1 }, shield: 0,
                      guns: [['spines', 2], ['spines', 3], ['pd', 4], ['pd', 5]],
                      parts: [P('engine', 480, -1.01, -0.02, -0.01), P('reactor', 520, -0.07, -0.02, -0.01), P('launcher', 260, 0.04, 0.89, 0.02), P('launcher', 260, 0.05, -0.99, -0.02), P('pd', 120, -0.37, 0.18, -0.18), P('pd', 120, -0.37, -0.19, 0.21)],
-                     cost: 760, ability: null, role: 'Two thorny stalks grown round each other behind one great ram.' },
+                     cost: 650, ability: 'spores', role: 'Two thorny stalks grown round each other behind one great ram.' },
   molt_cruiser:    { faction: 'molt', cls: 'cruiser', name: 'Briar', L: 337, W: 60, H: 50, speed: 64, accel: 13, turn: 11, hull: 9000, armour: { rating: 0, wear: 1 }, shield: 0,
                      guns: [['spines', 2], ['spines', 3], ['spines', 4], ['spines', 5], ['pd', 6], ['pd', 7], ['pd', 8]],
                      parts: [P('engine', 820, -1, -0.04, -0.09), P('reactor', 1000, -0.11, -0.04, -0.09), P('launcher', 360, 0.2, -0.07, 0.81), P('launcher', 360, 0.21, -0.08, -0.66), P('launcher', 360, 0.01, 0.91, -0.04), P('launcher', 360, 0.19, -0.77, 0.02),
                              P('pd', 140, 0.36, 0.26, 0.42), P('pd', 140, -0.48, 0.49, -0.75), P('pd', 140, -0.47, -0.59, 0.37), P('hangar', 520, -0.21, -0.86, -0.1)],
-                     wings: [['molt_tick', 2]], cost: 1700, ability: null, role: 'The great thorn: launchers all round, boarders from the growth on its flank.' },
+                     wings: [['molt_tick', 2]], cost: 1450, ability: 'spores', role: 'The great thorn: launchers all round, boarders from the growth on its flank.' },
   molt_carrier:    { faction: 'molt', cls: 'carrier', name: 'Brood Mother', L: 319, W: 111, H: 92, speed: 52, accel: 10, turn: 9, hull: 9800, armour: { rating: 0, wear: 1 }, shield: 0,
                      guns: [['spines', 4], ['pd', 5], ['pd', 6], ['pd', 7]],
                      parts: [P('engine', 820, -1, -0.01, -0.08), P('hangar', 560, 0.16, -0.01, -0.77), P('hangar', 560, -0.25, -0.72, -0.49), P('hangar', 560, -0.25, 0.7, -0.49), P('launcher', 360, 0.43, -0.01, 0.6),
                              P('pd', 140, 0.32, 0.54, 0.34), P('pd', 140, -0.27, -0.43, 0.68), P('pd', 140, -0.27, 0.4, 0.66), P('reactor', 1100, -0.05, -0.01, -0.08)],
-                     wings: [['molt_tick', 5]], cost: 2000, ability: null, role: 'Swollen with brood sacs; boarding swarms pour out of them.' },
+                     wings: [['molt_tick', 5]], cost: 1700, ability: 'spores', role: 'Swollen with brood sacs; boarding swarms pour out of them.' },
 };
 
 // ---------------------------------------------------------------- the small craft
@@ -153,9 +167,9 @@ export const CRAFT = {
   fed_fighter:   { faction: 'fed', name: 'Fighter wing', n: 6, L: 14, speed: 310, turn: 130, hp: 22, gun: 'gunCraft', hunts: ['craft', 'missile', 'torpedo'], role: 'Hunts bombers, drones and missiles.' },
   fed_bomber:    { faction: 'fed', name: 'Bomber wing', n: 6, L: 20, speed: 230, turn: 85, hp: 34, gun: 'gunCraft', torps: 1, torp: 'torpCraft', hunts: ['ship'], role: 'Carries torpedoes to big ships.' },
   foundry_drone: { faction: 'foundry', name: 'Drone swarm', n: 8, L: 8, speed: 290, turn: 150, hp: 14, gun: 'gunCraft', hunts: ['craft', 'missile', 'ship'], role: 'Cheap and many; they go for what is softest.' },
-  // (GC 0.99.7) models first, not in the fight yet
+  // (GC 0.99.8) in the fight. A Molt tick does not shoot: it boards (BOARD); a brood ship breeds a lost one in `refill` seconds.
   talon_raider:  { faction: 'talon', name: 'Raider wing', n: 4, L: 16, speed: 340, turn: 140, hp: 20, gun: 'gunCraft', hunts: ['craft', 'ship'], role: 'Little crescents that strike and are gone.' },
-  molt_tick:     { faction: 'molt', name: 'Boarding swarm', n: 8, L: 10, speed: 260, turn: 120, hp: 12, gun: 'gunCraft', hunts: ['ship'], board: true, role: 'They latch on and eat their way in.' },
+  molt_tick:     { faction: 'molt', name: 'Boarding swarm', n: 8, L: 10, speed: 290, turn: 120, hp: 18, gun: 'gunCraft', hunts: ['ship'], board: true, refill: 24, role: 'They latch on and eat their way in.' },
 };
 
 // ---------------------------------------------------------------- abilities: one a class, on a cooldown
@@ -168,6 +182,7 @@ export const ABILITIES = {
   brace:      { name: 'Brace',                   for: 10, cool: 45, desc: 'Damage control at the plates: the armour wears half as fast.' },
   overcharge: { name: 'Overcharge',              for: 0,  cool: 40, desc: 'The spinal driver fires now, at double damage.' },
   swarm:      { name: 'Swarm',                   for: 0,  cool: 35, desc: 'Every drone swarm goes at one target.' },
+  spores:     { name: 'Spore burst',             for: 0,  cool: 30, desc: 'A great cloud of spore smoke round the ship, at once.' },     // (GC 0.99.8) the Molt's
 };
 
 // ---------------------------------------------------------------- the battle
@@ -193,7 +208,7 @@ export const STATIONS = {
                      parts: [P('power', 1400, 0, 0, 0), P('artillery', 900, 0.82, 0, 0.5), P('artillery', 900, 0.82, 0, -0.5), P('turret', 700, 0.25, 0, 0.85), P('turret', 700, 0.25, 0, -0.85), P('turret', 700, 0, 0.95, 0), P('turret', 700, 0, -0.95, 0), P('turret', 700, -0.45, 0, 0.8),
                              P('pd', 220, 0.6, 0.55, 0.55), P('pd', 220, 0.6, -0.55, 0.55), P('pd', 220, -0.6, 0.55, -0.55), P('pd', 220, -0.6, -0.55, -0.55), P('hangar', 900, 0, 0.5, -0.4), P('hangar', 900, 0, -0.5, -0.4), P('dock', 700, -0.85, 0, 0), P('power', 1000, -0.3, 0, 0)],
                      wings: [['foundry_drone', 4]], cost: 4000, ability: 'swarm', station: true, role: 'A Foundry station: a fortress of slab and girder. It cannot move; it can be broken.' },
-  // (GC 0.99.7) the Talon's and the Molt's, in their ships' styles. Models first: not in the fight yet.
+  // (GC 0.99.7) the Talon's and the Molt's, in their ships' styles (GC 0.99.8: in the fight, as the Foundry's: their hull by level).
   // The Talon's: an old empire's spire with three crescents round it, horns out; a shield crown on each (a strong shield: knock
   // the crowns out), beam turrets and nodes all round, a raider bay, thrusters that hold it in place.
   talon_station: { faction: 'talon', cls: 'station', name: 'Talon Spire', L: 196, W: 222, H: 222, speed: 0, accel: 0, turn: 0, hull: 16000, armour: { rating: 0.25, wear: 3000 }, shield: 9000,

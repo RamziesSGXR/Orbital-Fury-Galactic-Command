@@ -19,11 +19,12 @@ import { SpaceView, K } from '../space/view.js';
 import { SHIPS, CRAFT, WEAPONS, ABILITIES, BATTLE, FACTIONS } from '../space/config.js';
 import { livery } from '../core/livery.js';
 import { FleetSound } from '../space/sound.js';
-import { STATION_KEY, FOUNDRY_STATION, stationParts, standIn, stationDef, registerStation, foundryStationDef, PART_NAME } from '../space/station.js';
+import { STATION_KEY, stationParts, standIn, stationDef, registerStation, enemyStationDef, enemyStationKey, PART_NAME } from '../space/station.js';
 
 let app, ui, audio, canvas, view = null, b = null, args = null, hud = null, sound = null;
 let sel = new Set(), focusEnemy = null, tool = null, disc = null, groups = {}, held = new Set(), hudT = 0, tactical = false, overShown = false, overT = null, lastTap = { id: null, t: 0 };
 let briefPending = false, dbf = { crippled: new Set(), crippledKills: 0, partsOut: 0 }, names = new Map(), v0 = { a: 1, b: 1 }, calls = [], shieldWas = new Map(), torpT = -99, own = '#7fe9e0', briefed = false;
+let told = new Set(), boardT = new Map();     // (GC 0.99.8) what the captains have told once a battle; when each ship's boarders were last called
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const pct = (v) => `${Math.round(Math.max(0, Math.min(1, v)) * 100)}%`;
@@ -175,7 +176,7 @@ function topStrip() {
 }
 function shipLine(s) {
   const D = SHIPS[s.key], hf = s.hull / s.hullMax, down = [...new Set((s.parts || []).filter((p) => !p.alive).map((p) => SHORT[p.kind] || p.kind))], g = Object.keys(groups).find((k) => groups[k].includes(s.id));
-  return `<div class="sp-row${sel.has(s.id) ? ' on' : ''}" data-ship="${s.id}"><span class="gl">${GLYPH[D.cls] || '•'}</span><b>${s.cls === 'station' ? '' : esc(D.name) + ' '}${esc(nameOf(s))}${g ? ` <em>${g}</em>` : ''}</b>${down.length ? `<small>${esc(down.join(' '))}</small>` : ''}${s.jump != null ? `<small>JUMP ${Math.ceil(s.jump)}</small>` : ''}${bar(hf, hf < 0.3 ? 'r' : hf < 0.6 ? 'a' : '')}${s.shieldMax ? bar(s.shield / s.shieldMax, 'c') : ''}</div>`;
+  return `<div class="sp-row${sel.has(s.id) ? ' on' : ''}" data-ship="${s.id}"><span class="gl">${GLYPH[D.cls] || '•'}</span><b>${s.cls === 'station' ? '' : esc(D.name) + ' '}${esc(nameOf(s))}${g ? ` <em>${g}</em>` : ''}</b>${down.length ? `<small>${esc(down.join(' '))}</small>` : ''}${s.jump != null ? `<small>JUMP ${Math.ceil(s.jump)}</small>` : ''}${s.boarders > 0 ? `<small>BOARDED ${Math.ceil(s.boarders)}</small>` : ''}${bar(hf, hf < 0.3 ? 'r' : hf < 0.6 ? 'a' : '')}${s.shieldMax ? bar(s.shield / s.shieldMax, 'c') : ''}${s.crewMax && s.crew < s.crewMax - 0.5 ? bar(s.crew / s.crewMax, 'a') : ''}</div>`;
 }
 // a ship from the side, stern to the left: its hull, and each part where it is, lit by how much is left of it
 function schematic(T) {
@@ -295,7 +296,14 @@ function hear(events) {
     else if (e.t === 'kill') { const s = ship(e.ship); if (s && s.side !== 'a' && dbf.crippled.has(s.id)) dbf.crippledKills++; if (s) call(s.side === 'a' ? `The ${nameOf(s)} is lost` : `The ${nameOf(s)} is breaking up`, s.side === 'a' ? 'bad' : 'good', s.side === 'a' ? `We've lost the ${nameOf(s)}` : 'Target destroyed', null, s.side === 'a' ? 3 : 2); }
     else if (e.t === 'fire' && e.w === 'torpedo') { const s = ship(e.ship); if (s && s.side === 'a' && b.t - torpT > 8) { torpT = b.t; call('Torpedoes away', '', 'Torpedoes away', s.id); } }
     else if (e.t === 'jumpStart' && e.side === 'b') call('They are spinning up their jump drives', 'good', 'They are running', null, 2);
+    // (GC 0.99.8) the Molt's boarders and the Talon's beams and shields, called as they come
+    else if (e.t === 'board') { const s = ship(e.ship); if (s && s.side === 'a' && !(b.t - (boardT.get(s.id) ?? -99) < 15)) { boardT.set(s.id, b.t); call(`Boarders on the ${nameOf(s)}: the crew is fighting them`, 'warn', `${nameOf(s)}, we have boarders`, s.id, 2); } }
+    else if (e.t === 'repelled') { const s = ship(e.ship); if (s && s.side === 'a') call(`Boarders thrown off the ${nameOf(s)}`, 'good', null, null, 1); }
+    else if (e.t === 'taken') { const s = ship(e.ship); if (s && s.side === 'a') call(`The ${nameOf(s)} is taken: its crew is gone`, 'bad', `We've lost the ${nameOf(s)} to boarders`, null, 3); }
+    else if (e.t === 'hit' && e.shield && !told.has('strong')) { const s = ship(e.ship); if (s && s.side === 'b' && s.faction === 'talon') { told.add('strong'); call('Their shields take everything until they are down: aim at the shield generators', '', 'Their shields are holding', null, 1); } }
   }
+  if (!told.has('smoke') && b.clouds && b.clouds.some((c) => c.side === 'b')) { told.add('smoke'); call('Spore smoke: our guns fire into it only close up, and missiles lose their lock in it', 'warn', 'Spore smoke ahead', null, 2); }
+  if (!told.has('run')) { const r = b.ships.find((s) => s.side === 'b' && s.run && !s.dead); if (r) { told.add('run'); call(`The ${nameOf(r)} is breaking off to bring its shield back: run it down`, '', 'One of them is running', null, 1); } }
   for (const s of mine()) { const was = shieldWas.get(s.id); if (s.shieldMax && was > 0 && s.shield <= 0) call(`Shields down on the ${nameOf(s)}`, 'bad', `${nameOf(s)}, shields down`, s.id); shieldWas.set(s.id, s.shield); }
 }
 
@@ -311,7 +319,7 @@ function drawMarks() {
     const px = view.pxSize(s.pos, D.L), key = s.id === focusEnemy || sel.has(s.id), a = tactical ? 1 : Math.max(key ? 0.75 : 0, Math.min(1, (70 - px) / 40));
     if (a <= 0.02) continue;
     const m = mark('s' + s.id, s.side === 'a' ? 'own' : 'foe', SHAPE[s.faction] || 'block', GLYPH[D.cls] || '•'); seen.add('s' + s.id);
-    m.style.transform = `translate(${p.x | 0}px, ${(p.y - Math.max(10, px * 0.35)) | 0}px)`; m.style.opacity = a.toFixed(2); m.classList.toggle('on', key); m.lastChild.firstChild.style.width = pct(s.hull / s.hullMax);
+    m.style.transform = `translate(${p.x | 0}px, ${(p.y - Math.max(10, px * 0.35)) | 0}px)`; m.style.opacity = (a * (s.smoke && s.side !== 'a' ? 0.45 : 1)).toFixed(2);     // (GC 0.99.8: hidden in smoke, dim) m.classList.toggle('on', key); m.lastChild.firstChild.style.width = pct(s.hull / s.hullMax);
   }
   const byWing = new Map(); for (const c of b.craft) { if (c.dead || c.state === 'docked') continue; let w = byWing.get(c.wing); if (!w) byWing.set(c.wing, w = { n: 0, p: [0, 0, 0], side: c.side, key: c.key }); w.n++; for (let k = 0; k < 3; k++) w.p[k] += c.pos[k]; }
   for (const [id, w] of byWing) { const pos = w.p.map((v) => v / w.n), p = view.project(pos); if (!p.in) continue; const fac = CRAFT[w.key].faction;
@@ -350,7 +358,7 @@ function showOver() {
 // ---------------------------------------------------------------- a battle
 let Sim = null;
 async function start(a) {
-  args = a; overShown = false; clearTimeout(overT); overT = null; sel = new Set(); focusEnemy = null; groups = {}; tool = null; disc = null; calls = []; shieldWas = new Map(); torpT = -99; endTool();
+  args = a; overShown = false; clearTimeout(overT); overT = null; sel = new Set(); focusEnemy = null; groups = {}; tool = null; disc = null; calls = []; shieldWas = new Map(); torpT = -99; told = new Set(); boardT = new Map(); endTool();
   if (!Sim) Sim = await import('../space/sim.js');
   // (GC 0.99.5) over a station of ours (the war map's hand-off: a.station = { side, faction, level, world, name, save }): the station
   // game's own, from its save, or a stand-in of its level; a Foundry station is left out of a fought battle until it has a model
@@ -361,15 +369,16 @@ async function start(a) {
     stDef = stationDef(parts, { level: a.station.level || 3, name: a.station.name || 'Station' }); registerStation(stDef);
     sideA = { ...a.a, ships: [...a.a.ships, STATION_KEY] };
   }
-  // (GC 0.99.6) over a Foundry station (we attack it): its own model, its hull by its level, behind their line
+  // (GC 0.99.6) over an enemy's station (we attack it): its own model, its hull by its level, behind their line (GC 0.99.8: the
+  // Foundry's, the Talon's or the Molt's, by the station's faction, or the enemy's)
   let sideB = a.b;
-  if (a.station && a.station.side === 'b') { registerStation(foundryStationDef(a.station.level || 3, a.station.name || 'Foundry Station'), FOUNDRY_STATION); sideB = { ...a.b, ships: [...a.b.ships, FOUNDRY_STATION] }; }
+  if (a.station && a.station.side === 'b') { const fac = a.station.faction || a.b.faction, key = enemyStationKey(fac); registerStation(enemyStationDef(fac, a.station.level || 3, a.station.name || null), key); sideB = { ...a.b, ships: [...a.b.ships, key] }; }
   b = new Sim.Battle({ seed: a.seed || 1, a: sideA, b: sideB, ai: { a: false, b: true } });
   if (stDef) { const st = b.ships.find((s) => s.cls === 'station'); if (st) for (const i of stDef.faults) { st.parts[i].alive = false; st.parts[i].hp = 0; } }     // (its dark parts do not work)
   // names: ours from the list, theirs a designation; the battle is named for the world
   names = new Map(); let ni = (a.seed || 1) % FED_NAMES.length;
   for (const s of b.ships) if (s.cls !== 'station') names.set(s.id, s.side === 'a' ? FED_NAMES[ni++ % FED_NAMES.length] : `${SHIPS[s.key].name} ${1 + ((s.id * 7 + (a.seed || 1)) % 9)}-${10 + ((s.id * 37 + (a.seed || 1) * 3) % 89)}`);
-  for (const s of b.ships) if (s.cls === 'station') names.set(s.id, (a.station && a.station.name) || (s.side === 'a' ? 'Station' : 'Foundry Station'));
+  for (const s of b.ships) if (s.cls === 'station') names.set(s.id, (a.station && a.station.name) || (s.side === 'a' ? 'Station' : SHIPS[s.key].name));
   a.title = a.title && a.title !== 'FLEET BATTLE' ? a.title : `BATTLE AT ${WORLD_NAMES[(a.seed || 1) % WORLD_NAMES.length].toUpperCase()}`;
   v0 = { a: Math.max(1, valueOf('a')), b: Math.max(1, valueOf('b')) };
   own = ownColour(); view.setColours(own, FOE_COL[a.b.faction] || '#ff6a4d'); hud.style.setProperty('--sp-own', own); hud.style.setProperty('--sp-foe', FOE_COL[a.b.faction] || '#ff6a4d');
