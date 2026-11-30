@@ -112,6 +112,18 @@ When the battle is over a station, the station is in it: a huge ship that cannot
 defence and hull built on it in the station game, each a part the enemy can aim at. In the campaign, what happens to it
 here happens to the station. (This comes with step 3 of the campaign, bases and stations on the map.)
 
+**Built (0.99.5; `js/space/station.js`), a station of ours.** It is the station game's own: its parts as its save has them
+(the war map passes the save's key), or for a station on paper a stand-in of its level made of the same parts, built in
+the station game's own shapes, its rings and drums turning. It stands behind its fleet and never moves or jumps. Its
+gun mounts, batteries and lance are its guns, its flak turrets its point defence, its hangars its squadron (up to four
+wings), its reactors and arrays its power, its emitters its shield (a light one, as our ships'); those and its docks are
+the parts an enemy aims at, and a part dark in the station game is dark here. Its hull is its structure. Selected, its card
+commands it: its guns (a target, a part, or at will), its power (shields, even, guns: the share to the guns sets how fast
+they reload, the rest how fast the shield comes back, both less as its power parts are knocked out), its squadron (launch,
+recall) and its strike. The Foundry's big ships lay siege to it. Alone from PLAY: a small or large one of ours, or your
+own saved station. The result carries it for the map: `station: { hull, parts: [{ id, hp 0..1 }], lost: [ids], destroyed }`.
+A Foundry station waits for its own model (Blender renders to Ramzies first); until then the map resolves it.
+
 ## The enemies
 
 Each fights its own way, so each wants a different fleet:

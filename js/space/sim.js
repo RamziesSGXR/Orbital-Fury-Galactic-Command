@@ -44,7 +44,7 @@
 // field whose name starts with '_'; save() leaves those out. Anything else it puts on them is saved with the battle.
 import { SPACE_VERSION, SHIPS, FACTIONS, CRAFT, BATTLE, ABILITIES, WEAPONS } from './config.js';
 import { rand, sub, madd, dot, len, norm, dist, dist2, copy, turnToward, cross, perp, Grid, DEG } from './util.js';
-import { K, info, rightOf, gunWorld, engineOK, hangars, shieldDef, shieldUp, gunLive, longestLive, stanceDist, bestStance } from './ships.js';
+import { K, info, rightOf, gunWorld, engineOK, hangars, shieldDef, shieldUp, gunLive, longestLive, stanceDist, bestStance, powerOf } from './ships.js';
 import { gunsStep, shotsStep, fireGun, canBear } from './combat.js';
 import { craftStep, mkCraft, strikeTarget } from './craft.js';
 import { aiStep } from './ai.js';
@@ -53,7 +53,7 @@ export { partWorld } from './ships.js';
 export { damage } from './combat.js';
 
 const BOX = [BATTLE.field / 2, BATTLE.field / 4, BATTLE.field / 2];
-const ROW = { corvette: 700, frigate: 350, destroyer: 0, cruiser: -350, carrier: -950, transport: -1250 };
+const ROW = { corvette: 700, frigate: 350, destroyer: 0, cruiser: -350, carrier: -950, transport: -1250, station: -2400 };     // (a station behind its fleet)
 const TMP = [];
 const clampBox = (p, m = K.margin) => [Math.max(-BOX[0] + m, Math.min(BOX[0] - m, p[0])), Math.max(-BOX[1] + m, Math.min(BOX[1] - m, p[1])), Math.max(-BOX[2] + m, Math.min(BOX[2] - m, p[2]))];
 const isVec = (v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
@@ -109,7 +109,7 @@ export class Battle {
       armour: { front: 1, side: 1, top: 1, belly: 1, rear: 1 },
       parts: d.parts.map((p) => ({ kind: p.kind, hp: p.hp, hpMax: p.hp, f: p.f, r: p.r, u: p.u, alive: true })),
       guns: d.guns.map(([w, part]) => ({ w, part, cd: rand(this) * (WEAPONS[w].reload || 0.5) * 0.5, aim: null, target: null })),
-      order: null, stance: bestStance(key), ability: { key: d.ability || null, cd: 0, on: 0 }, jump: null, dead: false,
+      order: null, stance: bestStance(key), ability: { key: d.ability || null, cd: 0, on: 0 }, jump: null, dead: false, ...(d.station ? { power: 0.5 } : {}),
       // the rules' own (saved): shield's time since a hit; what it fights and what is in reach; next think; formation;
       // recent damage (for the AI); hangar launch timers; the AI's chosen part
       shT: 99, tgt: null, cand: [], tk: (id % 18) * BATTLE.dt, form: null, hurt: 0, hq: d.wings ? d.parts.map(() => 0) : null, aiPart: null };
@@ -190,7 +190,7 @@ export class Battle {
     if (a.cd > 0) a.cd = Math.max(0, a.cd - dt);
     if (a.on > 0) a.on = Math.max(0, a.on - dt);
     if (s.shieldMax > 0) {
-      if (shieldUp(s)) { s.shT += dt; const sd = shieldDef(s); if (s.shT >= sd.delay && s.shield < s.shieldMax) s.shield = Math.min(s.shieldMax, s.shield + sd.rate * s.shieldMax * dt); }
+      if (shieldUp(s)) { s.shT += dt; const sd = shieldDef(s); if (s.shT >= sd.delay && s.shield < s.shieldMax) s.shield = Math.min(s.shieldMax, s.shield + sd.rate * s.shieldMax * dt * powerOf(s, 'shield')); }
       else s.shield = 0;
     }
     s.hurt *= 1 - 0.25 * dt;
@@ -367,6 +367,7 @@ export class Battle {
         return;
       }
       case 'ability': for (const s of ships) this.useAbility(s); return;
+      case 'power': for (const s of ships) if (s.cls === 'station' && Number.isFinite(+o.v)) s.power = Math.max(0, Math.min(1, +o.v)); return;     // (a station: its power, 0 all to shields, 1 all to guns)
     }
   }
   wingOrder(w, o) {
@@ -447,7 +448,7 @@ export class Battle {
   pullBack(side) {
     const S = this.sides[side]; if (!S || S.jump != null || this.over) return false;
     S.jump = BATTLE.jump;
-    for (const s of this.ships) if (s.side === side && !s.dead && !s.gone) s.jump = BATTLE.jump;
+    for (const s of this.ships) if (s.side === side && !s.dead && !s.gone && s.cls !== 'station') s.jump = BATTLE.jump;     // (a station cannot jump: it stays)
     for (const w of this.wings) if (w.side === side) { w.order = { k: 'hold' }; w.think = this.t; }
     this.events.push({ t: 'jumpStart', side });
     return true;
@@ -456,11 +457,11 @@ export class Battle {
     for (const side of ['a', 'b']) {
       const S = this.sides[side]; if (S.jump == null || S.jumped) continue;
       S.jump = Math.max(0, S.jump - dt);
-      for (const s of this.ships) if (s.side === side && !s.dead && !s.gone) s.jump = S.jump;
+      for (const s of this.ships) if (s.side === side && !s.dead && !s.gone && s.cls !== 'station') s.jump = S.jump;
       if (S.jump > 0) continue;
       S.jumped = true;
       const out = new Set();
-      for (const s of this.ships) if (s.side === side && !s.dead && !s.gone) {
+      for (const s of this.ships) if (s.side === side && !s.dead && !s.gone && s.cls !== 'station') {
         s.gone = true; s.jump = 0; out.add(s.id); S.left.push({ key: s.key, hull: Math.max(0, s.hull) / s.hullMax });
         this.events.push({ t: 'jumped', ship: s.id });
       }
@@ -483,7 +484,13 @@ export class Battle {
 
   result() {
     const side = (k) => ({ lost: [...this.sides[k].lost], left: [...this.sides[k].left, ...this.ships.filter((s) => s.side === k && !s.dead && !s.gone).map((s) => ({ key: s.key, hull: Math.max(0, s.hull) / s.hullMax }))] });
-    return { a: side('a'), b: side('b'), winner: this.over ? this.over.winner : null, t: this.t };
+    const out = { a: side('a'), b: side('b'), winner: this.over ? this.over.winner : null, t: this.t };
+    // (GC 0.99.5) the station, for the map to write back into its save: its hull, each targetable part's hit points (0..1) by the
+    // station game's part id, the parts destroyed, and whether it was destroyed
+    const st = this.ships.find((s) => s.cls === 'station');
+    if (st) { const ids = SHIPS[st.key].partIds || []; out.station = { hull: Math.max(0, st.hull) / st.hullMax, parts: st.parts.map((p, i) => ({ id: ids[i], hp: p.alive ? +(p.hp / p.hpMax).toFixed(3) : 0 })),
+      lost: st.parts.map((p, i) => (p.alive ? null : ids[i])).filter((x) => x != null), destroyed: !!st.dead }; }
+    return out;
   }
 }
 
