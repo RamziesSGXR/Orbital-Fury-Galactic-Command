@@ -35,9 +35,9 @@ with sync_playwright() as pw:
         assert 'STATION NEARBY' in pg.inner_text('#fbody'), 'the battle screen does not show the station'
         pg.click('[data-a=ground]'); pg.wait_for_function("gc.state === 'ground' && document.getElementById('trans').hidden", timeout=60000)
         fr = pg.frame(url=lambda u: 'ground.html' in u); assert fr, 'the ground theatre did not open'
-        fr.wait_for_function("window.__game && __game.state === 'shop'", timeout=30000); pg.wait_for_timeout(500)
+        fr.wait_for_function("window.__game && (__game.state === 'shop' || __game.state === 'brief')", timeout=30000); pg.wait_for_timeout(500)
         pg.screenshot(path=f'{out}/{name}-6-armoury.png')
-        fr.click('#shop-go'); fr.wait_for_function("__game.state === 'brief'", timeout=20000); pg.wait_for_timeout(1500); pg.screenshot(path=f'{out}/{name}-6b-brief.png')
+        (fr.click('#shop-go') if fr.evaluate("__game.state") == 'shop' else None); fr.wait_for_function("__game.state === 'brief'", timeout=20000); pg.wait_for_timeout(1500); pg.screenshot(path=f'{out}/{name}-6b-brief.png')
         fr.wait_for_selector('#btn-deploy, .brief-go, #brief-go', timeout=1000) if False else None
         fr.evaluate("(() => { const b = [...document.querySelectorAll('#s-brief button')].find(x => /DEPLOY|DROP|CONTINUE|LAUNCH/i.test(x.textContent) && !x.disabled && x.offsetParent); if (b) b.click(); return b ? b.id : null; })()")
         for i in range(40):
@@ -45,7 +45,7 @@ with sync_playwright() as pw:
             pg.wait_for_timeout(500); fr.evaluate("(() => { const b = [...document.querySelectorAll('#s-brief button')].find(x => /DEPLOY|DROP|CONTINUE|LAUNCH/i.test(x.textContent) && !x.disabled && x.offsetParent); if (b) b.click(); })()")
         assert fr.evaluate("__game.state") == 'play', 'the mission did not start'
         pg.wait_for_timeout(3000); pg.screenshot(path=f'{out}/{name}-7-ground.png')
-        vgs, lv = fr.evaluate('[__game.mission.vg.max, __game.mission.difficulty]'); want = [30, 28, 26, 24, 22, 20, 18, 16, 14, 12][min(10, lv) - 1] + 4; assert vgs == want, f'the station sent no reinforcements: {vgs} lives at level {lv} (want {want})'
+        vgs = fr.evaluate('[__game.mission.vg.max, __game.mission.teams.length]'); assert vgs == [0, 4], f'no lives to send (the ground fight, piece 4: the Vanguards are downed, not dead): {vgs}'     # (a station overhead no longer sends lives)
         assert fr.evaluate('!!__game.mission.defenders'), 'the base put no garrison on site'
         print(name, 'ground', fr.evaluate("({ faction: __game.mission.faction.id, obj: __game.mission.objectives.map(o => o.type), level: __game.mission.difficulty, t: Math.round(__game.mission.t) })"))
         # the result comes back to the map (handed over as Orbital Fury would after its debrief)
