@@ -76,7 +76,8 @@ function sound(g, where) {
     for (const s of f.ships) { if (!(s.hull > 0 && s.hull <= 1)) f1(`a ship with hull ${s.hull}`); if (s.troops < -1e-9 || s.troops > (TROOPS.carry[s.key] || 0) + 1e-9) f1(`a ${s.key} with ${s.troops} troops`); if (SHIPS[s.key].faction !== f.side) f1(`a ${s.key} in a ${f.side} fleet`); }
   }
   for (const t of g.teams || []) {     // (step 4) every team is somewhere: aboard a fleet of ours, or at a world
-    if (t.members.length !== VG.size) f1(`team ${t.n} has ${t.members.length} members`);
+    if (t.members.length > VG.size || new Set(t.members.map((m) => m.letter)).size !== t.members.length) f1(`team ${t.n} has ${t.members.length} members, letters ${t.members.map((m) => m.letter)}`);
+    for (const m of t.members) if (m.repair < 0 || m.due < 0 || m.xp < 0 || m.kills < 0) f1(`${m.name}: repair ${m.repair}, due ${m.due}, xp ${m.xp}, kills ${m.kills}`);
     if (t.fleet != null) { const f = g.F(t.fleet); if (!f || f.side !== 'fed') f1(`team ${t.n} is aboard fleet ${t.fleet}, which is ${f ? 'not ours' : 'gone'}`); }
     else if (!g.W(t.world)) f1(`team ${t.n} is nowhere`);
   }
@@ -102,7 +103,7 @@ for (const level of ['easy', 'normal', 'hard']) for (const seed of [3, 11, 27, 4
   let r; try { r = play(seed, level); } catch (e) { fault(`war ${seed} ${level} threw: ${e.stack}`); continue; }
   const g = r.g, w = g.over ? g.over.winner : 'none'; tally[w]++; if (g.over) days.push(g.day);
   if (r.moved == null || r.moved > 10) fault(`war ${seed} ${level}: the Foundry did not move in its first ten days (${r.moved})`);
-  say({ check: 'war', seed, level, winner: w, day: Math.round(g.day), battles: r.battles, space: r.space, landings: r.landings, ours: r.ourLanding, foundryMoved: r.moved, worlds: { fed: g.holds('fed').length, foundry: g.holds('foundry').length } });
+  say({ check: 'war', seed, level, winner: w, day: Math.round(g.day), battles: r.battles, space: r.space, landings: r.landings, ours: r.ourLanding, foundryMoved: r.moved, worlds: { fed: g.holds('fed').length, foundry: g.holds('foundry').length }, vanguards: { fights: g.teams.reduce((a, t) => a + t.members.reduce((b, m) => b + m.fights, 0), 0), onWall: g.wall.length, left: g.teams[0].members.length } });
 }
 if (tally.none > 4) fault(`${tally.none} of 12 wars did not end in 900 days`);
 if (!tally.fed) fault('the bot never won a war, even on easy');
@@ -259,6 +260,62 @@ say({ check: 'wars', ...tally, medianDay: days.length ? Math.round(days.sort((a,
   const old = new War({ seed: 6 }).save(); delete old.teams; delete old.wall; delete old.vg; const o2 = War.load(JSON.stringify(old));
   if (!o2.teams || o2.teams.length !== 1 || !o2.F(o2.teams[0].fleet)) fault('a save from before the Vanguards was not given its first team');
   say({ check: 'vanguards', wars, teamNames: names.size, slots: [s0, V.teamSlots(k)], points: [10, k.used('fed')], team: t.members.map((m) => `${m.letter} ${m.name} (${V.roleName(m)})`).join(', ') });
+}
+
+// ---------------------------------------------------------------- (step 4, piece 2) the Vanguards in landings: the team goes down, and back
+{
+  // a world of the Foundry's with our fleet over it, its own ships gone: a landing with the team
+  const over = (seed) => { const g = new War({ seed }), t = g.teams[0], f = g.F(t.fleet), w = g.worlds.find((x) => x.owner === 'foundry' && !x.capital);
+    for (const o of g.fleetsAt('foundry', w.id)) g.drop(o); f.at = w.id; f.lane = null; f.path = []; g.see(); return { g, t, f, w }; };
+  const { g, t, w } = over(9), b = g.land(w.id);
+  if (!b || b.team !== t.id) fault(`a landing did not take the team at the world (${b && b.team})`);
+  const withT = g.landing(b); g.setLandTeam(b.id, null); const without = g.landing(b); g.setLandTeam(b.id, t.id);
+  if (Math.abs(withT.A - without.A - VG.land.per * 5) > 1e-6 || withT.vg !== VG.land.per * 5) fault(`the team adds ${withT.A - without.A} to the landing, not ${VG.land.per * 5}`);
+  // the hand-off, as agreed with the ground session: the fit members, by letter, each with id, letter, name, role, tag, fx, rank
+  t.members[1].repair = 2; const h = V.handOff(t); t.members[1].repair = 0;
+  if (h.id !== t.id || h.members.length !== 4 || h.members.some((m) => !(m.id && m.letter && m.name && m.role && m.tag && m.fx && typeof m.rank === 'number')) || h.members.map((m) => m.letter).join('') !== 'ACDE') fault(`the hand-off: ${JSON.stringify(h).slice(0, 200)}`);
+  // the ground fight's answer: A gone, B downed twice and brought out, C back with kills, D back; E not in it (stayed aboard)
+  const ids = t.members.map((m) => m.id), cr0 = g.credits.fed, eXp = t.members[4].xp;
+  const out = g.applyLand(b.id, true, 'played', 0.9, [{ id: ids[0], letter: 'A', name: '?', state: 'gone', downs: 1, cause: 'LEFT BEHIND', kills: 2, code: 'A1' }, { id: ids[1], letter: 'B', state: 'wounded', downs: 2, cause: null, kills: 1 }, { id: ids[2], letter: 'C', state: 'back', downs: 0, cause: null, kills: 7 }, { id: ids[3], letter: 'D', state: 'back', downs: 0, kills: 0 }]);
+  const B = t.members.find((m) => m.id === ids[1]), C = t.members.find((m) => m.id === ids[2]), E = t.members.find((m) => m.id === ids[4]);
+  if (w.owner !== 'fed') fault('the landing fought and won did not take the world');
+  if (t.members.length !== 4 || t.members.some((m) => m.id === ids[0])) fault('a member not brought out is still in the team');
+  const e = g.wall[g.wall.length - 1]; if (!e || e.team !== 1 || e.world !== w.name || e.cause !== 'Left behind' || !e.role || !e.rank) fault(`the wall: ${JSON.stringify(e)}`);
+  if (B.repair !== VG.repair.days + VG.repair.perDown || B.scars.length !== 1 || B.downs !== 2 || Math.round(cr0 - g.credits.fed) !== VG.repair.cost) fault(`downed twice and brought out: repair ${B.repair}, scars ${B.scars.length}, downs ${B.downs}, paid ${cr0 - g.credits.fed}`);
+  if (C.kills !== 7 || C.fights !== 1 || !(C.xp > VG.firstXp) || C.repair) fault(`back with kills: ${C.kills} kills, ${C.fights} fights, ${C.xp} xp`);
+  if (E.xp !== eXp || E.fights) fault('a member not in the answer (aboard) changed');
+  if (!out.team || out.team.went !== 4 || out.team.gone.length !== 1 || out.team.wounded.length !== 1) fault(`the landing's result for the team: ${JSON.stringify(out.team && { went: out.team.went })}`);
+  if (!g.log.some((l) => l.kind === 'vanguard' && /not brought out/.test(l.text) && /in repair/.test(l.text))) fault('the log does not say what became of the team');
+  if (!g.events.some((x) => x.t === 'vgLost' && x.how === 'played')) fault('no vgLost event for the career');
+  // repair: unfit, so not in the next hand-off; fit again after the days
+  if (V.handOff(t).members.some((m) => m.id === ids[1])) fault('a member in repair is handed to the next fight');
+  for (let q = 0; q < 40; q++) { g.step(0.25); while (g.waiting()) g.resolveBattle(g.waiting().id); }
+  if (B.repair !== 0) fault(`still in repair after 10 days: ${B.repair}`);
+  // recruits: a vacant letter filled, raw, after their days; paid for
+  g.credits.fed = Math.max(g.credits.fed, 1000); const cr1 = g.credits.fed;
+  if (!V.recruit(g, t.id, 1, 'A')) fault('could not recruit for a vacant A');
+  const A = t.members.find((m) => m.letter === 'A');
+  if (!A || A.due !== VG.recruit.days || V.fitToFight(A) || V.rankOf(A).name !== 'Recruit' || Math.round(cr1 - g.credits.fed) !== VG.recruit.cost || t.members[0] !== A) fault(`a recruit: ${JSON.stringify(A)}`);
+  for (let q = 0; q < 4 * VG.recruit.days + 2; q++) { g.step(0.25); while (g.waiting()) g.resolveBattle(g.waiting().id); }
+  if (A && !V.fitToFight(A)) fault('the recruit did not arrive');
+  if (!g.log.some((l) => /joined Team 1/.test(l.text))) fault('the arrival of a recruit is not in the log');
+  // resolved: over many landings, won and lost, the map decides the team's fate, and the lost ones are worse
+  const tally = { won: { down: 0, gone: 0, n: 0 }, lost: { down: 0, gone: 0, n: 0 } };
+  for (let seed = 1; seed <= 60; seed++) for (const won of [true, false]) {
+    const o = over(seed), r = V.resolveTeam(o.g, o.t, won, o.w.id), k = won ? 'won' : 'lost';
+    tally[k].n += r.went; tally[k].down += r.wounded.length + r.gone.length; tally[k].gone += r.gone.length;
+    if (r.went !== 5 || o.t.members.length + o.g.wall.length !== 5) fault(`resolved ${seed} ${k}: ${r.went} went, ${o.t.members.length} left, ${o.g.wall.length} on the wall`);
+  }
+  const rate = (k, f) => +(tally[k][f] / tally[k].n).toFixed(2);
+  if (!(rate('lost', 'down') > rate('won', 'down') && rate('lost', 'gone') > rate('won', 'gone'))) fault(`a lost landing is not worse for the team: ${JSON.stringify(tally)}`);
+  // a wiped team: nobody fit, nobody handed off; recruits rebuild it
+  const z = over(3); z.t.members = []; z.g.credits.fed = 5000;
+  if (V.teamsAt(z.g, z.w.id).length || z.g.land(z.w.id).team != null) fault('a wiped team goes into a landing');
+  if (!V.recruit(z.g, z.t.id, 5) || z.t.members.length !== 5 || z.t.members.map((m) => m.letter).join('') !== 'ABCDE') fault('a wiped team was not rebuilt from recruits');
+  // a world of ours lost with a team waiting there: it gets out to the capital
+  const y = over(2), cap = y.g.capitalOf('fed'), col = y.g.worlds.find((x) => x.owner === 'fed' && !x.capital);
+  y.t.fleet = null; y.t.world = col.id; y.g.take(col, 'foundry', 'landing'); if (y.t.world !== cap.id) fault('a team at a world that fell did not get out');
+  say({ check: 'vanguards landing', addsStrength: +(withT.A - without.A).toFixed(1), resolved: { won: { down: rate('won', 'down'), gone: rate('won', 'gone') }, lost: { down: rate('lost', 'down'), gone: rate('lost', 'gone') } } });
 }
 
 // ---------------------------------------------------------------- the fleet cap holds at the yard
