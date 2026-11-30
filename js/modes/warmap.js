@@ -134,9 +134,8 @@ function openBattle(id) {
   if (!ui.paused) $('th-pause').click();
   swoop(b.world); selectWorld(b.world, false);
   const w0 = g.W(b.world), hold = b.kind === 'land' && b.attacker === 'foundry' && w0.post && w0.post.base;
-  // (our station fights in the fleet battle; the Foundry's is in the resolve only until its model lands)
-  const stn = b.kind === 'space' && w0.owner === 'foundry' && w0.station > 0;
-  $('wm-battle').innerHTML = P.battleHtml(g, b, odds, { fight: { ...fightOk(b), label: hold ? 'HOLD THE BASE' : null, note: stn ? 'their station is not in the fleet battle yet' : null } }); $('wm-battle').classList.remove('hidden'); hud.classList.add('dim');
+  // (both sides' stations fight in the fleet battle)
+  $('wm-battle').innerHTML = P.battleHtml(g, b, odds, { fight: { ...fightOk(b), label: hold ? 'HOLD THE BASE' : null } }); $('wm-battle').classList.remove('hidden'); hud.classList.add('dim');
   tip('');
 }
 function closeBattle() { battleOpen = null; odds = null; $('wm-battle').classList.add('hidden'); $('wm-battle').innerHTML = ''; hud.classList.remove('dim'); }
@@ -293,12 +292,10 @@ function openPost(kind) {
 // (step 3, agreed with the fleet battle through the hub) what the fight did to a station of ours goes back into its save:
 // result.station = { hull, parts: [{ id, hp }], lost: [part ids], destroyed }. A destroyed station falls off the world.
 function stationBack(w, R) {
-  if (!R || !w || w.owner !== 'fed' || !(w.station > 0)) return;
-  if (R.destroyed) {
-    if (w.post && w.post.orbit) app.siteDrop('orbit', postId(w));
-    w.station = 0; if (w.post) w.post.orbit = null; g.note(`The station at ${w.name} is destroyed.`, { world: w.id, tone: 'bad', kind: 'battle' }); return;
-  }
-  if (!(w.post && w.post.orbit)) return;     // a station on paper keeps only its level (the battle's rule on the map)
+  if (!R || !w || !w.owner || !(w.station > 0)) return;
+  if (R.destroyed && w.post && w.post.orbit) app.siteDrop('orbit', postId(w));
+  if (R.destroyed || w.owner !== 'fed') { g.stationResult(w.id, R); return; }     // (the Foundry's: its level on paper, from its hull)
+  if (!(w.post && w.post.orbit)) return;     // a station of ours on paper keeps its level
   const data = app.siteLoad('orbit', postId(w)), M = data && data.parts && data.parts.__m; if (!M) return;
   const hp = new Map((R.parts || []).map((q) => [q.id, q.hp])), gone = new Set(R.lost || []);
   // (hp: a share, 0..1, of each targetable part's hit points, as the fleet battle gives it; the station game opens on it)

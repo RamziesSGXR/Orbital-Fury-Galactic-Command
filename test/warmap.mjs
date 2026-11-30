@@ -180,7 +180,12 @@ say({ check: 'wars', ...tally, medianDay: days.length ? Math.round(days.sort((a,
   const r = War.load(JSON.stringify(g.save())), n0 = r.fleets.filter((f) => f.side === 'fed').reduce((a, f) => a + f.ships.length, 0); r.resolveBattle(r.waiting().id);
   const n1 = r.fleets.filter((f) => f.side === 'fed').reduce((a, f) => a + f.ships.length, 0);
   if (n1 > n0) fault(`the resolve gave us ships (${n0} -> ${n1}): the station's guns came back as ships`);
-  say({ check: 'station', level: lv, oddsWith: +withS.toFixed(2), oddsWithout: +without.toFixed(2), afterLoss: h.W(w.id).station, shipsBefore: n0, shipsAfter: n1 });
+  // a fought battle's station result: a Foundry station drops its level by the hull it has left; destroyed, it is gone
+  const fw = g.worlds.find((x) => x.owner === 'foundry' && x.station >= 3) || Object.assign(g.capitalOf('foundry'), { station: 3 });
+  g.stationResult(fw.id, { side: 'b', hull: 0.5, parts: [], lost: [], destroyed: false }); const half = fw.station;
+  if (half !== 2) fault(`a level 3 Foundry station at half its hull is level ${half}`);
+  g.stationResult(fw.id, { side: 'b', hull: 0.2, parts: [], lost: [], destroyed: true }); if (fw.station !== 0) fault('a destroyed Foundry station is still there');
+  say({ check: 'station', level: lv, oddsWith: +withS.toFixed(2), oddsWithout: +without.toFixed(2), afterLoss: h.W(w.id).station, shipsBefore: n0, shipsAfter: n1, foundryHalfHull: half });
 }
 
 // ---------------------------------------------------------------- (step 5) clearance: what it locks, research at labs, a forge taken, the Foundry's clock
