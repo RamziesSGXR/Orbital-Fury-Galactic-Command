@@ -116,7 +116,7 @@ function lookStart(src) {
 function gcStart() {
   lookStart(GCX);
   // what the war sends down with you: reinforcements from a station and the ratings, a garrison from a base
-  if (GCX.support) { C.vanguards.bonus = GCX.support.lives | 0; if (GCX.support.garrison > 0) { C.infantry.defendChance = 1; C.infantry.defendN += GCX.support.garrison | 0; } }
+  if (GCX.support) { C.vanguards.bonus = GCX.support.lives | 0; if (GCX.support.garrison > 0) { C.infantry.defendChance = 1; C.infantry.defendN += GCX.support.garrison | 0; C.infantry.garrisonLz = true; } }
   session = S.newSession(GCX.callsign, GCX.level, GCX.op);
   session.kit = GCX.kit; session.wallet = GCX.wallet; session.noSave = true; session.feed = 3; session.difficulty = clampLevel(GCX.level);
   session.next = { op: GCX.op, faction: GCX.faction, biome: GCX.biome, seed: GCX.seed, obj: GCX.obj, bump: 0, side: GCX.side || null, place: GCX.place || '' };
@@ -1151,7 +1151,7 @@ let payTickAt = 0;
 function payTick() { const n = performance.now(); if (n - payTickAt > 120) { payTickAt = n; audio.click(); } }
 function drawShop(note, focus = false) {
   UI.renderShop($('shop-root'), {
-    kit: session.kit, wallet: session.wallet, live: false, note, tier: tierNow(), done: doneN(session), fresh: session.fresh, focus,
+    kit: session.kit, wallet: session.wallet, live: false, note, tier: tierNow(), done: GCX ? undefined : doneN(session), fresh: session.fresh, focus,     // (GC 0.98.3) no bar to a rank by missions where the war sets the rank: it read "next rank at N missions"
     coins: session.tutorial || GCX ? 0 : S.getCoins(), coinVal: session.tutorial || GCX ? 0 : S.coinVals()[0] || 0, coinMode,     // (GC 0.98.1) challenge coins are the operation's, not the campaign's
     onCoin: () => { coinMode = !coinMode; audio.click(); drawShop(coinMode ? t('arm.coinPickNote', { v: S.fmtNum(S.coinVals()[0] || 0) }) : undefined); },     // (0.44) SPEND A COIN / CANCEL
     onBuy: (id) => {
@@ -1196,6 +1196,7 @@ function goBrief(again = false) {
   session.held = null;
   const nx = !keep && !back && session.next ? session.next : null;     // (0.51) the offer picked after the last mission
   info = keep ? { op: keep.op, faction: keep.faction, biome: keep.biome, seed: keep.seed, tod: keep.tod, obj: keep.obj, bump: keep.bump, side: keep.side || null, place: keep.place || '' } : back ? { ...back } : nx ? { op: nx.op, faction: nx.faction, biome: nx.biome, seed: nx.seed, obj: nx.obj, bump: nx.bump, side: nx.side || null, place: nx.place || '' } : S.rollMission(prev, Math.random, settings.enemy);   // (the enemy picked on the title screen or in Settings)
+  if (nx && !GCX && FACTION_OK(settings.enemy)) info.faction = settings.enemy;     // (GC 0.98.3) the Enemy setting kicks in from the next mission, as it says (the offer kept the enemy it was rolled with)
   if (!keep && !back) info.op = S.opOf(session);     // (0.37) one operation a session: every mission flies under its name
   if (!keep && !back && session.missions.length === 0) { // URL overrides for testing: ?seed= ?faction= ?biome= (first mission only)
     if (qs.get('seed')) info.seed = Number(qs.get('seed')) >>> 0;

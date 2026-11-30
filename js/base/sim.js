@@ -1007,14 +1007,21 @@ export class Sim {
     const last = this.stats.deployed - (this.shipMark ?? 0); this.shipMark = this.stats.deployed;
     const n = clamp(Math.round(Math.max(5, last) * 1.15) + 2, 7, 40), dueDay = (this.week - 1) * C.WEEK / C.DAY + C.WEEK / C.DAY + 1;
     this.orders.push({ id: this.nid++, n, sent: 0, due: dueDay, def: 8 + n, week: this.week });
-    this.say('def', `Deployment order: ${n} trained troopers to the front by day ${Math.floor((dueDay - 1) * C.DAY / C.WEEK) + 1}. Transports leave from the landing pad at ${C.DEPLOY_AT}:00.`);
+    this.say('def', `Deployment order: ${n} trained troopers to the front by day ${Math.floor((dueDay - 1) * C.DAY / C.WEEK) + 1}. Transports leave from the landing pad once a watch (${this.deployAt().join(', ')}).`);
+  }
+  shippable() {     // (GC 0.98.3) who the next transport takes: the trained and idle, less the Patrol Office's reserve (the Offices counted guards, the wounded and crews)
+    // the Patrol Office keeps its squads back: three trained troopers for every squad it sends out
+    const keep = this.b.filter(b => b.type === 'patrol' && b.done && !b.off).reduce((a, b) => a + (b.squads || 0) * 3, 0) - this.patrols.filter(p => p.office).length * 3;
+    return this.troops.filter(t => this.trained(t) && t.state === 'idle').sort((a, b) => b.missions - a.missions).slice(Math.max(0, keep));
+  }
+  deployAt() {     // (GC 0.98.3) the transports leave once a watch, at DEPLOY_AT of the watch's own 24: the clock times they really go at
+    const hrs = 24 * C.DAY / C.WEEK, out = []; for (let i = 0; i < C.WEEK / C.DAY; i++) { const m = Math.round((6 + i * hrs + C.DEPLOY_AT / 24 * hrs) * 60) % 1440; out.push(`${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`); }
+    return out.sort();
   }
   deployRun() {
     const pads = this.b.filter(b => b.done && B[b.type].pad), o = this.orders[0];
     if (!pads.length || !o) return;
-    // the Patrol Office keeps its squads back: three trained troopers for every squad it sends out
-    const keep = this.b.filter(b => b.type === 'patrol' && b.done && !b.off).reduce((a, b) => a + (b.squads || 0) * 3, 0) - this.patrols.filter(p => p.office).length * 3;
-    const ready = this.troops.filter(t => this.trained(t) && t.state === 'idle').sort((a, b) => b.missions - a.missions).slice(Math.max(0, keep));
+    const ready = this.shippable();
     const go = ready.slice(0, Math.min(o.n - o.sent, pads.length * this.padSeats()));
     if (!go.length) return;
     const ids = go.map(t => t.id);

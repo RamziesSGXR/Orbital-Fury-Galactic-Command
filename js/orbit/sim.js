@@ -875,7 +875,7 @@ export class Station {
     if (what === 'pick') {
       const s = this.ships.find((x) => x.id === a.ship);
       a.task = null;
-      if (s && s.state === 'docked' && s.crates > 0) { s.crates--; a.carry = true; a.cargo = (s.manifest && s.manifest.pop()) || 'rations'; }
+      if (s && s.state === 'docked' && s.crates > 0) { s.crates--; s.moved = this.t; a.carry = true; a.cargo = (s.manifest && s.manifest.pop()) || 'rations'; }
       if (s) s.reserved = Math.max(0, s.reserved - 1);
     } else if (what === 'drop') {
       a.carry = false; a.task = null;
@@ -953,7 +953,9 @@ export class Station {
         if (!this.parts.get(s.dock)) { this._depart(s, true); continue; }
         if (s.inspect > 0) s.inspect -= dt;
         if (s.kind === 'shuttle' ? s.t > 4 : s.kind === 'warship' ? s.repair >= 1 : s.crates <= 0 && s.reserved <= 0 && s.inspect <= 0) this._depart(s, false);
-        else if (s.kind === 'warship') {
+        else if (s.kind === 'freighter' && s.reserved <= 0 && s.inspect <= 0 && this.t - (s.moved ?? s.dockedAt ?? this.t) > S.waitSec * 2) {     // (GC 0.98.3) nobody unloading it (no Cargo Store, or Supply at nothing): it gives up the berth, not the station its trade
+          this.say('traffic', `${s.name} sat at the dock with nobody to unload it, and left with ${s.crates} crate${s.crates === 1 ? '' : 's'} still aboard. ${this.cargoIds.size ? 'Supply needs hands.' : 'A Cargo Store would take them.'}`, { warn: true }); this._depart(s, true);
+        } else if (s.kind === 'warship') {
           const hands = this.agents.filter((a) => a.task === 'drydock' && a.ship === s.id && a.eva).length;
           s.repair += dt / S.repairSec * (0.25 + 0.75 * Math.min(1, hands / 2));
           if (s.repair >= 1) { this._money(S.repairFee, 'trade', 'repairs'); this.stats.repairs++; this.say('captain', `${s.name}: repairs complete. Your yard did fine work, Commander. Transferring ${S.repairFee} CR. Back to the front.`); }

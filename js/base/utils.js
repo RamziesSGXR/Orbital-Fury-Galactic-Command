@@ -108,7 +108,7 @@ export const Utilities = {
   graceOn() { return (this.utilGrace || 0) > 0; },
   // worked out when the base changes: who is covered, how much water and sewage there is, what smells
   utilities() {
-    const key = `${this.troops.length}:${this.roadsV}:${this.b.length}:${this.b.reduce((a, b) => a + (b.done ? 1 : 0) + (b.off ? 2 : 0), 0)}:${this.b.reduce((a, b) => a + (b.crew || 0), 0)}`;
+    const key = `${this.troops.length}:${this.roadsV}:${this.b.length}:${this.b.reduce((a, b) => a + (b.done ? 1 : 0) + (b.off ? 2 : 0), 0)}:${this.b.reduce((a, b) => a + (b.crew || 0), 0)}:${this.graceOn() ? 1 : 0}:${Math.round((this.power?.ratio ?? 1) * 50)}:${Math.round(this.b.reduce((a, b) => a + (b.cond ?? 100), 0) / 10)}`;     // (GC 0.98.3) and the power, the grace and the wear: the water ran on a stale power cut
     if (this.utilKey === key && this.util) return this.util;
     this.utilKey = key;
     const done = this.b.filter(b => b.done && b.type !== 'slab'), lag = done.filter(b => B[b.type].smell);

@@ -43,7 +43,7 @@ export const WAVE = {
   cover: { open: 1, walk: 0.35, behind: 0.15, fence: 0.7 },     // what reaches a trooper: in the open, on a walkway behind the parapet, behind the wall
   wallHp: 120,      // a tile of wall's hit points for each point of its strength (a fence 0.45 ... fortified 2.2)
   slab: 1.5,        // on a foundation it holds this much longer
-  turret: { r: 7, up: 2.5, dps: 14 },     // reach in tiles (up: more from the top of a wall), damage a second
+  turret: { r: 7, up: 2.5, dps: 14, ammo: 0.2 },     // reach in tiles (up: more from the top of a wall), damage a second, ammunition a second of fire (15 is 75 s)
   trooper: { r: 4.5, up: 2, dps: 3.5, ground: 0.6, turn: 9 },     // behind a wall too tall to see over (not on its walkway) a trooper hits this well
   night: 0.4,       // how well the base hits what it cannot see at night
   out: 22,          // how far beyond what the base has built they come from (tiles)
@@ -299,6 +299,7 @@ export const Waves = {
       for (let b = a + 1; b < live.length; b++) { const g = live[b]; if (g.delay > 0 || g.st === 'dead') continue; const dx = g.x - f.x, dz = g.z - f.z, d = Math.hypot(dx, dz), R = ra + WAVE.kinds[g.k].m * 0.16;
         if (d < R && d > 1e-4 && f.st !== 'atk' && g.st !== 'atk') { const p = (R - d) * 0.5 * Math.min(1, dt * 8), ux = dx / d, uz = dz / d; f.x -= ux * p; f.z -= uz * p; g.x += ux * p; g.z += uz * p; } } }     // (not off one battering or firing: a walker behind it stuck there)
     // the enemy fights back: each hits the nearest trooper in its reach (the bugs only up close); the wall is cover
+    for (const id of [...w.posts.keys()]) { const t = this.troop(id); if (!t || t.state === 'patrol') w.posts.delete(id); }     // (GC 0.98.3) shipped or sent on patrol mid-wave: off the wall (they kept firing, and were shot and counted wounded)
     const ranged = this.foe() !== 'bugs';
     for (const f of live) {
       if (f.delay > 0 || f.st === 'dead' || f.st === 'gone' || f.st === 'wreck' || f.st === 'leap' || f.k === 'A') continue;
@@ -327,8 +328,10 @@ export const Waves = {
       };
       for (const b of this.b) {
         if (b.type !== 'turret' || !b.done || b.off) continue;
+        if (!(b.stock?.ammo > 0)) continue;     // (GC 0.98.3) dry, a turret is a sculpture (it fired on no ammunition; dark, it still runs at 30% on its own cells)
         const up = this.mounted?.(b), T = WAVE.turret, f = fire(b.x + 0.5, b.z + 0.5, T.r + (up ? T.up : 0), T.dps * Math.max(0.3, Math.min(1, this.work?.(b) ?? 1)), 'b' + b.id);
-        if (f) b.aim = Math.atan2(f.x - b.x - 0.5, f.z - b.z - 0.5);
+        if (f) { b.aim = Math.atan2(f.x - b.x - 0.5, f.z - b.z - 0.5); b.stock.ammo = Math.max(0, b.stock.ammo - T.ammo * dt);
+          if (b.stock.ammo <= 0 && !w.dry) { w.dry = true; this.say('def', 'A turret has run dry. It is now an expensive lamp post. Ammunition to the wall.'); } }
       }
       for (const [id, p] of w.posts) {
         const t = this.troop(id); if (!t || t.hurt > 0 || w.t < p.eta) continue;     // (until they have run to their posts)

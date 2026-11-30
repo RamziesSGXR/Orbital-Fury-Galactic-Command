@@ -243,10 +243,12 @@ function buildHot() {
   else { audio.deny(); app.toast(r.why || 'It will not fit there.'); }
 }
 function desk() {
-  const sig = st.requests.map((r) => r.id).join(',');
+  const n = innerWidth < 640 ? 1 : 3, sig = st.requests.map((r) => r.id).join(',') + ':' + n;     // (GC 0.98.3) and the room it has: turning the phone shows more
   if (sig === deskSig) return; deskSig = sig;
-  $('th-desk').innerHTML = st.requests.slice(0, innerWidth < 640 ? 1 : 3).map((r) => { const d = C.div[r.k] || { short: 'STATION' };
-    return `<div class="plate amber req" data-id="${r.id}"><b>${esc(d.short || r.k)} · ${r.kind === 'dilemma' ? 'A MATTER OF PEOPLE' : r.kind === 'allot' ? 'ALLOTMENT' : 'REQUEST'}</b>${esc(r.text)}<div class="row">${r.options.map((o, i) => `<button class="plate btn sm" data-oa="${i}">${esc(o)}</button>`).join('')}</div></div>`; }).join('');
+  const all = [...st.requests].sort((a, b) => (b.kind === 'dilemma') - (a.kind === 'dilemma')), more = all.length - n;     // a matter of people first: it is answered only here (on a phone it hid behind a request)
+  $('th-desk').innerHTML = all.slice(0, n).map((r) => { const d = C.div[r.k] || { short: 'STATION' };
+    return `<div class="plate amber req" data-id="${r.id}"><b>${esc(d.short || r.k)} · ${r.kind === 'dilemma' ? 'A MATTER OF PEOPLE' : r.kind === 'allot' ? 'ALLOTMENT' : 'REQUEST'}</b>${esc(r.text)}<div class="row">${r.options.map((o, i) => `<button class="plate btn sm" data-oa="${i}">${esc(o)}</button>`).join('')}</div></div>`; }).join('')
+    + (more > 0 ? `<div class="plate req more"><b>+${more} MORE ON THE DESK</b>Answer one and the next comes up.</div>` : '');
 }
 function drain() {
   for (const e of st.events) {

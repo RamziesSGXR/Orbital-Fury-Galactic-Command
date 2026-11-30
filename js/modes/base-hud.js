@@ -170,7 +170,7 @@ export function makeHud(o) {
     set('fr-mrl', Math.round(s.morale) + (s.moraleTarget > s.morale + 1 ? '↑' : s.moraleTarget < s.morale - 1 ? '↓' : '')); $('fr-mrl').parentElement.classList.toggle('bad', s.morale < 40);
     set('fr-pw', `${s.power.made}/${s.power.used}`); $('fr-pw').parentElement.classList.toggle('bad', s.power.ratio < 1);
     for (const g of GKEYS) { const n = Math.floor(s.amount(g)), el = $('fr-' + g); if (!el) continue; set('fr-' + g, n); el.parentElement.classList.toggle('bad', use[g] > 0 && n < use[g] * 0.5); }
-    const ready = s.troops.filter((t) => t.train >= 100 && t.state !== 'patrol').length, rec = s.troops.filter((t) => t.train < 100).length;
+    const ready = s.shippable().length, rec = s.troops.filter((t) => t.train < 100).length;
     set('fr-ready', `${ready}/${rec}`);
     set('fw-title', `DAY ${s.time.cday || 1}`); $('fw-fill').style.width = (s.wt / C.WEEK * 100) + '%'; $('fw-insp').style.left = (C.INSPECT_AT * 100) + '%';
     set('fw-rank', `${ORD[s.rank] || ''} OF ${s.rivals.length + 1} · ALLOCATION IN ${dur(C.WEEK - s.wt).toUpperCase()}`);
@@ -211,7 +211,7 @@ export function makeHud(o) {
       const ready = s.troops.filter((x) => x.train >= 100 && x.state !== 'patrol').length, rec = s.troops.filter((x) => x.train < 100), od = s.orders[0];
       return t(`READY ${ready} · IN TRAINING ${rec.length}`, row('Training places', s.b.filter((b) => b.done && B[b.type].train).reduce((a, b) => a + s.cap(b, 'slots'), 0), '') + row('Average progress', rec.length ? Math.round(rec.reduce((a, x) => a + x.train, 0) / rec.length) + '%' : '—', '') + (od ? row('Deployment order', `${od.sent} of ${od.n}, by day ${calDay(od.due)}`, od.sent < od.n && od.due - s.time.day <= 1 ? 'down' : '') : ''), 'At 100 points a recruit is a trooper. Transports leave the pad at 16:00.');
     }
-    if (k === 'week') return t(`DAY ${s.time.cday || 1} · ${ORD[s.rank] || ''} OF ${s.rivals.length + 1}`, row('Allocation at this rank', `~${fmt(C.ALLOC.base * C.ALLOC.mult[s.rank])} SUP`, '') + row('Inspection', s.inspected ? 'done today' : 'later today', '') + row('Charter', C.STAGES[s.stage || 0].name, ''), 'Tap for the budget: the allocation by rank, and what the base makes and loses.');
+    if (k === 'week') return t(`DAY ${s.time.cday || 1} · ${ORD[s.rank] || ''} OF ${s.rivals.length + 1}`, row('Allocation at this rank', `~${fmt(Math.round(C.ALLOC.base * C.ALLOC.mult[s.rank] * (1 + (C.STAGES[s.stage || 0].alloc || 0))))} SUP`, '') + row('Inspection', s.inspected ? 'done today' : 'later today', '') + row('Charter', C.STAGES[s.stage || 0].name, ''), 'Tap for the budget: the allocation by rank, and what the base makes and loses.');
     return '';
   }
 

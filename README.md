@@ -1,6 +1,6 @@
 # Orbital Fury: Galactic Command
 
-**Prototype 0.98.2.** One war, run from four posts, in one game.
+**Prototype 0.98.3.** One war, run from four posts, in one game.
 
 You found a command (a name, a livery: emblem and colours) and hold the centre of the galaxy against three enemies. Everything in
 the war is yours to run, and each part changes the others:
@@ -21,6 +21,28 @@ game into your user folder (no admin needed) and puts **Galactic Command** on th
 double-click **PLAY.bat** in the unzipped folder to play without installing. Either opens the game full screen in its own
 Microsoft Edge window, served from your own computer only (nothing goes online); closing the window stops it. Touch screens
 work: tap, drag and pinch. `INSTALL.bat -Remove` takes it away again.
+
+## What's new in 0.98.3: the second round of fixes
+
+What the first round's hunt left for later. Next comes the new campaign (docs/CAMPAIGN.md): players want the Empire at War
+idea, not the campaign as it is, so it is rebuilt in real time, with a playable space battle.
+
+- **FOB Commander's turrets fire on ammunition.** A turret with none no longer fires in a wave; one that fires spends its
+  stock (15 rounds is about 75 seconds of fire) and the trucks bring more. The base says when one runs dry. With no power
+  a turret still runs at 30% on its own cells.
+- **The Offices count who really ships.** TRANSPORT, READY TO SHIP and the HUD's READY count the troopers the next
+  transport takes: trained and idle, not on guard, wounded or crewing, and not the Patrol Office's reserve (they showed 23
+  when 16 would go). Transports leave once a watch, and the Offices give the clock times (00:40, 04:40, 08:40...), where
+  they said 16:00.
+- **The base's figures.** The DAY tooltip's allocation counts the charter's share; water and morale no longer run on a
+  stale power cut; troopers shipped or sent on patrol in a wave come off the wall (they kept firing, and being shot).
+- **The station.** A freighter nobody can unload (no Cargo Store, or Supply at nothing) gives up the berth after two
+  minutes and says why, where it held it for good. A matter of people comes first on the desk, ahead of requests, so it
+  is never hidden behind one; "+N MORE ON THE DESK" says what is waiting.
+- **The ground.** A base's garrison on a fortress assault holds the landing zone (it did nothing: there was no site for
+  it); the Enemy setting kicks in from the next mission, as it says, not the one after; a campaign fight's armoury no
+  longer shows a bar to the next rank by missions, which the war does not use.
+- **The README** said a fence on a foundation gets no bonus; it does, as the code and its test always had it.
 
 ## What's new in 0.98.2: a round of fixes
 
@@ -102,7 +124,7 @@ rules; these are the places where the joins worked against the player.
 
 ## What's new in 0.96: walls, finished
 
-- **On a foundation a wall stands taller and stronger.** Any wall but a fence, laid along a finished foundation, rises
+- **On a foundation a wall stands taller and stronger.** Any wall, a fence too, laid along a finished foundation, rises
   about a third higher and thicker and counts 1.4 times as strong when the base's defence is scored.
 - **A walkway along its inside**: a steel deck a little under the top, so a trooper on it looks over, with a yellow rail and
   legs down to the foundation.

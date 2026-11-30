@@ -26,7 +26,7 @@ with sync_playwright() as pw:
       const slab = !!s.lay(x0 - 1, z1 - 1, x1 + 1, z1 + 1, 'ops', 0, true);
       const ring = [line(x0, z0, x1, z0, 'cwall'), line(x1, z0, x1, z1, 'cwall'), line(x1, z1, x0, z1, 'cwall'), line(x0, z1, x0, z0, 'cwall')].every(x => x === true);
       s.recalc(); let tur = 0;
-      for (const x of [dx - 4, dx + 4]) { const b = s.mountAt('turret', x, z1) ? s.place('turret', x, z1, 0, true) : null; if (b) { b.done = true; b.prog = 1; tur++; } }
+      for (const x of [dx - 4, dx + 4]) { const b = s.mountAt('turret', x, z1) ? s.place('turret', x, z1, 0, true) : null; if (b) { b.done = true; b.prog = 1; b.stock.ammo = 15; tur++; } }     // (GC 0.98.3: stocked, as the trucks would: a dry turret does not fire)
       for (const t of s.troops) { t.train = 100; t.hurt = 0; }
       const ss = !!s.lay(dx + 2, dz + 3, dx + 5, dz + 6, 'ops', 0, true), sg = s.place('shield', dx + 2, dz + 3, 0, true); if (sg) { sg.done = true; sg.prog = 1; } const w0 = s.work.bind(s); s.work = b => b.type === 'shield' ? 1 : w0(b);     // (GC 0.98) a Shield Generator
       v.target.set(v.wx(dx), 0, v.wx(z1 + 3)); v.zoomT = 12;

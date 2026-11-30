@@ -12,8 +12,11 @@ export function setupDefenders(m) {
   m.defenders = null;
   const S = C.infantry, rng = new RNG((m.seed ^ 0x3d1f2a77) >>> 0);       // (a stream of its own: the rest of the map is the same)
   const o = m.objectives.find((q) => SITE[q.type]);
-  if (!o || m.noDefenders || rng.next() >= S.defendChance) return;
-  const p = SITE[o.type](o), st = infantryStats(m.kit), n = Math.min(S.defendN, st.max);
+  let p, type;
+  if (o) { if (m.noDefenders || rng.next() >= S.defendChance) return; p = SITE[o.type](o); type = o.type; }
+  else if (S.garrisonLz && !m.noDefenders && m.lz) { p = { x: m.lz.x, y: m.lz.y }; type = 'lz'; }     // (GC 0.98.3) a base's garrison on an assault with no site to hold (a fortress): it holds the landing zone (it did nothing)
+  else return;
+  const st = infantryStats(m.kit), n = Math.min(S.defendN, st.max);
   const sq = m.infantry.squads[0];
   for (const role of rollRoles(m, n, st)) {
     let x = p.x + rng.range(-10, 10), y = p.y + rng.range(-10, 10);
@@ -22,5 +25,5 @@ export function setupDefenders(m) {
   }
   setSquadOrder(m, sq, 'protect', p.x, p.y);
   sq.n = n;
-  m.defenders = { type: o.type, x: p.x, y: p.y, n };
+  m.defenders = { type, x: p.x, y: p.y, n };
 }

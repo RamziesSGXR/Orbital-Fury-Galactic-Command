@@ -1609,6 +1609,7 @@ export default {
   'job.cannon': 'destroy the orbital defence cannon shooting at your ship',
   'job.dome': 'bring down a shield dome and the warp-ship bases under it',
   'place.oil': 'the oil pump',
+  'place.lz': 'the landing zone',     // (GC 0.98.3) a base's garrison on a fortress assault
   'place.cannon': 'the defence cannon',
   'place.dome': 'the shield dome',
   'c.obj.oil': 'Objective: an oil pump. Hold it while it fills; dropships will come for each tank.',

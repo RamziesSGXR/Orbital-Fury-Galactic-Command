@@ -92,6 +92,14 @@ if (which === 'all' || which === 'base') {
         console.log('DROPS', JSON.stringify({ drops: w.drops.length, turned: sim.lastRaid.turned, absorbed: sim.lastRaid.absorbed, shelled: sim.lastRaid.shelled, out: sim.lastRaid.out }));
       }
       sim.foeK = keep; }
+    // (GC 0.98.3) a turret fires on its ammunition: two at the goal of a wave, one dry, one stocked; the dry one never fires
+    { sim.raid = { k: 'raiders', size: 3, week: sim.week, wt: sim.wt, dir: 2 }; sim.raidStep(); const w = sim.wave;
+      if (w) { const g = w.goal, mk = (id, ammo) => ({ id, type: 'turret', x: g[0], z: g[1], w: 1, d: 1, done: true, prog: 1, cond: 100, crew: 9, stock: { ammo } }), dry = mk(1e6 + 1, 0), wet = mk(1e6 + 2, 15); sim.b.push(dry, wet);
+        let t = 0, dryShots = 0, wetShots = 0; while (sim.wave && t < 400) { sim.waveStep(0.05); t += 0.05; for (const s of w.shots || []) { if (s.src === 'b' + dry.id) dryShots++; if (s.src === 'b' + wet.id) wetShots++; } w.shots = []; }
+        sim.b = sim.b.filter(b => b !== dry && b !== wet);
+        if (dryShots) bad.push('base: a turret with no ammunition fired');
+        if (wetShots && !(wet.stock.ammo < 15)) bad.push('base: a turret fired and spent no ammunition');
+        console.log('TURRETS', JSON.stringify({ dryShots, wetShots, left: +wet.stock.ammo.toFixed(1) })); } }
     const data = JSON.parse(JSON.stringify(sim.save())), s2 = new Sim({ state: data });
     if (s2.b.length !== sim.b.length || Math.abs(s2.supplies - sim.supplies) > 1e-6 || s2.troops.length !== sim.troops.length) bad.push('base: a loaded save is not the same base');
     if (!laid) bad.push('base: no foundation could be laid by the roads');
