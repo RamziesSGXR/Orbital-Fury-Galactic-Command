@@ -19,7 +19,7 @@ import { SpaceView, K } from '../space/view.js';
 import { SHIPS, CRAFT, WEAPONS, ABILITIES, BATTLE, FACTIONS } from '../space/config.js';
 import { livery } from '../core/livery.js';
 import { FleetSound } from '../space/sound.js';
-import { STATION_KEY, stationParts, standIn, stationDef, registerStation, PART_NAME } from '../space/station.js';
+import { STATION_KEY, FOUNDRY_STATION, stationParts, standIn, stationDef, registerStation, foundryStationDef, PART_NAME } from '../space/station.js';
 
 let app, ui, audio, canvas, view = null, b = null, args = null, hud = null, sound = null;
 let sel = new Set(), focusEnemy = null, tool = null, disc = null, groups = {}, held = new Set(), hudT = 0, tactical = false, overShown = false, overT = null, lastTap = { id: null, t: 0 };
@@ -328,14 +328,15 @@ function showOver() {
   const SHORTP = { engine: 'engines', turret: 'a gun', launcher: 'missile cells', tube: 'the torpedo tube', pd: 'point defence', hangar: 'a hangar', reactor: 'the reactor', shieldgen: 'the shield' };
   const hurt = b.ships.filter((s) => s.side === 'a' && !s.dead && s.hull < s.hullMax * 0.97).map((s) => { const dn = [...new Set((s.parts || []).filter((p) => !p.alive).map((p) => SHORTP[p.kind] || p.kind))]; return `the ${nameOf(s)} ${Math.round(s.hull / s.hullMax * 100)}%${dn.length ? ` (${dn.join(', ')} down)` : ''}`; }).join('; ');
   const well = [], stR = r.station, stS = b.ships.find((s) => s.cls === 'station');
-  const stLine = stR && stS ? (stR.destroyed ? `the ${nameOf(stS)} destroyed` : `the ${nameOf(stS)} ${Math.round(stR.hull * 100)}%${stR.lost.length ? `, ${stR.lost.length} part${stR.lost.length > 1 ? 's' : ''} knocked out` : ''}`) : '';
-  if (stR && stS && !stR.destroyed && won) well.push('The station held.');
+  const stLine = stR && stS ? (stR.destroyed ? `the ${nameOf(stS)} ${stS.side === 'a' ? 'lost' : 'destroyed'}` : `the ${nameOf(stS)} ${Math.round(stR.hull * 100)}%${stR.lost.length ? `, ${stR.lost.length} part${stR.lost.length > 1 ? 's' : ''} knocked out` : ''}`) : '';
+  if (stR && stS && stS.side === 'a' && !stR.destroyed && won) well.push('The station held.');
+  if (stR && stS && stS.side === 'b' && stR.destroyed) well.push('Their station broken.');
   if (dbf.crippledKills) well.push(`You crippled ${dbf.crippledKills} ship${dbf.crippledKills > 1 ? 's' : ''} before killing ${dbf.crippledKills > 1 ? 'them' : 'it'}.`);
   if (dbf.partsOut) well.push(`${dbf.partsOut} of their parts knocked out.`);
   if (won && !r.a.lost.length) well.push('Not a ship lost.');
   const line = won ? 'The enemy fleet is gone. The news will call it decisive, which for once it was.' : r.winner === 'b' ? (fled ? 'The fleet jumped out. The news will call it a repositioning.' : 'The fleet is lost. The news will call it a sacrifice, which is a word for it.') : 'Neither side could finish it.';
   $('modal').innerHTML = `<div class="plate mbox sp-end"><h2>${title}</h2><p>${esc(line)}</p><p class="dim">${esc(args.title || 'The battle')} · ${Math.floor(r.t / 60)} min ${Math.floor(r.t % 60)} s.</p>
-    <table class="sp-res"><tr><td>YOU LOST</td><td>${esc(lost('a'))}</td></tr><tr><td>THEY LOST</td><td>${esc(lost('b'))}</td></tr>${hurt ? `<tr><td>HURT</td><td>${esc(hurt)}</td></tr>` : ''}${stLine ? `<tr><td>THE STATION</td><td>${esc(stLine)}</td></tr>` : ''}</table>
+    <table class="sp-res"><tr><td>YOU LOST</td><td>${esc(lost('a'))}</td></tr><tr><td>THEY LOST</td><td>${esc(lost('b'))}</td></tr>${hurt ? `<tr><td>HURT</td><td>${esc(hurt)}</td></tr>` : ''}${stLine ? `<tr><td>${stS.side === 'a' ? 'THE STATION' : 'THEIR STATION'}</td><td>${esc(stLine)}</td></tr>` : ''}</table>
     ${well.length ? `<p class="sp-well">${well.map(esc).join(' ')}</p>` : ''}
     <div class="row">${args.campaign ? '<button class="plate btn go" data-x="map">BACK TO THE MAP</button>' : '<button class="plate btn go" data-x="again">FIGHT AGAIN</button><button class="plate btn" data-x="menu">MAIN MENU</button>'}</div></div>`;
   $('modal').hidden = false;
@@ -360,18 +361,21 @@ async function start(a) {
     stDef = stationDef(parts, { level: a.station.level || 3, name: a.station.name || 'Station' }); registerStation(stDef);
     sideA = { ...a.a, ships: [...a.a.ships, STATION_KEY] };
   }
-  b = new Sim.Battle({ seed: a.seed || 1, a: sideA, b: a.b, ai: { a: false, b: true } });
+  // (GC 0.99.6) over a Foundry station (we attack it): its own model, its hull by its level, behind their line
+  let sideB = a.b;
+  if (a.station && a.station.side === 'b') { registerStation(foundryStationDef(a.station.level || 3, a.station.name || 'Foundry Station'), FOUNDRY_STATION); sideB = { ...a.b, ships: [...a.b.ships, FOUNDRY_STATION] }; }
+  b = new Sim.Battle({ seed: a.seed || 1, a: sideA, b: sideB, ai: { a: false, b: true } });
   if (stDef) { const st = b.ships.find((s) => s.cls === 'station'); if (st) for (const i of stDef.faults) { st.parts[i].alive = false; st.parts[i].hp = 0; } }     // (its dark parts do not work)
   // names: ours from the list, theirs a designation; the battle is named for the world
   names = new Map(); let ni = (a.seed || 1) % FED_NAMES.length;
   for (const s of b.ships) if (s.cls !== 'station') names.set(s.id, s.side === 'a' ? FED_NAMES[ni++ % FED_NAMES.length] : `${SHIPS[s.key].name} ${1 + ((s.id * 7 + (a.seed || 1)) % 9)}-${10 + ((s.id * 37 + (a.seed || 1) * 3) % 89)}`);
-  for (const s of b.ships) if (s.cls === 'station') names.set(s.id, (a.station && a.station.name) || 'Station');
+  for (const s of b.ships) if (s.cls === 'station') names.set(s.id, (a.station && a.station.name) || (s.side === 'a' ? 'Station' : 'Foundry Station'));
   a.title = a.title && a.title !== 'FLEET BATTLE' ? a.title : `BATTLE AT ${WORLD_NAMES[(a.seed || 1) % WORLD_NAMES.length].toUpperCase()}`;
   v0 = { a: Math.max(1, valueOf('a')), b: Math.max(1, valueOf('b')) };
   own = ownColour(); view.setColours(own, FOE_COL[a.b.faction] || '#ff6a4d'); hud.style.setProperty('--sp-own', own); hud.style.setProperty('--sp-foe', FOE_COL[a.b.faction] || '#ff6a4d');
   // (GC 0.99.3) our hulls in your livery: its trim colour on the bands, its accent on the emblem, your glow on the running lights
   { let L = null; try { L = livery().colours; } catch { /* no livery yet */ } view.setLivery({ sp_fed_livery: (L && L.secondary) || '#7fe9e0', sp_fed_livery_accent: (L && L.accent) || '#e8eef0', sp_fed_glow: own }); }
-  await view.loadModels([...sideA.ships, ...a.b.ships].map((k) => (typeof k === 'string' ? k : k.key)).concat(Object.keys(CRAFT)));
+  await view.loadModels([...sideA.ships, ...sideB.ships].map((k) => (typeof k === 'string' ? k : k.key)).concat(Object.keys(CRAFT)));
   view.setBattle(b, { own: 'a', seed: a.seed || 1, world: a.world || null, orbit: a.orbit || null }); view.sel = sel;
   for (const m of marks.values()) m.remove(); marks.clear();
   $('th-where').textContent = a.title;

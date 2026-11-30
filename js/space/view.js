@@ -166,8 +166,8 @@ export class SpaceView {
     const want = [...new Set(keys)];
     if (!this.parts) this.parts = (await modelJSON('assets/models/sp_parts.json')) || {};
     await Promise.all(want.map(async (k) => {
-      if (this.geos.has(k) && !(SHIPS[k] && SHIPS[k].station)) return;
-      const D0 = SHIPS[k]; if (D0 && D0.station) { await new Promise((res) => { loadHulls(res); setTimeout(res, 2500); }); return; }     // (a station: the station game's own parts, its hulls)
+      if (this.geos.has(k) && !(SHIPS[k] && SHIPS[k].station && SHIPS[k].layout)) return;
+      const D0 = SHIPS[k]; if (D0 && D0.station && D0.layout) { await new Promise((res) => { loadHulls(res); setTimeout(res, 2500); }); return; }     // (a station: the station game's own parts, its hulls)
       const d = await modelJSON(`assets/models/sp_${k}.json`), D = SHIPS[k] || CRAFT[k];
       this.geos.set(k, d ? shipGeo(d, this.remap) : D ? standIn(D.L, D.W || D.L * 0.5, D.H || D.L * 0.25) : standIn(10, 5, 3));
     }));
@@ -219,7 +219,7 @@ export class SpaceView {
   _centre(list) { const c = new THREE.Vector3(); if (!list.length) return c; for (const s of list) c.add(TMP.set(s.pos[0], s.pos[1], s.pos[2])); return c.multiplyScalar(K / list.length); }
   _shipObj(s) {
     let v = this.ships.get(s.id); if (v) return v;
-    if (SHIPS[s.key] && SHIPS[s.key].station) return this._stationObj(s);
+    if (SHIPS[s.key] && SHIPS[s.key].station && SHIPS[s.key].layout) return this._stationObj(s);     // (ours: from the station game's parts; the Foundry's has a model)
     const D = SHIPS[s.key], g = new THREE.Group(), mat = hullMaterial(this.env), tmat = hullMaterial(this.env, mat);     // its own: its damage is drawn on it (the turrets share it)
     const hull = new THREE.Mesh(this.geos.get(s.key) || standIn(D.L, D.W, D.H), mat); hull.scale.setScalar(K); g.add(hull);
     // turrets on the parts that carry them, turned to aim each frame
@@ -628,7 +628,7 @@ export class SpaceView {
       const spd = Math.hypot(s.vel[0], s.vel[1], s.vel[2]), dts = b.t - v.pt;
       if (dts > 0.02) {     // (measured over the battle's own steps: a frame between two steps sees no change)
         const ax = (s.vel[0] - v.pv.x) / dts, ay = (s.vel[1] - v.pv.y) / dts, az = (s.vel[2] - v.pv.z) / dts;
-        v.along = (ax * s.fwd[0] + ay * s.fwd[1] + az * s.fwd[2]) / D.accel; const dec = spd > 1 ? -(ax * s.vel[0] + ay * s.vel[1] + az * s.vel[2]) / spd / D.accel : 0;
+        v.along = (ax * s.fwd[0] + ay * s.fwd[1] + az * s.fwd[2]) / Math.max(1e-6, D.accel); const dec = spd > 1 ? -(ax * s.vel[0] + ay * s.vel[1] + az * s.vel[2]) / spd / Math.max(1e-6, D.accel) : 0;     // (a station: no accel)
         v.brake = !!(s.order && s.order.k === 'move') && spd > D.speed * 0.25 && dec > 0.1 && !(s.parts || []).some((p) => p.kind === 'engine' && !p.alive);
       }
       if (ft > 0) {
@@ -649,7 +649,7 @@ export class SpaceView {
       if (s.jump != null && s.side === this.own) v.thr += (1 - v.thr) * Math.min(1, real * 3);     // pulling back: burning hard while the jump drives spin up
       // (GC 0.99.4) the arrival: every ship comes in flipped on a hard burn, its drive pointed at the enemy, slowing into its place,
       // and swings round to face it in the last second and a half (drawn only: the battle has not begun)
-      if (A) {
+      if (A && D.speed) {     // (a station does not arrive: it is there)
         const left = Math.max(0, A.T - A.t), off = 0.5 * (2 * ARRIVE_M / (A.T * A.T)) * left * left;
         v.g.position.addScaledVector(TMP.set(s.fwd[0], s.fwd[1], s.fwd[2]), -off * K);
         const e = Math.max(0, Math.min(1, (A.T - 0.3 - A.t) / 1.4)), q = e * e * (3 - 2 * e);
@@ -666,7 +666,7 @@ export class SpaceView {
       v.mat.userData.flick.value = v.flick;
       for (const h of v.holes) h.heat = Math.max(0, h.heat - ft / 8);
       // engines: brighter the faster it goes, out when the engine part is down
-      const sp = Math.hypot(s.vel[0], s.vel[1], s.vel[2]) / D.speed; let ei = 0;
+      const sp = Math.hypot(s.vel[0], s.vel[1], s.vel[2]) / Math.max(1, D.speed); let ei = 0;
       const fl = Math.max(Math.min(1, sp) * 0.45, v.thr), back = TMP5.set(0, 0, -1).applyQuaternion(v.g.quaternion), pc = D.faction === 'foundry' ? CRAFT_FOE : CRAFT_OWN;
       D.parts.forEach((p, i) => { if (p.kind !== 'engine') return; const e = v.engines[ei++]; if (!e) return; const on = !s.parts || !s.parts[i] || s.parts[i].alive !== false; e.visible = on;
         e.material.opacity = 0.25 + 0.6 * fl; e.scale.setScalar(D.W * K * (0.35 + 0.55 * fl));
