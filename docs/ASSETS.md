@@ -40,9 +40,9 @@ to Ramzies.
    stencils, windows a person could stand behind; emission only where there is light. The Federation in realistic
    greys with your livery as bands, names and emblem only; the Foundry in red iron, black slab and furnace orange.
 
-**Where today's space models stand (30 November 2026):** the Federation's ships fail 2 and 7 (naval hulls with a deck
-that is up, near-black with cyan; the remodel as thrust towers is next, renders first); the fighter and bomber fail 5
-(wings and tail fins; to be remade as lifting bodies with thrusters, as they now fly the ground strikes too); the Foundry
+**Where today's space models stand (30 November 2026):** the Federation's ships pass, rebuilt as "keel and frame" from
+Ramzies' picks D and E on their redesign board (tools/blender/space_fed.py; renders to Ramzies first); the fighter and
+bomber fail 5 (wings and tail fins; to be remade as lifting bodies with thrusters, as they now fly the ground strikes too); the Foundry
 in direction E passes, except the Drone Tender's launch tubes, whose grid of lights reads as windows (2); the station is
 to be checked against 6.
 
@@ -53,9 +53,11 @@ language." A side's look is one look in every game: its ships, its stations, its
 its vehicles and its props are built from the same shapes, materials, palette and lights, so a side reads the same on
 the map, in orbit, on the ground and at the base.
 
-- **The Federation (you):** the Expanse's hardware with Cyberpunk 2077's people (call 14). Hulls and hardware as the
-  thrust towers: realistic greys, worn plate, darker seams, your livery as lit bands, numbers and emblem; on the ground
-  and in the base, full Cyberpunk 2077 where people live (neon, holo-adverts, corporate branding, chrome cyberware on the
+- **The Federation (you):** the Expanse's hardware with Cyberpunk 2077's people (call 14). Hulls and hardware as "keel and
+  frame" (Ramzies' D and E, 30 November 2026: "Number d and number e look best. Remember to keep in the expanse style
+  mechanics"): an armoured bow cap and a plated fore block banded by armour rings with the keel (gun or magazine) under it,
+  an open girder frame carrying tanks, reactor and radiators, the crew in round pale drums that do not spin; realistic
+  greys, worn plate, darker seams, your livery as lit bands, numbers and emblem; on the ground and in the base, full Cyberpunk 2077 where people live (neon, holo-adverts, corporate branding, chrome cyberware on the
   Vanguards). FOB Commander's buildings are "cyberpunk military prefab" (call 2).
 - **The Foundry:** direction E, "spine and blocks": exposed girder spines with red-iron and black slab blocks hung on
   them, the heaviest at the front, bare reactors, furnace-orange radiators and vents, amber lamps, rust only as
@@ -168,13 +170,13 @@ stand-ins) is not a model: it shows only until the model's file has loaded, or w
 | Model | Made by (tools/blender/) | Used by |
 |---|---|---|
 | `sp_fed_bomber` | space.py | space battle, ground fight (strikes), station (Striker Hangar) |
-| `sp_fed_carrier` | space.py | space battle, war map (small, the fleet's biggest ship) |
-| `sp_fed_corvette` | space.py | space battle, station (drydock), war map (small, the fleet's biggest ship) |
-| `sp_fed_cruiser` | space.py | space battle, menu (the war room, the war's line art), war map (small, the fleet's biggest ship) |
-| `sp_fed_destroyer` | space.py | space battle, menu (the war's line art), war map (small, the fleet's biggest ship) |
+| `sp_fed_carrier` | space.py (space_fed.py) | space battle, war map (small, the fleet's biggest ship) |
+| `sp_fed_corvette` | space.py (space_fed.py) | space battle, station (drydock), war map (small, the fleet's biggest ship) |
+| `sp_fed_cruiser` | space.py (space_fed.py) | space battle, menu (the war room, the war's line art), war map (small, the fleet's biggest ship) |
+| `sp_fed_destroyer` | space.py (space_fed.py) | space battle, menu (the war's line art), war map (small, the fleet's biggest ship) |
 | `sp_fed_fighter` | space.py | space battle, ground fight (strikes), station (Fighter Bay) |
-| `sp_fed_frigate` | space.py | space battle, station (drydock), menu (the war's line art), war map (small, the fleet's biggest ship) |
-| `sp_fed_transport` | space.py | space battle, war map (small, the fleet's biggest ship) |
+| `sp_fed_frigate` | space.py (space_fed.py) | space battle, station (drydock), menu (the war's line art), war map (small, the fleet's biggest ship) |
+| `sp_fed_transport` | space.py (space_fed.py) | space battle, war map (small, the fleet's biggest ship) |
 | `sp_fed_turret` | space.py | space battle |
 | `sp_fed_turret_light` | space.py | space battle |
 | `sp_foundry_artillery` | space.py | space battle |
