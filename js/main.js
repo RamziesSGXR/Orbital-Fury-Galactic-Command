@@ -591,7 +591,7 @@ function leaveTheatre(out = {}) {
 
 // (0.39) a line about the post played on its own, for its card on the main menu
 function soloNote(out) {
-  if (!solo || !mode || tutorial || solo === 'space') return;     // (GC 0.99) a battle keeps no post let r = out; try { if (r == null || r.level == null) r = mode.report ? mode.report() : {}; } catch { r = {}; }
+  if (!solo || !mode || tutorial || solo === 'space') return; /* (GC 0.99) a battle keeps no post */ let r = out; try { if (r == null || r.level == null) r = mode.report ? mode.report() : {}; } catch { r = {}; }
   const m = read(SOLO_META, {}) || {}; m[solo] = { name: $('th-where').textContent || '', home: soloHome || '', charter: r.charter || '', tier: r.tier || '', troops: r.troops || 0, profit: !!r.profit, at: Date.now() }; write(SOLO_META, m);
 }
 // ---------------------------------------------------------------- the frame every theatre shares
