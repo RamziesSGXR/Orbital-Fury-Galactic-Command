@@ -79,6 +79,7 @@ function sound(g, where) {
     if (t.members.length > VG.size || new Set(t.members.map((m) => m.letter)).size !== t.members.length) f1(`team ${t.n} has ${t.members.length} members, letters ${t.members.map((m) => m.letter)}`);
     for (const m of t.members) if (m.repair < 0 || m.due < 0 || m.xp < 0 || m.kills < 0) f1(`${m.name}: repair ${m.repair}, due ${m.due}, xp ${m.xp}, kills ${m.kills}`);
     if (t.fleet != null) { const f = g.F(t.fleet); if (!f || f.side !== 'fed') f1(`team ${t.n} is aboard fleet ${t.fleet}, which is ${f ? 'not ours' : 'gone'}`); }
+    else if (t.trip) { if (g.laneDays(t.trip.from, t.trip.to) == null || !(t.trip.t >= 0) || !(t.trip.days > 0)) f1(`team ${t.n} in its boat on a lane that is not there: ${JSON.stringify(t.trip)}`); }
     else if (!g.W(t.world)) f1(`team ${t.n} is nowhere`);
   }
   for (const b of g.battles) { if (!g.W(b.world)) f1('a battle at no world'); else if (b.kind === 'space' && (!g.shipsAt('fed', b.world).length || !g.shipsAt('foundry', b.world).length)) f1(`a battle at ${g.W(b.world).name} with a side that has no ships`); }
@@ -242,9 +243,10 @@ say({ check: 'wars', ...tally, medianDay: days.length ? Math.round(days.sort((a,
   const away = g.split(n.id, [0]); const there = g.neighbours(cap.id)[0]; g.move(away.id, there); g.move(n.id, there);
   for (let q = 0; q < 60 && g.F(n.id) && g.F(away.id); q++) { g.step(0.25); while (g.waiting()) g.resolveBattle(g.waiting().id); }
   const host = g.fleetsAt('fed', there)[0]; if (!host || t.fleet !== host.id) fault(`a team aboard a fleet that joined another at ${g.W(there).name} is aboard ${t.fleet}, not ${host && host.id}`);
-  // its fleet lost: the team gets back to the capital, and says so
-  g.drop(g.F(t.fleet)); if (t.fleet != null || t.world !== cap.id) fault(`a team whose fleet was lost is at ${t.world} aboard ${t.fleet}, not at the capital`);
-  if (!/back at/.test(g.log[g.log.length - 1].text)) fault('a team getting back from a lost fleet is not in the log');
+  // its fleet lost: the team stays on the ground of a world of ours there, or (piece 3) makes for one in its own boat, and says so
+  g.drop(g.F(t.fleet));
+  if (t.fleet != null || !(t.trip ? g.W(t.trip.goal).owner === 'fed' : t.world != null && g.W(t.world).owner === 'fed')) fault(`a team whose fleet was lost is at ${t.world} aboard ${t.fleet}, in its boat ${JSON.stringify(t.trip)}`);
+  if (t.trip && !/making for/.test(g.log[g.log.length - 1].text)) fault('a team getting back from a lost fleet is not in the log');
   // repair counts down, and is said when it is done
   t.members[2].repair = 1.2; for (let q = 0; q < 8; q++) g.step(0.25); if (t.members[2].repair !== 0) fault(`repair did not count down: ${t.members[2].repair}`);
   if (!g.log.some((l) => /out of repair/.test(l.text))) fault('a member out of repair is not in the log');
@@ -314,8 +316,59 @@ say({ check: 'wars', ...tally, medianDay: days.length ? Math.round(days.sort((a,
   if (!V.recruit(z.g, z.t.id, 5) || z.t.members.length !== 5 || z.t.members.map((m) => m.letter).join('') !== 'ABCDE') fault('a wiped team was not rebuilt from recruits');
   // a world of ours lost with a team waiting there: it gets out to the capital
   const y = over(2), cap = y.g.capitalOf('fed'), col = y.g.worlds.find((x) => x.owner === 'fed' && !x.capital);
-  y.t.fleet = null; y.t.world = col.id; y.g.take(col, 'foundry', 'landing'); if (y.t.world !== cap.id) fault('a team at a world that fell did not get out');
+  y.t.fleet = null; y.t.world = col.id; y.g.take(col, 'foundry', 'landing'); if (!y.t.trip || y.t.trip.goal === col.id || y.g.W(y.t.trip.goal).owner !== 'fed') fault('a team at a world that fell did not get out');
   say({ check: 'vanguards landing', addsStrength: +(withT.A - without.A).toFixed(1), resolved: { won: { down: rate('won', 'down'), gone: rate('won', 'gone') }, lost: { down: rate('lost', 'down'), gone: rate('lost', 'gone') } } });
+}
+
+// ---------------------------------------------------------------- (step 4, piece 3) the teams on the map: their own boat, boarding, helping, more teams
+{
+  const g = new War({ seed: 9 }), t = g.teams[0], cap = g.capitalOf('fed'), f1 = g.F(t.fleet);
+  const own = g.worlds.filter((w) => w.owner === 'fed' && !w.capital), col = own.sort((a, b) => g.routeDays(cap.id, a.id) - g.routeDays(cap.id, b.id))[0];
+  for (const f of g.fleets.filter((x) => x.side === 'foundry')) g.drop(f); g.ai.t = 1e9;     // (the Foundry kept out of it)
+  const run = (x, days) => { for (let q = 0; q < days * 4; q++) { x.step(0.25); while (x.waiting()) x.resolveBattle(x.waiting().id); } };
+  // aboard: off onto the ground of a world of ours, and back aboard
+  if (!V.disembark(g, t.id) || t.fleet != null || t.world !== cap.id) fault('a team did not go onto the ground at the capital');
+  if (!V.board(g, t.id, f1.id) || t.fleet !== f1.id) fault('a team on the ground did not board the fleet there');
+  // where it can be sent: a world of ours or a fleet of ours; not where it is; not an empty enemy world
+  const foe = g.worlds.find((w) => w.owner === 'foundry' && !g.fleetsAt('fed', w.id).length);
+  if (V.canSend(g, t, foe.id).ok || V.canSend(g, t, cap.id).ok || !V.canSend(g, t, col.id).ok) fault(`where a team can be sent: foe ${V.canSend(g, t, foe.id).ok}, here ${V.canSend(g, t, cap.id).ok}, a colony ${V.canSend(g, t, col.id).ok}`);
+  // its own boat: faster than its fleet would go; a save on the way goes on the same; on the ground at the colony; it helps there
+  const q = V.canSend(g, t, col.id), byFleet = g.routeDays(cap.id, col.id) / g.speedOf(f1);
+  if (!(q.days < byFleet)) fault(`the boat (${q.days} days) is not faster than the fleet (${byFleet})`);
+  V.send(g, t.id, col.id); if (t.fleet != null || !t.trip) fault('a team sent off is not in its boat');
+  run(g, q.days * 0.5); const h = War.load(JSON.stringify(g.save())); run(g, q.days * 0.5 + 0.5); run(h, q.days * 0.5 + 0.5);
+  if (JSON.stringify(g.teams) !== JSON.stringify(h.teams)) fault('a team in its boat went its own way after a save');
+  if (t.trip || t.world !== col.id || t.fleet != null) fault(`the team did not arrive on the ground at ${col.name}: ${JSON.stringify({ trip: t.trip, world: t.world })}`);
+  if (V.helpOf(g, col.id) !== VG.help.build || V.helpOf(g, cap.id) !== 1) fault('the team does not help where it waits (or helps elsewhere)');
+  g.credits.fed = 1e5; const sl = col.slots.indexOf(null); g.buildGround(col.id, sl, 'mine'); const d0 = g.day; while (col.gBuild && g.day - d0 < 20) run(g, 0.25);
+  const took = g.day - d0; if (!(took < 6 / VG.help.build + 0.4)) fault(`a mine with the team there took ${took.toFixed(2)} days (${(5 / VG.help.build).toFixed(2)} expected)`);
+  // the Foundry in an orbit on the way: the boat turns back
+  const far = g.worlds.find((w) => w.owner === 'fed' && w.id !== col.id && g.route(col.id, w.id) && g.route(col.id, w.id).length >= 2);
+  if (far) {
+    const r = g.route(col.id, far.id), mid = r[0];
+    g.mkFleet('foundry', mid, [{ key: 'foundry_frigate', hull: 1, troops: 0 }]);
+    const ok = V.send(g, t.id, far.id); run(g, 6);
+    if (!ok || t.world !== col.id || !g.log.some((l) => /turned back/.test(l.text))) fault(`a boat did not turn back from an orbit the Foundry holds (at ${t.world}, ${t.trip && t.trip.to})`);
+    for (const f of g.fleetsAt('foundry', mid)) g.drop(f);
+  }
+  // sent to the capital where its fleet rests: aboard it
+  V.send(g, t.id, cap.id); run(g, 5); if (t.fleet !== f1.id) fault(`sent to a fleet of ours resting at the capital, the team is not aboard (${t.fleet}, ${t.world})`);
+  // its fleet lost far from home: off in its own boat to the nearest world of ours
+  const enemy = g.worlds.find((w) => w.owner === 'foundry' && !w.capital); f1.at = enemy.id; f1.lane = null; f1.path = []; g.drop(f1);
+  if (!t.trip || g.W(t.trip.goal).owner !== 'fed' || !g.log.some((l) => /wrecks in their own boat, making for/.test(l.text))) fault(`a team whose fleet was lost did not set off home: ${JSON.stringify(t.trip)}`);
+  run(g, 8); if (t.trip || g.W(t.world).owner !== 'fed') fault('the team from the lost fleet did not get home');
+  // a world of ours lost with the team on the ground: off in its boat to the nearest world of ours
+  const lost = g.W(t.world).capital ? col : g.W(t.world); if (t.world !== lost.id) { V.send(g, t.id, lost.id); run(g, 6); }
+  g.take(lost, 'foundry', 'landing'); if (!t.trip && t.world === lost.id) fault('a team at a world that fell is still there');
+  // more teams: room for one with a bigger fleet; raised at the capital, five recruits on their way
+  const k = new War({ seed: 5 }), kc = k.capitalOf('fed'); k.credits.fed = 5000;
+  if (V.canRaiseTeam(k).ok) fault('a second team could be raised with a fleet of 10 points');
+  kc.station = 5; for (let i = 0; i < 2; i++) k.shipDone(kc, { key: 'fed_cruiser' });
+  const t2 = V.raiseNew(k);
+  if (!t2 || k.teams.length !== 2 || t2.world !== kc.id || t2.members.some((m) => m.due !== VG.recruit.days || V.rankOf(m).name !== 'Recruit') || k.credits.fed !== 5000 - VG.size * VG.recruit.cost) fault(`raising a second team: ${JSON.stringify(t2 && { world: t2.world, due: t2.members.map((m) => m.due) })}, credits ${k.credits.fed}`);
+  if (V.raiseNew(k)) fault('a third team was raised with room for two');
+  if (new Set(k.teams.flatMap((x) => x.members.map((m) => m.name))).size !== 10 || t2.name === k.teams[0].name) fault('the second team shares a name');
+  say({ check: 'vanguards on the map', boatDays: +q.days.toFixed(2), fleetDays: +byFleet.toFixed(2), mineWithTeam: +took.toFixed(2), teams: k.teams.map((x) => `${x.n} ${x.name}`) });
 }
 
 // ---------------------------------------------------------------- the fleet cap holds at the yard
