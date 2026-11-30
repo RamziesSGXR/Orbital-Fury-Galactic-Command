@@ -481,9 +481,9 @@ export default {
   'deb.mscore': 'MISSION SCORE (CREDITS EARNED)',
   'deb.sscore': 'OPERATION TOTAL',
   'deb.next': 'NEXT MISSION',
-  'gc.back': 'BACK TO THE WAR ROOM',
+  'gc.back': 'BACK TO THE MAP',     // (the war map's guide: the return)
   'gc.forWar': 'WHAT THIS BRINGS THE WAR',
-  'gc.why.victory': 'Objective done and the squad got out. The war room is waiting for the result.',
+  'gc.why.victory': 'Objective done and the squad got out. The map is waiting for the result.',
   'gc.why.complete': 'The main objective got done, but nobody made it out. It still counts as a win for the war.',
   'gc.why.defeat': 'The whole team was down before the main objective was done. The battle goes on without them.',
   'gc.why.timeout': 'Time ran out before the main objective was done. The battle goes on without them.',
