@@ -193,4 +193,20 @@ export const STATIONS = {
                      parts: [P('power', 1400, 0, 0, 0), P('artillery', 900, 0.82, 0, 0.5), P('artillery', 900, 0.82, 0, -0.5), P('turret', 700, 0.25, 0, 0.85), P('turret', 700, 0.25, 0, -0.85), P('turret', 700, 0, 0.95, 0), P('turret', 700, 0, -0.95, 0), P('turret', 700, -0.45, 0, 0.8),
                              P('pd', 220, 0.6, 0.55, 0.55), P('pd', 220, 0.6, -0.55, 0.55), P('pd', 220, -0.6, 0.55, -0.55), P('pd', 220, -0.6, -0.55, -0.55), P('hangar', 900, 0, 0.5, -0.4), P('hangar', 900, 0, -0.5, -0.4), P('dock', 700, -0.85, 0, 0), P('power', 1000, -0.3, 0, 0)],
                      wings: [['foundry_drone', 4]], cost: 4000, ability: 'swarm', station: true, role: 'A Foundry station: a fortress of slab and girder. It cannot move; it can be broken.' },
+  // (GC 0.99.7) the Talon's and the Molt's, in their ships' styles. Models first: not in the fight yet.
+  // The Talon's: an old empire's spire with three crescents round it, horns out; a shield crown on each (a strong shield: knock
+  // the crowns out), beam turrets and nodes all round, a raider bay, thrusters that hold it in place.
+  talon_station: { faction: 'talon', cls: 'station', name: 'Talon Spire', L: 196, W: 222, H: 222, speed: 0, accel: 0, turn: 0, hull: 16000, armour: { rating: 0.25, wear: 3000 }, shield: 9000,
+                   guns: [['beam', 4], ['beam', 5], ['beam', 6], ['beam', 7], ['beam', 8], ['beam', 9], ['pd', 10], ['pd', 11], ['pd', 12], ['pd', 13]],
+                   parts: [P('power', 1100, -0.07, 0, 0.11), P('shieldgen', 800, 0.1, 0, -0.06), P('shieldgen', 800, -0.47, -0.07, -0.06), P('shieldgen', 800, 0.06, 0.34, -0.06),
+                           P('turret', 600, 0.36, 0.4, -0.07), P('turret', 600, 0.36, -0.4, -0.16), P('turret', 600, 0.11, -0.53, -0.07), P('turret', 600, -0.67, -0.13, -0.16), P('turret', 600, -0.67, 0.13, -0.07), P('turret', 600, 0.11, 0.53, -0.16),
+                           P('pd', 200, 0.78, 0.45, -0.1), P('pd', 200, 0.78, -0.45, -0.1), P('pd', 200, -0.93, -0.42, -0.1), P('pd', 200, -0.93, 0.42, -0.1), P('hangar', 800, 0.07, 0, 0.26), P('power', 900, -0.07, 0, -0.39)],
+                   wings: [['talon_raider', 3]], cost: 3800, ability: null, station: true, role: 'A Talon spire: crescents round an old tower, behind a shield that takes a fleet to break.' },
+  // The Molt's: a hive grown from a great thorny heart, four twisted stalks round it like a crown, brood sacs at its base, spine
+  // launchers and spine clusters all over, siphons that hold it where it is, tendrils hanging below.
+  molt_station: { faction: 'molt', cls: 'station', name: 'Molt Hive', L: 135, W: 135, H: 230, speed: 0, accel: 0, turn: 0, hull: 30000, armour: { rating: 0, wear: 1 }, shield: 0,
+                  guns: [['spines', 1], ['spines', 2], ['spines', 3], ['spines', 4], ['spines', 5], ['spines', 6], ['spines', 7], ['pd', 8], ['pd', 9], ['pd', 10], ['pd', 11]],
+                  parts: [P('power', 1600, 0, 0, 0.11), P('launcher', 600, -0.57, 0.34, -0.04), P('launcher', 600, 0.35, 0.54, -0.09), P('launcher', 600, -0.36, -0.54, 0.01), P('launcher', 600, 0.64, -0.45, -0.04), P('launcher', 600, -0.1, 0.62, 0.36), P('launcher', 600, 0.14, -0.45, 0.36), P('launcher', 600, -0.2, 0.14, 0.76),
+                          P('pd', 200, -0.11, 0.61, 0.21), P('pd', 200, 0.67, 0.16, 0.21), P('pd', 200, 0.15, -0.5, 0.24), P('pd', 200, -0.55, -0.06, 0.24), P('hangar', 900, -0.41, 0.23, -0.51), P('hangar', 900, 0.42, 0.2, -0.49), P('hangar', 900, -0.02, -0.46, -0.52), P('power', 1100, 0, 0, -0.84)],
+                  wings: [['molt_tick', 6]], cost: 3600, ability: null, station: true, role: 'A Molt hive: a heart of thorns that breeds boarders. Nothing on it is armour; all of it is alive.' },
 };

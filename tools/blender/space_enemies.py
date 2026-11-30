@@ -397,8 +397,8 @@ def ml_spine(sh, base, d, length, r, back=V(0, 1, 0), bend=0.35, sides=5, rings=
 def ml_sac(sh, c, n, a, b, h, seed, glow=True, axis=None):
     """A sac half sunk in the hide: glowing (the bioluminescence inside, dark veins over it) or dark."""
     c, n = Vector(c), Vector(n).normalized(); axis = Vector(axis) if axis is not None else (n.cross(V(0, 0, 1)) if abs(n.z) < 0.9 else V(0, 1, 0))
-    e = ellipsoid(sh.sb, c + n * h * 0.05, a, b, h, ML['sac'] if glow else ML['chitin_hi'], axis=axis, up=n, nl=8, nr=10, disp=ml_disp(sh.s, seed, 0.1, 0.12))
-    if glow:
+    e = ellipsoid(sh.sb, c + n * h * 0.05, a, b, h, ML['sac'] if glow else ML['chitin_hi'], axis=axis, up=n, nl=7, nr=9, disp=ml_disp(sh.s, seed, 0.1, 0.12))
+    if glow and a > 8 * sh.s:
         rnd = random.Random(seed)
         for k in range(3):
             j = rnd.uniform(0, 10); line(sh.dt, [e.at(i, j + 0.4 * (i - 4) / 4, 0.12 * sh.s)[0] for i in range(1, 8)], 0.3 * sh.s, ML['flesh_d'])
@@ -524,7 +524,93 @@ def c_ml_tick():
     disc(sh.lt, V(0, 4.25, 0), V(0, 1, 0), 0.9, 8, ML['vent'])
     sh.done()
 
+# ================================================================ THE STATIONS (config.js STATIONS)
+def octagon(r, rz=None): rz = r if rz is None else rz; return [(r * math.cos(TAU * k / 8 + TAU / 16), rz * math.sin(TAU * k / 8 + TAU / 16)) for k in range(8)]
+def tl_arc(sh, C, d, e, R_, th, w, h, n, seed):
+    """A crescent round C, its back toward the station's middle, horns out along d; the concave edge the shield, the other a radiator."""
+    C, d, e = Vector(C), Vector(d), Vector(e); s = sh.s
+    pts = [C - d * R_ * math.cos(a) + e * R_ * math.sin(a) for a in frange(-th, th, n)]
+    T, U = frames(pts); mi = len(pts) // 2; conc_plus = U[mi].cross(T[mi]).dot(d) > 0
+    rad_j = (3, 4) if conc_plus else (0, 7); sh_j = 0 if conc_plus else 4; base = tl_faces(seed)
+    def cmat(i, j, t): return TL['rad'] if j in rad_j and 0.14 < t < 0.86 and i % 2 == 0 else base(i, j, t)
+    cr = tl_hull(sh, pts, lambda t: w * math.sin(math.pi * t) ** 0.75 + 0.05 * s, lambda t: h * math.sin(math.pi * t) ** 0.85 + 0.05 * s, seed, k=0.5, kz=0.75, matf=cmat)
+    m = len(cr.rings); tl_edge(sh, cr, sh_j, 2, m - 3)
+    for e_ in (0, m - 1): octa(sh.lt, cr.centres[e_] - cr.T[e_] * (1.0 if e_ == 0 else -1.0) * 1.2 * s, 2.0 * s, TL['beam'])
+    for f in (0.3, 0.7): tl_collar(sh, cr, int((m - 1) * f))
+    return cr
+def tl_station():
+    """The Talon's spire: an old empire's octagonal tower standing up through three crescents, horns out; a shield crown on each
+    crescent, beam turrets above and below them, point-defence nodes at their horns, a raider bay in the tower, thrusters that
+    hold it where it is (no drive: it goes nowhere)."""
+    sh = Ship('talon_station'); s = 1.0; sh.s = s; sd = 41
+    rf = lambda t: pw(t, [(0, 7), (0.08, 15), (0.5, 19), (0.92, 13), (1, 6)])
+    sp = Sweep(sh.sb, [V(0, 0, z) for z in frange(-72, 72, 13)], lambda i, t: octagon(rf(t)), lambda i, j, t: tl_faces(sd)(i, j, t) if j % 2 else TL['bronze_d'])
+    seams(sh.sb, sp.all_faces(), 0.28, -0.18, TL['seam']); tl_repairs(sh, sp, 10, sd + 1)
+    for zc in (-54, -27, 0, 27, 54):
+        r0 = rf((zc + 72) / 144.0)
+        Sweep(sh.sb, [V(0, 0, zc - 3.2), V(0, 0, zc - 1.5), V(0, 0, zc + 1.5), V(0, 0, zc + 3.2)], lambda i, t, r0=r0: octagon(r0 * (1.0 if i in (0, 3) else 1.28)),
+              lambda i, j, t: TL['bronze_hi'] if i == 1 else TL['bronze_d'], caps=(False, False))
+    nd = Sweep(sh.sb, [V(0, 0, z) for z in frange(72, 120, 8)], lambda i, t: octagon(pw(t, [(0, 6), (0.2, 4.5), (1, 0.05)])), tl_faces(sd + 2))
+    for j in (0, 2, 4, 6): tl_edge(sh, nd, j, 1, 6, r=0.35)
+    octa(sh.lt, V(0, 0, 121.5), 2.6, TL['beam'])
+    Sweep(sh.sb, [V(0, 0, z) for z in frange(-72, -98, 6)], lambda i, t: octagon(pw(t, [(0, 6), (1, 0.05)])), tl_faces(sd + 3))
+    for zc in (-62, 62):     # station-keeping thrusters, four a ring
+        for k in range(4):
+            a = TAU * k / 4; dd = V(math.cos(a), math.sin(a), 0); p = V(0, 0, zc) + dd * (rf((zc + 72) / 144.0) * 0.92)
+            nozzle(sh.dt, p, dd, 1.0, 1.6, 2.6, TL['bronze_d'], TL['bronze_hi'], TL['eng'], sides=8)
+    cres = []
+    for k in range(3):
+        f_ = TAU * k / 3; d = V(math.sin(f_), -math.cos(f_), 0); e = V(-d.y, d.x, 0)
+        cres.append(tl_arc(sh, d * (52 + 17), d, e, 52, 2.25, 17, 6.5, 23, sd + 10 * k))
+        tl_hull(sh, [d * 6, d * 15, d * 24], lambda t: 7.0, lambda t: 9.0, sd + 50 + k, seam=False)
+        tl_repairs(sh, cres[-1], 6, sd + 60 + k, (3, 19))
+    sh.put(0, V(0, 0, 25), V(0, 0, 1))
+    for k in range(3):
+        p, n = cres[k].at(cres[k].ring_at(0.5 + (0.12 if k else 0.0)), 2); tl_crown(sh, p, n, 6.0); sh.put(1 + k, p, V(0, 0, 1))
+    for k in range(3):
+        for q, (t, side) in enumerate(((0.28, 2), (0.72, 6))):
+            p, n = cres[k].at(cres[k].ring_at(t), side); tl_socket(sh, p, n, 4.6); sh.put(4 + k * 2 + q, p, axis_up(n))
+    for q, (k, t) in enumerate(((0, 0.1), (0, 0.9), (1, 0.9), (2, 0.1))):
+        p, n = cres[k].at(cres[k].ring_at(t), 2); tl_socket(sh, p, n, 1.9); sh.put(10 + q, p, axis_up(n))
+    i_ = sp.ring_at((40 + 72) / 144.0); p, n, al = sp.facet(i_, 7); tl_hangar(sh, p, n, al, 9, 6); sh.put(14, p, axis_up(n))
+    sh.put(15, V(0, 0, -30), V(0, 0, 1))
+    return finish(sh)
+def ml_station():
+    """The Molt's hive: a great thorny heart standing up, four twisted stalks round it like a crown, brood sacs at its base, spine
+    launchers and spine clusters all over, siphons round its base that hold it where it is, a second heart below, tendrils hanging."""
+    sh = Ship('molt_station'); s = 1.0; sh.s = s; rnd = random.Random(77)
+    heart = ml_strand(sh, along([V(0, 0, -92), V(3, 2, -30), V(-2, -1, 30), V(0, 0, 100)], frange(0, 1, 26)), lambda t: pw(t, [(0, 5), (0.12, 30), (0.45, 46), (0.8, 32), (1, 6)]), 1.0, 16, 4, 311)
+    bodies = [heart]
+    for k in range(4):
+        f_ = TAU * k / 4 + TAU / 8; dd = V(math.cos(f_), math.sin(f_), 0)
+        ctrl = [dd * 26 + V(0, 0, -34), dd * 58 + V(0, 0, -6), dd * 80 + V(0, 0, 34), dd * 86 + V(0, 0, 80), dd * 80 + V(0, 0, 112)]
+        bodies.append(ml_strand(sh, along(ctrl, frange(0, 1, 16)), lambda t: pw(t, [(0, 13), (0.4, 11), (0.85, 5), (1, 0.05)]), 1.0, 10, 3, 400 + k))
+    for k in range(40):
+        b = bodies[0] if k % 5 < 3 else bodies[1 + k % 4]; m = len(b.rings); n = len(b.rings[0])
+        p, nn, al = b.facet(rnd.randint(int(m * 0.12), int(m * 0.86)), rnd.randrange(n))
+        ml_spine(sh, p, nn, rnd.uniform(8, 34), rnd.uniform(1.8, 3.0), back=V(0, 0, -1), bend=0.4, seed=rnd.randint(1, 99999))
+    def place(b, t, ang): n = len(b.rings[0]); return b.at(b.ring_at(t), (ang / 360.0 * n) % n)
+    sh.put(0, V(0, 0, 10), V(0, 0, 1))
+    for q, (t, ang) in enumerate(((0.45, 0), (0.45, 90), (0.45, 270), (0.45, 180), (0.7, 45), (0.7, 225), (0.92, 0))):
+        p, nn = place(heart, t, ang); ml_pore(sh, p, nn, 5.0, 900 + q); sh.put(1 + q, p, axis_up(nn))
+    for q, ang in enumerate((45, 135, 225, 315)):
+        p, nn = place(heart, 0.62, ang); ml_flak(sh, p, nn, 3.4, 950 + q); sh.put(8 + q, p, axis_up(nn))
+    for q, ang in enumerate((0, 120, 240)):
+        p, nn = place(heart, 0.17, ang); ml_brood(sh, p, nn, 22, 970 + q, count=5); sh.put(12 + q, p, axis_up(nn))
+    base = V(0, 0, -100); ml_sac(sh, base, V(0, 0, -1), 22, 20, 18, 990, glow=True, axis=V(1, 0, 0)); sh.put(15, base, V(0, 0, -1))
+    for ang in (45, 135, 225, 315):
+        p, nn = place(heart, 0.07, ang); ml_siphon(sh, p + nn * 2.0, nn, 5.0)
+    for k in range(8):
+        a = TAU * k / 8 + rnd.uniform(-0.2, 0.2); dd = V(math.cos(a), math.sin(a), 0); b0 = base + dd * 14 - V(0, 0, 6); ln = rnd.uniform(40, 75)
+        pts = along([b0, b0 + dd * 6 + V(0, 0, -ln * 0.35), b0 + dd * rnd.uniform(4, 14) + V(rnd.uniform(-6, 6), rnd.uniform(-6, 6), -ln * 0.7), b0 + dd * rnd.uniform(0, 12) + V(rnd.uniform(-9, 9), rnd.uniform(-9, 9), -ln)], frange(0, 1, 10))
+        tube(sh.sb, pts, lambda t: 3.0 * (1 - t * 0.9), None, sides=6, matf=lambda i, j, t: ML['flesh'] if j % 6 else ML['flesh_d'])
+    lo = V(1e9, 1e9, 1e9); hi = V(-1e9, -1e9, -1e9)
+    for p in [q for b in bodies for ring in b.rings for q in ring] + [base - V(0, 0, 18)]:
+        for q in range(3): lo[q] = min(lo[q], p[q]); hi[q] = max(hi[q], p[q])
+    return finish(sh, core=(lo, hi))
+
 ENEMY_TURRETS = [('sp_talon_turret', t_tl_beam), ('sp_talon_pd', t_tl_pd)]
 ENEMY_CRAFTS = [('sp_talon_raider', c_tl_raider), ('sp_molt_tick', c_ml_tick)]
 ENEMY_SHIPS = [('talon_corvette', tl_corvette), ('talon_frigate', tl_frigate), ('talon_destroyer', tl_destroyer), ('talon_cruiser', tl_cruiser), ('talon_carrier', tl_carrier),
                ('molt_corvette', ml_corvette), ('molt_frigate', ml_frigate), ('molt_destroyer', ml_destroyer), ('molt_cruiser', ml_cruiser), ('molt_carrier', ml_carrier)]
+ENEMY_STATIONS = [('talon_station', tl_station), ('molt_station', ml_station)]

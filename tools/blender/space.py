@@ -1766,8 +1766,8 @@ def lineup(path):
     c = coll('LINEUP'); Rz = Matrix.Rotation(R(-90), 4, 'Z')
     cols = [['sp_fed_carrier', 'sp_fed_cruiser', 'sp_fed_destroyer', 'sp_fed_transport', 'sp_fed_frigate', 'sp_fed_corvette'],
             ['sp_foundry_station', 'sp_foundry_cruiser', 'sp_foundry_carrier', 'sp_foundry_destroyer', 'sp_foundry_frigate', 'sp_foundry_corvette'],
-            ['sp_talon_carrier', 'sp_talon_cruiser', 'sp_talon_destroyer', 'sp_talon_frigate', 'sp_talon_corvette'],     # (GC 0.99.7)
-            ['sp_molt_cruiser', 'sp_molt_carrier', 'sp_molt_destroyer', 'sp_molt_frigate', 'sp_molt_corvette']]
+            ['sp_talon_station', 'sp_talon_carrier', 'sp_talon_cruiser', 'sp_talon_destroyer', 'sp_talon_frigate', 'sp_talon_corvette'],     # (GC 0.99.7)
+            ['sp_molt_station', 'sp_molt_cruiser', 'sp_molt_carrier', 'sp_molt_destroyer', 'sp_molt_frigate', 'sp_molt_corvette']]
     x0s = [0.0, 420.0, 840.0, 1180.0]; pitch = 78.0; zlow = 0.0
     for ci, names in enumerate(cols):
         z = 0.0
@@ -1809,7 +1809,7 @@ want = lambda n: not ONLY or n in ONLY
 for name, fn in TURRETS + CRAFTS:
     fn(); BUILT[name] = {'coll': CUR}
     if want(name): REPORT[name] = sp_export(name, CUR)
-STATIONLIST = [('foundry_station', fd_station)]
+STATIONLIST = [('foundry_station', fd_station)] + ENEMY_STATIONS
 assert set(k for k, _ in STATIONLIST) == set(STATIONS), 'config.js STATIONS and space.py name different stations'
 for key, fn in SHIPLIST + STATIONLIST:
     name = 'sp_' + key
