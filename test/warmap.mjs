@@ -156,6 +156,29 @@ say({ check: 'wars', ...tally, medianDay: days.length ? Math.round(days.sort((a,
   say({ check: 'station', level: lv, oddsWith: +withS.toFixed(2), oddsWithout: +without.toFixed(2), afterLoss: h.W(w.id).station, shipsBefore: n0, shipsAfter: n1 });
 }
 
+// ---------------------------------------------------------------- (step 5) clearance: what it locks, research at labs, a forge taken, the Foundry's clock
+{
+  const g = new War({ seed: 21 }), cap = g.capitalOf('fed'); g.credits.fed = 20000;
+  if (g.clear.fed !== 1 || g.clear.foundry !== 1) fault(`a war starts at clearance ${g.clear.fed} and ${g.clear.foundry}`);
+  if (g.canQueue(cap.id, 'fed_destroyer').ok) fault('a destroyer can be built at clearance 1');
+  if (g.canRaise(cap.id).ok) fault(`the capital's station rises to ${cap.station + 1} at clearance 1`);
+  if (g.canBuild(cap.id, cap.slots.indexOf(null), 'defences').ok) fault('defences can be built at clearance 1');
+  if (g.canResearch().ok) fault('research starts with no lab');
+  cap.slots[cap.slots.indexOf(null)] = 'lab';
+  const q = g.canResearch(); if (!q.ok) fault(`research cannot start with a lab: ${q.why}`);
+  const c0 = g.credits.fed; g.startResearch(); if (Math.round(c0 - g.credits.fed) !== q.cost) fault('research did not cost what it said');
+  let d = 0; while (g.clear.fed < 2 && d < 40) { g.tick(0.05); d += 0.05; }
+  if (g.clear.fed !== 2 || Math.abs(d - q.days) > 1) fault(`clearance 2 came on day ${d.toFixed(1)} (${q.days} days were said)`);
+  if (!g.canQueue(cap.id, 'fed_destroyer').ok) fault(`a destroyer cannot be built at clearance 2: ${g.canQueue(cap.id, 'fed_destroyer').why}`);
+  const w2 = g.holds('fed').find((w) => !w.capital); w2.slots[0] = 'lab'; const two = g.labRate('fed');
+  if (!(two > 1 && two < 2)) fault(`two labs research at ${two} the speed of one`);
+  const forge = g.worlds.find((w) => w.key); if (!forge) fault('no forge on the map');
+  else { const before = g.clear.fed; g.take(forge, 'fed', 'landing'); if (g.clear.fed !== before + 1) fault('taking the forge did not raise our clearance'); g.take(forge, 'foundry', 'landing'); g.take(forge, 'fed', 'landing'); if (g.clear.fed !== before + 1) fault('a forge raised our clearance twice'); }
+  const h = new War({ seed: 21 }); while (h.day < 26) { h.tick(0.25); while (h.waiting()) h.resolveBattle(h.waiting().id); }
+  if (h.clear.foundry < 2) fault(`the Foundry is still at clearance ${h.clear.foundry} on day ${Math.round(h.day)}`);
+  say({ check: 'clearance', researchDays: +d.toFixed(1), twoLabs: two, afterForge: g.clear.fed, foundryDay26: h.clear.foundry });
+}
+
 // ---------------------------------------------------------------- the fleet cap holds at the yard
 {
   const g = new War({ seed: 8 }), cap = g.capitalOf('fed'); g.credits.fed = 1e6; cap.station = 5;

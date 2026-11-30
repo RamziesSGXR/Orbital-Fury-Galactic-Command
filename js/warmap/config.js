@@ -57,10 +57,26 @@ export const GROUND = {
   barracks: { name: 'Barracks', short: 'BKS', cost: 300, days: 4, garrison: 2, text: 'Trains troops. Transports are built and refilled where there is one.' },
   mine:     { name: 'Mine', short: 'MINE', cost: 400, days: 5, income: 15, text: 'Fifteen credits more a day.' },
   defences: { name: 'Defences', short: 'DEF', cost: 350, days: 4, garrison: 5, text: 'Turret batteries and bunkers: a stronger garrison.' },
-  factory:  { name: 'Vehicle factory', short: 'FAC', later: true, text: 'Later: vehicles for the ground.' },
-  lab:      { name: 'Research lab', short: 'LAB', later: true, text: 'Later: research raises your clearance.' },
+  factory:  { name: 'Vehicle factory', short: 'FAC', cost: 450, days: 6, garrison: 4, text: 'Vehicles for the ground: a stronger garrison.' },
+  lab:      { name: 'Research lab', short: 'LAB', cost: 500, days: 6, research: 1, text: 'Researches clearance (CLEARANCE, on the top strip).' },
 };
 export const GROUND_LIST = ['barracks', 'mine', 'defences', 'factory', 'lab'];
+
+// (step 5) CLEARANCE, as Empire at War's tech levels: 1 to 5 for each side. Ours is raised by research at labs (credits and
+// days; more labs faster, each adding less) and at once by taking a Foundry forge (a key world). Each level opens ship
+// classes, station levels, ground buildings and the ground fight's armoury. The Foundry climbs its own on its own clock.
+export const CLEARANCE = {
+  max: 5,
+  cost: [0, 0, 1000, 2000, 3500, 5000],        // credits to research level i
+  days: [0, 0, 20, 30, 45, 60],                // days to research level i at one lab
+  labs: [0, 1, 1.6, 2, 2.3],                   // the speed with 0, 1, 2, 3, 4 or more labs
+  ships: { corvette: 1, frigate: 1, transport: 1, destroyer: 2, cruiser: 3, carrier: 4 },
+  ground: { barracks: 1, mine: 1, lab: 1, defences: 2, factory: 3 },
+  stationOver: 1,                              // a station may rise to this many levels above your clearance
+  armoury: [0, 0, 2, 4, 6, 9],                 // the ground fight's armoury rank each level opens (its Vanguard gear)
+  foundry: { at: [0, 0, 25, 55, 90, 130], level: { easy: 1.25, normal: 1, hard: 0.75 } },     // the day the Foundry reaches each level
+  keys: { small: 1, medium: 2, large: 3 },     // Foundry forges on a map of each size
+};
 
 // troops: a company is this strong; transports carry them for us, the Foundry's heavy hulls carry dropships
 export const TROOPS = {

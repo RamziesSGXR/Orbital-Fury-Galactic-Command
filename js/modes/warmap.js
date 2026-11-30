@@ -13,12 +13,13 @@
 import { WarView } from '../warmap/view.js';
 import { War } from '../warmap/sim.js';
 import * as P from '../warmap/panels.js';
-import { TIME, SAVE_KEY, SIDE, TYPES, POSTS } from '../warmap/config.js';
+import { TIME, SAVE_KEY, SIDE, TYPES, POSTS, CLEARANCE } from '../warmap/config.js';
 import { livery } from '../core/livery.js';
 
 let app, ui, audio, canvas, view = null, g = null, hud = null;
 let sel = null, fleet = null, tool = null, pick = new Set(), slot = null, battleOpen = null, odds = null, overShown = false;
 let pending = null;     // a battle being fought in another game: { id, est }
+let clearOpen = false;     // (step 5) the clearance panel
 let hudT = 0, tickT = 0, tickN = 0, saveT = 0, sigL = '', sigW = '', now = 0, lastTap = { w: null, t: 0 }, seenBattles = new Set(), told = false;
 const $ = (id) => document.getElementById(id);
 const els = new Map();     // the marks over the board, one element a key
@@ -49,7 +50,9 @@ function buildHud() {
 function tip(t) { const el = $('wm-tip'); if (!el) return; el.textContent = t || ''; el.classList.toggle('hidden', !t); }
 
 // ---------------------------------------------------------------- choosing things
+function openClearance() { clearOpen = true; audio.click(); drawPanels(true); }
 function selectWorld(id, slide = true) {
+  clearOpen = false;
   if (id == null) { sel = null; slot = null; drawPanels(true); return; }
   if (sel !== id) slot = null; sel = id;
   const f = fleet != null ? g.F(fleet) : null; if (f && f.at !== id && !tool) { fleet = null; pick = new Set(); }
@@ -90,7 +93,8 @@ function drawPanels(force = false) {
   const lh = P.listHtml(g, sel); if (force || lh !== sigL) { sigL = lh; $('wm-list').innerHTML = lh; }
   const uiS = { fleet, tool, pick, slot };
   let wh = '';
-  if (sel != null) wh = P.worldHtml(g, sel, uiS);
+  if (clearOpen) wh = P.clearanceHtml(g);
+  else if (sel != null) wh = P.worldHtml(g, sel, uiS);
   else if (fleet != null && g.F(fleet)) wh = P.fleetHtml(g, fleet, uiS);
   if (force || wh !== sigW) { sigW = wh; $('wm-world').innerHTML = wh; $('wm-world').classList.toggle('hidden', !wh); }
   ui.stats(P.stats(g));
@@ -163,7 +167,7 @@ function onClick(e) {
   if (d.land != null) { const b = g.land(+d.land); if (b) { audio.click(); openBattle(b.id); } return; }
   if (d.act) return act(d.act, d, e);
   if (d.fleet != null && !e.target.closest('input,label')) return selectFleet(+d.fleet);
-  if (d.world != null) { const id = +d.world; selectWorld(id); swoop(id); }
+  if (d.world != null) { const id = +d.world; clearOpen = false; selectWorld(id); swoop(id); }
 }
 function act(a, d) {
   const f = fleet != null ? g.F(fleet) : null;
@@ -182,6 +186,9 @@ function act(a, d) {
     case 'ground': if (g.buildGround(sel, slot, d.kind)) { audio.coin(); slot = null; } else audio.deny(); return drawPanels(true);
     case 'unground': g.cancelGround(sel); audio.click(); return drawPanels(true);
     case 'post': return openPost(d.kind);
+    case 'research': if (g.startResearch()) audio.coin(); else audio.deny(); return drawPanels(true);
+    case 'unresearch': g.cancelResearch(); audio.click(); return drawPanels(true);
+    case 'close-clear': clearOpen = false; audio.click(); return drawPanels(true);
   }
 }
 
@@ -229,6 +236,8 @@ function onKey(e) {
   if (k === 'tab') { e.preventDefault(); const l = g.fleets.filter((f) => f.side === 'fed'); if (!l.length) return; const i = l.findIndex((f) => f.id === fleet); const n = l[(i + (e.shiftKey ? -1 : 1) + l.length) % l.length]; selectFleet(n.id); const p = view.fleetPos(g, n); view.focus(p.x, p.z, Math.max(view.zoom, 2)); return; }
   if (k === 'f' && sel != null) return swoop(sel);
   if (k === 'home') return view.home();
+  if (k === 'c') { clearOpen = !clearOpen; audio.click(); return drawPanels(true); }
+  if (clearOpen && k === 'r') return act('research', {});
   if (sel == null) return;
   if (k === 'o') return openPost('orbit');
   if (k === 'b') return openPost('base');
@@ -307,7 +316,8 @@ function fightGround(b, w) {
   // one purse (hub call 3): the ground fight's armoury spends the war's credits, and its kit is kept with the war
   const camp = app.camp; if (g.kit) camp.kit = g.kit; else g.kit = camp.kit; camp.wallet.bal = Math.floor(g.credits.fed);
   pending = { id: b.id, est, land: true }; store(); closeBattle();
-  app.door('ground', { system: { id: 9005, name: `LANDING AT ${w.name.toUpperCase()}` }, warmap: { side: atk ? 'atk' : 'def', faction: 'foundry', biome: GROUND_OF[w.type] || 'grass', place: w.name, seed: b.seed, level, support } });
+  const tier = CLEARANCE.armoury[g.clear.fed] || 0;     // (step 5) the armoury's gear opens with clearance
+  app.door('ground', { system: { id: 9005, name: `LANDING AT ${w.name.toUpperCase()}` }, warmap: { side: atk ? 'atk' : 'def', faction: 'foundry', biome: GROUND_OF[w.type] || 'grass', place: w.name, seed: b.seed, level, support, tier } });
 }
 // (step 3) the Foundry landing on a world with a base of ours: FOB Commander's wave (docs/vision/fob-commander.md section 6):
 // the base opens with the wave coming from a side after a short countdown, its size the landing's; HELD throws the landing
@@ -329,7 +339,8 @@ function back(out) {
     if (w.owner === 'fed') {
       if (out.credits != null && Number.isFinite(out.credits)) g.credits.fed = out.credits;     // one purse: what the post spent, upkeep and wages too, even past nothing
       // the map's ground slots are what stands on the base's sites now (one thing, both ways; a slot being built on the map keeps its place)
-      if (p.post === 'base' && Array.isArray(out.slots)) { const keep = w.gBuild ? w.gBuild.slot : -1, list = out.slots.filter(Boolean); w.slots = w.slots.map((_, i) => (i === keep ? null : list.length ? list.shift() : null)); }
+      // (a lab stays where it is: the base has no lab building yet)
+      if (p.post === 'base' && Array.isArray(out.slots)) { const keep = w.gBuild ? w.gBuild.slot : -1, list = out.slots.filter(Boolean); w.slots = w.slots.map((k, i) => (k === 'lab' ? 'lab' : i === keep ? null : list.length ? list.shift() : null)); }
       if (p.post === 'base') { w.post.base = { level: out.level || 1, charter: out.charter || '', def: out.def || 0, troops: out.troops || 0, day: g.day }; if (!p.wave) ui.message(`FORT ${w.name.toUpperCase()}: DEFENCE ${Math.round(out.def || 0)}`, 3600); }
       else { if (w.sBuild) g.cancelStation(w.id); w.station = Math.max(1, out.level || 1); w.post.orbit = { level: w.station, tier: out.tier || '', day: g.day }; ui.message(`${w.name.toUpperCase()} STATION: ${String(out.tier || '').toUpperCase()}`, 3600); }
     }
@@ -354,7 +365,8 @@ function back(out) {
 
 const mode = {
   off: true,
-  init(a, frame) { app = a; ui = frame; audio = a.audio; canvas = $('v-warmap'); buildHud(); view = new WarView(canvas); bindInput(); },
+  init(a, frame) { app = a; ui = frame; audio = a.audio; canvas = $('v-warmap'); buildHud(); view = new WarView(canvas); bindInput();
+    $('th-stats').addEventListener('click', (e) => { if (mode.off) return; const el = e.target.closest('[data-act=clearance]'); if (el) openClearance(); }); },
   settings() {},
   enter(a) {
     mode.off = false; hud.classList.remove('hidden'); ui.speeds = TIME.speeds; $('th-stage').classList.add('wm');
