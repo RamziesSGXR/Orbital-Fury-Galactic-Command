@@ -1,0 +1,32 @@
+// (GC 0.99.7, the realism checklist 6: only what spins has gravity) The station's ring, drum and disc turn for gravity: only hab and
+// cargo modules and blisters may ride their rims (guns, docks, arrays and emitters go on the still spine); a part on a turning part's
+// spine port is on its axis and does not ride it; the Docking Ring stays still and takes docks on its rim; the fleet battle's stand-in
+// stations put nothing on a turning rim that may not ride it.     node test/station_spin.mjs
+import { Station } from '../js/orbit/sim.js';
+import { C } from '../js/orbit/config.js';
+import { standIn } from '../js/space/station.js';
+const faults = []; const fault = (m) => { faults.push(m); console.log('FAULT ' + m); };
+const st = new Station(7, 'sandbox');
+const add = (type, host, port) => {
+  const h = st.parts.get(host); if (!h || h.used.has(port) || !st.def(h).ports[port]) return 0;
+  const pl = st.placement(type, h, port, 0), p = st._make(type, h.id, port, 0, pl.pos, pl.quat); h.used.add(port); h.kids.push(p.id); p.state = 'active'; p.prog = 1; return p.id;
+};
+const c1 = add('core', 1, 1), lc = add('longcore', c1, 1), rg = add('ring', lc, 1), hb = add('hab', rg, 2), c3 = add('core', rg, 1), br = add('bigring', c3, 1);
+const R = st.parts.get(rg), why = (t, h, p) => st.joinWhy(t, st.parts.get(h), p);
+if (!C.joins.turn.includes('ring') || C.joins.turn.includes('bigring')) fault('the ring should turn and the docking ring stay still');
+if (!/turns for gravity/.test(why('turret', rg, 3))) fault(`a turret on the ring's rim is allowed: "${why('turret', rg, 3)}"`);
+if (!/turns for gravity/.test(why('dockport', rg, 4))) fault(`a dock on the ring's rim is allowed: "${why('dockport', rg, 4)}"`);
+if (/turns for gravity/.test(why('hab', rg, 5))) fault('a hab module on the ring\'s rim is refused');
+if (!st.turning(st.parts.get(hb), 1) || !/turns for gravity/.test(why('turret', hb, 1))) fault('a turret on a hab riding the ring is allowed');
+if (st.turning(R, 1)) fault('a part on the ring\'s spine port is said to ride it');
+if (/turns for gravity/.test(why('dockport', br, 3))) fault('a dock on the (still) docking ring\'s rim is refused');
+const out = { check: 'turning rims', ring: why('turret', rg, 3).slice(0, 60), hab: why('hab', rg, 5) || 'allowed', dockOnDockingRing: why('dockport', br, 3) || 'allowed' };
+console.log(JSON.stringify(out));
+for (const lv of [1, 3, 5]) {
+  const parts = await standIn(lv, 7); let bad = 0;     // by where they stand: in a turning part's plane, off its axis, within its rim
+  for (const p of parts) { const near = parts.find((q) => q !== p && C.joins.turn.includes(q.type) && Math.hypot(p.pos[0] - q.pos[0], p.pos[2] - q.pos[2]) > 1 && Math.abs(p.pos[1] - q.pos[1]) < 1.5 && Math.hypot(p.pos[0] - q.pos[0], p.pos[2] - q.pos[2]) < (C.parts[q.type].r || 5) + 3); if (near && !C.joins.rim.includes(p.type) && !C.joins.round.includes(p.type)) bad++; }
+  console.log(JSON.stringify({ check: 'stand-in', level: lv, parts: parts.length, onTurningRims: bad }));
+  if (bad) fault(`the level ${lv} stand-in has ${bad} part(s) on a turning rim that may not ride it`);
+}
+console.log(faults.length ? `${faults.length} fault(s)` : 'no faults found');
+process.exit(faults.length ? 1 : 0);

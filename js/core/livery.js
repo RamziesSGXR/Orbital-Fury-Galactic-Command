@@ -4,6 +4,7 @@
 //   { v: 1, preset, name, motto,
 //     colours: { primary, secondary, accent, glow },      hulls and roofs; trim and stripes; the third colour; lights
 //     finish: 'panels' | 'plates' | 'smooth' | 'worn' | 'hazard',   the station's hull plating
+//     paint: 'grey' | 'white' | 'gunmetal' | 'black' | 'olive',     (GC 0.99.7) the station's hull paint: a real paint, not your colours
 //     uniform: { uniform, helmet, armband },               how the troopers dress
 //     emblem: { layers: [layer...], img? } }               the emblem, drawn in layers like a shooter's emblem editor
 //
@@ -107,6 +108,10 @@ export function drawEmblemTo(canvas, em) { const g = canvas.getContext('2d'); g.
 export const COLOURS = ['#f4f4f4', '#c9ced1', '#8a929a', '#4a5259', '#2b3036', '#14171a', '#e8c25a', '#ffb020', '#ffe600', '#e8b72a', '#c0392b', '#8a1c1c',
   '#ff3ea5', '#a24bd6', '#5b3fa0', '#1d3f8a', '#3a4f6a', '#3da9ff', '#7fe9e0', '#0f6b5c', '#2e4a2a', '#5d6a4a', '#8a5a44', '#d9c7a0'];
 export const FINISHES = [['panels', 'PANELLED'], ['plates', 'ARMOUR'], ['smooth', 'SMOOTH'], ['worn', 'WEATHERED'], ['hazard', 'HAZARD']];
+// (GC 0.99.7, Ramzies: "keep a choice of realistic paints"; docs/vision/station.md section 4, hub call 2) the station's hull is painted in
+// a real paint; your colours go on its bands, nameplate and emblem only. The guide's painted panel grey first.
+export const PAINTS = [['grey', 'STATION GREY', '#c8ccc6'], ['white', 'ARCTIC WHITE', '#dfe3e2'], ['gunmetal', 'GUNMETAL', '#6f767c'], ['black', 'FLEET BLACK', '#2c3034'], ['olive', 'OLIVE DRAB', '#5f664c']];
+export const paintHex = (k) => (PAINTS.find((p) => p[0] === k) || PAINTS[0])[2];
 const lay = (k, c, o = {}) => ({ k, c, x: 50, y: 50, s: 1, r: 0, a: 1, ...o });
 export const PRESETS = [
   { preset: 'helix', name: 'Helix Dynamics', motto: 'Tomorrow\'s victories, today.', finish: 'plates',
@@ -160,5 +165,5 @@ export function asFaction(l = livery(), base = {}) {
   const C = l.colours, em = l.emblem, L0 = (em.layers && em.layers[0]) || {};
   return { ...base, name: l.name || base.name || 'The Command', motto: l.motto ?? base.motto ?? '', primary: C.primary, secondary: C.secondary,
     logo: { layers: em.layers, ...(em.img ? { img: em.img } : {}), shape: P[L0.k] ? L0.k : 'shield', symbol: 'none', bg: L0.c || C.primary, fg: C.secondary, rim: C.secondary, pc: C.accent, pattern: 'none', text: '' },
-    look: { uniform: l.uniform.uniform, helmet: l.uniform.helmet, armband: l.uniform.armband, crest: true }, livery: { finish: l.finish, accent: C.accent, glow: C.glow } };
+    look: { uniform: l.uniform.uniform, helmet: l.uniform.helmet, armband: l.uniform.armband, crest: true }, livery: { finish: l.finish, paint: l.paint || 'grey', accent: C.accent, glow: C.glow } };
 }

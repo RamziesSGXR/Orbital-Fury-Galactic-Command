@@ -86,7 +86,7 @@ def read_stations(path):
     return out
 SHIPS, CRAFT = read_config(CONFIG)
 STATIONS = read_stations(CONFIG)
-assert len(SHIPS) == 11 and len(CRAFT) == 3, (len(SHIPS), len(CRAFT))
+assert len(SHIPS) == 21 and len(CRAFT) == 5, (len(SHIPS), len(CRAFT))     # (GC 0.99.7) the Talon's and the Molt's too
 def P(S, f, r, u): return V(-r * S['W'] / 2, -f * S['L'] / 2, u * S['H'] / 2)
 def PP(S, i): p = S['parts'][i]; return P(S, p['f'], p['r'], p['u'])
 
@@ -433,7 +433,8 @@ def sp_export(name, c):
 def mount(kind, pos, up=V(0, 0, 1), model=None):
     return {'kind': kind, 'pos': Vector(pos), 'up': Vector(up).normalized(), 'model': model}
 GUN_MODEL = {'fed': {'mdHeavy': 'sp_fed_turret', 'mdLight': 'sp_fed_turret_light', 'pd': 'sp_pd'},
-             'foundry': {'mdHeavy': 'sp_foundry_turret', 'mdLight': 'sp_fed_turret_light', 'artillery': 'sp_foundry_artillery', 'pd': 'sp_pd'}}
+             'foundry': {'mdHeavy': 'sp_foundry_turret', 'mdLight': 'sp_fed_turret_light', 'artillery': 'sp_foundry_artillery', 'pd': 'sp_pd'},
+             'talon': {'beam': 'sp_talon_turret', 'pd': 'sp_talon_pd'}, 'molt': {}}     # (GC 0.99.7) the Molt's guns grow from the hull: no turrets
 def mount_models(S):
     """Which turret model sits at each part, from the ship's guns list (a weapon on a part index)."""
     out = {}
@@ -1673,6 +1674,8 @@ def fd_station():
     fd_mounts(sh, {1: 4.5, 2: 4.5, 3: 5.5, 4: 5.5, 5: 3.5, 6: 3.5, 7: 6.5, 8: 2.2, 9: 2.2, 10: 2.2, 11: 2.2})
     return sh.done()
 
+exec(open(os.path.join(HERE, 'space_enemies.py'), encoding='utf-8').read())     # (GC 0.99.7) the Talon and the Molt
+
 # ================================================================ REVIEW PICTURES
 LIGHTS = {}
 def look_setup():
@@ -1762,38 +1765,42 @@ def lineup(path):
     craft and turrets along the bottom; a 100 m bar for scale."""
     c = coll('LINEUP'); Rz = Matrix.Rotation(R(-90), 4, 'Z')
     cols = [['sp_fed_carrier', 'sp_fed_cruiser', 'sp_fed_destroyer', 'sp_fed_transport', 'sp_fed_frigate', 'sp_fed_corvette'],
-            ['sp_foundry_station', 'sp_foundry_cruiser', 'sp_foundry_carrier', 'sp_foundry_destroyer', 'sp_foundry_frigate', 'sp_foundry_corvette']]
-    x0s = [0.0, 420.0]; pitch = 78.0; zlow = 0.0
+            ['sp_foundry_station', 'sp_foundry_cruiser', 'sp_foundry_carrier', 'sp_foundry_destroyer', 'sp_foundry_frigate', 'sp_foundry_corvette'],
+            ['sp_talon_station', 'sp_talon_carrier', 'sp_talon_cruiser', 'sp_talon_destroyer', 'sp_talon_frigate', 'sp_talon_corvette'],     # (GC 0.99.7)
+            ['sp_molt_station', 'sp_molt_cruiser', 'sp_molt_carrier', 'sp_molt_destroyer', 'sp_molt_frigate', 'sp_molt_corvette']]
+    x0s = [0.0, 420.0, 840.0, 1180.0]; pitch = 78.0; zlow = 0.0
     for ci, names in enumerate(cols):
         z = 0.0
         for n in names:
             if n not in BUILT: continue
             S = BUILT[n]['spec']; M = Matrix.Translation(V(x0s[ci] + S['L'] / 2, 0, z)) @ Rz
             copy_model(n, M, c, '_lu'); place_turrets(BUILT[n]['mounts'], c, M, '_lut')
-            label('%s  %d m' % (n, S['L']), V(x0s[ci], -60, z - S['H'] / 2 - 9), 7.0, c)
-            z -= max(pitch, S['H'] + 28)     # (a tall one, the station, takes the room it needs)
+            lo_, hi_ = bbox_of([BUILT[n]['coll']]); Hm = max(S['H'], hi_.z - lo_.z)     # (GC 0.99.7: the Molt's thorns stand out of their box)
+            label('%s  %d m' % (n, S['L']), V(x0s[ci], -60, z + lo_.z - 9), 7.0, c)
+            z -= max(pitch, Hm + 28)     # (a tall one, the station, takes the room it needs)
         zlow = min(zlow, z)
-    small = ['sp_fed_fighter', 'sp_fed_bomber', 'sp_foundry_drone', 'sp_pd', 'sp_fed_turret_light', 'sp_fed_turret', 'sp_foundry_turret', 'sp_foundry_artillery']
+    small = ['sp_fed_fighter', 'sp_fed_bomber', 'sp_foundry_drone', 'sp_talon_raider', 'sp_molt_tick', 'sp_pd', 'sp_talon_pd', 'sp_fed_turret_light', 'sp_fed_turret', 'sp_foundry_turret', 'sp_talon_turret', 'sp_foundry_artillery']
     x = 0.0; zrow = zlow - 12     # (under the longest column)
     for n in small:
         if n not in BUILT: continue
         lo, hi = bbox_of([BUILT[n]['coll']]); L_ = hi.y - lo.y
         M = Matrix.Translation(V(x - lo.y, 0, zrow)) @ Rz
         copy_model(n, M, c, '_lu'); label(n.replace('sp_', ''), V(x, -60, zrow - 12), 4.5, c); x += L_ + 26
-    bm_ = MB('scalebar'); obox(bm_, (480 + 50, 0, zrow), (100, 1.0, 1.5), mat('zz_bar_lit', '#dfe8ee', emit=1.2)); CUR_ = CUR
+    xb = max(480.0, x + 40)     # (the bar after the last of them)
+    bm_ = MB('scalebar'); obox(bm_, (xb + 50, 0, zrow), (100, 1.0, 1.5), mat('zz_bar_lit', '#dfe8ee', emit=1.2)); CUR_ = CUR
     globals()['CUR'] = c; bm_.done(); globals()['CUR'] = CUR_
-    label('100 m', V(480, -60, zrow - 9), 5.0, c)
+    label('100 m', V(xb, -60, zrow - 9), 5.0, c)
     show_only(['LINEUP']); lo, hi = bbox_of([c]); lo.z -= 14
     cam = bpy.data.objects['REV_cam']; aim_camera(cam, lo, hi, 0, 8, (2600, 1700), ortho=True, margin=1.03)
     LIGHTS['key'].rotation_euler = V(0.45, -0.75, 0.5).normalized().to_track_quat('Z', 'Y').to_euler()
     return render_to(path)
 
 # ================================================================ BUILD, EXPORT, PICTURES
-TURRETS = [('sp_pd', t_pd), ('sp_fed_turret', t_fed_heavy), ('sp_fed_turret_light', t_fed_light), ('sp_foundry_turret', t_fd_heavy), ('sp_foundry_artillery', t_fd_artillery)]
-CRAFTS = [('sp_fed_fighter', c_fed_fighter), ('sp_fed_bomber', c_fed_bomber), ('sp_foundry_drone', c_fd_drone)]
+TURRETS = [('sp_pd', t_pd), ('sp_fed_turret', t_fed_heavy), ('sp_fed_turret_light', t_fed_light), ('sp_foundry_turret', t_fd_heavy), ('sp_foundry_artillery', t_fd_artillery)] + ENEMY_TURRETS
+CRAFTS = [('sp_fed_fighter', c_fed_fighter), ('sp_fed_bomber', c_fed_bomber), ('sp_foundry_drone', c_fd_drone)] + ENEMY_CRAFTS
 SHIPLIST = [('fed_corvette', fed_corvette), ('fed_frigate', fed_frigate), ('fed_destroyer', fed_destroyer), ('fed_cruiser', fed_cruiser), ('fed_carrier', fed_carrier),
             ('fed_transport', fed_transport), ('foundry_corvette', fd_corvette), ('foundry_frigate', fd_frigate), ('foundry_destroyer', fd_destroyer),
-            ('foundry_cruiser', fd_cruiser), ('foundry_carrier', fd_carrier)]
+            ('foundry_cruiser', fd_cruiser), ('foundry_carrier', fd_carrier)] + ENEMY_SHIPS
 assert set(k for k, _ in SHIPLIST) == set(SHIPS), 'config.js and space.py name different ships'
 def g3(v): return [round(v.x, 3) + 0.0, round(v.z, 3) + 0.0, round(-v.y, 3) + 0.0]     # Blender (x, y, z) -> the game's model frame (x, y up, z to the bow)
 def b3(v): return [round(v.x, 3) + 0.0, round(v.y, 3) + 0.0, round(v.z, 3) + 0.0]
@@ -1802,7 +1809,7 @@ want = lambda n: not ONLY or n in ONLY
 for name, fn in TURRETS + CRAFTS:
     fn(); BUILT[name] = {'coll': CUR}
     if want(name): REPORT[name] = sp_export(name, CUR)
-STATIONLIST = [('foundry_station', fd_station)]
+STATIONLIST = [('foundry_station', fd_station)] + ENEMY_STATIONS
 assert set(k for k, _ in STATIONLIST) == set(STATIONS), 'config.js STATIONS and space.py name different stations'
 for key, fn in SHIPLIST + STATIONLIST:
     name = 'sp_' + key
@@ -1850,6 +1857,8 @@ for n, r in REPORT.items():
     print('      pal', ' '.join(r['pal']))
     print('      objs', ' '.join('%s:%d' % kv for kv in sorted(r['objs'].items(), key=lambda kv: -kv[1])[:8]))
 with open(os.path.join(RENDERS, '_report.json'), 'w') as fh: json.dump(REPORT, fh, indent=1)
+if ENEMY_CFG:
+    with open(os.path.join(RENDERS, '_cfg_enemies.json'), 'w') as fh: json.dump(ENEMY_CFG, fh, indent=1)
 if not NORENDER:
     cam = look_setup()
     for name, b in BUILT.items():

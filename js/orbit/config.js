@@ -305,8 +305,14 @@ export const C = {
   //   open     an open frame with nobody inside: only fittings (the loose parts) hang on it
   //   mounts   a roof or belly mount on a module (a port there that faces up or down): fittings and caps only.
   //            Spine parts and the Node keep their upright ports for stacking.
+  //   turn     (GC 0.99.7, the realism checklist 6: only what spins has gravity) these turn about the spine for about one g, so
+  //            their quarters have weight; the Docking Ring stays still, so ships can berth on its rim
+  //   rim      what may ride a turning rim (it turns with it): modules people live in or store things in, and blisters.
+  //            Guns, docks, bays, arrays and emitters go on the still spine and its arms
   joins: {
     round: ['ring', 'drum', 'disc', 'bigring'],
+    turn: ['ring', 'drum', 'disc'],
+    rim: ['hab', 'blister', 'cargo'],
     cap: { dome: 'up', spire: 'vertical' },
     side: ['hangar', 'strikerhangar', 'dshipbay', 'drydock', 'dockport', 'pylon'],
     open: ['rack', 'tanks'],

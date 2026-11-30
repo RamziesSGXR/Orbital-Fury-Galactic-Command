@@ -271,7 +271,7 @@ export class SpaceView {
       const pivot = new THREE.Group(); pivot.position.set((p.pos[0] - c[0]) * U, (p.pos[1] - c[1]) * U, (p.pos[2] - c[2]) * U); pivot.quaternion.set(p.quat[0], p.quat[1], p.quat[2], p.quat[3]); pivot.scale.setScalar(U);
       pg.traverse((x) => { const r = x.userData.role; if (!r) return; if (HIDE.has(r)) { x.visible = false; return; } x.material = M[r] || (x.isLineSegments ? M.wire : M.hull); });
       pivot.add(pg); g.add(pivot); parts.set(p.id, pg);
-      if (/^(ring|drum|bigring)$/.test(p.type)) spins.push(pg);
+      if (/^(ring|drum|disc)$/.test(p.type)) spins.push(pg);     // (GC 0.99.7, as the station game: the docking ring stays still)
     }
     let shield = null;
     if (D.shield) { shield = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), shieldMaterial()); shield.scale.set(D.W * 0.62 * K, D.H * 0.62 * K, D.L * 0.62 * K); shield.visible = false; g.add(shield); }
