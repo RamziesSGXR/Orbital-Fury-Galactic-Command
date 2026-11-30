@@ -11,7 +11,7 @@ import { paintWorld, WORLDS } from '../orbit/planets.js';
 import { SHIPS } from '../space/config.js';
 import { TYPES, NONE, SIDE } from './config.js';
 
-const EL = 50 * Math.PI / 180, FOV = 38;
+const EL = 50 * Math.PI / 180, FOV = 38, RIM = 74;
 const SHIP_LEN = { corvette: 1.15, frigate: 1.45, transport: 1.35, destroyer: 1.75, cruiser: 2.25, carrier: 2.35 };
 export const radiusOf = (w) => 1.45 + 0.4 * w.size;
 const rnd = (a) => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -54,11 +54,19 @@ export class WarView {
     { const n = 1600, pos = new Float32Array(n * 3), cl = new Float32Array(n * 3);
       for (let i = 0; i < n; i++) { const a = Rn() * 6.283, y = (Rn() - 0.35) * 1.6, r = 1400 + Rn() * 800, k = Math.sqrt(Math.max(0.05, 1 - Math.min(1, y * y))); pos.set([Math.cos(a) * r * k, y * r * 0.6 - 400, Math.sin(a) * r * k], i * 3); const b = 0.4 + Rn() * 0.5, w = Rn(); cl.set([b * (0.8 + 0.2 * w), b * 0.9, b * (1 - 0.2 * w)], i * 3); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(cl, 3));
-      S.add(new THREE.Points(g, new THREE.PointsMaterial({ size: 2, sizeAttenuation: false, vertexColors: true, map: dot, transparent: true, depthWrite: false }))); }
+      this.stars = new THREE.Points(g, new THREE.PointsMaterial({ size: 2, sizeAttenuation: false, vertexColors: true, map: dot, transparent: true, depthWrite: false })); S.add(this.stars); }
     // the galaxy's glow under the board, and the table's faint grid
-    { const m = new THREE.Mesh(new THREE.PlaneGeometry(320, 320), new THREE.MeshBasicMaterial({ map: glowTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.85 }));
-      m.rotation.x = -Math.PI / 2; m.position.y = -6; S.add(m); }
-    { const pts = []; for (let r = 20; r <= 80; r += 20) for (let i = 0; i < 96; i++) { const a = i / 96 * 6.2832, b = (i + 1) / 96 * 6.2832; pts.push(Math.cos(a) * r, -0.6, Math.sin(a) * r * 0.72, Math.cos(b) * r, -0.6, Math.sin(b) * r * 0.72); }
+    { const m = new THREE.Mesh(new THREE.CircleGeometry(RIM, 96), new THREE.MeshBasicMaterial({ map: glowTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.85 }));
+      m.geometry.attributes.uv.array.forEach((v, i, a) => { a[i] = 0.5 + (v - 0.5) * RIM * 2 / 320; }); m.rotation.x = -Math.PI / 2; m.position.y = -6; S.add(m); }
+    // the war room's table (docs/vision/war-map.md, 30 November: the room shows only when zoomed out): its lit rim, its dark
+    // top beyond the hologram, and the dim room past it; red while a world of ours is under attack
+    { const rim = new THREE.Mesh(new THREE.RingGeometry(RIM, RIM + 1.1, 192), new THREE.MeshBasicMaterial({ color: 0x7fe9e0, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+      rim.rotation.x = -Math.PI / 2; rim.position.y = -5.5; S.add(rim); this.rim = rim;
+      const glow = new THREE.Mesh(new THREE.RingGeometry(RIM - 3, RIM + 4, 192), new THREE.MeshBasicMaterial({ color: 0x7fe9e0, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+      glow.rotation.x = -Math.PI / 2; glow.position.y = -5.6; S.add(glow); this.rimGlow = glow;
+      const top = new THREE.Mesh(new THREE.RingGeometry(RIM + 1.1, RIM + 26, 192), new THREE.MeshStandardMaterial({ color: 0x15191b, roughness: 0.55, metalness: 0.6, transparent: true, opacity: 0, side: THREE.DoubleSide }));
+      top.rotation.x = -Math.PI / 2; top.position.y = -5.8; S.add(top); this.top = top; }
+    { const pts = []; for (let r = 18; r <= 66; r += 16) for (let i = 0; i < 96; i++) { const a = i / 96 * 6.2832, b = (i + 1) / 96 * 6.2832; pts.push(Math.cos(a) * r, -0.6, Math.sin(a) * r * 0.72, Math.cos(b) * r, -0.6, Math.sin(b) * r * 0.72); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
       S.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x7fe9e0, transparent: true, opacity: 0.05 }))); }
     this.board = new THREE.Group(); S.add(this.board);
@@ -87,7 +95,7 @@ export class WarView {
   pan(dx, dy) { const fx = Math.cos(this.az), fz = Math.sin(this.az), k = 1 / this.ppu; this.tx += (fz * dx + fx * dy / Math.sin(EL)) * k; this.tz += (-fx * dx + fz * dy / Math.sin(EL)) * k; this.fly = null; this.place(); }
   turn(da) { this.az += da; this.fly = null; this.place(); }
   zoomAt(f, x, y) {
-    const before = this.ground(x, y); this.zoom = Math.max(0.75, Math.min(7, this.zoom * f)); this.place();
+    const before = this.ground(x, y); this.zoom = Math.max(0.55, Math.min(7, this.zoom * f)); this.place();
     const after = this.ground(x, y); if (before && after) { this.tx += before[0] - after[0]; this.tz += before[1] - after[1]; this.place(); }
     this.fly = null;
   }
@@ -136,8 +144,9 @@ export class WarView {
       const sel = new THREE.Mesh(new THREE.RingGeometry(r * 1.8, r * 1.8 + 0.18, 72), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
       sel.rotation.x = -Math.PI / 2; sel.visible = false; grp.add(sel);
       const hit = new THREE.Mesh(new THREE.SphereGeometry(r * 1.6, 12, 8), new THREE.MeshBasicMaterial({ visible: false })); hit.userData.pick = { kind: 'world', id: w.id }; grp.add(hit);
+      const outline = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(r, 1)), new THREE.LineBasicMaterial({ color: 0x8b95a3, transparent: true, opacity: 0.32, depthWrite: false })); outline.visible = false; grp.add(outline);
       this.board.add(grp);
-      this.worlds.push({ id: w.id, g: grp, ball, mat, atmo, ring, halo, sel, hit, r, base: mat.color.clone() });
+      this.worlds.push({ id: w.id, g: grp, ball, mat, atmo, ring, halo, sel, hit, outline, r, base: mat.color.clone() });
     }
     // the lanes: thin light, in the holder's colour where one side holds both ends
     const pos = new Float32Array(g.lanes.length * 6); g.lanes.forEach(([a, b], i) => { const p = g.worlds[a], q = g.worlds[b]; pos.set([p.x, -0.1, p.y, q.x, -0.1, q.y], i * 6); });
@@ -188,7 +197,7 @@ export class WarView {
       const w = g.worlds[o.id], vis = g.visible(o.id), owner = vis ? w.owner : w.seen ? w.seen.owner : null, c = owner ? this.col[owner] : this.col.none;
       o.ring.material.color.copy(c); o.ring.material.opacity = vis ? (owner ? 0.95 : 0.45) : 0.22;
       o.halo.material.color.copy(c); o.halo.material.opacity = vis ? (owner ? 0.22 : 0.08) : 0.04;
-      o.mat.color.copy(o.base).multiplyScalar(vis ? 1 : 0.22); o.atmo.material.uniforms.k.value = vis ? 1 : 0.25;
+      o.ball.visible = vis; o.atmo.visible = vis; o.outline.visible = !vis; if (!vis) o.outline.rotation.y += real * 0.05;
       o.sel.visible = ui.sel === o.id; if (o.sel.visible) o.sel.material.opacity = 0.6 + 0.3 * Math.sin(t * 3);
       const thr = ui.threatened && ui.threatened.has(o.id); o.ring.scale.setScalar(thr ? 1 + 0.06 * (0.5 + 0.5 * Math.sin(t * 5)) : 1);
       o.ball.rotation.y += real * 0.03;
@@ -218,6 +227,11 @@ export class WarView {
     for (const f of g.fleets) if (f.side === 'foundry' && g.fleetSeen(f) && (f.lane || f.path.length)) way(f, this.col.foundry, true);
     const sf = ui.fleet != null ? g.F(ui.fleet) : null; if (sf && sf.side === 'fed') way(sf, this.col.fed, false);
     P.needsUpdate = true; C.needsUpdate = true; this.paths.geometry.setDrawRange(0, n);
+    // the room: the table's rim and top come up as the view widens, the stars go down; red alert dims it all to red
+    { const k = Math.max(0, Math.min(1, (1.02 - this.zoom) / 0.32)), red = ui.alert ? 0.6 + 0.4 * Math.sin(t * 2.4) : 0;
+      this.rim.material.opacity = 0.25 + 0.65 * k; this.rimGlow.material.opacity = (0.06 + 0.16 * k) * (ui.alert ? 1.6 : 1); this.top.material.opacity = k;
+      for (const m of [this.rim.material, this.rimGlow.material]) m.color.setRGB(0.5 + 0.5 * red, 0.91 * (1 - red) + 0.25 * red, 0.88 * (1 - red) + 0.2 * red);
+      this.stars.material.opacity = 1 - 0.75 * k; }
     // the swoop
     if (this.fly) { const F = this.fly; F.t = Math.min(1, F.t + real * 1.6); const e = F.t * F.t * (3 - 2 * F.t);
       this.tx = F.x0 + (F.x - F.x0) * e; this.tz = F.z0 + (F.z - F.z0) * e; this.zoom = F.k0 + (F.zoom - F.k0) * e; this.place(); if (F.t >= 1) this.fly = null; }

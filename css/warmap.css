@@ -6,6 +6,7 @@
 #wm-hud > * { pointer-events: auto; }
 #wm-hud.hidden, #wm-hud .hidden { display: none !important; }
 #wm-hud kbd { font: 600 9px var(--mono); color: var(--amber); margin-left: 5px; }
+#wm-hud .btn.go kbd { color: #3a2a00; }
 #wm-hud h3 { margin: 2px 0 6px; font: 700 11px var(--head); letter-spacing: 2px; color: var(--dim); }
 #wm-hud h3.sub { margin-top: 12px; }
 #wm-hud .dim { color: var(--dim); } #wm-hud .sm { font-size: 11.5px; }
@@ -111,6 +112,10 @@
 .wm-bb .btn { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 52px; width: auto; }
 .wm-bb .btn small { font: 400 10.5px var(--read, sans-serif); text-transform: none; letter-spacing: 0; color: inherit; opacity: 0.8; margin-top: 2px; }
 .wm-bb .btn.go[disabled] { background: rgba(245, 213, 71, 0.25); color: var(--text); }
+
+/* red alert: the room's light dims to red while a world of ours is under attack */
+#th-stage.wm.alert::before { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 1; box-shadow: inset 0 0 160px 30px rgba(190, 30, 20, 0.42); animation: wm-alert 2.6s ease-in-out infinite; }
+@keyframes wm-alert { 50% { box-shadow: inset 0 0 120px 18px rgba(190, 30, 20, 0.22); } }
 
 /* the theatre's bottom bars are not used here */
 #th-stage.wm ~ #th-tabs, #th-stage.wm ~ #th-bar, #th-stage.wm ~ #th-sel { display: none; }
