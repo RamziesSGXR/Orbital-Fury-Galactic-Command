@@ -1,5 +1,6 @@
 // English: the reference table. Every other language has the same keys (test/i18n.mjs checks), and falls back to these.
 // {name} is filled in by t('key', { name }). Keep the voice: Head Office radio. Short, urgent, sure of itself.
+import { worldName } from '../../core/worlds.js';     // (the world names are the one list's: js/core/worlds.js, hub call 11)
 export default {
   // ---------- shared buttons and page text ----------
   'ui.missionInfo': 'MISSION INFO',
@@ -216,7 +217,7 @@ export default {
   'brief.continue': 'CONTINUE',
   'brief.ready': 'READY. CONTINUE TO DEPLOY',
   'brief.enemy': 'ENEMY',
-  'brief.biome': 'BIOME',
+  'brief.biome': 'WORLD',
   'brief.area': 'AREA',
   'brief.areaVal': '{n} M SQUARE',
   'brief.diff': 'DIFFICULTY',
@@ -246,8 +247,9 @@ export default {
   'lab.gunFire': 'SHOT {n}/{of} · {p}%',
   'info.gun.travel': 'Get the Vanguards to the defence gun.',
   'info.gun.fire': 'Hold it while it charges and fires. The enemy comes harder with every shot. If the gun falls, the mission is lost.',
-  'biome.city': 'Capital outskirts',
-  'biome.city.the': 'the capital\'s outskirts',
+  'biome.city': worldName('city'),
+  'biome.city.the': worldName('city', true),
+  'biome.mars': worldName('mars'), 'biome.mars.the': worldName('mars', true),     // (the desert's red variant)
   'title.wiped': 'A fresh start: operations saved before this version (save slots and the score list) were cleared. Your settings, names, keys and challenge coins are kept.',
   'tut.fightOn': 'FIGHT ON',
   'tut.toOperation': 'START AN OPERATION',
@@ -757,7 +759,7 @@ export default {
   'kind.bots.L': 'DRUDGE', 'kind.bots.M': 'ENFORCER', 'kind.bots.H': 'CRUSHER',
   'kind.lizards.L': 'SKIRMISHER', 'kind.lizards.M': 'RAPTOR RIDER', 'kind.lizards.H': 'WAR BEAST',
   'boss.bugs': 'ELDER HUSK', 'boss.bots': 'SIEGE WALKER', 'boss.lizards': 'THUNDER LIZARD', 'boss.generic': 'SUPER HEAVY',
-  'biome.ice': 'Frozen glaciers', 'biome.grass': 'Tall-grass highlands', 'biome.desert': 'Desert', 'biome.jungle': 'Jungle', 'biome.moon': 'Rocky moon',
+  'biome.ice': worldName('ice'), 'biome.grass': worldName('grass'), 'biome.desert': worldName('desert'), 'biome.jungle': worldName('jungle'), 'biome.moon': worldName('moon'),
   'dir.e': 'east', 'dir.ne': 'northeast', 'dir.n': 'north', 'dir.nw': 'northwest', 'dir.w': 'west', 'dir.sw': 'southwest', 'dir.s': 'south', 'dir.se': 'southeast',
   'rose.n': 'N', 'rose.e': 'E', 'rose.s': 'S', 'rose.w': 'W',
   'cause.ffPlayer': 'FRIENDLY FIRE (YOUR STRIKE)',
@@ -1108,7 +1110,7 @@ export default {
   'n.pickedUp': '{who} PICKED UP THE {name}',
   'n.mechToLrv': '{who} LEAVES THE MECH SUIT FOR THE VEHICLE',
   // ---------- the briefing story and the loading tips ----------
-  'biome.ice.the': 'the frozen glaciers', 'biome.grass.the': 'the tall-grass highlands', 'biome.desert.the': 'the desert', 'biome.jungle.the': 'the jungle', 'biome.moon.the': 'the rocky moon',
+  'biome.ice.the': worldName('ice', true), 'biome.grass.the': worldName('grass', true), 'biome.desert.the': worldName('desert', true), 'biome.jungle.the': worldName('jungle', true), 'biome.moon.the': worldName('moon', true),
   'job.nuke': 'hold the launch site until the nuke is armed, then fire it',
   'job.vip': 'pull the intel out of the wreck and upload it at the uplink tower',
   'job.fortress': 'take down the enemy citadel',

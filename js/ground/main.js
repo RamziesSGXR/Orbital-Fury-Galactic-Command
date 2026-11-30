@@ -3,7 +3,7 @@ import '../surface.js';     // (GC 0.70) surface detail on every 3D model
 import { preloadModels } from '../model3d.js';
 preloadModels();     // (0.72) every model fetched as the fight's page opens: in by the time the squad drops (model3d.js)
 import { CONFIG as C } from './config.js';
-import { COMMS } from './data/data.js';
+import { COMMS, typeOf } from './data/data.js';
 import { Mission } from './sim/mission.js';
 import { CALLIN_IDS } from './data/callin.js';
 import { buy, equip, unequip, loadoutIds, tierFor, tierItems, TIER_MAX, shopItems, payToward, mixOpen } from './data/kit.js';
@@ -28,6 +28,9 @@ import { note } from '../core/career.js';
 import { squad, upgrade } from '../core/roster.js';
 import { setOwn, FOE_SIDE } from './data/side.js';
 import { shapeSvg } from '../core/sides.js';
+import { worldOf } from '../core/worlds.js';
+// any world id from the war (the six types, or an older one: highlands, steppe, ash, Mars) as the ground that draws it
+const groundOf = (id) => { if (BIOME_OK(id)) return id; const w = worldOf(id); return w.variant === 'red' ? 'mars' : w.type; };
 const handsBusy = (m) => !!m && (supplyFilling(m) || hbFilling(m));     // the supply loader or the Demolition Charge is open
 import { t, setLang, getLang, applyDom, startLang } from './i18n.js';
 import { clampLevel, LEVELS, levelName, levelAt, TOP } from './difficulty.js';
@@ -121,7 +124,7 @@ function gcStart() {
   if (GCX.support) { C.vanguards.bonus = GCX.support.lives | 0; if (GCX.support.garrison > 0) { C.infantry.defendChance = 1; C.infantry.defendN += GCX.support.garrison | 0; C.infantry.garrisonLz = true; } }
   session = S.newSession(GCX.callsign, GCX.level, GCX.op);
   session.kit = GCX.kit; session.wallet = GCX.wallet; session.noSave = true; session.feed = 3; session.difficulty = clampLevel(GCX.level);
-  session.next = { op: GCX.op, faction: GCX.faction, biome: GCX.biome, seed: GCX.seed, obj: GCX.obj, bump: 0, side: GCX.side || null, place: GCX.place || '' };
+  session.next = { op: GCX.op, faction: GCX.faction, biome: groundOf(GCX.biome), seed: GCX.seed, obj: GCX.obj, bump: 0, side: GCX.side || null, place: GCX.place || '' };
   lastRes = null;
   goShop();
 }
@@ -1247,7 +1250,7 @@ function goHome() {
   toTitle();
 }
 const FACTION_OK = (f) => ['bugs', 'bots', 'lizards'].includes(f);
-const BIOME_OK = (b) => ['ice', 'grass', 'desert', 'jungle', 'moon', 'mars', 'city'].includes(b);
+const BIOME_OK = (b) => ['ice', 'grass', 'desert', 'jungle', 'moon', 'mars', 'city'].includes(b);     // (the six world types; mars is the desert's red variant)
 
 function deploy() {
   audio.unlock();
@@ -1447,7 +1450,7 @@ function finishLastStand() {
 function noteCareer(res) {
   if (BOT || !info) return;
   const st = res.stats || {}, cr = res.credits || {}, f = info.faction, won = S.carriesOn(res.outcome), tut = !!(session && session.tutorial);
-  const met = [['world', info.biome], ...Object.entries(st.met || {}).map(([k, n]) => ['foe', f + '.' + k, n]), ...(res.objectives || []).map((o) => ['obj', o.type])];
+  const met = [['world', typeOf(info.biome)], ...Object.entries(st.met || {}).map(([k, n]) => ['foe', f + '.' + k, n]), ...(res.objectives || []).map((o) => ['obj', o.type])];
   if (st.bosses) met.push(['foe', f + '.boss', st.bossKills || 0]);
   if (!Object.keys(st.met || {}).length) met.push(['foe', f + '.L', 0]);      // (met, even with nothing killed)
   note(tut ? {} : { missions: 1, won: won ? 1 : 0, kills: res.kills || 0, objectives: (res.objectives || []).filter((o) => o.done).length, starsLost: st.lostH || 0, troopsLost: st.lostS || 0,

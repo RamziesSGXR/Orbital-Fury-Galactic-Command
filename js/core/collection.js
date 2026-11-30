@@ -4,6 +4,7 @@
 // own tables, so a new building turns up here without a line written for it.
 import { B } from '../base/config.js';
 import { C as OC } from '../orbit/config.js';
+import { WORLDS as WORLD_TYPES, WORLD_LIST } from './worlds.js';
 
 const FOE = {
   bugs: { name: 'The Molt', file: 'molt', what: 'Swarm', about: 'Fast, many, and spread wide. The Molt close the distance and fight up close; its armour is on the front.' },
@@ -36,15 +37,10 @@ const FOES = {
     ['boss', 'Thunder Lizard', 'Super heavy', 'The biggest thing the Talon bring. No dropship lands while it lives.', 'talon_thunder'],
   ],
 };
-const WORLDS = [
-  ['ice', 'Frozen glaciers', 'Everything moves slower on the ice, friend and foe.', 'prop_tree_pine'],
-  ['grass', 'Tall-grass highlands', 'The grass hides what is in it: everyone sees less far.', 'prop_tree_leaf'],
-  ['desert', 'Desert', 'Open ground. Everyone sees further, and is seen further.', 'prop_tree_cactus'],
-  ['jungle', 'Jungle', 'Thick cover. Sight is shortest here; the enemy is close before it shows.', 'prop_tree_jungle'],
-  ['moon', 'Rocky moon', 'Low gravity: everyone moves faster, and blasts spread wider.', 'prop_rock_spire'],
-  ['mars', 'Mars', 'Rust, dust and old craters. Only the last stand is fought here.', 'prop_rock'],
-  ['city', 'Capital outskirts', 'City blocks on the edge of the capital, where the defence gun stands.', 'prop_pillar'],
-];
+// (the ground fight's guide, piece 3) the six world types, the one list (js/core/worlds.js, hub call 11): what each looks like
+// and what it does to a fight. A fight is counted under its world's type (a red desert is a desert).
+const WORLD_ART = { grass: 'prop_tree_leaf', desert: 'prop_tree_cactus', jungle: 'prop_tree_jungle', ice: 'prop_tree_pine', moon: 'prop_rock_spire', city: 'prop_pillar' };
+const WORLDS = WORLD_LIST.map((id) => [id, WORLD_TYPES[id].name, `${WORLD_TYPES[id].look} ${WORLD_TYPES[id].does}`, WORLD_ART[id]]);
 const OBJS = [
   ['nuke', 'Launch the nuke', 'Hold the launch site until the missile is armed, then fire it anywhere. It flattens a huge area, allies too.', 'site_silo'],
   ['vip', 'Recover strategic intel', 'Pull the data core out of a courier\'s wreck and carry it to the uplink tower, then hold the tower while it uploads. Whoever carries it moves slower: clear the road ahead.', 'site_crash'],     // (GC 0.80: was the VIP)
