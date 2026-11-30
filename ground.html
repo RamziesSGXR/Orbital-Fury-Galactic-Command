@@ -296,6 +296,10 @@ body.photo #showui { display: none !important; }</style>
     </div>
   </section>
 
+  <!-- (the ground fight's guide, item 5) the drop from orbit (render/drop.js), over everything while the mission is built -->
+  <div id="drop" class="hidden" aria-hidden="true"></div>
+  <!-- the one-line briefing over the area as the team lands -->
+  <div id="landline" class="hidden" role="status"><b id="landline-a"></b><span id="landline-b"></span></div>
   <!-- the old tutorial's cinematics (render/cinema.js): no longer reached -->
   <div id="cine" class="hidden" role="dialog" aria-live="polite">
     <canvas id="cine-cv"></canvas>
@@ -341,16 +345,22 @@ body.photo #showui { display: none !important; }</style>
         <div class="eyebrow" id="d-op"></div>
         <h2 id="d-outcome"></h2>
         <div id="d-why" class="fine"></div>
+        <!-- (the ground fight's guide, item 5) the debrief: the team by name and face, troops lost, enemy posts destroyed, the news -->
+        <div id="d-team" class="d-team"></div>
+        <div id="d-facts" class="d-facts"></div>
+        <p id="d-news" class="d-news"></p>
         <div id="d-war" class="gc-only"></div>
+        <details class="d-more"><summary data-t="deb.full">THE FULL REPORT</summary>
         <table id="d-table" class="hidden"></table>
-        <h3 data-t="hud.credits">CREDITS</h3>
-        <table id="d-credits"></table>
+        <h3 class="d-cr" data-t="hud.credits">CREDITS</h3>
+        <table id="d-credits" class="d-cr"></table>
         <p id="d-diff" class="fine d-diff"></p>
         <h3 data-t="deb.deaths">DEATH REPORT</h3>
         <div id="d-deaths" class="deaths"></div>
         <div id="d-extra" class="fine"></div>
         <div class="d-total"><span data-t="deb.mscore">MISSION SCORE</span> <b id="d-mscore">0</b></div>
         <div class="d-total op"><span data-t="deb.sscore">SESSION TOTAL</span> <b id="d-sscore">0</b></div>
+        </details>
       </div>
       <!-- (0.27.3) what to do next and the report: beside the results on a computer, under them on a phone -->
       <div class="d-side">
@@ -592,6 +602,12 @@ body.photo #showui { display: none !important; }</style>
         <div class="diff-h"><span data-t="title.diff">DIFFICULTY</span> <b id="diff-name"></b></div>
         <div id="diff-row" class="diff-row" role="group" data-ta="title.diff"></div>
         <p id="diff-note" class="fine diff-note"></p>
+      </div>
+      <!-- (the ground fight's guide, item 3) the fleet overhead: what the gunner can fire. A ship more for each mission won -->
+      <div id="fleetpick" class="diff">
+        <div class="diff-h"><span data-t="title.fleet">FLEET OVERHEAD</span></div>
+        <div id="fleet-row" class="enemy-row" role="group"></div>
+        <p id="fleet-note" class="fine diff-note"></p>
       </div>
       <div id="enemy" class="diff">
         <div class="diff-h"><span data-t="title.enemy">ENEMY</span></div>

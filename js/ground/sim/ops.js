@@ -10,6 +10,7 @@
 //                   player puts it together in slow motion (the parts in the order they light up), a Vanguard arms it, and
 //                   everyone runs.
 import { t as tr } from '../i18n.js';
+import { fleetHit } from './fleet.js';
 import { CONFIG as C } from '../config.js';
 import { damageArea, hurtAlly } from './combat.js';
 import { steer } from './terrain.js';
@@ -126,6 +127,7 @@ export function updateCannon(m, o, dt, fns) {
     b.firedAt = m.t;
     m.emit('cannon_fire', { x: b.x, y: b.y });
     m.radio(tr('c.cannon.fire'), 'cannonfire', 20);
+    fleetHit(m);     // (the ground fight's item 3) a threat to orbit takes guns away: the ship it hits is silent for a while
   }
   if (o.state === 'travel' && squadAt(m, b.x, b.y, b.r + 140)) o.state = 'attack';
   if (o.state === 'attack' && b.alert && squadAt(m, b.x, b.y, b.r + 120)) fns.siege(m, o, b.x, b.y, dt);

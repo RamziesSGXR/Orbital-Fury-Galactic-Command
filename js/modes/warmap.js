@@ -314,7 +314,10 @@ function fightGround(b, w) {
   const camp = app.camp; if (g.kit) camp.kit = g.kit; else g.kit = camp.kit; camp.wallet.bal = Math.floor(g.credits.fed);
   pending = { id: b.id, est, land: true }; store(); closeBattle();
   const tier = CLEARANCE.armoury[g.clear.fed] || 0;     // (step 5) the armoury's gear opens with clearance
-  app.door('ground', { system: { id: 9005, name: `LANDING AT ${w.name.toUpperCase()}` }, warmap: { side: atk ? 'atk' : 'def', faction: 'foundry', biome: GROUND_OF[w.type] || 'grass', place: w.name, seed: b.seed, level, support, tier } });
+  // (the ground fight's item 3) the fleet overhead is the gunner's arsenal: our ships in orbit over the world, by key
+  // ('fed_frigate'...); none there, and the gunner has only the flagship's own gun and scan (js/ground/data/fleet.js)
+  const fleet = g.shipsAt('fed', w.id).map((s) => s.key);
+  app.door('ground', { system: { id: 9005, name: `LANDING AT ${w.name.toUpperCase()}` }, warmap: { side: atk ? 'atk' : 'def', faction: 'foundry', biome: GROUND_OF[w.type] || 'grass', place: w.name, seed: b.seed, level, support, tier, fleet } });
 }
 // (step 3) the Foundry landing on a world with a base of ours: FOB Commander's wave (docs/vision/fob-commander.md section 6):
 // the base opens with the wave coming from a side after a short countdown, its size the landing's; HELD throws the landing

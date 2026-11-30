@@ -23,8 +23,8 @@ const mode = {
     credits0 = g.wallet.bal; snap = JSON.stringify({ kit: g.kit, wallet: g.wallet });
     const objs = GROUND_OBJ[atk ? 'atk' : 'def'];
     window.gcGround = {
-      kit: g.kit, wallet: g.wallet, tier: W.tier || 0, hints: app.settings.hints, level: W.level || 3,     // (tier: the war map's clearance opens the armoury) support: W.support || null, livery: app.faction,
-      faction: GROUND_FOE[W.faction] || 'bots', biome: W.biome || 'grass', seed: W.seed, obj: objs[W.seed % objs.length], post: null,
+      kit: g.kit, wallet: g.wallet, tier: W.tier || 0, hints: app.settings.hints, level: W.level || 3, support: W.support || null, livery: app.faction,     // (tier: the war map's clearance opens the armoury)
+      faction: GROUND_FOE[W.faction] || 'bots', biome: W.biome || 'grass', seed: W.seed, obj: objs[W.seed % objs.length], post: null, fleet: W.fleet || null,     // (the ground fight's item 3: the fleet in orbit, if the map sends it)
       op: atk ? `Landing at ${W.place}` : `Defence of ${W.place}`, side: atk ? 'atk' : 'def', place: W.place,
       callsign: (app.faction.name || '').toUpperCase().replace(/[^\w \-.]/g, '').slice(0, 16),
       preview: () => ({ chips: [], notes: [] }),

@@ -332,11 +332,11 @@ function askTime(m, min) {
 export function answerTime(m, yes) {
   const pl = m.plan, q = pl && pl.ask;
   if (!q) return { ok: false, reason: 'none' };
-  if (yes && m.wallet.bal < q.cost) { m.emit('deny', { reason: 'funds' }); return { ok: false, reason: 'funds' }; }
+  // (item 3: no credits in the ground fight; more time is a yes or a no)
   pl.ask = null;
   if (!yes && pl.commit) { pl.denied = true; m.radio(COMMS.timeNoClear, 'timeno', 0); m.emit('time_no', { clear: true }); return { ok: true }; }     // (0.53.7) set on the clear: they finish it on the clock they have
   if (!yes) { pl.denied = true; pl.task = null; m.radio(COMMS.timeNo, 'timeno', 0); m.emit('time_no', {}); pl.t = 0; return { ok: true }; }     // (0.53.5: the task they made a start on is dropped too)
-  m.wallet.bal -= q.cost; m.wallet.spent += q.cost;
+
   m.limitSec += q.min * 60; pl.bought += q.min;
   m.stats.timeBought = (m.stats.timeBought || 0) + q.min;
   m.radio(COMMS.timeYes(q.min), 'timeyes', 0);

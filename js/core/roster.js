@@ -52,17 +52,17 @@ export const PERSONAS = {
 export const KIND = { role: ROLES, persona: PERSONAS };
 
 // Upgrades: bought a level at a time, each dearer than the last, and kept for good. Each carries into one of the games, and
-// only into what is started after it was bought (a new campaign, a new base or station; every fight on the ground).
+// only into what is started after it was bought (a new base or station played on its own).
 export const UPGRADES = {
-  chest:   { name: 'War chest', where: 'WAR ROOM', icon: 'coin', costs: [300, 600, 1000], line: 'A new campaign opens with more in the armoury\'s purse.', per: 150, say: (n) => `+${n * 150} credits to start a campaign` },
-  seed:    { name: 'Seed money', where: 'FOB COMMANDER', icon: 'crate', costs: [300, 600, 1000], line: 'A new base starts with more credits and supplies.', per: 1, say: (n) => `+${n * 200} credits, +${n * 600} supplies` },
+  seed:   { name: 'Seed money', where: 'FOB COMMANDER', icon: 'crate', costs: [300, 600, 1000], line: 'A new base starts with more credits and supplies.', per: 1, say: (n) => `+${n * 200} credits, +${n * 600} supplies` },
   grant:   { name: 'Docking grant', where: 'STATION', icon: 'dock', costs: [300, 600, 1000], line: 'A new station starts with more credits in its account.', per: 600, say: (n) => `+${n * 600} credits` },
 };
 // Upgrades taken out of the STORE: what was spent on them goes back, once, the first time the roster is read after (their
 // prices, level by level). The Network deal went with publicity (the ground fight's guide, piece 1); Reserve contracts and
 // Better policy with the shared lives and the insurance (piece 4: the Vanguards are downed, not dead). So did the Heartthrob,
-// whose only effect was the insurance: it is paid back too, and whoever wore it is "just a soldier".
-const RETIRED = { network: [300, 600, 1000], reserve: [400, 800, 1300], policy: [250, 500, 900] };
+// whose only effect was the insurance: it is paid back too, and whoever wore it is "just a soldier". The War chest went with
+// the old campaign (step 6: the war map spends the war's own credits, hub call 3; Ramzies: dropped until the STORE is rethought).
+const RETIRED = { chest: [300, 600, 1000], network: [300, 600, 1000], reserve: [400, 800, 1300], policy: [250, 500, 900] };
 const RETIRED_P = { heartthrob: 600 };
 export const upLevel = (id, r = roster()) => Math.max(0, Math.min(UPGRADES[id] ? UPGRADES[id].costs.length : 0, (r.up && r.up[id]) | 0));
 // what an upgrade adds now: its level times its step

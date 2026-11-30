@@ -26,7 +26,9 @@ import { acceptSupply, declineSupply, fillSupply, launchSupply, supplyFilling } 
 import { hbFilling, tapDemoCharge } from './sim/ops.js';
 import { note, remember } from '../core/career.js';
 import { squad } from '../core/roster.js';
-import { setOwn, FOE_SIDE } from './data/side.js';
+import { setOwn, FOE_SIDE, OWN } from './data/side.js';
+import { DropFilm } from './render/drop.js';
+import { applyFleet, SIZES as FLEET_SIZES, forLevel, fromShips, grown as growFleet, otherFire } from './data/fleet.js';
 import { shapeSvg } from '../core/sides.js';
 import { worldOf } from '../core/worlds.js';
 // any world id from the war (the six types, or an older one: highlands, steppe, ash, Mars) as the ground that draws it
@@ -116,7 +118,7 @@ function lookStart(src) {
   // The pixel look stays a test: only when the game is opened with it (F6 turns it off and on there).
   if (!src.flat) { cam.pixel = src.pixel === true ? 300 : src.pixel || 0; VIEW.ts = src.scale === 0 ? 0 : 1; if (VIEW.ts) { C.world.viewWidth = 170; C.world.zoomMin = 40; }
     window.addEventListener('keydown', (e) => { if (e.repeat) return; if (e.code === 'F6' && src.pixel) { e.preventDefault(); cam.pixel = cam.pixel ? 0 : (src.pixel === true ? 300 : src.pixel); } }, true); }
-  cam.livery = src.livery || null; setOwn(src.livery && src.livery.livery && src.livery.livery.glow);
+  cam.livery = src.livery || null; setOwn(src.livery && src.livery.livery && src.livery.livery.glow); UI.setDebriefLivery(src.livery);
   { const bm = $('brandmark'), nm = String((src.livery && src.livery.name) || '').replace(/[<>&"]/g, '').trim(); if (bm) bm.innerHTML = `${shapeSvg('fed')}<b>${nm || 'THE COMMAND'}</b>`; }     // (piece 5) the command's mark, in a corner of the console
   cam.orbit = src.orbit ?? 1; cam.g3d = src.flat ? false : true;     // the land in 3D under the circling view     // the circling view: slow, as from high up; a full turn takes about twenty-six minutes of mission time
 }
@@ -125,7 +127,7 @@ function gcStart() {
   // what the war sends down with you: reinforcements from a station or the fleet, a garrison from a base
   if (GCX.support) { if (GCX.support.garrison > 0) { C.infantry.defendChance = 1; C.infantry.defendN += GCX.support.garrison | 0; C.infantry.garrisonLz = true; } }
   session = S.newSession(GCX.callsign, GCX.level, GCX.op);
-  session.kit = GCX.kit; session.wallet = GCX.wallet; session.noSave = true; session.feed = 3; session.difficulty = clampLevel(GCX.level);
+  session.kit = JSON.parse(JSON.stringify(GCX.kit)); session.wallet = GCX.wallet;     // (item 3: the fleet makes this fight's kit; the war's own is not touched) session.noSave = true; session.feed = 3; session.difficulty = clampLevel(GCX.level);
   session.next = { op: GCX.op, faction: GCX.faction, biome: groundOf(GCX.biome), seed: GCX.seed, obj: GCX.obj, bump: 0, side: GCX.side || null, place: GCX.place || '' };
   lastRes = null;
   goShop();
@@ -287,9 +289,11 @@ const resumable = (s) => !!(s && s.missions && (s.missions.length || s.held));
 function drawDiff() {
   UI.buildDiff(chosenDiff(), null, pickDiff);
   UI.buildEnemy(settings.enemy || 'random', pickEnemy);
+  UI.buildFleet(settings.fleet || 'medium', pickFleet);
 }
 // The enemy for the session's missions (0.18): random, or one faction. Changed in Settings later, it counts from the next mission.
 function pickEnemy(e) { audio.unlock(); audio.click(); settings.enemy = e; S.save('settings', settings); UI.buildEnemy(e, pickEnemy); }
+function pickFleet(k) { audio.unlock(); audio.click(); settings.fleet = k; S.save('settings', settings); UI.buildFleet(k, pickFleet); }     // (item 3)
 
 // ---------------- input hooks ----------------
 document.body.classList.add('rts');     // (0.20: the HUD as an RTS, css)
@@ -455,6 +459,10 @@ const buildMenu = (on) => setTac(on);     // (older name, still used by tests)
 const gunArmed = () => armed && mission && mission.player.slots[mission.player.weapon] && mission.player.slots[mission.player.weapon].type === 'gun';
 function arm(i) {
   if (!act()) return;
+  // (item 3) pressed again while armed: the class's other fire (the frigates' guided missile, the cruiser's walking fire,
+  // the carrier's bomber), on the same reload
+  if (armed && mission.player.weapon === i) { const s = mission.player.slots[i], alt = s && s.type === 'orb' ? otherFire(i, s.id) : null;
+    if (alt) { s.id = alt; s.level = session.kit.owned[alt] || s.level; audio.click(); hud.weaponTip(i); return; } }
   // (0.62.4) the ship gun stays armed after it fires, and a touch screen has no Esc: its own card, tapped again, puts it away
   if (input.touch && gunArmed() && mission.player.weapon === i) { disarm(); audio.click(); return; }
   if (placing && placing.startsWith('build:')) setPlacing(null);
@@ -855,7 +863,7 @@ hud.onMerge = (L) => {
 
 // ---------------- orders: Infantry drop and Infantry orders ----------------
 // Why a call or a purchase was refused: deny.<reason> in the language tables.
-const DENY_KEYS = new Set(['onbase', 'artyrange', 'nocoverage', 'nearlz', 'cooldown', 'full', 'noinfantry', 'nohd', 'noallies', 'nomark', 'funds', 'between', 'maxed', 'locked', 'novisual', 'gundry',
+const DENY_KEYS = new Set(['nolift', 'onbase', 'artyrange', 'nocoverage', 'nearlz', 'cooldown', 'full', 'noinfantry', 'nohd', 'noallies', 'nomark', 'funds', 'between', 'maxed', 'locked', 'novisual', 'gundry',
   'short', 'water', 'jammed', 'nocrew', 'nogarrison', 'strikerfull', 'strikerempty', 'nostriker', 'boxnone', 'boxnosquad', 'noweapon', 'picksquad', 'postfull', 'nosight', 'nospan', 'merge', 'planfull', 'shielded', 'rearm', 'nodemo', 'jamsite', 'coin']);
 const deny = (r) => (DENY_KEYS.has(r) ? t('deny.' + r) : '');
 function setPlacing(kind) {
@@ -1054,6 +1062,7 @@ function beginSession(resume, key = 'session') {
     session = S.newSession(cs, chosenDiff(), S.opName($('op-name').value));     // (0.45: the name typed, or a rolled one if blank)
     session.feed = 1;     // (0.43) a new operation: the community feed hears of it at its first drop
     session.opId = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e9).toString(36)}`;     // (0.48.1) posted once per id
+    session.fleet = (FLEET_SIZES[settings.fleet] || FLEET_SIZES.medium).slice();     // (item 3) the fleet overhead the set-up picked
   }
   goShop();
 }
@@ -1080,10 +1089,27 @@ function goNext() {
   });
 }
 // The armory: before every mission. Buy and equip orbitals, UAV, INFANTRY and squad upgrades with the session's credits.
+// (item 3) the fleet this mission has overhead: the war map's ships at the landing, the operation's own alone, or one by the
+// fight's level (the old war room); the kit's strike slots, levels, hangar and troop drops are made from it (data/fleet.js)
+function fleetNow() {
+  if (GCX) return GCX.fleet ? fromShips(GCX.fleet) : forLevel(GCX.level || 3);
+  if (!session.fleet) session.fleet = FLEET_SIZES[settings.fleet || 'medium'].slice();
+  return session.fleet;
+}
+function fleetKit() { applyFleet(session.kit, fleetNow()); }
 function goShop(focus = false, note) {
   if (GCX && session && session.missions.length) return gcDone();     // one mission: after it, back to the war room
   if (briefCtl) { briefCtl.cancel(); briefCtl = null; }
   if (session && session.pend && !session.tutorial) { nextAfter = { focus, note }; goNext(); return; }     // (0.51) the choices come first
+  // (the ground fight's guide, item 3) no armory between missions: the fleet overhead is the arsenal. The kit is made from it
+  // and the operation goes straight on to its next drop (saving itself first, as the armory's DEPLOY did)
+  if (!session.tutorial) {
+    fleetKit();
+    state = 'shop'; mission = null; paused = false; audio.humStop(); hud.reset(); setPlacing(null); setHideUi(false); $('s-pause').classList.remove('out');
+    UI.hideOverlays();
+    if (!autoSlot()) { openSaves('auto'); return; }
+    persist(); goBrief(); return;
+  }
   state = 'shop'; mission = null; paused = false; audio.humStop(); hud.reset(); setPlacing(null); setHideUi(false); $('s-pause').classList.remove('out');
   UI.hideOverlays(); UI.showScreen('s-shop');
   const n = session.missions.length + 1;
@@ -1217,6 +1243,15 @@ function goBrief(again = false) {
     onMenu: () => { audio.unlock(); audio.click(); outMenu(true); },
   });
   endLabels();
+  // (the ground fight's guide, item 5) the drop from orbit plays over the briefing while the mission is built; when it is over
+  // (or skipped) and the map is ready, the team goes down at once: no briefing card to read, no countdown
+  if (wantDrop()) {
+    dropFilm = dropFilm || new DropFilm($('drop'));
+    dropFilm.play({ fleet: fleetNow(), biome: info.biome, seed: info.seed, glow: OWN.col }).then(() => {
+      const go = () => { if (briefCtl !== ctl || state !== 'brief') return; const b = $('b-continue'); if (b && !b.disabled) { dropLanding = true; b.click(); } else setTimeout(go, 120); };
+      go();
+    });
+  }
   // Build the terrain while the loading bar runs. The bar always lasts at least C.ui.minLoadSec.
   setTimeout(() => { if (briefCtl !== ctl) return; buildFor(info.biome, info.seed); ctl.terrainReady(); }, 80);
 }
@@ -1256,7 +1291,20 @@ function goHome() {
 const FACTION_OK = (f) => ['bugs', 'bots', 'lizards'].includes(f);
 const BIOME_OK = (b) => ['ice', 'grass', 'desert', 'jungle', 'moon', 'mars', 'city'].includes(b);     // (the six world types; mars is the desert's red variant)
 
+// (item 5) the drop plays where the new look does, never for the tutorials, the bot or a test that asks for none (?nodrop)
+const wantDrop = () => !!LOOK3 && !BOT && !qs.has('nodrop') && !(session && session.tutorial) && !document.documentElement.dataset.test;
+let dropFilm = null, dropLanding = false;
+// the one line over the area as the team lands: where, who against, and the job
+function landLine() {
+  const el = $('landline'); if (!el || !mission) return;
+  const o = mission.objectives[0], where = info.place || mission.biome.name;
+  $('landline-a').textContent = t('land.a', { where: String(where).toUpperCase() });
+  $('landline-b').textContent = `${mission.faction.name}. ${o ? o.text || '' : ''}`.trim();
+  el.classList.remove('hidden'); el.classList.add('on'); clearTimeout(landLine.t);
+  landLine.t = setTimeout(() => { el.classList.remove('on'); setTimeout(() => el.classList.add('hidden'), 700); }, 5200);
+}
 function deploy() {
+  if (dropFilm) dropFilm.stopNow();
   audio.unlock();
   holdMission();     // (0.41) the run is kept as it is now, with this mission waiting in it, until the mission is over
   // (0.48.1) every run has an id the community feed posts by, once each for its start and its end (feed.js); an old run without the flag
@@ -1291,9 +1339,11 @@ function enterPlay() {
   // ?skipstart (tests) drops straight in.
   if ((!qs.has('skipstart') && !BOT) || mission.ls) {
     if (mission.defenders) { const d = mission.defenders; mission.notice(t('n.defenders', { n: d.n, place: t('place.' + (d.type === 'nuke' ? 'launch' : d.type === 'vip' ? 'pickup' : d.type)) }), 'good'); }
-    if (!mission.ls) hud.notice(t('tac.startNote'), 'info');     // (0.21: a line in the log, not a card over the squad; the tutorial teaches the rest)
+    if (!mission.ls && !dropLanding) hud.notice(t('tac.startNote'), 'info');     // (item 5: after the drop from orbit there is no countdown to place troops in)     // (0.21: a line in the log, not a card over the squad; the tutorial teaches the rest)
   }
   hud.setTcTab('units'); setTac(true);     // (0.20: the command panel is up from the start, on the troops)
+  // (item 5) straight out of the drop from orbit: the team goes down now, the camera on them, and one line over the area
+  if (dropLanding) { dropLanding = false; if (mission.deployNow().ok) audio.ready(); cam.follow = true; landLine(); setTimeout(() => { if (mission && state === 'play') hud.radio(t('c.bootsDown')); }, 3200); }
 }
 // (0.28) the command radio: the tutorial's story and what is said in it, to read again (and a phone's feed)
 const radioLog = new RadioLog();
@@ -1486,6 +1536,7 @@ function finishMission() {
   // MISSION saves it back (the run keeps its slot number), so a retried mission is still kept.
   // (0.51) what comes next: a commendation to pick (while there is room for one) and the next mission's offers, kept with the run
   // so a reload asks the same; the bot takes the first of each
+  if (S.carriesOn(res.outcome) && !session.tutorial && !GCX && session.fleet) session.fleet = growFleet(session.fleet);     // (item 3) a ship more for each mission won
   if (S.carriesOn(res.outcome) && !session.tutorial && !GCX) {     // (GC 0.98.1) a campaign fight is one mission: no commendation or offers to roll
     session.pend = { perks: perkRoom(session.kit) ? rollPerks() : [], offers: S.rollOffers(session, Math.random, settings.enemy) };
     if (BOT) { if (session.pend.perks.length) addPerk(session.kit, session.pend.perks[0]); session.next = session.pend.offers[0]; session.pend = null; }
@@ -1697,6 +1748,7 @@ function drawArm(note) {
 }
 function openArmory(from) {
   if (state !== 'play' || !mission || mission.over) return;
+  if (!session.tutorial) { hud.toast && hud.toast(t('fleet.noArmory')); return; }     // (item 3) no armory: the fleet overhead is the arsenal
   if (UI.isOn('s-armory')) { closeArmory(); return; }
   if (UI.anyOverlay() && !UI.isOn('s-pause')) return;
   armFrom = from === 'pause' || UI.isOn('s-pause') ? 'pause' : soft ? 'soft' : paused ? 'pause' : 'play';

@@ -60,9 +60,9 @@ the map, in orbit, on the ground and at the base.
 - **The Foundry:** direction E, "spine and blocks": exposed girder spines with red-iron and black slab blocks hung on
   them, the heaviest at the front, bare reactors, furnace-orange radiators and vents, amber lamps, rust only as
   weathering; no windows, no crew, sensor-heavy and precise.
-- **The Talon:** relic predators (call 4), the direction chosen from their board: bronze, verdigris and old patched plate,
+- **The Talon:** relic predators (call 4), direction C, "Crescent" (Ramzies' pick from their board: a swept crescent blade, horns forward, the hull riding on its back): bronze, verdigris and old patched plate,
   worn stone and old leather on the ground; violet only for shields, beams and relic tech.
-- **The Molt:** grown, not built (call 10), the direction chosen from their board: wet chitin, bone, dark green-brown,
+- **The Molt:** grown, not built (call 10), direction E, "Thorn" (Ramzies' pick from their board: a twisted spindle, spiral ridges lit in the grooves, raked thorns, a bone ram, frayed tendrils): wet chitin, bone, dark green-brown,
   sickly green bioluminescence, sacs and spines, spore smoke; no two alike.
 
 **Where it doesn't match yet (30 November 2026):**
@@ -70,9 +70,9 @@ the map, in orbit, on the ground and at the base.
   `foundry_siege`) and buildings and posts (`prop_fab`, `prop_turret_bots`, the `*_bots` sites, `drop_foundry`) predate
   direction E. Its ships and its station match.
 - *The Molt:* its ground troops and buildings are the old banded orange-and-brown shell (`molt_*`, `prop_hive`,
-  `prop_bughole`, the `*_bugs` sites, `poi_spore`); no ships or station yet (boards made; Ramzies' pick awaited).
+  `prop_bughole`, the `*_bugs` sites, `poi_spore`); ships and station built in their chosen direction, awaiting Ramzies' look.
 - *The Talon:* its ground troops and buildings are violet-skinned lizards with lime crystals and standing stones
-  (`talon_*`, the `*_lizards` sites, `drop_talon`); no ships or station yet (boards made; Ramzies' pick awaited).
+  (`talon_*`, the `*_lizards` sites, `drop_talon`); ships and station built in their chosen direction, awaiting Ramzies' look.
 - *The Federation:* the station game's parts (`station`, station.py) are to be checked against the thrust-tower look and
   checklist 6 (spin); the troops (`soldier`, `vanguard`) and FOB's buildings against call 14's Cyberpunk on the ground.
 
