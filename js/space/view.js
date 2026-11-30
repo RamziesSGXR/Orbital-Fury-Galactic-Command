@@ -10,6 +10,8 @@ import { staticGeo, modelJSON } from '../model3d.js';
 import { paintWorld, WORLDS, WORLD_TYPES } from '../orbit/planets.js';
 import { RNG } from '../orbit/rng.js';
 import { SHIPS, CRAFT, WEAPONS } from './config.js';
+import { buildPart, loadHulls } from '../orbit/parts.js';
+import { UNIT as ST_UNIT } from './station.js';
 import { hullMaterial, shieldMaterial, Ribbons, Glows, Puffs, glowTex, puffTex, ringTex, shardGeo, MAXH, MAXD } from './fx.js';
 
 export const K = 0.1;
@@ -164,7 +166,8 @@ export class SpaceView {
     const want = [...new Set(keys)];
     if (!this.parts) this.parts = (await modelJSON('assets/models/sp_parts.json')) || {};
     await Promise.all(want.map(async (k) => {
-      if (this.geos.has(k)) return;
+      if (this.geos.has(k) && !(SHIPS[k] && SHIPS[k].station)) return;
+      const D0 = SHIPS[k]; if (D0 && D0.station) { await new Promise((res) => { loadHulls(res); setTimeout(res, 2500); }); return; }     // (a station: the station game's own parts, its hulls)
       const d = await modelJSON(`assets/models/sp_${k}.json`), D = SHIPS[k] || CRAFT[k];
       this.geos.set(k, d ? shipGeo(d, this.remap) : D ? standIn(D.L, D.W || D.L * 0.5, D.H || D.L * 0.25) : standIn(10, 5, 3));
     }));
@@ -216,6 +219,7 @@ export class SpaceView {
   _centre(list) { const c = new THREE.Vector3(); if (!list.length) return c; for (const s of list) c.add(TMP.set(s.pos[0], s.pos[1], s.pos[2])); return c.multiplyScalar(K / list.length); }
   _shipObj(s) {
     let v = this.ships.get(s.id); if (v) return v;
+    if (SHIPS[s.key] && SHIPS[s.key].station) return this._stationObj(s);
     const D = SHIPS[s.key], g = new THREE.Group(), mat = hullMaterial(this.env), tmat = hullMaterial(this.env, mat);     // its own: its damage is drawn on it (the turrets share it)
     const hull = new THREE.Mesh(this.geos.get(s.key) || standIn(D.L, D.W, D.H), mat); hull.scale.setScalar(K); g.add(hull);
     // turrets on the parts that carry them, turned to aim each frame
@@ -245,6 +249,40 @@ export class SpaceView {
     if (D.shield) { shield = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), shieldMaterial()); shield.scale.set(D.W * 0.62 * K, D.H * 0.75 * K, D.L * 0.58 * K); shield.visible = false; g.add(shield); }
     v = { g, hull, mat, tmat, turrets, engines, shield, key: s.key, holes: [], darks: [], vents: [], drop: 0, shWas: s.shield, kick: 0, flick: 1, flickT: 0, death: null, broken: false, spin: null };
     this.world.add(g); this.ships.set(s.id, v); return v;
+  }
+
+  // (GC 0.99.5) the station: the station game's own parts (js/orbit/parts.js), placed as its save has them, in plain realistic
+  // materials by their roles (the insides left out); its rings and drums turning on their bearings; each target part kept by its
+  // id, to go dark when it is knocked out
+  _stMats() {
+    if (this.stM) return this.stM;
+    const S = (o) => new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0.45, envMap: this.env, envMapIntensity: 0.55, ...o });
+    const M = this.stM = { hull: S({ color: 0xa4abb0 }), trim: S({ color: 0x6c7379 }), dark: S({ color: 0x2b3035 }), pod: S({ color: 0x9a7a45, metalness: 0.2 }), model: S({ color: 0x8e969c }),
+      panel: S({ color: 0x1a2944, roughness: 0.3, metalness: 0.65 }), glass: S({ color: 0x5aa7c2, roughness: 0.1, transparent: true, opacity: 0.5 }),
+      glow: new THREE.MeshBasicMaterial({ color: 0xffe3b4, toneMapped: false }), blue: new THREE.MeshBasicMaterial({ color: 0x6fd4ff, toneMapped: false }), screen: new THREE.MeshBasicMaterial({ color: 0x7fe0ff, toneMapped: false }),
+      wire: new THREE.LineBasicMaterial({ color: 0x7b848b }), dead: S({ color: 0x34383c, roughness: 0.85 }) };
+    return M;
+  }
+  _stationObj(s) {
+    const D = SHIPS[s.key], g = new THREE.Group(), U = ST_UNIT * K, c = D.centre, M = this._stMats(), parts = new Map(), spins = [];
+    const HIDE = new Set(['line', 'innerLine', 'inner', 'lane', 'decal', 'mark', 'tile', 'tileLine', 'crate', 'spark', 'alarm', 'cross', 'awning', 'hall', 'wall']);
+    for (const p of D.layout) {
+      let pg; try { pg = buildPart(p.type); } catch { continue; }
+      const pivot = new THREE.Group(); pivot.position.set((p.pos[0] - c[0]) * U, (p.pos[1] - c[1]) * U, (p.pos[2] - c[2]) * U); pivot.quaternion.set(p.quat[0], p.quat[1], p.quat[2], p.quat[3]); pivot.scale.setScalar(U);
+      pg.traverse((x) => { const r = x.userData.role; if (!r) return; if (HIDE.has(r)) { x.visible = false; return; } x.material = M[r] || (x.isLineSegments ? M.wire : M.hull); });
+      pivot.add(pg); g.add(pivot); parts.set(p.id, pg);
+      if (/^(ring|drum|bigring)$/.test(p.type)) spins.push(pg);
+    }
+    let shield = null;
+    if (D.shield) { shield = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), shieldMaterial()); shield.scale.set(D.W * 0.62 * K, D.H * 0.62 * K, D.L * 0.62 * K); shield.visible = false; g.add(shield); }
+    const mat = hullMaterial(this.env);     // (not drawn: it keeps the damage bookkeeping the same as a ship's)
+    const v = { g, hull: null, mat, tmat: mat, turrets: [], engines: [], shield, key: s.key, holes: [], darks: [], vents: [], drop: 0, shWas: s.shield, kick: 0, flick: 1, flickT: 0, death: null, broken: false, spin: new THREE.Vector3(), station: true, parts, spins };
+    for (const i of D.faults || []) this._stationDark(v, D.partIds[i]);
+    this.world.add(g); this.ships.set(s.id, v); return v;
+  }
+  _stationDark(v, id) {
+    const pg = v.parts.get(id); if (!pg || pg.userData.dark) return; pg.userData.dark = true; const M = this._stMats();
+    pg.traverse((x) => { const r = x.userData.role; if (!r || !x.visible) return; if (r === 'glow' || r === 'blue' || r === 'screen') x.visible = false; else if (x.isMesh && r !== 'glass') x.material = M.dead; });
   }
 
   // ---------------------------------------------------------------- buffers for the many small things
@@ -404,6 +442,7 @@ export class SpaceView {
     if (/torp/.test(e.w || '')) { this._light(p, SHIPS[s.key].L * K * 3, 0.7); this._flash(p, SHIPS[s.key].W * K * 2.2, 0xffd8a8, 0.3, true, 1.4); }
     else if (heavy) this._light(p, SHIPS[s.key].L * K * 1.6, 0.3);
     if (!v || v.broken || e.dmg < 6) return;
+    if (v.station) { if ((e.dmg >= 60 || Math.random() < 0.08) && v.vents.length < 6) { const l = this._local(v, p); this._vent(v.vents, l, l.clone().normalize(), 3 + Math.random() * 4, 14, 200); } return; }
     const h = this._hole(s, v, p, e);
     if (h && (e.dmg >= 40 || (s.armour && s.armour[e.face] < 0.35)) && v.vents.length < 3) this._vent(v.vents, h.l, h.n, 3 + Math.random() * 4, 12, SHIPS[s.key].L);
   }
@@ -412,6 +451,7 @@ export class SpaceView {
     const l = this._partLocal(s, e.part), w = l.clone().applyQuaternion(v.g.quaternion).add(v.g.position);
     this._flash(w, Math.max(6, D.L * K * 0.12), 0xffb070, 0.4); this._spray(w, s.vel, 18, 1.3);
     const r = (P.kind === 'engine' ? Math.max(D.W, D.H) * 0.5 : P.kind === 'reactor' ? D.L * 0.12 : D.L * 0.04 + D.W * 0.12) * K;      // the part and round it go dark
+    if (v.station) this._stationDark(v, D.partIds && D.partIds[e.part]);
     if (v.darks.length >= MAXD) { v.darks.sort((a, q) => q.r - a.r); v.darks.pop(); }
     v.darks.push({ l, r });
     if (v.vents.length < 4) this._vent(v.vents, l, l.clone().normalize(), 5, 16, D.L);
@@ -419,6 +459,13 @@ export class SpaceView {
   _partLocal(s, i) {
     const D = SHIPS[s.key], p = D.parts[i], P = this.parts && this.parts[s.key] && this.parts[s.key][i];
     return P ? new THREE.Vector3(P[0] * K, P[1] * K, P[2] * K) : new THREE.Vector3(-p.r * D.W / 2 * K, p.u * D.H / 2 * K, p.f * D.L / 2 * K);
+  }
+  // the shield: a skin seen only where it was hit, and all over as it drops
+  _shieldSync(v, s, ft) {
+    if (!v.shield) return; const U = v.shield.material.uniforms, H = U.hits.value; let any = false;
+    for (const h of H) if (h.w > 0) { h.w = Math.max(0, h.w - ft * 1.5); any = any || h.w > 0; }
+    if (v.shWas > 0 && s.shield <= 0) v.drop = 1; v.shWas = s.shield; v.drop = Math.max(0, v.drop - ft * 1.4);
+    U.charge.value = s.shieldMax ? s.shield / s.shieldMax : 0; U.drop.value = v.drop; v.shield.visible = any || v.drop > 0.01;
   }
   _local(v, w) { return w.clone().sub(v.g.position).applyQuaternion(TMPQ.copy(v.g.quaternion).invert()); }
   // where a hit lands on the plating: the hit is on the ellipsoid that stands for the hull, so the hole goes on the model's
@@ -499,8 +546,9 @@ export class SpaceView {
   _die(id) {
     const s = this.b.get(id) || this.b.ships.find((x) => x.id === id); if (!s) return; const v = this._shipObj(s); if (v.death) return;
     const D = SHIPS[s.key], big = D.L >= 150, r = new RNG(id * 7919 + 13);
-    v.death = { t: 0, big, r, blasts: big ? [0.05, 0.32, 0.58, 0.86].map((x) => x + r.range(0, 0.1)) : [], bi: 0, reactorAt: 1.2, breakAt: big ? 1.32 : 0.06, flashed: false };
-    v.spin = new THREE.Vector3(r.range(-0.05, 0.05), r.range(-0.05, 0.05), r.range(-0.07, 0.07));
+    v.death = { t: 0, big, r, blasts: big ? [0.05, 0.32, 0.58, 0.86].map((x) => x + r.range(0, 0.1)) : [], bi: 0, reactorAt: 1.2, breakAt: v.station ? Infinity : big ? 1.32 : 0.06, flashed: false };
+    if (v.station) v.death.blasts = [0.05, 0.3, 0.55, 0.8, 1.05, 1.4, 1.8, 2.3].map((x) => x + r.range(0, 0.15));     // (a station: blasts all through it; it does not break and drift)
+    v.spin = v.station ? new THREE.Vector3() : new THREE.Vector3(r.range(-0.05, 0.05), r.range(-0.05, 0.05), r.range(-0.07, 0.07));
     if (!big) { const p = v.g.position.clone(); this._flash(p, D.L * K * 1.5, 0xfff6e8, 0.22); this._flash(p, D.L * K * 1.4, 0xffe2c0, 0.4, true, 1.5); this._flash(p, D.L * K * 0.8, 0xffa050, 0.45); this._spray(p, s.vel, 36, 1.6); this._shards(s, p, 8); this._light(p, D.L * K * 8, 0.8); }
   }
   _breakPieces(s, v) {
@@ -554,10 +602,12 @@ export class SpaceView {
         while (dd.bi < dd.blasts.length && dd.t >= dd.blasts[dd.bi]) {
           dd.bi++; const l = new THREE.Vector3(dd.r.range(-0.4, 0.4) * D.W, dd.r.range(-0.4, 0.4) * D.H, dd.r.range(-0.42, 0.42) * D.L).multiplyScalar(K), w = l.clone().applyQuaternion(v.g.quaternion).add(v.g.position);
           this._flash(w, D.L * K * 0.22, 0xffb070, 0.4); this._spray(w, s.vel, 16, 1.4); this._light(w, D.L * K * 4, 0.6);
-          const h = this._hole(s, v, w, { dmg: 220, by: null }); if (h && v.vents.length < 6) this._vent(v.vents, h.l, h.n, 3, 18, D.L);
+          const h = v.station ? null : this._hole(s, v, w, { dmg: 220, by: null }); if (h && v.vents.length < 6) this._vent(v.vents, h.l, h.n, 3, 18, D.L);
+          if (v.station && v.vents.length < 10) { const ll = w.clone().sub(v.g.position).applyQuaternion(TMPQ2.copy(v.g.quaternion).invert()); this._vent(v.vents, ll, ll.clone().normalize(), 8, 18, D.L); }
         }
         if (dd.big && !dd.flashed && dd.t >= dd.reactorAt) {
-          dd.flashed = true; const ri = D.parts.findIndex((p) => p.kind === 'reactor'), w = (ri >= 0 ? this._partLocal(s, ri) : new THREE.Vector3()).applyQuaternion(v.g.quaternion).add(v.g.position);
+          dd.flashed = true; if (v.station) for (const id of v.parts.keys()) this._stationDark(v, id);
+          const ri = D.parts.findIndex((p) => p.kind === 'reactor' || (v.station && p.kind === 'power')), w = (ri >= 0 ? this._partLocal(s, ri) : new THREE.Vector3()).applyQuaternion(v.g.quaternion).add(v.g.position);
           this._flash(w, D.L * K * 1.0, 0xffffff, 0.28); this._flash(w, D.L * K * 0.55, 0xffd8a0, 0.6); this._flash(w, D.L * K * 1.6, 0xfff0dc, 0.5, true, 1.6); this._light(w, D.L * K * 10, 1.6); this._spray(w, s.vel, 40, 1.8); this._shards(s, w, 14);
         }
         v.mat.userData.glow.value = dd.t < 1.2 ? 2.4 * (Math.random() < 0.35 ? 0.15 : 0.8) : 0.2; v.mat.userData.burn.value = 0.6;
@@ -567,6 +617,10 @@ export class SpaceView {
         continue;
       }
       basis(s.fwd, s.up, M); v.g.quaternion.setFromRotationMatrix(M); v.g.position.set(s.pos[0] * K, s.pos[1] * K, s.pos[2] * K);
+      if (v.station) {     // (GC 0.99.5) the station: fixed; its rings and drums turn on their bearings (what spins has gravity)
+        for (const r of v.spins) r.rotation.y += ft * 0.12;
+        this._shieldSync(v, s, ft); v.g.visible = !s.gone; this._emit(v.vents, v.g, null, vel, ft); continue;
+      }
       // (GC 0.99.4) a light touch of thrust, drawn only (the rules are unchanged): braking at the end of a move it flips and burns,
       // its drive pointed along its way, and swings back when it has slowed; its thrusters puff as it turns; its drive flares as it
       // pushes. (It drifts after a hard turn already: the rules' side thrusters are weaker than its turn.)
@@ -633,11 +687,7 @@ export class SpaceView {
           m.quaternion.copy(m.userData.base).multiply(TMPQ3.setFromEuler(TMPE.set(-m.userData.pitch, m.userData.yaw, 0, 'YXZ')));
           if (m.userData.kick > 0.002) { m.userData.kick *= Math.exp(-ft * 9); m.position.copy(m.userData.p0).addScaledVector(TMP2.set(0, 0, -1).applyQuaternion(m.quaternion), m.userData.rec * m.userData.kick); }
           else if (m.userData.kick) { m.userData.kick = 0; m.position.copy(m.userData.p0); } } }
-      // the shield: a skin seen only where it was hit, and all over as it drops
-      if (v.shield) { const U = v.shield.material.uniforms, H = U.hits.value; let any = false;
-        for (const h of H) if (h.w > 0) { h.w = Math.max(0, h.w - ft * 1.5); any = any || h.w > 0; }
-        if (v.shWas > 0 && s.shield <= 0) v.drop = 1; v.shWas = s.shield; v.drop = Math.max(0, v.drop - ft * 1.4);
-        U.charge.value = s.shieldMax ? s.shield / s.shieldMax : 0; U.drop.value = v.drop; v.shield.visible = any || v.drop > 0.01; }
+      this._shieldSync(v, s, ft);
       v.g.visible = !s.gone;
       this._holesTo(v.mat, v.holes, v.darks, v.g, null); this._emit(v.vents, v.g, null, vel, ft);
     }

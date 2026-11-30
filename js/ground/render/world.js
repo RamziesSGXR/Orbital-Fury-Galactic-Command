@@ -13,6 +13,7 @@ import { drawPoiArt, drawNukeSite, drawCrash, drawPad, drawUplink, drawLootArt, 
 import { dshipBody, dshipDetail } from './squads.js';
 import { autoturretArt } from './posts.js';
 import { drawDamage, drawWreckCrater } from './sideart.js';
+import { OWN } from '../data/side.js';
 
 const TAU = Math.PI * 2;
 const O = C.objective;
@@ -411,7 +412,7 @@ export function drawAssets(ctx, m, now, px, labels, scale, pal) {
       labels.push({ x: s.x, y: s.y, dy: -r * 1.8 * scale - 8, text: tr(`callin.${s.sid}.tag`), col: ac , pri: 0 });
     } else if (s.kind === 'mines' && VIEW.p3 && VIEW.m3.has('prop_mine')) { /* (GC 0.41) in 3D each mine is a model */
     } else if (s.kind === 'mines') {
-      ctx.strokeStyle = 'rgba(61,169,255,0.55)'; ctx.lineWidth = px(1);
+      ctx.strokeStyle = `rgba(${OWN.rgb},0.55)`; ctx.lineWidth = px(1);
       for (const mn of s.mines) {
         if (mn.dead) continue;
         const r = Math.max(0.9, px(2));
@@ -434,7 +435,7 @@ export function drawAssets(ctx, m, now, px, labels, scale, pal) {
     } else if (s.kind === 'vehicle') {
       const L = 8, Wd = 4.2;
       ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.face);
-      ctx.fillStyle = s.wreck ? 'rgba(255,120,60,0.8)' : 'rgba(61,169,255,0.9)'; ctx.strokeStyle = hit ? '#fff' : '#e8f6ff'; ctx.lineWidth = px(1.4);
+      ctx.fillStyle = s.wreck ? 'rgba(255,120,60,0.8)' : `rgba(${OWN.rgb},0.9)`; ctx.strokeStyle = hit ? '#fff' : '#e8f6ff'; ctx.lineWidth = px(1.4);
       ctx.beginPath(); ctx.rect(-L / 2, -Wd / 2, L, Wd); ctx.fill(); ctx.stroke();
       ctx.strokeStyle = '#e8f6ff'; ctx.lineWidth = px(2); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(L * 0.7, 0); ctx.stroke();
       ctx.restore();

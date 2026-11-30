@@ -12,10 +12,10 @@ import { strikeTarget, softest } from './craft.js';
 
 // how much a class wants each class of target (its counters)
 const PREF = {
-  corvette:  { corvette: 1.3, frigate: 1.1, destroyer: 0.8, cruiser: 0.45, carrier: 0.7, transport: 1.1 },
-  frigate:   { corvette: 0.6, frigate: 1.0, destroyer: 1.15, cruiser: 1.1, carrier: 1.3, transport: 1.2 },
-  destroyer: { corvette: 0.4, frigate: 0.8, destroyer: 1.0, cruiser: 1.35, carrier: 1.45, transport: 1.2 },
-  cruiser:   { corvette: 0.6, frigate: 1.0, destroyer: 1.3, cruiser: 1.1, carrier: 1.3, transport: 1.0 },
+  corvette:  { corvette: 1.3, frigate: 1.1, destroyer: 0.8, cruiser: 0.45, carrier: 0.7, transport: 1.1, station: 0.45 },     // (GC 0.99.5) a station: the big ships lay siege to it
+  frigate:   { corvette: 0.6, frigate: 1.0, destroyer: 1.15, cruiser: 1.1, carrier: 1.3, transport: 1.2, station: 1.2 },
+  destroyer: { corvette: 0.4, frigate: 0.8, destroyer: 1.0, cruiser: 1.35, carrier: 1.45, transport: 1.2, station: 1.5 },
+  cruiser:   { corvette: 0.6, frigate: 1.0, destroyer: 1.3, cruiser: 1.1, carrier: 1.3, transport: 1.0, station: 1.7 },
   carrier:   { corvette: 1, frigate: 1, destroyer: 1, cruiser: 1, carrier: 1, transport: 1 },
   transport: { corvette: 1, frigate: 1, destroyer: 1, cruiser: 1, carrier: 1, transport: 1 },
 };

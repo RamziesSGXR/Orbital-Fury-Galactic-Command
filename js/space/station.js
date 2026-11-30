@@ -1,0 +1,91 @@
+// THE STATION IN THE FLEET BATTLE (GC 0.99.5; docs/SPACE.md "The station in the fight", docs/vision/space-battle.md section 9
+// item 9, docs/vision/station.md section 6, the hub's call 12). The station is the station game's own: its parts as its save
+// has them (or, for a station on paper, a stand-in of its level made of the same parts), built into the fight as one huge ship
+// that cannot move. Its gun mounts, batteries and lance are its guns, its flak turrets its point defence, its hangars put out
+// its squadron, its reactors and solar arrays are its power, its shield emitters its shield; those and its docks are the parts
+// an enemy can aim at. Over it you command it: its guns (a target, a part of it), its power between guns and shields, its squadron.
+//
+//   const parts = stationParts(save) | await standIn(level, seed)     // [{ id, type, pos, quat, fault }] (station units)
+//   const def = stationDef(parts, { level, name })                     // a ship's definition, as config.js SHIPS has them
+//   registerStation(def)                                               // SHIPS.fed_station = def: the battle takes it like any ship
+// No DOM, no three.js: the battle's rules run headless with it (test/space.mjs).
+import { C as OC } from '../orbit/config.js';
+import { SHIPS } from './config.js';
+import { forget } from './ships.js';
+
+export const STATION_KEY = 'fed_station', UNIT = OC.scale.m;     // one station unit is 9 m
+// what each part of a station is in a fight: the kind of target it is (for the rules), its hit points, its guns, its wings
+const FIGHT = {
+  gunmount: { kind: 'turret', hp: 700, guns: ['mdHeavy'] },
+  battery:  { kind: 'artillery', hp: 900, guns: ['artillery'] },
+  lance:    { kind: 'artillery', hp: 1400, guns: ['artillery', 'mdHeavy'] },
+  turret:   { kind: 'pd', hp: 220, guns: ['pd', 'pd'] },
+  dronebay: { kind: 'hangar', hp: 600, wings: [['fed_fighter', 1]] },
+  strikerhangar: { kind: 'hangar', hp: 800, wings: [['fed_bomber', 1], ['fed_fighter', 1]] },
+  hangar:   { kind: 'hangar', hp: 800, wings: [['fed_fighter', 1]] },
+  reactor:  { kind: 'power', hp: 1000 }, solar: { kind: 'power', hp: 320 },
+  shield:   { kind: 'shieldgen', hp: 420, shield: 160 },
+  dockport: { kind: 'dock', hp: 450 }, pylon: { kind: 'dock', hp: 450 }, bigring: { kind: 'dock', hp: 1600 }, drydock: { kind: 'dock', hp: 1200 },
+};
+// the rest is structure: it carries the hull
+const STRUCT = { command: 2200, core: 900, longcore: 1500, junction: 700, ring: 1800, drum: 1300, disc: 1000, tower: 1500, hab: 600, cargo: 600, dome: 500, refinery: 800, barracks: 700, fabshop: 700, dshipbay: 700 };
+export const PART_NAME = (type) => (OC.parts[type] ? OC.parts[type].name : type);
+
+const rot = (q, a) => {     // a vector turned by a quaternion [x, y, z, w]
+  const [x, y, z, w] = q || [0, 0, 0, 1], [ax, ay, az] = a, ix = w * ax + y * az - z * ay, iy = w * ay + z * ax - x * az, iz = w * az + x * ay - y * ax, iw = -x * ax - y * ay - z * az;
+  return [ix * w + iw * -x + iy * -z - iz * -y, iy * w + iw * -y + iz * -x - ix * -z, iz * w + iw * -z + ix * -y - iy * -x];
+};
+export const partCentre = (p) => { const d = OC.parts[p.type], c = rot(p.quat, d.center || [0, 0, 0]); return [p.pos[0] + c[0], p.pos[1] + c[1], p.pos[2] + c[2]]; };
+
+// the parts of a station's save (Station.save(): its parts are a Map written as { __m: [[id, part], ...] }); a part still being
+// built is not there yet; a dark one (a fault) is there but does not work
+export function stationParts(save) {
+  const m = save && save.parts, list = m && m.__m ? m.__m.map((e) => e[1]) : Array.isArray(m) ? m : m instanceof Map ? [...m.values()] : [];
+  return list.filter((p) => p && OC.parts[p.type] && Array.isArray(p.pos) && p.state !== 'building').map((p) => ({ id: p.id, type: p.type, pos: p.pos, quat: p.quat || [0, 0, 0, 1], fault: !!p.fault }));
+}
+
+// a station of a level (1 to 5) on paper: the station game's own parts, put together as its builders would
+export async function standIn(level = 3, seed = 7) {
+  const { Station } = await import('../orbit/sim.js');
+  const st = new Station(seed, 'sandbox'), L = Math.max(1, Math.min(5, Math.round(level)));
+  const add = (type, host, port, rot = 0) => {
+    const h = host && st.parts.get(host); if (!h || h.used.has(port) || !st.def(h).ports[port]) return 0;
+    const pl = st.placement(type, h, port, rot), p = st._make(type, h.id, port, rot, pl.pos, pl.quat);
+    h.used.add(port); h.kids.push(p.id); p.state = 'active'; p.prog = 1; return p.id;
+  };
+  const c1 = add('core', 1, 1), re = add('reactor', c1, 1), c0 = add('core', 1, 0);
+  add('hab', 1, 2); const tr = add('truss', 1, 3); add('dockport', tr, 1); add('solar', c1, 2, 2); add('solar', c1, 4, 2); add('turret', c0, 5); add('gunmount', c1, 3);
+  if (L >= 2) { const c2 = add('longcore', re, 1), rg = add('ring', c2, 1); add('turret', c0, 3); add('shield', c1, 5); add('hangar', 1, 4);
+    if (L >= 3) { add('battery', c0, 2); add('strikerhangar', 1, 5); add('turret', c2, 2); add('gunmount', c2, 4); add('shield', c2, 6); add('turret', rg, 2); add('turret', rg, 4); }
+    if (L >= 4) { add('dronebay', c2, 8); add('gunmount', c0, 4); add('bigring', rg, 1); add('reactor', c0, 1); }
+    if (L >= 5) { add('lance', c2, 3); add('gunmount', c2, 5); add('shield', c2, 7); add('turret', c2, 9); add('turret', rg, 3); add('turret', rg, 5); } }
+  return [...st.parts.values()].map((p) => ({ id: p.id, type: p.type, pos: p.pos, quat: p.quat, fault: false }));
+}
+
+// the station as a ship of the battle: its box (metres), its targets in its frame (f along +z, r = -x, u = y, each as a share
+// of its half-size), its guns on them, its squadron from its hangars, its hull from its structure, its shield from its emitters
+export function stationDef(parts, { level = 3, name = 'Station' } = {}) {
+  const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+  for (const p of parts) { const c = partCentre(p), r = OC.parts[p.type].r || 1; for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], c[k] - r); hi[k] = Math.max(hi[k], c[k] + r); } }
+  if (!parts.length) { lo.fill(-3); hi.fill(3); }
+  const ctr = [0, 1, 2].map((k) => (lo[k] + hi[k]) / 2), W = Math.max(60, (hi[0] - lo[0]) * UNIT), H = Math.max(60, (hi[1] - lo[1]) * UNIT), L = Math.max(60, (hi[2] - lo[2]) * UNIT);
+  const tparts = [], guns = [], wings = {}, partIds = [], faults = []; let shield = 0, hull = 0;
+  for (const p of parts) {
+    const F = FIGHT[p.type];
+    if (!F) { hull += STRUCT[p.type] ?? 350; continue; }
+    const c = partCentre(p), i = tparts.length, cl = (v) => Math.max(-1, Math.min(1, +v.toFixed(3)));
+    tparts.push({ kind: F.kind, hp: F.hp, f: cl((c[2] - ctr[2]) * UNIT / (L / 2)), r: cl(-(c[0] - ctr[0]) * UNIT / (W / 2)), u: cl((c[1] - ctr[1]) * UNIT / (H / 2)) });
+    partIds.push(p.id); if (p.fault) faults.push(i);
+    for (const w of F.guns || []) guns.push([w, i]);
+    for (const [k, n] of F.wings || []) wings[k] = (wings[k] || 0) + n;
+    shield += F.shield || 0; hull += F.hp * 0.5;
+  }
+  // a squadron of at most four wings, bombers first
+  const wl = []; for (const k of ['fed_bomber', 'fed_fighter']) if (wings[k]) wl.push([k, Math.min(wings[k], 4 - wl.reduce((a, w) => a + w[1], 0))]);
+  hull = Math.round(Math.max(3000, hull));
+  return { faction: 'fed', cls: 'station', name, L: Math.round(L), W: Math.round(W), H: Math.round(H), speed: 0, accel: 0, turn: 0, hull, armour: { rating: 0.55, wear: Math.round(hull * 0.25) }, shield,
+    guns, parts: tparts, wings: wl.filter((w) => w[1] > 0), cost: 2500 + 500 * level, ability: wl.length ? 'strike' : null, station: true,
+    role: 'Your station: it cannot move. Its guns, its power between guns and shields, and its squadron are yours to command.',
+    partIds, faults, layout: parts, centre: ctr, level };
+}
+export function registerStation(def) { SHIPS[STATION_KEY] = def; forget(STATION_KEY); return STATION_KEY; }

@@ -7,6 +7,7 @@ import { CONFIG as C } from '../config.js';
 import { dshipBody, dshipDetail } from './squads.js';
 import { drawCivBody } from './units.js';
 import { jellyModel, drawJelly, drawJellyShadow } from './jelly.js';
+import { OWN } from '../data/side.js';
 
 const TAU = Math.PI * 2;
 function rgba(hex, a) {
@@ -328,7 +329,7 @@ export function drawExtraction(ctx, m, now, px, labels, scale) {
       const g = ctx.createLinearGradient(bx, by - h - 26, bx, by - h);
       g.addColorStop(0, 'rgba(90,180,255,0)'); g.addColorStop(1, 'rgba(120,200,255,0.9)');
       ctx.strokeStyle = g; ctx.lineWidth = Math.max(px(3), 1); ctx.beginPath(); ctx.moveTo(bx, by - h - 26); ctx.lineTo(bx, by - h); ctx.stroke();
-      ctx.fillStyle = '#3da9ff'; ring(ctx, bx, by - h, Math.max(px(4), 1.6)); ctx.fill();
+      ctx.fillStyle = OWN.col; ring(ctx, bx, by - h, Math.max(px(4), 1.6)); ctx.fill();
       }
       text = tr('lab.beaconFalling');
     } else {
@@ -337,8 +338,8 @@ export function drawExtraction(ctx, m, now, px, labels, scale) {
       ctx.fillStyle = 'rgba(0,0,0,0.5)'; ring(ctx, bx, by, 2); ctx.fill();
       ctx.fillStyle = '#9fb6c8'; ctx.fillRect(bx - 0.5, by - 3.5, 1, 4);
       const on = Math.floor(now * 2.5) % 2 === 0;
-      ctx.fillStyle = on ? '#5ec4ff' : 'rgba(61,169,255,0.4)'; ring(ctx, bx, by - 3.5, Math.max(px(3.2), 1.3)); ctx.fill();
-      if (on) { ctx.fillStyle = 'rgba(61,169,255,0.18)'; ring(ctx, bx, by - 3.5, Math.max(px(12), 4)); ctx.fill(); }
+      ctx.fillStyle = on ? '#5ec4ff' : `rgba(${OWN.rgb},0.4)`; ring(ctx, bx, by - 3.5, Math.max(px(3.2), 1.3)); ctx.fill();
+      if (on) { ctx.fillStyle = `rgba(${OWN.rgb},0.18)`; ring(ctx, bx, by - 3.5, Math.max(px(12), 4)); ctx.fill(); }
     }
   }
   if (ex.state === 'called') {

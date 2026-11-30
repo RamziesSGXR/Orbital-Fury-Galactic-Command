@@ -8,6 +8,7 @@ const KEY = 'ofgc.space.setup';
 const SIZES = { small: { name: 'SMALL', budget: 3200, note: 'about 6 ships a side' }, medium: { name: 'MEDIUM', budget: 6500, note: 'about 10' }, large: { name: 'LARGE', budget: 13000, note: 'about 20' } };
 const LEVELS = { easy: { name: 'EASY', k: 0.8 }, normal: { name: 'NORMAL', k: 1 }, hard: { name: 'HARD', k: 1.25 } };
 const ENEMIES = { foundry: { name: 'THE FOUNDRY', ok: true }, molt: { name: 'THE MOLT', ok: false }, talon: { name: 'THE TALON', ok: false } };
+const STATION_NAME = { none: 'NONE', small: 'A SMALL ONE', large: 'A LARGE ONE', yours: 'YOUR STATION' };     // (GC 0.99.5) a station of yours over the battle
 const ORBIT_NAME = { random: 'ANY', day: 'DAY SIDE', terminator: 'TERMINATOR', shadow: "THE WORLD'S SHADOW" };     // (GC 0.99.4) where in the orbit: the light
 const WORLD_NAME = { mars: 'RED DESERT', ice: 'ICE', highlands: 'HIGHLANDS', desert: 'DUNES', jungle: 'JUNGLE', moon: 'BARE ROCK' };
 // a ready-made fleet: the classes it buys, in turn, till the budget is spent
@@ -31,7 +32,8 @@ const write = (v) => { try { localStorage.setItem(KEY, JSON.stringify(v)); } cat
 
 export function openSetup({ app, audio, modal }, go) {
   const was = read() || {};
-  const S = { enemy: 'foundry', size: SIZES[was.size] ? was.size : 'medium', level: LEVELS[was.level] ? was.level : 'normal', mix: MIXES[was.mix] || was.mix === 'custom' ? was.mix : 'balanced', world: was.world || 'random', orbit: ORBIT_NAME[was.orbit] ? was.orbit : 'random', counts: was.counts || null };
+  const S = { enemy: 'foundry', size: SIZES[was.size] ? was.size : 'medium', level: LEVELS[was.level] ? was.level : 'normal', mix: MIXES[was.mix] || was.mix === 'custom' ? was.mix : 'balanced', world: was.world || 'random', orbit: ORBIT_NAME[was.orbit] ? was.orbit : 'random', station: STATION_NAME[was.station] ? was.station : 'none', counts: was.counts || null };
+  let mine = null; try { mine = localStorage.getItem('ofgc.solo.orbit') ? 'ofgc.solo.orbit' : null; } catch { /* no storage */ }
   const budget = () => SIZES[S.size].budget;
   const fleet = () => S.mix === 'custom' ? CLASSES.flatMap((c) => Array(Math.max(0, (S.counts && S.counts[c]) || 0)).fill(keyOf('fed', c))) : buildFleet('fed', budget(), S.mix);
   const chip = (group, k, label, on, ok = true) => `<button class="plate btn sm${on ? ' on' : ''}" data-g="${group}" data-k="${k}" ${ok ? '' : 'disabled'}>${label}</button>`;
@@ -46,6 +48,7 @@ export function openSetup({ app, audio, modal }, go) {
       <p class="${over ? 'warn' : 'dim'}">${spent.toLocaleString('en-US')} of ${budget().toLocaleString('en-US')} CR · ${f.length} ship${f.length === 1 ? '' : 's'}${over ? ' · over the budget' : ''}</p>
       <h3>HOW HARD</h3><div class="row wrap">${Object.entries(LEVELS).map(([k, l]) => chip('level', k, `${l.name} <small>their fleet ${Math.round(l.k * 100)}% of yours</small>`, S.level === k)).join('')}</div>
       <h3>THE WORLD BELOW</h3><div class="row wrap">${chip('world', 'random', 'ANY', S.world === 'random')}${WORLD_TYPES.map((w) => chip('world', w, WORLD_NAME[w] || w.toUpperCase(), S.world === w)).join('')}</div>
+      <h3>A STATION OF YOURS OVER IT</h3><div class="row wrap">${Object.entries(STATION_NAME).map(([k, n]) => chip('station', k, n + (k === 'yours' && !mine ? ' · NONE SAVED' : ''), S.station === k, k !== 'yours' || !!mine)).join('')}</div>
       <h3>WHERE IN THE ORBIT</h3><div class="row wrap">${Object.entries(ORBIT_NAME).map(([k, n]) => chip('orbit', k, n, S.orbit === k)).join('')}</div>
       <div class="row"><button class="plate btn go" data-g="go" ${over || !f.length ? 'disabled' : ''}>FIGHT</button><button class="plate btn" data-g="back">BACK</button></div></div>`;
     modal.hidden = false;
@@ -55,9 +58,10 @@ export function openSetup({ app, audio, modal }, go) {
     if (g === 'back') { modal.hidden = true; modal.onclick = null; return; }
     if (g === 'go') {
       const seed = 1 + Math.floor(Math.random() * 99991), a = fleet(), enemyBudget = Math.round(cost(a) * LEVELS[S.level].k);
-      write({ size: S.size, level: S.level, mix: S.mix, world: S.world, orbit: S.orbit, counts: S.counts });
+      write({ size: S.size, level: S.level, mix: S.mix, world: S.world, orbit: S.orbit, station: S.station, counts: S.counts });
+      const station = S.station === 'none' || (S.station === 'yours' && !mine) ? null : { side: 'a', faction: 'fed', level: S.station === 'small' ? 2 : S.station === 'large' ? 4 : 3, world: null, name: S.station === 'yours' ? 'Your Station' : 'Station', save: S.station === 'yours' ? mine : null };
       modal.hidden = true; modal.onclick = null;
-      return go({ seed, title: 'FLEET BATTLE', world: S.world === 'random' ? null : S.world, orbit: S.orbit === 'random' ? null : S.orbit, level: S.level,
+      return go({ seed, title: 'FLEET BATTLE', world: S.world === 'random' ? null : S.world, orbit: S.orbit === 'random' ? null : S.orbit, station, level: S.level,
         a: { faction: 'fed', ships: a }, b: { faction: S.enemy, ships: buildFleet(S.enemy, enemyBudget, ['balanced', 'line', 'carrier'][seed % 3]) } });
     }
     if (g === 'inc' || g === 'dec') {

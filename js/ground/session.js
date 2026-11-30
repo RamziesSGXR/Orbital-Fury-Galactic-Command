@@ -1,7 +1,7 @@
 // Session state, mission naming, local storage and the copy-paste score block.
 // A session runs mission after mission until one fails. The kit (what the ship can do) and the wallet (credits) live here,
 // so what you buy and earn carries from mission to mission.
-import { ADJECTIVES, NOUNS, FACTIONS, BIOMES } from './data/data.js';
+import { ADJECTIVES, NOUNS, FACTIONS, BIOMES, typeOf, RED_DESERT } from './data/data.js';
 import { tEn } from './i18n.js';
 import { newKit, newWallet, fixKit, refundLives, refundSlots, price } from './data/kit.js';
 import { CONFIG as C } from './config.js';
@@ -173,14 +173,17 @@ export function opName(typed) {
 }
 
 // enemy: 'random' or the faction every mission is against (Settings, and the title screen).
+// (the ground fight's guide, piece 3) the world is one of the six types (js/core/worlds.js); a desert comes up red a third of
+// the time (the Mars look, data.js BIOMES.mars)
+const redOr = (b, rng) => (b === 'desert' && rng() < RED_DESERT ? 'mars' : b);
 export function rollMission(prev, rng = Math.random, enemy = 'random') {
   const names = makeNames(rng);
   const fIds = Object.keys(FACTIONS), bIds = Object.keys(BIOMES).filter((b) => BIOMES[b].pool !== false);
   let faction = pick(rng, fIds);
   if (fIds.includes(enemy)) faction = enemy;
   let biome = pick(rng, bIds);
-  if (prev && biome === prev.biome) biome = pick(rng, bIds.filter((b) => b !== prev.biome)); // avoid back-to-back repeats
-  return { ...names, faction, biome, seed: Math.floor(rng() * 0xffffffff) >>> 0 };
+  if (prev && biome === typeOf(prev.biome)) biome = pick(rng, bIds.filter((b) => b !== typeOf(prev.biome))); // avoid back-to-back repeats
+  return { ...names, faction, biome: redOr(biome, rng), seed: Math.floor(rng() * 0xffffffff) >>> 0 };
 }
 
 // (0.51) The next mission's offers: n of them, each its own enemy, ground and objective, and a bump of bump[0] up to bump[1] levels
@@ -191,15 +194,16 @@ export function rollOffers(s, rng = Math.random, enemy = 'random') {
     const bump = Math.min(O.bump[1], O.bump[0] + i);
     let m = rollMission(prev, rng, enemy);
     // (no two on the same ground, and each against a different enemy where the enemy is left random)
-    for (let k = 0; k < 10 && (out.some((o) => o.biome === m.biome) || (k < 6 && out.some((o) => o.faction === m.faction))); k++) m = rollMission(prev, rng, enemy);
+    const same = (o) => typeOf(o.biome) === typeOf(m.biome);
+    for (let k = 0; k < 10 && (out.some(same) || (k < 6 && out.some((o) => o.faction === m.faction))); k++) m = rollMission(prev, rng, enemy);
     // (0.53) and if the rolls still landed on a ground or an enemy already offered, it is picked from those left
-    const left = (ids, key) => ids.filter((x) => !out.some((o) => o[key] === x));
-    if (out.some((o) => o.biome === m.biome)) { const b = left(Object.keys(BIOMES).filter((q) => BIOMES[q].pool !== false && (!prev || q !== prev.biome)), 'biome'); if (b.length) m.biome = b[Math.floor(rng() * b.length)]; }
+    const left = (ids, key) => ids.filter((x) => !out.some((o) => (key === 'biome' ? typeOf(o.biome) : o[key]) === x));
+    if (out.some(same)) { const b = left(Object.keys(BIOMES).filter((q) => BIOMES[q].pool !== false && (!prev || q !== typeOf(prev.biome))), 'biome'); if (b.length) m.biome = redOr(b[Math.floor(rng() * b.length)], rng); }
     if (!Object.keys(FACTIONS).includes(enemy) && out.some((o) => o.faction === m.faction)) { const f = left(Object.keys(FACTIONS), 'faction'); if (f.length) m.faction = f[Math.floor(rng() * f.length)]; }
     // (0.53) against lizards, the defence gun can be offered too: half the time in the capital's outskirts
     const pool = [...OBJ_TYPES, OP_OF[m.faction], ...(m.faction === 'lizards' ? ['gun'] : [])].filter(Boolean);
     const obj = pool[Math.floor(rng() * pool.length)];
-    out.push({ ...m, obj, bump, ...(obj === 'gun' && rng() < 0.5 && !out.some((o) => o.biome === 'city') ? { biome: 'city' } : {}) });
+    out.push({ ...m, obj, bump, ...(obj === 'gun' && rng() < 0.5 && !out.some((o) => typeOf(o.biome) === 'city') ? { biome: 'city' } : {}) });
   }
   return out;
 }

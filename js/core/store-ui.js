@@ -81,7 +81,7 @@ function pageShelf(kind) {
     return `<div class="sitem${own ? ' own' : ''}">${pic(d.icon, 'big')}<b>${esc(d.name)}</b><p>${esc(d.line)}</p>${fxList(d.fx, 5)}<div class="sfoot">${foot}</div></div>`;
   }).join('');
   const earn = EARN.map(([, per, what]) => `<span><b>${per < 1 ? Math.round(per * 20) : per}</b> ${what}</span>`).join(' ');
-  return `<section class="tpan stshelf"><h3>${kind === 'role' ? 'Roles' : 'Personalities'}</h3><p class="soon">${kind === 'role' ? 'What a Vanguard carries and how they fight. Bought once, given to any of the four on ROSTER.' : 'The act a Vanguard puts on for the cameras. The viewers follow the act; some acts change the fight too. Bought once, given to any of the four on ROSTER.'}</p>
+  return `<section class="tpan stshelf"><h3>${kind === 'role' ? 'Roles' : 'Personalities'}</h3><p class="soon">${kind === 'role' ? 'What a Vanguard carries and how they fight. Bought once, given to any of the four on ROSTER.' : 'A habit under fire that changes how a Vanguard fights. Bought once, given to any of the four on ROSTER.'}</p>
     <div class="sgrid ${kind}">${cards}</div>
     <p class="searn"><i>EARNED IN EVERY GAME</i> ${earn} <span><b>${num(START)}</b> to start with</span></p></section>`;
 }

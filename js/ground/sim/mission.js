@@ -12,7 +12,7 @@ import { RNG } from '../util/rng.js';
 import { Grid } from '../util/grid.js';
 import { FACTIONS, SUBTYPES, ALLY, BIOMES, NUKE, COMMS } from '../data/data.js';
 import { rollLoadout } from '../data/callin.js';
-import { newKit, newWallet, infantryStats, maxLives, zoneExtra, buy, equip, loadoutIds, buildStats, buildLevel, shopItems, payToward } from '../data/kit.js';
+import { newKit, newWallet, infantryStats, zoneExtra, buy, equip, loadoutIds, buildStats, buildLevel, shopItems, payToward } from '../data/kit.js';
 import { infantryName } from '../data/names.js';
 import { updateSquad } from './squad.js';
 import { updateGait } from './gait.js';
@@ -41,6 +41,7 @@ import { domeBlocks } from './ops.js';
 import { boardingNow } from './extract.js';
 import { initReinf, updateReinf, damageDrop, callReinforcements } from './reinforce.js';
 import { updateExtract } from './extract.js';
+import { updateDowned, leaveDowned } from './downed.js';
 import { hurtCiv, updateCivs } from './civilians.js';
 import { initSupply, updateSupply } from './supply.js';
 import { initBoss, updateBoss } from './boss.js';
@@ -90,6 +91,7 @@ const STAGES = [
   ['bridges', (m) => { if (m.bridgeQ.length) m._bridges(); }],
   ['plan', updatePlan],
   ['squad', updateSquad],
+  ['downed', updateDowned],     // (piece 4) the downed: got up, carried, bleeding out or finished (downed.js)
   ['vanguards', updateVanguards],
   ['evade', updateEvade],
   ['allies', updateAllies],
@@ -163,7 +165,6 @@ export class Mission {
     this.wallet = opts.wallet || newWallet();
     this.names = { ships: [], vg: [], ...(opts.names || {}) };
     this.roster = opts.roster || null;     // (GC 0.69) the Vanguards' roles and personalities, by group (core/roster.js squad())
-    this.ins = { pay: 0, sign: 0 };       // (GC 0.69) the insurance owed on the Vanguards lost so far, and their replacements' contracts
 
     this.stats = {
       kills: { L: 0, M: 0, H: 0 }, killsPlayer: 0, killsAlly: 0, bases: 0, lostH: 0, lostS: 0, ff: 0, shots: 0, orbCalls: 0, uavs: 0,
@@ -176,7 +177,7 @@ export class Mission {
     this.combo = { mult: 1, last: -99 };
     this.deaths = [];     // the death report: every Vanguard and Infantry who fell, in order
 
-    this.enemies = []; this.groups = []; this.allies = []; this.alive = []; this.vgAlive = []; this.infantryAlive = [];
+    this.enemies = []; this.groups = []; this.allies = []; this.alive = []; this.vgAlive = []; this.vgDown = []; this.infantryAlive = [];
     this.shells = []; this.beams = []; this.bridgeQ = []; this.markers = []; this.pods = []; this.dships = []; this.incoming = []; this.uavs = []; this.relays = []; this.spotters = []; this.bubbles = []; this.evading = false; this.democharge = null;
     this.assets = []; this.zones = []; this.civs = [];
     this.crates = []; this.arty = []; this.posts = []; this.trenches = [];   // supply crates Infantry deploy into defences; artillery cannons; everything Infantry built (posts.js)
@@ -198,8 +199,8 @@ export class Mission {
     const dBase = C.ramp.base * this.dmgFac;
     this.dmgMul = Math.min(C.ramp.dmgCap * dBase, dBase * (1 + C.ramp.dmg * this.W));
     this.bag = [];
-    this.ups = { lives: 0, policy: 0, network: 0, ...(opts.ups || {}) };     // (GC 0.69) the STORE's upgrades for the ground (core/roster.js)
-    this.vg = { lives: maxLives() + (this.ups.lives | 0), max: maxLives() + (this.ups.lives | 0) };    // a full set of lives every mission
+    this.ups = { ...(opts.ups || {}) };     // (GC 0.69) the STORE's upgrades for the ground (core/roster.js; none since piece 4)
+    this.vg = { lives: 0, max: 0 };     // (piece 4: no lives, no replacements; only the unreachable last stand still counts them)
     this.wiped = false;
     this.infantry = initInfantry();
     this.support = { spawnT: 0, lastSpawn: -99, scanT: 0, near: 0 };
@@ -926,7 +927,7 @@ export class Mission {
     return n < max;
   }
   _refreshAlive() {
-    this.alive.length = 0; this.vgAlive.length = 0; this.infantryAlive.length = 0;
+    this.alive.length = 0; this.vgAlive.length = 0; this.vgDown.length = 0; this.infantryAlive.length = 0;
     let sx = 0, sy = 0, hx = 0, hy = 0;
     const zx = C.sight.strikeBonus + zoneExtra(this.kit), vx = zoneExtra(this.kit);
     const tr = this.terrain;
@@ -941,7 +942,8 @@ export class Mission {
         a.zone = Math.min(a.vision, (a.zone0 ?? a.sight0) * sm + C.sight.playerBonus + zx);     // (0.47) the strike zone sits inside the view
       }
       this.alive.push(a); sx += a.x; sy += a.y;
-      if (a.type === 'H') { this.vgAlive.push(a); hx += a.x; hy += a.y; } else if (!a.pinned) this.infantryAlive.push(a);   // pinned Infantry are not the player's (yet)
+      if (a.type === 'H') { if (a.down) this.vgDown.push(a); else { this.vgAlive.push(a); hx += a.x; hy += a.y; } }     // (piece 4: the downed are not the squad)
+      else if (!a.pinned) this.infantryAlive.push(a);   // pinned Infantry are not the player's (yet)
     }
     if (this.vgAlive.length) { this.hx = hx / this.vgAlive.length; this.hy = hy / this.vgAlive.length; this.cx = this.hx; this.cy = this.hy; }
     else if (this.alive.length) { this.cx = sx / this.alive.length; this.cy = sy / this.alive.length; }
@@ -1079,34 +1081,35 @@ export class Mission {
     return tr('cause.unknown');
   }
 
-  killAlly(a, by, src) {
+  // why: (piece 4) 'bleed' (a downed Vanguard nobody reached) or 'left' (left behind, still down, when the dropship went)
+  killAlly(a, by, src, why = null) {
     if (a.dead) return;
     a.dead = true; this.dirtyA = true;
     const isH = a.type === 'H', t = this.t, tm = isH ? this.teams[a.team] : null;
     if (isH) {
       this.stats.lostH++; this.sc.deaths += C.score.vgDeath;
-      this.ins.pay += C.stars.payout * (a.payMul || 1); this.ins.sign += C.stars.contract * (a.signMul || 1);     // (GC 0.69: a famous face costs more)
-      if (tm) { if (tm.vg === a) tm.vg = null; tm.deaths++; tm.lastDeath = { x: a.x, y: a.y }; tm.respawnAt = t + C.vanguards.reinforceSec; }
+      if (tm) { if (tm.vg === a) tm.vg = null; tm.deaths++; tm.gone = true; tm.lastDeath = { x: a.x, y: a.y }; }     // (piece 4: gone for good; nobody replaces them)
     } else this.stats.lostS++;
     if (a.sw) a.sw = null;
     if (a.mech) a.mech = null;
-    const cause = this._cause(by, src || a.lastSrc);
+    if (a.carrying) { a.carrying.carriedBy = null; a.carrying = null; }
+    a.down = null; a.helping = null;
+    const cause = why === 'bleed' ? tr('cause.bleed') : why === 'left' ? tr('cause.left') : this._cause(by, src || a.lastSrc);
     this.deaths.push({ t, type: a.type, team: a.team, code: a.code, name: a.name, tag: this.tag(a), ship: tm ? tm.ship : '', by, cause, x: a.x, y: a.y });
     if (by === 'player') {
       this.stats.ff++;
       this.sc.ff += isH ? C.score.ffVanguard : C.score.ffInfantry;
       this.radio(COMMS.friendly, 'ff', 3);
     } else if (isH) {
-      this.radio(COMMS.vgDown, 'downH', 1);
+      this.radio(COMMS.vgLost, 'lostH', 1);
     } else this.radio(COMMS.infantryDown, 'downS', 6);
     if (isH) {
-      this.notice(tr('n.kia', { who: this.tag(a), cause }) + (tm ? '  ' + tm.ship : ''), 'bad');
-      if (this.vg.lives <= 0) this.radio(COMMS.noLives, 'nolives', 8);
+      this.notice(tr('n.vgGone', { who: this.tag(a), cause }), 'bad');
     } else if (t - this.noticeAt.infantry > 1.2) {
       this.noticeAt.infantry = t;
       this.notice(tr('n.kia', { who: this.tag(a), cause }), 'dim');
     }
-    this.emit('ally_down', { x: a.x, y: a.y, type: a.type, unit: a.type, by, id: a.id, face: a.face || 0, role: a.role, team: a.team });
+    this.emit('ally_down', { x: a.x, y: a.y, type: a.type, unit: a.type, by, id: a.id, face: a.face || 0, role: a.role, team: a.team, gone: isH });
   }
   destroyAsset(s, why) { destroyAsset(this, s, why); }
   mechDown(a) { mechDown(this, a); }
@@ -1188,8 +1191,10 @@ export class Mission {
     const c = aoClamp(this.ao, w.x + Math.cos(a) * W.spread, w.y + Math.sin(a) * W.spread, E);
     return this.terrain.isLand(c.x, c.y) ? c : { x: w.x, y: w.y };
   }
+  // (piece 4) no lives and no replacement pods: a Vanguard who falls is downed (downed.js), and one who is gone stays gone.
+  // What is left here is the unreachable last stand's own reinforcing, as it used to be.
   _reinforce() {
-    if (this.over) return;
+    if (this.over || !this.ls) return;
     const t = this.t, vg = this.vg, H = C.vanguards;
     if (boardingNow(this)) return;    // nobody drops in while the dropship is loading
     if (!this.vgAlive.length) {
@@ -1218,8 +1223,8 @@ export class Mission {
     if (this.over) return;
     this.over = true; this.outcome = outcome; this.phase = 'over';
     const s = C.score;
+    leaveDowned(this);     // (piece 4) whoever is still down on the ground is left behind, and gone
     if (outcome === 'victory') {
-      this.sc.lives = s.perLifeLeft * this.vg.lives;
       if (this.extracted) { this.sc.extraction = s.extraction; this.earn('extraction', C.credits.extraction); }
       this.earn('extraction', C.credits.perMission);
     }
@@ -1239,13 +1244,6 @@ export class Mission {
     const rep = Math.round(lost * L.lifeCost + (L.lifeStep * lost * (lost - 1)) / 2), paid = Math.min(rep, Math.max(0, this.wallet.bal));
     this.wallet.bal -= paid; this.cr.infantryLives = paid;
     if (paid) this.notice(tr('n.infantryLives', { n: lost, cr: paid }), 'warn');
-    // (GC 0.62) every Vanguard who fell is an insurance claim: the policy pays out, and the star signed in their place costs more
-    const stars = this.stats.lostH || 0, SC = C.stars;
-    if (stars && !this.ls) {
-      const payout = Math.round((this.ins.pay || stars * SC.payout) * (1 + (this.ups.policy || 0))), signed = Math.min(Math.round(this.ins.sign || stars * SC.contract), Math.max(0, this.wallet.bal + payout));
-      this.wallet.bal += payout - signed; this.cr.insurance = payout; this.cr.contracts = signed;
-      this.notice(tr('n.insurance', { n: stars, cr: payout, c: signed }), 'warn');
-    }
     this.radio(outcome === 'victory' ? COMMS.victory : outcome === 'complete' ? COMMS.complete : outcome === 'timeout' ? COMMS.timeout : COMMS.defeat, 'end', 0);
     this.emit('end', { outcome });
   }
@@ -1261,6 +1259,9 @@ export class Mission {
     return sc.kills + sc.allyKills + sc.bases + sc.pois + sc.breaches + sc.objective + sc.timeBonus + sc.extraction + sc.lives + sc.survivor + sc.ff + sc.deaths + sc.wipes + sc.drops + sc.civ + sc.boss + sc.sides + sc.clear;
   }
 
+  // (piece 4) how a team's Vanguard came out of it: 'back', 'wounded' (went down at least once and came back) or 'gone'
+  _teamState(q) { return q.gone ? 'gone' : q.downs ? 'wounded' : 'back'; }
+  _teamOut(q) { const d = this.deaths.find((x) => x.type === 'H' && x.team === q.i); return { letter: q.letter, name: this.names.vg[q.i] || '', code: `${q.letter}${Math.max(1, q.n)}`, state: this._teamState(q), downs: q.downs || 0, cause: d ? d.cause : null }; }
   result() {
     const sc = this.sc;
     const raw = this._rawScore();
@@ -1271,14 +1272,15 @@ export class Mission {
       score: Math.max(0, Math.round(raw)), raw: Math.round(raw), breakdown: { ...sc }, base: Math.round(this._baseScore()), difficulty: this.difficulty, reward: this.reward, opBonus: this.opBonus, bump: this.bump, bumpPay: this.bumpPay,
       kills: this.stats.killsPlayer + this.stats.killsAlly, stats: { ...this.stats }, bossName: this.boss ? this.boss.name : null,
       bases: this.stats.bases, baseTotal: this.baseTotal, pois: this.stats.pois, poiTotal: this.pois.length, breaches: this.stats.breaches, sides: (this.sides || []).filter((q) => q.done).length, sideTotal: (this.sides || []).length, fullClear: !!(this.plan && this.plan.full),
-      livesLeft: this.vg.lives, livesMax: this.vg.max, survivorsH: this.countAlly('H') + (this.extraction.boardedH || 0), survivorsS: (this.stats.leftS !== undefined || ((this.outcome === 'victory' || this.outcome === 'timeout') && !this.ls) ? 0 : this.countAlly('S')) + this.infantry.reserve.length + (this.extraction.boardedS || 0), leftS: this.stats.leftS || 0,
+      // (piece 4) livesLeft / livesMax, kept for the war's hand-off: the Vanguards who came back, out of the team; team: each by name
+      livesLeft: this.teams.filter((q) => this._teamState(q) !== 'gone').length, livesMax: this.teams.length, team: this.teams.map((q) => this._teamOut(q)), survivorsH: this.countAlly('H') + (this.extraction.boardedH || 0), survivorsS: (this.stats.leftS !== undefined || ((this.outcome === 'victory' || this.outcome === 'timeout') && !this.ls) ? 0 : this.countAlly('S')) + this.infantry.reserve.length + (this.extraction.boardedS || 0), leftS: this.stats.leftS || 0,
       civSaved: this.stats.civSaved || 0, civLost: this.stats.civLost || 0,
       lastStand: this.ls ? { lifted: this.ls.lifted, held: Math.round(this.ls.holdT), fallen: this.ls.fallen, pop: this.ls.pop } : null,
       objectives: this.objectives.map((o) => ({ type: o.type, done: o.done })), objDone: this.objDone, extracted: this.extracted,
       share: { player: d.player / tot, squad: d.squad / tot, callin: d.callin / tot },
       loadout: this.loadout.slice(), orbitals: loadoutIds(this.kit),
       credits: { kills: cr.kills, bases: cr.bases, pois: cr.pois, breaches: cr.breaches, objective: cr.objective, extraction: cr.extraction, drops: cr.drops, civ: cr.civ, boss: cr.boss, sides: cr.sides, site: cr.site || 0,
-        total: cr.total, skill: cr.skill || 0, spent: this.wallet.spent - cr.spent0, start: cr.start, balance: this.wallet.bal, infantryLives: cr.infantryLives || 0, infantryLost: this.stats.lostS || 0, insurance: cr.insurance || 0, contracts: cr.contracts || 0, starsLost: this.stats.lostH || 0 },
+        total: cr.total, skill: cr.skill || 0, spent: this.wallet.spent - cr.spent0, start: cr.start, balance: this.wallet.bal, infantryLives: cr.infantryLives || 0, infantryLost: this.stats.lostS || 0, starsLost: this.stats.lostH || 0 },
       deaths: this.deaths.map((x) => ({ ...x })),
       teams: this.teams.map((tm) => ({ letter: tm.letter, ship: tm.ship, deaths: tm.deaths, ids: tm.ids.slice() })),
     };
@@ -1448,13 +1450,13 @@ export class Mission {
     }
     if (this.dirtyA) { compact(this.allies, deadE); this.dirtyA = false; this._refreshAlive(); }     // (0.31: and who is alive, so the dead see nothing between ticks)
 
-    // A mission is won outright by extracting (extract.js). If the squad is gone for good (the last Vanguard down with no lives
-    // left; Infantry cannot finish the job for them) or the clock runs out, what counts is the primary objective: done, and the
-    // mission is complete without extraction and the session goes on; not done, and the mission has failed.
+    // A mission is won outright by extracting (extract.js). If the whole team is down or gone at once (piece 4: nobody left on
+    // their feet to get them up; Infantry cannot finish the job for them) or the clock runs out, what counts is the primary
+    // objective: done, and the mission is complete without extraction and the session goes on; not done, and it has failed.
     if (!this.over) {
-      const vgAlive = this.allies.some((a) => !a.dead && a.type === 'H');
+      const standing = this.allies.some((a) => !a.dead && a.type === 'H' && !a.down);
       if (this.ls) { /* the last stand ends only when Mars is glassed (laststand.js) */ }
-      else if (!vgAlive && this.pendingPods('H') === 0 && this.vg.lives <= 0) this.finish(this.objDone ? 'complete' : 'defeat');
+      else if (!standing && this.pendingPods('H') === 0 && !(this.extraction && this.extraction.boardedH > 0)) { this.radio(COMMS.allDown, 'alldown', 0); this.finish(this.objDone ? 'complete' : 'defeat'); }
       else if (this.t >= this.limitSec) this.finish(this.objDone ? 'complete' : 'timeout');
     }
   }

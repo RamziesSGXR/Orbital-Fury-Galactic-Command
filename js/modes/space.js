@@ -19,6 +19,7 @@ import { SpaceView, K } from '../space/view.js';
 import { SHIPS, CRAFT, WEAPONS, ABILITIES, BATTLE, FACTIONS } from '../space/config.js';
 import { livery } from '../core/livery.js';
 import { FleetSound } from '../space/sound.js';
+import { STATION_KEY, stationParts, standIn, stationDef, registerStation, PART_NAME } from '../space/station.js';
 
 let app, ui, audio, canvas, view = null, b = null, args = null, hud = null, sound = null;
 let sel = new Set(), focusEnemy = null, tool = null, disc = null, groups = {}, held = new Set(), hudT = 0, tactical = false, overShown = false, overT = null, lastTap = { id: null, t: 0 };
@@ -29,9 +30,9 @@ const pct = (v) => `${Math.round(Math.max(0, Math.min(1, v)) * 100)}%`;
 const mine = () => (b ? b.ships.filter((s) => s.side === 'a' && !s.dead && !s.gone) : []);
 const ship = (id) => b && b.ships.find((s) => s.id === id);
 const nameOf = (s) => (s ? names.get(s.id) || SHIPS[s.key].name : '');
-const GLYPH = { corvette: '◆', frigate: '▲', destroyer: '⬥', cruiser: '⬢', carrier: '▬', transport: '■' };
-const PART = { engine: 'ENGINES', turret: 'TURRETS', artillery: 'SIEGE DRIVERS', launcher: 'MISSILE CELLS', tube: 'TORPEDO TUBE', spinal: 'SPINAL DRIVER', pd: 'POINT DEFENCE', hangar: 'HANGARS', reactor: 'REACTOR', shieldgen: 'SHIELD GENERATOR' };
-const SHORT = { engine: 'ENG', turret: 'GUN', artillery: 'GUN', launcher: 'MSL', tube: 'TRP', spinal: 'GUN', pd: 'PD', hangar: 'HGR', reactor: 'RCT', shieldgen: 'SHD' };
+const GLYPH = { corvette: '◆', frigate: '▲', destroyer: '⬥', cruiser: '⬢', carrier: '▬', transport: '■', station: '✦' };
+const PART = { power: 'POWER', dock: 'DOCKS', engine: 'ENGINES', turret: 'TURRETS', artillery: 'SIEGE DRIVERS', launcher: 'MISSILE CELLS', tube: 'TORPEDO TUBE', spinal: 'SPINAL DRIVER', pd: 'POINT DEFENCE', hangar: 'HANGARS', reactor: 'REACTOR', shieldgen: 'SHIELD GENERATOR' };
+const SHORT = { power: 'PWR', dock: 'DCK', engine: 'ENG', turret: 'GUN', artillery: 'GUN', launcher: 'MSL', tube: 'TRP', spinal: 'GUN', pd: 'PD', hangar: 'HGR', reactor: 'RCT', shieldgen: 'SHD' };
 const ABKEYS = ['q', 'w', 'e', 'r'];
 const ABSHORT = { pdBoost: 'PD+', salvo: 'SALVO', torpSpread: 'SPREAD', flank: 'FLANK', strike: 'STRIKE', brace: 'BRACE', overcharge: 'CHARGE', swarm: 'SWARM' };
 // the sides' colours and shapes (docs/vision/README.md, calls 1, 6 and 7)
@@ -174,7 +175,7 @@ function topStrip() {
 }
 function shipLine(s) {
   const D = SHIPS[s.key], hf = s.hull / s.hullMax, down = [...new Set((s.parts || []).filter((p) => !p.alive).map((p) => SHORT[p.kind] || p.kind))], g = Object.keys(groups).find((k) => groups[k].includes(s.id));
-  return `<div class="sp-row${sel.has(s.id) ? ' on' : ''}" data-ship="${s.id}"><span class="gl">${GLYPH[D.cls] || '•'}</span><b>${esc(D.name)} ${esc(nameOf(s))}${g ? ` <em>${g}</em>` : ''}</b>${down.length ? `<small>${esc(down.join(' '))}</small>` : ''}${s.jump != null ? `<small>JUMP ${Math.ceil(s.jump)}</small>` : ''}${bar(hf, hf < 0.3 ? 'r' : hf < 0.6 ? 'a' : '')}${s.shieldMax ? bar(s.shield / s.shieldMax, 'c') : ''}</div>`;
+  return `<div class="sp-row${sel.has(s.id) ? ' on' : ''}" data-ship="${s.id}"><span class="gl">${GLYPH[D.cls] || '•'}</span><b>${s.cls === 'station' ? '' : esc(D.name) + ' '}${esc(nameOf(s))}${g ? ` <em>${g}</em>` : ''}</b>${down.length ? `<small>${esc(down.join(' '))}</small>` : ''}${s.jump != null ? `<small>JUMP ${Math.ceil(s.jump)}</small>` : ''}${bar(hf, hf < 0.3 ? 'r' : hf < 0.6 ? 'a' : '')}${s.shieldMax ? bar(s.shield / s.shieldMax, 'c') : ''}</div>`;
 }
 // a ship from the side, stern to the left: its hull, and each part where it is, lit by how much is left of it
 function schematic(T) {
@@ -197,7 +198,8 @@ function drawHud(force = false) {
   for (const id of [...sel]) { const s = ship(id); if (!s || s.dead || s.gone) sel.delete(id); }
   const S = [...sel].map(ship).filter(Boolean);
   let o;
-  if (!S.length) o = `<div class="sp-sum"><b>NO SHIPS SELECTED</b><span>Click a ship, or drag a box round several. By touch: tap, or hold and drag.</span></div><div class="sp-grp"><h4>FLEET</h4><div><button class="plate btn sm" data-sp="all">ALL SHIPS</button><button class="plate btn sm${tactical ? ' on' : ''}" data-sp="tac">MARKS <kbd>T</kbd></button><button class="plate btn sm warn" data-sp="pull">PULL BACK</button></div></div>`;
+  if (S.length === 1 && S[0].cls === 'station') o = stationCard(S[0]);
+  else if (!S.length) o = `<div class="sp-sum"><b>NO SHIPS SELECTED</b><span>Click a ship, or drag a box round several. By touch: tap, or hold and drag.</span></div><div class="sp-grp"><h4>FLEET</h4><div><button class="plate btn sm" data-sp="all">ALL SHIPS</button><button class="plate btn sm${tactical ? ' on' : ''}" data-sp="tac">MARKS <kbd>T</kbd></button><button class="plate btn sm warn" data-sp="pull">PULL BACK</button></div></div>`;
   else {
     const kinds = {}; for (const s of S) kinds[SHIPS[s.key].name.toLowerCase()] = (kinds[SHIPS[s.key].name.toLowerCase()] || 0) + 1;
     const st = S[0].stance || 'range', ab = abilitiesOf(S);
@@ -225,11 +227,38 @@ function drawHud(force = false) {
   }
   if (force || t !== sigT) { sigT = t; $('sp-target').innerHTML = t + (t ? '<button class="sp-x" data-sp="untarget" aria-label="Close">×</button>' : ''); $('sp-target').classList.toggle('hidden', !t); }
 }
+// (GC 0.99.5) the station's card: you command its guns (a target, or a part of one, as any ship's), its power between guns
+// and shields, its squadron (out to its target, or home), and you see what is left of its parts
+const POWERS = [[0.15, 'SHIELDS'], [0.5, 'EVEN'], [0.85, 'GUNS']];
+function stationCard(s) {
+  const D = SHIPS[s.key], wings = (b.wings || []).filter((w) => w.carrier === s.id), out = wings.filter((w) => w.st !== 'docked').length, ab = abilitiesOf([s]);
+  const kinds = {}; (s.parts || []).forEach((p) => { const k = SHORT[p.kind] || p.kind, g = kinds[k] || (kinds[k] = { up: 0, n: 0 }); g.n++; if (p.alive !== false) g.up++; });     // (by what they are: every gun one tally)
+  const T = s.order && s.order.k === 'attack' ? ship(s.order.target) : null, pw = s.power ?? 0.5;
+  const ring = (k, i) => { const cd = (s.ability && s.ability.cd) || 0, A = ABILITIES[k], frac = A.cool ? Math.max(0, Math.min(1, cd / A.cool)) : 0, C = 2 * Math.PI * 21;
+    return `<button class="sp-ab${cd > 0 ? ' cd' : ''}" data-ab="${k}" ${cd > 0 ? 'disabled' : ''} title="${esc(A.desc)}"><svg viewBox="0 0 48 48"><circle class="tr" cx="24" cy="24" r="21"/><circle class="fg" cx="24" cy="24" r="21" style="stroke-dasharray:${C};stroke-dashoffset:${C * frac}"/></svg><b>${esc(ABSHORT[k] || A.name)}</b><kbd>${ABKEYS[i] ? ABKEYS[i].toUpperCase() : ''}</kbd>${cd > 0 ? `<small>${Math.ceil(cd)}s</small>` : ''}</button>`; };
+  return `<div class="sp-sum"><b>${esc(nameOf(s).toUpperCase())}</b><span>${T ? `guns on the ${esc(nameOf(T))}` : 'guns at will'} · ${Object.entries(kinds).map(([k, g]) => `${k.toUpperCase()} ${g.up}/${g.n}`).join(' · ')}</span></div>
+    <div class="sp-grp"><h4>GUNS</h4><div><button class="plate btn sm${tool === 'attack' ? ' on' : ''}" data-sp="attack">ATTACK</button><button class="plate btn sm" data-sq="free">AT WILL</button></div></div>
+    <div class="sp-grp"><h4>POWER</h4><div>${POWERS.map(([v, n]) => `<button class="plate btn sm${Math.abs(pw - v) < 0.05 ? ' on' : ''}" data-pw="${v}">${n}</button>`).join('')}<i class="spb c" title="to the guns"><u style="width:${pct(pw)}"></u></i></div></div>
+    ${wings.length ? `<div class="sp-grp"><h4>SQUADRON · ${wings.length} WING${wings.length > 1 ? 'S' : ''}${out ? `, ${out} OUT` : ''}</h4><div><button class="plate btn sm" data-sq="launch">LAUNCH</button><button class="plate btn sm" data-sq="home">RECALL</button></div></div>` : ''}
+    ${ab.length ? `<div class="sp-grp ab"><h4>ABILITY</h4><div>${ab.map(ring).join('')}</div></div>` : ''}
+    <div class="sp-grp end"><h4>&nbsp;</h4><div><button class="plate btn sm${tactical ? ' on' : ''}" data-sp="tac">MARKS <kbd>T</kbd></button></div></div>`;
+}
+function stationOrder(kind) {
+  const s = [...sel].map(ship).find((x) => x && x.cls === 'station'); if (!s) return;
+  const wings = (b.wings || []).filter((w) => w.carrier === s.id).map((w) => w.id);
+  if (kind === 'free') { b.order([s.id], null); call('The station\'s guns at will', 'cmd'); }
+  else if (kind === 'home') { if (wings.length) b.order(wings, { k: 'hold' }); call('Squadron, home', 'cmd'); }
+  else if (kind === 'launch') { const tg = s.order && s.order.k === 'attack' ? s.order.target : (focusEnemy != null ? focusEnemy : (b.ships.filter((x) => x.side !== 'a' && !x.dead && !x.gone).sort((p, q) => Math.hypot(p.pos[0] - s.pos[0], p.pos[2] - s.pos[2]) - Math.hypot(q.pos[0] - s.pos[0], q.pos[2] - s.pos[2]))[0] || {}).id);
+    if (tg != null && wings.length) { b.order(wings, { k: 'attack', target: tg }); call(`Squadron out: the ${nameOf(ship(tg))}`, 'cmd'); } }
+  audio.click(); drawHud(true);
+}
 function onHudClick(e) {
   const el = e.target.closest('button,[data-ship],[data-part]'); if (!el || !b) return;
   const d = el.dataset;
   if (d.ship != null && !el.matches('button')) { select([+d.ship], e.shiftKey); return; }
   if (d.part != null) { if (sel.size && focusEnemy != null) attack(focusEnemy, +d.part); return; }
+  if (d.pw != null) { const s = [...sel].map(ship).find((x) => x && x.cls === 'station'); if (s) { b.order([s.id], { k: 'power', v: +d.pw }); call(`Power to the ${+d.pw > 0.6 ? 'guns' : +d.pw < 0.4 ? 'shields' : 'guns and shields evenly'}`, 'cmd'); audio.click(); drawHud(true); } return; }
+  if (d.sq) return stationOrder(d.sq);
   if (d.st) return orderSel({ k: 'stance', v: d.st });
   if (d.fm) return orderSel({ k: 'formation', v: d.fm });
   if (d.ab) return orderSel({ k: 'ability' }, [...sel].filter((id) => SHIPS[ship(id).key].ability === d.ab));
@@ -261,6 +290,7 @@ function hear(events) {
     if (e.t === 'partDown') { const s = ship(e.ship); if (!s) continue; const k = SHIPS[s.key].parts[e.part] && SHIPS[s.key].parts[e.part].kind, mineS = s.side === 'a'; if (!mineS) { dbf.partsOut++; dbf.crippled.add(s.id); }
       const what = { engine: 'Engines down', reactor: 'Reactor hit', shieldgen: 'Shield generator out', hangar: 'Hangar out', spinal: 'Spinal driver out', tube: 'Torpedo tube out' }[k];
       const theirs = { engine: 'Their engines are down', reactor: 'Their reactor is hit', shieldgen: 'Their shields are out', hangar: 'Their hangar is out', spinal: 'Their spinal gun is out', tube: 'Their torpedo tube is out' }[k];
+      if (s.cls === 'station') { const id = (SHIPS[s.key].partIds || [])[e.part], lp = (SHIPS[s.key].layout || []).find((q) => q.id === id); call(`${lp ? PART_NAME(lp.type) : 'A part'} knocked out on the ${nameOf(s)}`, mineS ? 'bad' : 'good', 'Station, part down', null, 2); continue; }
       if (what) call(`${what} on the ${nameOf(s)}`, mineS ? 'bad' : 'good', mineS ? `${nameOf(s)}, ${what.toLowerCase()}` : theirs, mineS ? s.id : null, mineS ? 2 : 1); }
     else if (e.t === 'kill') { const s = ship(e.ship); if (s && s.side !== 'a' && dbf.crippled.has(s.id)) dbf.crippledKills++; if (s) call(s.side === 'a' ? `The ${nameOf(s)} is lost` : `The ${nameOf(s)} is breaking up`, s.side === 'a' ? 'bad' : 'good', s.side === 'a' ? `We've lost the ${nameOf(s)}` : 'Target destroyed', null, s.side === 'a' ? 3 : 2); }
     else if (e.t === 'fire' && e.w === 'torpedo') { const s = ship(e.ship); if (s && s.side === 'a' && b.t - torpT > 8) { torpT = b.t; call('Torpedoes away', '', 'Torpedoes away', s.id); } }
@@ -297,13 +327,15 @@ function showOver() {
   // (GC 0.99.4) the debrief: our ships hurt and what is down on them; what you did well
   const SHORTP = { engine: 'engines', turret: 'a gun', launcher: 'missile cells', tube: 'the torpedo tube', pd: 'point defence', hangar: 'a hangar', reactor: 'the reactor', shieldgen: 'the shield' };
   const hurt = b.ships.filter((s) => s.side === 'a' && !s.dead && s.hull < s.hullMax * 0.97).map((s) => { const dn = [...new Set((s.parts || []).filter((p) => !p.alive).map((p) => SHORTP[p.kind] || p.kind))]; return `the ${nameOf(s)} ${Math.round(s.hull / s.hullMax * 100)}%${dn.length ? ` (${dn.join(', ')} down)` : ''}`; }).join('; ');
-  const well = [];
+  const well = [], stR = r.station, stS = b.ships.find((s) => s.cls === 'station');
+  const stLine = stR && stS ? (stR.destroyed ? `the ${nameOf(stS)} destroyed` : `the ${nameOf(stS)} ${Math.round(stR.hull * 100)}%${stR.lost.length ? `, ${stR.lost.length} part${stR.lost.length > 1 ? 's' : ''} knocked out` : ''}`) : '';
+  if (stR && stS && !stR.destroyed && won) well.push('The station held.');
   if (dbf.crippledKills) well.push(`You crippled ${dbf.crippledKills} ship${dbf.crippledKills > 1 ? 's' : ''} before killing ${dbf.crippledKills > 1 ? 'them' : 'it'}.`);
   if (dbf.partsOut) well.push(`${dbf.partsOut} of their parts knocked out.`);
   if (won && !r.a.lost.length) well.push('Not a ship lost.');
   const line = won ? 'The enemy fleet is gone. The news will call it decisive, which for once it was.' : r.winner === 'b' ? (fled ? 'The fleet jumped out. The news will call it a repositioning.' : 'The fleet is lost. The news will call it a sacrifice, which is a word for it.') : 'Neither side could finish it.';
   $('modal').innerHTML = `<div class="plate mbox sp-end"><h2>${title}</h2><p>${esc(line)}</p><p class="dim">${esc(args.title || 'The battle')} · ${Math.floor(r.t / 60)} min ${Math.floor(r.t % 60)} s.</p>
-    <table class="sp-res"><tr><td>YOU LOST</td><td>${esc(lost('a'))}</td></tr><tr><td>THEY LOST</td><td>${esc(lost('b'))}</td></tr>${hurt ? `<tr><td>HURT</td><td>${esc(hurt)}</td></tr>` : ''}</table>
+    <table class="sp-res"><tr><td>YOU LOST</td><td>${esc(lost('a'))}</td></tr><tr><td>THEY LOST</td><td>${esc(lost('b'))}</td></tr>${hurt ? `<tr><td>HURT</td><td>${esc(hurt)}</td></tr>` : ''}${stLine ? `<tr><td>THE STATION</td><td>${esc(stLine)}</td></tr>` : ''}</table>
     ${well.length ? `<p class="sp-well">${well.map(esc).join(' ')}</p>` : ''}
     <div class="row">${args.campaign ? '<button class="plate btn go" data-x="map">BACK TO THE MAP</button>' : '<button class="plate btn go" data-x="again">FIGHT AGAIN</button><button class="plate btn" data-x="menu">MAIN MENU</button>'}</div></div>`;
   $('modal').hidden = false;
@@ -319,16 +351,27 @@ let Sim = null;
 async function start(a) {
   args = a; overShown = false; clearTimeout(overT); overT = null; sel = new Set(); focusEnemy = null; groups = {}; tool = null; disc = null; calls = []; shieldWas = new Map(); torpT = -99; endTool();
   if (!Sim) Sim = await import('../space/sim.js');
-  b = new Sim.Battle({ seed: a.seed || 1, a: a.a, b: a.b, ai: { a: false, b: true } });
+  // (GC 0.99.5) over a station of ours (the war map's hand-off: a.station = { side, faction, level, world, name, save }): the station
+  // game's own, from its save, or a stand-in of its level; a Foundry station is left out of a fought battle until it has a model
+  let sideA = a.a, stDef = null;
+  if (a.station && a.station.side !== 'b') {
+    let parts = []; try { const raw = a.station.save ? localStorage.getItem(a.station.save) : null; parts = raw ? stationParts(JSON.parse(raw)) : []; } catch { parts = []; }
+    if (parts.length < 3) parts = await standIn(a.station.level || 3, (a.seed || 1) + 11);
+    stDef = stationDef(parts, { level: a.station.level || 3, name: a.station.name || 'Station' }); registerStation(stDef);
+    sideA = { ...a.a, ships: [...a.a.ships, STATION_KEY] };
+  }
+  b = new Sim.Battle({ seed: a.seed || 1, a: sideA, b: a.b, ai: { a: false, b: true } });
+  if (stDef) { const st = b.ships.find((s) => s.cls === 'station'); if (st) for (const i of stDef.faults) { st.parts[i].alive = false; st.parts[i].hp = 0; } }     // (its dark parts do not work)
   // names: ours from the list, theirs a designation; the battle is named for the world
   names = new Map(); let ni = (a.seed || 1) % FED_NAMES.length;
-  for (const s of b.ships) names.set(s.id, s.side === 'a' ? FED_NAMES[ni++ % FED_NAMES.length] : `${SHIPS[s.key].name} ${1 + ((s.id * 7 + (a.seed || 1)) % 9)}-${10 + ((s.id * 37 + (a.seed || 1) * 3) % 89)}`);
+  for (const s of b.ships) if (s.cls !== 'station') names.set(s.id, s.side === 'a' ? FED_NAMES[ni++ % FED_NAMES.length] : `${SHIPS[s.key].name} ${1 + ((s.id * 7 + (a.seed || 1)) % 9)}-${10 + ((s.id * 37 + (a.seed || 1) * 3) % 89)}`);
+  for (const s of b.ships) if (s.cls === 'station') names.set(s.id, (a.station && a.station.name) || 'Station');
   a.title = a.title && a.title !== 'FLEET BATTLE' ? a.title : `BATTLE AT ${WORLD_NAMES[(a.seed || 1) % WORLD_NAMES.length].toUpperCase()}`;
   v0 = { a: Math.max(1, valueOf('a')), b: Math.max(1, valueOf('b')) };
   own = ownColour(); view.setColours(own, FOE_COL[a.b.faction] || '#ff6a4d'); hud.style.setProperty('--sp-own', own); hud.style.setProperty('--sp-foe', FOE_COL[a.b.faction] || '#ff6a4d');
   // (GC 0.99.3) our hulls in your livery: its trim colour on the bands, its accent on the emblem, your glow on the running lights
   { let L = null; try { L = livery().colours; } catch { /* no livery yet */ } view.setLivery({ sp_fed_livery: (L && L.secondary) || '#7fe9e0', sp_fed_livery_accent: (L && L.accent) || '#e8eef0', sp_fed_glow: own }); }
-  await view.loadModels([...a.a.ships, ...a.b.ships].map((k) => (typeof k === 'string' ? k : k.key)).concat(Object.keys(CRAFT)));
+  await view.loadModels([...sideA.ships, ...a.b.ships].map((k) => (typeof k === 'string' ? k : k.key)).concat(Object.keys(CRAFT)));
   view.setBattle(b, { own: 'a', seed: a.seed || 1, world: a.world || null, orbit: a.orbit || null }); view.sel = sel;
   for (const m of marks.values()) m.remove(); marks.clear();
   $('th-where').textContent = a.title;

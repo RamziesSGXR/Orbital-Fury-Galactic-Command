@@ -133,7 +133,7 @@ export class FleetSound {
     this.pd = this.pd * Math.exp(-real * 7) + pdNow * 0.12;
     L.pd.gain.setTargetAtTime(Math.min(0.32, this.pd) * near, t, 0.05); L.pdOsc.frequency.setTargetAtTime(92 + Math.min(30, this.pd * 40), t, 0.1);
     // the drive under the hum: our ships near the camera under thrust
-    let drv = 0, nd = 0; for (const s of b.ships) { if (s.side !== 'a' || s.dead || s.gone) continue; const g = this._g(s.pos); if (g < 0.08) continue; drv += g * Math.min(1, Math.hypot(s.vel[0], s.vel[1], s.vel[2]) / SHIPS[s.key].speed); nd++; }
+    let drv = 0, nd = 0; for (const s of b.ships) { if (s.side !== 'a' || s.dead || s.gone || !SHIPS[s.key].speed) continue;     /* (a station has no drive) */ const g = this._g(s.pos); if (g < 0.08) continue; drv += g * Math.min(1, Math.hypot(s.vel[0], s.vel[1], s.vel[2]) / SHIPS[s.key].speed); nd++; }
     L.drive.g.gain.setTargetAtTime(Math.min(0.09, 0.012 + drv * 0.05) * near, t, 0.6);
     if (!o.paused && !b.over) this._sensors(b, real);
     // the score: how close the lines are, and how hot the fighting

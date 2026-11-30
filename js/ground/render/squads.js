@@ -27,7 +27,7 @@ export function infantryTargets(m) {
   for (const q of m.infantry.squads) if (q.n && q.tgt && q.order.kind === 'auto') s.add(q.tgt.obj);
   return s;
 }
-export const squadColor = (i) => SQUAD_COLOR[i] || '#9dd8ff';
+export const squadColor = (i) => SQUAD_COLOR[i] || SQUAD_COLOR[0];     // (piece 2: ours, the livery's glow, for every squad)
 
 // ---------- the ring and the role mark drawn on every Infantry trooper ----------
 export function drawInfantryMark(ctx, m, a, r, px, multi, on) {

@@ -20,7 +20,8 @@ import { makePost, removePost, GARRISON, INSIDE, crateSec } from './posts.js';
 
 const SIZE = C.world.size;
 const S = C.infantry;
-export const SQUAD_COLOR = ['#5fa8ff', '#ff9d4a', '#c58bff', '#3fe0c4', '#ffd24a', '#ff6fa8', '#9dff6a', '#6ae0ff', '#e0a070'];
+// (the ground fight's guide, piece 2) every squad wears our side's colour (data/side.js setOwn fills this), told apart by its number
+export const SQUAD_COLOR = Array(9).fill('#7fe9e0');
 const M4 = (L, Mm, H, B) => ({ L, M: Mm, H, B });
 const PEL_MULT = M4(1, 1, 0.4, 0.05);
 
