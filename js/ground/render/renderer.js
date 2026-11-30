@@ -287,7 +287,7 @@ export class Renderer {
         this.shake = Math.min(14, this.shake + 1.2);
         break;
       }
-      case 'flyby': fx.push({ k: 'fly', x: ev.x1, y: ev.y1, x2: ev.x2, y2: ev.y2, t0: now + Math.max(0, ev.at - m.t), life: ev.dur }); break;
+      case 'flyby': fx.push({ k: 'fly', x: ev.x1, y: ev.y1, x2: ev.x2, y2: ev.y2, t0: now + Math.max(0, ev.at - m.t), life: ev.dur, craft: ev.craft }); break;
       case 'callin_call': {     // (0.72) the beacon leaves his hand as he lets go, arcs over, and lands on the mark
         const tc = ev.team >= 0 && m.teams[ev.team] ? m.teams[ev.team].color : '#ffe600', fly = 0.45 + Math.hypot(ev.x - ev.cx, ev.y - ev.cy) / 90;
         if (ev.cx != null && !ev.mark) fx.push({ k: 'toss', x: ev.x, y: ev.y, x0: ev.cx, y0: ev.cy, t0: now + 0.26, life: fly, col: tc });     /* (0.72: a strike too big to throw is marked with a laser instead: drawn with the Vanguard) */
@@ -1725,7 +1725,7 @@ export class Renderer {
           ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); if (line) { ctx.strokeStyle = line; ctx.lineWidth = px(1); ctx.stroke(); }
         };
         if (!VIEW.air) { ctx.save(); ctx.translate(x + s * 1.05, y + s * 0.76); ctx.rotate(ang); jet('rgba(0,0,0,0.22)'); ctx.restore(); }     // its shadow (0.61.3: down and to the right, as every other; 0.52: in 3D the sun's own)
-        if (VIEW.air) { VIEW.air.push({ k: 'jet', x, y, r: trueR('jet', 9), face: ang, up: 38 }); continue; }     // (GC 0.24) in 3D the Striker is a jet in the air over its shadow
+        if (VIEW.air) { const jk = f.craft === 'fighter' ? 'jetF' : 'jetB'; VIEW.air.push({ k: jk, x, y, r: trueR(jk, jk === 'jetF' ? 8 : 10), face: ang, up: 38 }); continue; }     // (GC 0.24) in 3D the Striker is a jet in the air over its shadow (GC 0.99.1: the carrier's fighter or bomber, by the call)
         ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
         ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.lineWidth = px(1.2); ctx.beginPath(); ctx.moveTo(-s * 0.95, 0); ctx.lineTo(-s * 4.5, 0); ctx.stroke();     // the trail
         jet('rgba(214,222,228,0.95)', 'rgba(30,40,48,0.7)');

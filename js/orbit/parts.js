@@ -6,7 +6,8 @@
 //   pod   - cargo containers                                         screen - the propaganda screen
 // Port positions in config.js and slot positions here match these shapes.
 import * as THREE from './vendor/three.js';
-import { roleGeos, staticGeo } from '../model3d.js';
+import { roleGeos, staticGeo, modelJSON } from '../model3d.js';
+import { fleetGeo } from '../fleet3d.js';
 
 import { C } from './config.js';
 import { roomPlan, OPEN } from './rooms.js';
@@ -222,8 +223,10 @@ function hullGeo(key, role) {
 function bake(g, key = null) {
   g.updateMatrixWorld(true);
   const by = new Map();
-  g.traverse((o) => { if ((o.isMesh || o.isLineSegments) && o.userData.role) { const k = (o.isMesh ? 'm:' : 'l:') + o.userData.role; if (!by.has(k)) by.set(k, []); by.get(k).push(o); } });
+  const keep = [];     // (GC 0.99.1) a craft from a model file (role 'model') keeps its own colours: it is moved into place, not merged
+  g.traverse((o) => { if (o.isMesh && o.userData.role === 'model') { keep.push(o); return; } if ((o.isMesh || o.isLineSegments) && o.userData.role) { const k = (o.isMesh ? 'm:' : 'l:') + o.userData.role; if (!by.has(k)) by.set(k, []); by.get(k).push(o); } });
   const out = new THREE.Group();
+  for (const o of keep) { const m = new THREE.Mesh(o.geometry.clone().applyMatrix4(o.matrixWorld)); m.userData.role = 'model'; out.add(m); }
   for (const [k, list] of by) {
     const geos = list.map((o) => { const x = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()); x.applyMatrix4(o.matrixWorld); return x; });
     const n = geos.reduce((t, x) => t + x.attributes.position.count, 0), mesh = k[0] === 'm', geo = new THREE.BufferGeometry();
@@ -791,12 +794,15 @@ export function buildRoom(room, w, d, door = null, variant = 0) {
     for (const x of [-a, a]) add(g, new THREE.BoxGeometry(0.03, 0.008, b * 2), 'lane', x, 0.044, 0);
     for (const x of [-a * 0.6, 0, a * 0.6]) add(g, new THREE.BoxGeometry(0.2, 0.008, 0.03), 'alarm', x, 0.044, 0);
     for (const [x, z] of [[a * 0.85, b * 0.8], [-a * 0.85, b * 0.8]]) { add(g, new THREE.BoxGeometry(0.12, 0.09, 0.08), 'locker', x, 0.085, z); add(g, new THREE.BoxGeometry(0.1, 0.05, 0.06), 'alarm', x, 0.155, z); }
-    if (room === 'strikerpad') { const eg = buildStriker(); eg.scale.setScalar(C.shipScale.striker); eg.position.set(-0.1, 0.045, 0); g.add(eg); add(g, new THREE.CylinderGeometry(0.025, 0.025, 0.2, 8).rotateZ(Math.PI / 2), 'shell', a * 0.85, 0.2, b * 0.8); }
-    if (room === 'dshippad') { const pg = buildShip('shuttle'); pg.scale.setScalar(C.shipScale.shuttle); pg.position.set(0, 0.32, 0); g.add(pg); }
+    if (room === 'strikerpad') { const eg = onPad(modelCraft(buildStriker(), 'striker'), C.shipScale.striker, -0.1, 0.045, w * 0.9, d * 0.9); g.add(eg); add(g, new THREE.CylinderGeometry(0.025, 0.025, 0.2, 8).rotateZ(Math.PI / 2), 'shell', a * 0.85, 0.2, b * 0.8); }
+    if (room === 'dshippad') { const pg = modelCraft(buildShip('shuttle'), 'shuttle'); pg.scale.setScalar(C.shipScale.shuttle); pg.position.set(0, 0.32, 0); g.add(pg); }
     if (room === 'fighterbay') for (const z of [-d * 0.2, d * 0.2]) { const c = new THREE.ConeGeometry(0.18, 0.8, 3); c.rotateZ(-Math.PI / 2); add(g, c, 'hull', 0, 0.2, z); }
   }
   return bake(g);
 }
+// a craft on its pad: drawn at scale s (smaller only if it would not fit the pad, w by d), its lowest point on the deck (y), at x along it
+function onPad(o, s, x, y, w, d) { o.scale.setScalar(s); o.updateMatrixWorld(true); let b = new THREE.Box3().setFromObject(o); const z = b.getSize(new THREE.Vector3()), k = Math.min(1, w / z.x, d / z.z);
+  if (k < 1) { o.scale.setScalar(s * k); o.updateMatrixWorld(true); b = new THREE.Box3().setFromObject(o); } o.position.set(x, y - b.min.y, 0); return o; }
 // A Striker on its pad: a wedge of a fuselage, swept wings, twin tails and bombs under the wings. Drawn at C.shipScale.striker: about 15 m.
 export function buildStriker() {
   const g = new THREE.Group();
@@ -1000,17 +1006,36 @@ export function partIcon(type) {
   }
 }
 
-// (GC 0.45) THE SHIPS ARE THE ONES ALREADY MADE: the fleet's own ship, the dropship and the Striker from the ground and the map.
-// A craft built here keeps its place and size; its shape becomes the model's, turned nose-first and fitted to the same length.
-export const CRAFT = { files: { warship: 'ship_fed', freighter: 'ship_fed', shuttle: 'veh_dropship', striker: 'veh_striker' }, geo: {}, asked: false };
+// (GC 0.45) THE SHIPS ARE THE ONES ALREADY MADE, turned nose-first (+X). (GC 0.99.1, docs/ASSETS.md, Ramzies: one model for one
+// thing) the fleet's are the space battle's, read by class name (js/fleet3d.js), at their true size, so a remade class comes in
+// as it is: a warship in the drydock is any of the Federation's classes that fits the drydock's frame (by its model's own size;
+// `pick`, the ship's own number, says which; if none fits, the smallest, shrunk to fit), the Striker Hangar's craft is the
+// carrier's bomber, on its pad and leaving it. A shuttle is the ground fight's dropship, fitted to the length of the shape it
+// replaces. A freighter has no model of its own yet: it stays the station's container ship (buildShip).
+const DOCK_ROOM = [128, 29, 38];     // metres a hull has in the drydock: long, high, wide (js/orbit/view.js SHIP_BOX.warship)
+export const CRAFT = { files: { shuttle: 'veh_dropship' }, fleet: { warship: ['fed_corvette', 'fed_frigate', 'fed_destroyer', 'fed_cruiser'], striker: ['fed_bomber'] }, room: { warship: DOCK_ROOM }, use: {}, geo: {}, asked: false, ready: false };
+const sizeOf = (g) => g.boundingBox.getSize(new THREE.Vector3());     // metres: x along (the nose), y up, z across
+const roomFor = (s, room) => (room ? Math.min(1, room[0] / s.x, room[1] / s.y, room[2] / s.z) : 1);
 export function loadCraft(done) {
-  if (CRAFT.asked || typeof fetch !== 'function') return; CRAFT.asked = true; const files = [...new Set(Object.values(CRAFT.files))];
-  Promise.all(files.map((f) => fetch(`assets/models/${f}.json`).then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && d.frames) { const g = staticGeo(d); if (f.startsWith('veh_')) g.rotateY(Math.PI / 2); g.computeBoundingBox(); CRAFT.geo[f] = g; } }).catch(() => {}))).then(() => { if (done) done(); });
+  if (CRAFT.asked || typeof fetch !== 'function') return; CRAFT.asked = true;
+  const turn = (g) => { g.rotateY(Math.PI / 2); g.computeBoundingBox(); return g; };     // the models' bow (+Z) to the station's nose (+X)
+  Promise.all([
+    ...[...new Set(Object.values(CRAFT.files))].map((f) => modelJSON(`assets/models/${f}.json`).then((d) => { if (d && d.frames) CRAFT.geo[f] = turn(staticGeo(d)); })),
+    ...[...new Set(Object.values(CRAFT.fleet).flat())].map((k) => fleetGeo(k).then((g) => { if (g) CRAFT.geo['sp_' + k] = turn(g.clone()); })),
+  ]).catch(() => {}).then(() => {
+    for (const [kind, keys] of Object.entries(CRAFT.fleet)) {     // the classes each berth takes, smallest first
+      const have = keys.filter((k) => CRAFT.geo['sp_' + k]).sort((a, b) => sizeOf(CRAFT.geo['sp_' + a]).x - sizeOf(CRAFT.geo['sp_' + b]).x), fit = have.filter((k) => roomFor(sizeOf(CRAFT.geo['sp_' + k]), CRAFT.room[kind]) >= 1);
+      CRAFT.use[kind] = fit.length ? fit : have.slice(0, 1);
+    }
+    CRAFT.ready = true; if (done) done();
+  });
 }
-export function modelCraft(g, kind) {
-  const src = CRAFT.geo[CRAFT.files[kind]]; if (!src) return g;
-  const was = new THREE.Box3().setFromObject(g), b = src.boundingBox, k = (was.max.x - was.min.x) / (b.max.x - b.min.x), c = was.getCenter(new THREE.Vector3());
+// g: the craft's own shape, drawn at C.shipScale[kind]; its shape becomes the model's, in the same place
+export function modelCraft(g, kind, pick = 0) {
+  const fl = CRAFT.use[kind], name = fl && fl.length ? 'sp_' + fl[Math.min(fl.length - 1, Math.floor((pick || 0) * fl.length))] : CRAFT.files[kind], src = name && CRAFT.geo[name]; if (!src) return g;
+  const was = new THREE.Box3().setFromObject(g), b = src.boundingBox, c = was.getCenter(new THREE.Vector3());
+  const k = fl ? roomFor(sizeOf(src), CRAFT.room[kind]) / C.scale.m / (C.shipScale[kind] || 1) : (was.max.x - was.min.x) / (b.max.x - b.min.x);     // metres to station units, or the old shape's length
   const geo = src.clone(); geo.translate(-(b.min.x + b.max.x) / 2, -(b.min.y + b.max.y) / 2, -(b.min.z + b.max.z) / 2); geo.scale(k, k, k); geo.translate(c.x, c.y, c.z);
-  for (const o of [...g.children]) if ((o.isMesh || o.isLineSegments) && o.userData.role !== 'glow') g.remove(o);
+  for (const o of [...g.children]) if ((o.isMesh || o.isLineSegments) && (CRAFT.fleet[kind] || o.userData.role !== 'glow')) g.remove(o);     // (the fleet's models carry their own engine light)
   const m = new THREE.Mesh(geo); m.userData.role = 'model'; g.add(m); return g;
 }

@@ -6,7 +6,7 @@
 // One instanced mesh for each kind: any number of them is one draw. A model is baked to a single shape with its colours
 // in its corners, standing on the ground at the origin, facing +z, sized so its widest or tallest measure is two units.
 import * as THREE from '../../vendor/three.js';
-import { VIEW } from './view.js';
+import { VIEW, TRUE } from './view.js';
 import { staticGeo, modelFrames, modelJSON } from '../../model3d.js';
 export { staticGeo, modelFrames };
 import { pbr } from '../../surface.js';
@@ -125,9 +125,12 @@ const MODELS = {
   'lizards:L': 'talon_L', 'lizards:M': 'talon_M', 'lizards:H': 'talon_H', 'lizards:mort': 'talon_bombardier', 'lizards:soak': 'talon_herd', 'lizards:boss': 'talon_thunder',
   van: 'vanguard', inf: 'soldier', civ0: 'citizen_a', civ1: 'citizen_b', civ2: 'citizen_c',
   // (GC 0.41) vehicles and aircraft, made in Blender (tools/blender/vehicles.py) and dressed in the fleet's colours as the people are
-  dship: 'veh_dropship', jet: 'veh_striker', lrv: 'veh_lrv', mech: 'veh_mech', shuttle: 'veh_shuttle', drone: 'veh_drone', uav: 'veh_uav',
+  dship: 'veh_dropship', lrv: 'veh_lrv', mech: 'veh_mech', shuttle: 'veh_shuttle', drone: 'veh_drone', uav: 'veh_uav',
   // (GC 0.50) the enemy's own craft (tools/blender/craft.py): the Foundry's dropship and the Talon's war barge, each under way (`stand`) and over its drop (`hover`)
   'edrop:ship': 'drop_foundry', 'edrop:warp': 'drop_talon',
+  // (GC 0.99.1, Ramzies: one model for one thing) the Striker's runs are flown by the carrier's wings, the space battle's fighter and
+  // bomber (tools/blender/space.py), in their own grey (the fleet's colours are not laid on them); veh_striker is retired
+  jetF: 'sp_fed_fighter', jetB: 'sp_fed_bomber',
 };
 const PEOPLE = new Set(['van', 'inf', 'civ0', 'civ1', 'civ2']), GROUND_POSES = /^(stand|down|aim|kneel|hit|fire|kfire|duck|peek|sit|throw\d|[warn]\d)$/;     // (GC 0.42: the people's files also hold the base's and the station's poses; GC 0.50: running, firing, down behind cover and looking about are shown on the ground too)
 export class Units3D {
@@ -139,7 +142,7 @@ export class Units3D {
     const person = (k) => (mats ? makePerson(mats, k) : (() => { const g = new THREE.Group(); part(g, BOX, mat('#8fb0cc'), 0, 0.9, 0, 0.5, 1.2, 0.3); part(g, BALL, mat('#2c5a94'), 0, 1.7, 0, 0.4, 0.4, 0.4); return g; })());
     // how tall each stands for a footprint radius of one is whatever its model is; `k` scales the footprint asked for
     this.def = {
-      dship: () => bake(mats ? makeDropship(mats) : jet()), jet: () => bake(jet()), crate: () => bake(mats ? makeCrate(mats) : (() => { const g = new THREE.Group(); part(g, BOX, mat('#ffd678'), 0, 0.5, 0, 1, 1, 1); return g; })()),
+      dship: () => bake(mats ? makeDropship(mats) : jet()), jetF: () => bake(jet()), jetB: () => bake(jet()), crate: () => bake(mats ? makeCrate(mats) : (() => { const g = new THREE.Group(); part(g, BOX, mat('#ffd678'), 0, 0.5, 0, 1, 1, 1); return g; })()),
       van: () => (mats ? personFrames(() => makePerson(vanMats, 'vg'), true) : bake(person('troop'))), inf: () => (mats ? personFrames(() => makePerson(mats, 'troop'), true) : bake(person('troop'))),
       civ0: () => (mats ? personFrames(() => makePerson(mats, 'civ0'), false) : bake(person('troop'))), civ1: () => (mats ? personFrames(() => makePerson(mats, 'civ1'), false) : bake(person('troop'))), civ2: () => (mats ? personFrames(() => makePerson(mats, 'civ2'), false) : bake(person('troop'))), lrv: () => bake(mats ? makeLRV(mats) : mech({})), mech: () => bake(mech(this.mats)),
       'bugs:L': () => bake(molt(1)), 'bugs:M': () => bake(molt(2)), 'bugs:H': () => bake(molt(3)),
@@ -153,7 +156,7 @@ export class Units3D {
     this.loaded = {};
     if (typeof fetch === 'function') modelJSON('assets/models/index.json').then((ix) => {     // (the list says which are made, so nothing missing is asked for)
       for (const [k, file] of Object.entries(MODELS)) if (ix && ix.models && ix.models.includes(file))
-        modelJSON(`assets/models/${file}.json`).then((d) => { if (!d || !d.frames) return; const made = modelFrames(d, this.dress(k), PEOPLE.has(k) ? GROUND_POSES : null); this.def[k] = () => made; this._drop(k); this.loaded[k] = d.nt; VIEW.m3.add(file); }).catch(() => {});
+        modelJSON(`assets/models/${file}.json`).then((d) => { if (!d || !d.frames) return; if (file.startsWith('sp_') && d.size) TRUE.air[k] = Math.max(...d.size) / 2;     /* (GC 0.99.1) the fleet's craft are made in metres: their true size is their own */ const made = modelFrames(d, this.dress(k), PEOPLE.has(k) ? GROUND_POSES : null); this.def[k] = () => made; this._drop(k); this.loaded[k] = d.nt; VIEW.m3.add(file); }).catch(() => {});
     }).catch(() => {});
   }
   // The fleet's own colours for the parts of a character model that are named for them (the enemy wears its own).
