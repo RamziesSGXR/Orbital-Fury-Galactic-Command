@@ -236,11 +236,13 @@ vision guides for the look, docs/ASSETS.md for the models.
    the fleet battle has the station: done), posts at half pace while away. FOB Commander joined to the map (done): one
    purse (no loans, market or rivals inside the war), the base on its world's own ground with a site for each ground
    slot, the map's slots and its buildings as one. Left for FOB's own guide: enemy-held sites and pacification, the
-   lab, publicity out of FOB played alone. The Foundry's station: built, waiting on Ramzies' look.
+   lab, publicity out of FOB played alone. The Foundry's station: built and in the battle (Ramzies: "as is").
 5. **Clearance and bigger maps**, CAMPAIGN.md step 5's map side. *Done* (30 November 2026): clearance 1 to 5 for each side
    (labs, forges; ships, stations, buildings and armoury ranks by level); small, medium and large maps with seats for
-   the Molt and the Talon. *Left:* the Molt and the Talon themselves (their ships' design boards under way in the fleet
-   battle session; then each enemy's own AI and side in the war map's rules).
+   the Molt and the Talon. The Molt's and the Talon's fleets and stations are built as models (Ramzies, 30 November 2026:
+   "good to go"; Talon C the crescent, Molt E the thorn). *Left:* the two as enemies that fight in the fleet battle
+   (the Talon's shields, the Molt's smoke and boarding), their ground troops (the Foundry's are done), then each one's
+   own AI and side in the war map's rules.
 6. **The ground fight to its guide** (docs/vision/ground-fight.md section 9): publicity out, the gunner's console, the
    six world types, the Vanguards downed not dead, the side colours. *Under way.*
 

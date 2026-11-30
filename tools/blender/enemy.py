@@ -2,7 +2,7 @@
 #   exec(open(ROOT + r'\scripts\gc_kit.py').read()); exec(open(ROOT + r'\scripts\enemy.py').read())
 # Three enemies, three ways of building, each from its own creatures:
 #   the Molt     (bugs)     banded chitin, orange and dark brown, bone tusks, glowing sacs: things grown, not built
-#   the Foundry  (bots)     rust-red riveted iron, soot, stacks and furnaces glowing red: things cast and bolted
+#   the Foundry  (bots)     spine and blocks (direction E): girder frames hung with black slab, red iron plates, radiator fins, amber lamps
 #   the Talon    (lizards)  violet hide on great bones, standing stone, living crystal: things raised and worn
 # For each: its nest (where its troops come from), its turret, and its four places worth taking out (a relay, a cache, a
 # battery, a broadcast); the Foundry's great gun and the Talon's shield node besides.
@@ -148,8 +148,9 @@ def ruin(seed=1, fall=None, slump=(), stay=(), flat=(), hide_at=(0, 0), keep_z=0
 
 def ship(fn, **kw):
     fn(); bpy.context.view_layer.update()
-    fr = ruin(**{**getattr(fn, 'ruin', {}), **kw})
-    o = export(MADE[-1], CUR, fr, lod=0)
+    rk = {**getattr(fn, 'ruin', {}), **kw}; fit = rk.pop('fit', None)     # fit: the model's own say on its size in the game (model3d.js)
+    fr = ruin(**rk)
+    o = export(MADE[-1], CUR, fr, {'fit': fit} if fit else None, lod=0)
     fr['stand'](); bpy.context.view_layer.update()
     shutil.copy(o['path'], os.path.join(OUTDIR, MADE[-1] + '.json'))
     return o
@@ -278,164 +279,237 @@ def broadcast_bugs():
     for i in range(4): a = i / 4 * TAU + 0.8; spike('root%d' % i, (math.cos(a) * 0.7, math.sin(a) * 0.7, 0.12), (math.cos(a) * 1.06, math.sin(a) * 1.06, 0.0), 0.07, m=ch_d)
     rubble(10, 1.05, [ch, ch_d, ch_l], seed=19)
 
-# ================================================================ THE FOUNDRY: cast and bolted
-@how(seed=23, slump=('hall', 'roof'), stay=('apron', 'pad'))
+# ================================================================ THE FOUNDRY: spine and blocks
+# (item 7 of the ground fight's guide; docs/ASSETS.md, "Each side's design language, everywhere": direction E, as its ships and
+# its troops) The Foundry builds its works as it builds its hulls: girder frames with black slab panels hung on them and red
+# iron only as plates, the heaviest at the front; bare vents glowing furnace orange; radiator fins where the old works had
+# smokestacks; amber lamps and sensor heads with rows of lenses (no windows, no crew); seams, rivet rows and rust only as
+# streaks. Each wears one small mark in the side's colour (`accent`, laid on by the game): the side's colour marks, it never paints.
+fslab = mat('e_f_slab', '#19140f', rough=0.7, metal=0.25); fslab_hi = mat('e_f_slab_hi', '#2b231d', rough=0.68, metal=0.25)
+fgird = mat('e_f_girder', '#2f2a28', rough=0.6, metal=0.5); fplate = mat('e_f_iron_plate', '#86321f', rough=0.6, metal=0.3)
+fseam = mat('e_f_seam', '#0b0807', rough=0.9); frust = mat('e_f_rust', '#4c2716', rough=0.95); friv = mat('e_f_rivet', '#bb7352', rough=0.5, metal=0.5)
+fhaz = mat('e_f_hazard', '#b9802a', rough=0.6, metal=0.2)
+famber = mat('e_f_amber_lamp', '#ffb040', emit=3.5); fvent = mat('e_f_vent_hot', '#ff7a3d', emit=4.0); frad = mat('e_f_radiator_glow', '#e0561f', emit=2.4)
+def fins_at(name, x, y, z0, w, h, n=3, gap=0.09, axis='x'):
+    """A bank of radiator fins standing from z0, glowing, in a girder frame; spaced along `axis`."""
+    for k in range(n):
+        o = (k - (n - 1) / 2) * gap; p = (x + o, y, z0 + h / 2) if axis == 'x' else (x, y + o, z0 + h / 2)
+        box('%s%d' % (name, k), (0.02, w, h) if axis == 'x' else (w, 0.02, h), p, m=frad)
+    span = (n - 1) * gap + 0.05     # (a frame round the bank, so what is left of it stands when the glow goes out)
+    frame_box(name + 'fr', (x, y, z0 + h / 2), (span, w, h) if axis == 'x' else (w, span, h), t=0.012)
+def lenses(name, c, w, n):
+    """A row of n amber lenses across a sensor head's face (c: the face's middle, w: its width)."""
+    for k in range(n): box('%s%d' % (name, k), (w * 0.18, 0.016, w * 0.18), (c[0] + (k - (n - 1) / 2) * w * 0.26, c[1], c[2]), m=famber)
+def frame_box(name, c, size, t=0.025):
+    """The twelve girders of a box frame round a block (c: its centre)."""
+    x, y, z = c; a, b, h = size[0] / 2, size[1] / 2, size[2] / 2
+    for sx in (-1, 1):
+        for sy in (-1, 1): cyl('%sv%d%d' % (name, sx > 0, sy > 0), (x + sx * a, y + sy * b, z - h), (x + sx * a, y + sy * b, z + h), t, m=fgird, sides=4)
+    for sz in (-1, 1):
+        for sy in (-1, 1): cyl('%sx%d%d' % (name, sz > 0, sy > 0), (x - a, y + sy * b, z + sz * h), (x + a, y + sy * b, z + sz * h), t, m=fgird, sides=4)
+        for sx in (-1, 1): cyl('%sy%d%d' % (name, sz > 0, sx > 0), (x + sx * a, y - b, z + sz * h), (x + sx * a, y + b, z + sz * h), t, m=fgird, sides=4)
+def sensor(name, at, w=0.14, n=3):
+    """A sensor head: a slab box with a row of amber lenses to the front (-Y)."""
+    box(name, (w, w * 0.85, w * 0.7), at, m=fslab_hi, bevel=0.008); lenses(name + 'lens', (at[0], at[1] - w * 0.425 - 0.006, at[2]), w, n)
+
+@how(seed=23, slump=('hall', 'roof'), stay=('apron', 'pad'), fit=2.38)     # (fit: the size the old works had in the game, its stacks the tallest)
 def fab():
-    # the works: a riveted iron hall under a sawtooth roof lit along its teeth, a furnace door glowing at the front, three
-    # banded stacks, a conveyor up to the roof from an ore bin, a gantry crane over the yard
+    # the works: a hall of black slab hung on a girder frame, red plates bolted to its front and back, a sawtooth roof lit amber
+    # along its teeth, the furnace door glowing behind bars, banks of radiator fins on the roof where the stacks were, a conveyor
+    # up from an ore bin, a gantry crane over the yard, a sensor mast
     start('prop_fab')
-    box('apron', (1.9, 1.6, 0.06), (0, 0, 0.03), m=soot)
-    box('hall', (1.4, 1.1, 0.72), (-0.05, 0.05, 0.42), m=iron, bevel=0.03)
-    for i in range(3):     # the sawtooth roof: a steep lit face to the front, a long slope behind
+    box('apron', (1.9, 1.6, 0.06), (0, 0, 0.03), m=fslab_hi)
+    with unit('hall'):     # x -0.73..0.63, y -0.48..0.58 (front to -Y), z 0.06..0.76
+        box('hall', (1.36, 1.06, 0.7), (-0.05, 0.05, 0.41), m=fslab, bevel=0.015)
+        frame_box('hallframe', (-0.05, 0.05, 0.41), (1.42, 1.12, 0.72), t=0.03)
+        for i, x in enumerate((-0.52, 0.42)):
+            box('hallplate%d' % i, (0.32, 0.04, 0.34), (x, -0.5, 0.42), m=fplate)
+            for j, z in enumerate((0.56, 0.28)): rivets('hallrv%d%d' % (i, j), (x - 0.13, -0.522, z), (x + 0.13, -0.522, z), 5, 0.012, friv)
+        box('hallback', (0.9, 0.04, 0.3), (-0.1, 0.6, 0.45), m=fplate)
+        for j, z in enumerate((0.58, 0.32)): rivets('hallbrv%d' % j, (-0.5, 0.622, z), (0.3, 0.622, z), 10, 0.012, friv)
+        for s, xf in ((1, 0.632), (-1, -0.732)):
+            for k, y in enumerate((-0.2, 0.12, 0.38)): box('hallseam%d%d' % (s > 0, k), (0.01, 0.01, 0.62), (xf, y, 0.41), m=fseam)
+        box('door', (0.5, 0.06, 0.46), (-0.05, -0.51, 0.31), m=fvent); box('doorframe', (0.62, 0.08, 0.56), (-0.05, -0.49, 0.34), m=fgird)
+        for k in range(4): box('doorbar%d' % k, (0.035, 0.03, 0.46), (-0.23 + k * 0.12, -0.55, 0.31), m=fgird)
+        box('lintel', (0.7, 0.12, 0.08), (-0.05, -0.52, 0.62), m=fslab_hi)
+        box('mark', (0.12, 0.02, 0.12), (0.42, -0.528, 0.42), m=accent)
+        for k, (x, l) in enumerate([(0.24, 0.2), (-0.38, 0.15), (0.55, 0.12)]): box('streak%d' % k, (0.026, 0.005, l), (x, -0.481, 0.74 - l / 2), m=frust)
+    for i in range(3):     # the sawtooth roof: a steep face lit amber to the front, a long slope behind
         x = -0.52 + i * 0.47
-        box('roof%d' % i, (0.47, 1.14, 0.06), (x, 0.05, 0.86), m=iron_d, rot=(0, R(-24), 0))
-        box('tooth%d' % i, (0.04, 1.1, 0.19), (x + 0.215, 0.05, 0.86), m=accent_lit)
-    box('door', (0.5, 0.06, 0.46), (-0.05, -0.51, 0.31), m=fhot); box('doorframe', (0.62, 0.08, 0.56), (-0.05, -0.49, 0.34), m=iron_d)
-    box('lintel', (0.7, 0.12, 0.08), (-0.05, -0.52, 0.62), m=steel)
-    for s in (-1, 1): rivets('rv%d' % (s > 0), (-0.7, s * 0.6, 0.72), (0.6, s * 0.6, 0.72), 9, 0.018, steel)
-    for i, (x, y, r, h) in enumerate([(-0.5, 0.4, 0.11, 1.5), (-0.18, 0.44, 0.09, 1.25), (0.14, 0.44, 0.08, 1.05)]):
-        with unit('stack%d' % i):
-            disc('stack%d' % i, r, h, 0.78, steel, 9, at=(x, y)); disc('cap%d' % i, r * 1.25, 0.08, 0.78 + h, iron_d, 9, at=(x, y))
-            disc('glow%d' % i, r * 0.9, 0.02, 0.86 + h, accent_lit, 9, at=(x, y))
-            for k in range(2): disc('band%d_%d' % (i, k), r * 1.15, 0.05, 0.9 + h * (0.35 + k * 0.3), iron, 9, at=(x, y))
-    box('bin', (0.42, 0.46, 0.36), (0.88, -0.38, 0.24), m=iron_d, bevel=0.02, taper=1.18); box('ore', (0.38, 0.4, 0.08), (0.88, -0.38, 0.44), m=fhot)
+        box('roof%d' % i, (0.47, 1.14, 0.06), (x, 0.05, 0.86), m=fslab_hi, rot=(0, R(-24), 0))
+        box('tooth%d' % i, (0.04, 1.1, 0.19), (x + 0.215, 0.05, 0.86), m=famber)
+    for i, (x, y, h) in enumerate([(-0.5, 0.36, 0.5), (-0.03, 0.36, 0.42), (0.44, 0.36, 0.34)]):
+        with unit('stack%d' % i):     # (the old stacks' places, and their ruin: radiator banks now, standing on the roof)
+            box('stack%d' % i, (0.26, 0.3, 0.1), (x, y, 0.84), m=fgird)
+            fins_at('fin%d_' % i, x, y, 0.88, 0.26, h, n=3, gap=0.08)
+    box('bin', (0.42, 0.46, 0.36), (0.88, -0.38, 0.24), m=fslab, bevel=0.02, taper=1.18); box('ore', (0.38, 0.4, 0.08), (0.88, -0.38, 0.44), m=fvent)
+    box('binplate', (0.3, 0.02, 0.16), (0.88, -0.618, 0.26), m=fplate)
     with unit('belt'):
-        box('belt', (0.16, 0.86, 0.05), (0.88, 0.05, 0.62), m=soot, rot=(R(28), 0, 0))
-        for k, y in enumerate((-0.12, 0.22)): cyl('beltleg%d' % k, (0.88, y, 0.0), (0.88, y, 0.52 + (y + 0.12) * 0.55), 0.025, m=steel, sides=5)
+        box('belt', (0.16, 0.86, 0.05), (0.88, 0.05, 0.62), m=fslab_hi, rot=(R(28), 0, 0))
+        for k, y in enumerate((-0.12, 0.22)): cyl('beltleg%d' % k, (0.88, y, 0.0), (0.88, y, 0.52 + (y + 0.12) * 0.55), 0.025, m=fgird, sides=4)
     with unit('gantry'):
-        for k, (x, y) in enumerate([(0.6, -0.72), (-0.7, -0.72)]): cyl('gleg%d' % k, (x, y, 0.0), (x, y, 1.05), 0.03, m=steel, sides=6)
-        box('gantry', (1.42, 0.07, 0.07), (-0.05, -0.72, 1.06), m=iron); box('trolley', (0.14, 0.12, 0.08), (0.3, -0.72, 1.0), m=iron_d)
-        cyl('hook', (0.3, -0.72, 0.97), (0.3, -0.72, 0.7), 0.01, m=soot, sides=3); box('load', (0.16, 0.16, 0.12), (0.3, -0.72, 0.64), m=steel)
-    for i, z in enumerate((0.18, 0.3)): cyl('pipe%d' % i, (-0.77, -0.4, z), (-0.77, 0.55, z), 0.04, m=steel, sides=6)
-    rubble(14, 1.15, [iron, iron_d, steel, soot], seed=23)
+        for k, (x, y) in enumerate([(0.6, -0.72), (-0.7, -0.72)]): cyl('gleg%d' % k, (x, y, 0.0), (x, y, 1.05), 0.03, m=fgird, sides=4)
+        box('gantry', (1.42, 0.07, 0.07), (-0.05, -0.72, 1.06), m=fgird); box('trolley', (0.14, 0.12, 0.08), (0.3, -0.72, 1.0), m=fplate)
+        cyl('hook', (0.3, -0.72, 0.97), (0.3, -0.72, 0.7), 0.01, m=fseam, sides=3); box('load', (0.16, 0.16, 0.12), (0.3, -0.72, 0.64), m=fslab_hi)
+        box('glamp', (0.045, 0.045, 0.045), (-0.7, -0.72, 1.1), m=famber)
+    with unit('mast'):
+        cyl('mastpole', (0.72, 0.5, 0.06), (0.72, 0.5, 1.55), 0.022, m=fgird, sides=4)
+        for k, z in enumerate((0.5, 1.0)): cyl('maststay%d' % k, (0.72, 0.5, z), (0.62, 0.5, z - 0.06), 0.012, m=fgird, sides=4)
+        sensor('masthead', (0.72, 0.5, 1.6)); box('masttip', (0.04, 0.04, 0.12), (0.72, 0.5, 1.7), m=fgird); box('mastlamp', (0.04, 0.04, 0.04), (0.72, 0.5, 1.78), m=famber)
+    for i, z in enumerate((0.18, 0.3)): cyl('pipe%d' % i, (-0.77, -0.4, z), (-0.77, 0.55, z), 0.04, m=fgird, sides=6)
+    rubble(14, 1.15, [fslab, fslab_hi, fgird, fplate], seed=23)
 
 @how(seed=29, stay=('base', 'ring', 'rv'))
 def turret_bots():
-    # an iron turret: an eight-sided riveted base, a slab-sided housing with a sloped glacis, one heavy gun with a muzzle brake
-    # and a lighter one beside it, a periscope with a glowing slit, an exhaust stack at the back
+    # the turret: an eight-sided slab base on a girder ring, a black slab housing with a red glacis plate riveted on, one heavy
+    # gun banded red with a muzzle brake and a lighter one beside it, a sensor head with amber lenses, radiator fins on the back
     start('prop_turret_bots')
-    disc('base', 0.62, 0.22, 0, iron_d, 8, r2=0.56); disc('ring', 0.5, 0.06, 0.22, steel, 8)
-    for i in range(8): a = (i + 0.5) / 8 * TAU; ball('rv%d' % i, (math.cos(a) * 0.58, math.sin(a) * 0.58, 0.16), steel, 0.025, sub=1)
+    disc('base', 0.62, 0.22, 0, fslab, 8, r2=0.56); disc('ring', 0.5, 0.06, 0.22, fgird, 8)
+    for i in range(8): a = (i + 0.5) / 8 * TAU; box('rv%d' % i, (0.045, 0.045, 0.045), (math.cos(a) * 0.585, math.sin(a) * 0.585, 0.16), m=friv, bevel=0.01)
     U = unit('housing'); U.__enter__()
-    box('housing', (0.7, 0.8, 0.36), (0, 0.08, 0.46), m=iron, bevel=0.03, taper=0.86)
-    box('glacis', (0.66, 0.3, 0.08), (0, -0.38, 0.5), m=iron, rot=(R(-38), 0, 0))
-    box('roof', (0.6, 0.66, 0.06), (0, 0.08, 0.66), m=iron_d)
-    cyl('mantlet', (0, -0.38, 0.5), (0, -0.5, 0.5), 0.12, m=iron_d, sides=8)
-    cyl('gun', (0, -0.42, 0.5), (0, -1.42, 0.52), 0.06, m=steel, sides=8)
-    for k in range(2): cyl('gband%d' % k, (0, -0.65 - k * 0.3, 0.505), (0, -0.7 - k * 0.3, 0.505), 0.075, m=iron_d, sides=8)
-    box('brake', (0.2, 0.18, 0.11), (0, -1.42, 0.52), m=iron_d, bevel=0.02); box('brakeslot', (0.22, 0.04, 0.05), (0, -1.38, 0.52), m=soot)
-    cyl('coax', (0.22, -0.4, 0.44), (0.22, -0.92, 0.44), 0.03, m=steel, sides=6)
-    box('scope', (0.14, 0.14, 0.16), (-0.18, -0.12, 0.76), m=iron_d); box('slit', (0.11, 0.02, 0.04), (-0.18, -0.195, 0.79), m=accent_lit)
-    disc('exhaust', 0.06, 0.34, 0.6, steel, 7, at=(0.22, 0.4)); disc('exglow', 0.05, 0.02, 0.94, fhot, 7, at=(0.22, 0.4))
-    for s in (-1, 1): box('skirt%d' % (s > 0), (0.05, 0.74, 0.24), (s * 0.38, 0.08, 0.38), m=iron_d)
+    box('housing', (0.7, 0.8, 0.36), (0, 0.08, 0.46), m=fslab, bevel=0.02, taper=0.86)
+    box('glacis', (0.66, 0.3, 0.08), (0, -0.38, 0.5), m=fplate, rot=(R(-38), 0, 0))
+    rivets('glrv', (-0.27, -0.44, 0.565), (0.27, -0.44, 0.565), 7, 0.012, friv)
+    box('roof', (0.6, 0.66, 0.06), (0, 0.08, 0.66), m=fslab_hi)
+    for k in range(2): box('roofseam%d' % k, (0.008, 0.62, 0.008), (-0.1 + k * 0.2, 0.08, 0.692), m=fseam)
+    cyl('mantlet', (0, -0.38, 0.5), (0, -0.5, 0.5), 0.12, m=fslab_hi, sides=8)
+    cyl('gun', (0, -0.42, 0.5), (0, -1.42, 0.52), 0.06, m=fgird, sides=8)
+    for k in range(2): cyl('gband%d' % k, (0, -0.65 - k * 0.3, 0.505), (0, -0.7 - k * 0.3, 0.505), 0.075, m=fplate, sides=8)
+    box('brake', (0.2, 0.18, 0.11), (0, -1.42, 0.52), m=fslab_hi, bevel=0.02); box('brakeslot', (0.22, 0.04, 0.05), (0, -1.38, 0.52), m=fseam)
+    cyl('coax', (0.22, -0.4, 0.44), (0.22, -0.92, 0.44), 0.03, m=fgird, sides=6)
+    box('scope', (0.16, 0.14, 0.16), (-0.18, -0.12, 0.76), m=fslab_hi); lenses('lens', (-0.18, -0.196, 0.78), 0.16, 3)
+    fins_at('exfin', 0.0, 0.3, 0.69, 0.22, 0.24, n=4, gap=0.09)
+    for s in (-1, 1): box('skirt%d' % (s > 0), (0.05, 0.74, 0.24), (s * 0.38, 0.08, 0.38), m=fslab_hi)
+    box('mark', (0.02, 0.12, 0.12), (0.41, 0.2, 0.4), m=accent)
+    box('streak', (0.022, 0.005, 0.12), (-0.2, -0.282, 0.58), m=frust, rot=(R(-38), 0, 0))
     U.__exit__(None, None, None)
-    rubble(8, 0.8, [iron, iron_d, steel], seed=29, size=(0.06, 0.15))
+    rubble(8, 0.8, [fslab, fslab_hi, fgird], seed=29, size=(0.06, 0.15))
 
 @how(seed=31, stay=('pit', 'floor', 'plate', 'race'))
 def cannon():
-    # the great gun: an eight-sided iron pit, a cradle on recoil rams, a long banded barrel at the sky with a muzzle brake, the
-    # breech glowing, a shell hoist behind, a stack for its boiler
+    # the great gun: an eight-sided slab pit hung with red plates, a girder cradle on recoil rams, a long barrel banded red at the
+    # sky with a muzzle brake, the breech glowing through its vent rings, a shell hoist, radiator fins for its reactor
     start('prop_cannon')
-    disc('pit', 0.98, 0.3, 0, iron_d, 8, r2=0.9); disc('floor', 0.82, 0.04, 0.3, soot, 8)
-    for i in range(8): a = (i + 0.5) / 8 * TAU; box('plate%d' % i, (0.62, 0.05, 0.26), (math.cos(a) * 0.93, math.sin(a) * 0.93, 0.14), m=iron, rot=(R(-8), 0, a + math.pi / 2))
-    disc('race', 0.56, 0.12, 0.34, steel, 12)
+    disc('pit', 0.98, 0.3, 0, fslab, 8, r2=0.9); disc('floor', 0.82, 0.04, 0.3, fslab_hi, 8)
+    for i in range(8): a = (i + 0.5) / 8 * TAU; box('plate%d' % i, (0.62, 0.05, 0.26), (math.cos(a) * 0.93, math.sin(a) * 0.93, 0.14), m=fplate if i % 2 else fslab_hi, rot=(R(-8), 0, a + math.pi / 2))
+    disc('race', 0.56, 0.12, 0.34, fgird, 12)
     U = unit('gun'); U.__enter__()
-    box('cradle', (0.78, 0.9, 0.5), (0, 0.1, 0.7), m=iron, bevel=0.04, taper=0.82)
-    for s in (-1, 1): box('cheek%d' % (s > 0), (0.08, 0.86, 0.7), (s * 0.42, 0.08, 0.82), m=iron_d, taper=0.7)
-    cyl('breech', (0, 0.42, 0.78), (0, 0.06, 1.08), 0.27, m=iron_d, sides=10); disc('breechglow', 0.18, 0.02, 0, fhot, 10).matrix_world = Matrix.Translation(V(0, 0.44, 0.76)) @ V(0, 0.8, -0.6).to_track_quat('Z', 'Y').to_matrix().to_4x4()
-    cyl('barrel', (0, 0.1, 1.0), (0, -1.25, 2.25), 0.17, m=iron, sides=10, r2=0.13)
-    for k in range(4): t = 0.15 + k * 0.22; p = V(0, 0.1, 1.0).lerp(V(0, -1.25, 2.25), t); cyl('band%d' % k, tuple(p - V(0, -0.04, 0.037)), tuple(p + V(0, -0.04, 0.037)), 0.2 - t * 0.05, m=iron_d, sides=10)
-    cyl('brake', (0, -1.18, 2.19), (0, -1.38, 2.37), 0.19, m=iron_d, sides=8); ball('bore', (0, -1.37, 2.36), accent_lit, 0.1)
-    for s in (-1, 1): cyl('ram%d' % (s > 0), (s * 0.3, 0.32, 0.62), (s * 0.24, -0.3, 1.3), 0.06, m=steel, sides=7)
+    box('cradle', (0.78, 0.9, 0.5), (0, 0.1, 0.7), m=fslab, bevel=0.03, taper=0.82)
+    for s in (-1, 1): box('cheek%d' % (s > 0), (0.08, 0.86, 0.7), (s * 0.42, 0.08, 0.82), m=fslab_hi, taper=0.7)
+    for s in (-1, 1): rivets('cheekrv%d' % (s > 0), (s * 0.465, -0.28, 0.62), (s * 0.465, 0.44, 0.62), 7, 0.014, friv)
+    box('mark', (0.02, 0.14, 0.14), (0.47, 0.2, 0.8), m=accent)
+    cyl('breech', (0, 0.42, 0.78), (0, 0.06, 1.08), 0.27, m=fslab_hi, sides=10)
+    for k in range(3): cyl('breechvent%d' % k, (0, 0.36 - k * 0.1, 0.83 + k * 0.083), (0, 0.33 - k * 0.1, 0.855 + k * 0.083), 0.285, m=fvent, sides=10)
+    cyl('barrel', (0, 0.1, 1.0), (0, -1.25, 2.25), 0.17, m=fslab, sides=10, r2=0.13)
+    for k in range(4): t = 0.15 + k * 0.22; p = V(0, 0.1, 1.0).lerp(V(0, -1.25, 2.25), t); cyl('band%d' % k, tuple(p - V(0, -0.04, 0.037)), tuple(p + V(0, -0.04, 0.037)), 0.2 - t * 0.05, m=fplate, sides=10)
+    cyl('brake', (0, -1.18, 2.19), (0, -1.38, 2.37), 0.19, m=fslab_hi, sides=8); ball('bore', (0, -1.37, 2.36), fvent, 0.1)
+    for s in (-1, 1): cyl('ram%d' % (s > 0), (s * 0.3, 0.32, 0.62), (s * 0.24, -0.3, 1.3), 0.06, m=fgird, sides=7)
     U.__exit__(None, None, None)
-    box('hoist', (0.3, 0.3, 0.9), (0.56, 0.55, 0.75), m=iron_d, bevel=0.02); box('shell', (0.12, 0.12, 0.3), (0.56, 0.36, 0.5), m=brass)
-    disc('stack', 0.08, 0.9, 0.34, steel, 8, at=(-0.55, 0.55)); disc('stackglow', 0.07, 0.02, 1.24, accent_lit, 8, at=(-0.55, 0.55))
-    rubble(12, 1.1, [iron, iron_d, steel], seed=31)
+    box('hoist', (0.3, 0.3, 0.9), (0.56, 0.55, 0.75), m=fslab_hi, bevel=0.02); box('shell', (0.12, 0.12, 0.3), (0.56, 0.36, 0.5), m=brass)
+    frame_box('hoistframe', (0.56, 0.55, 0.75), (0.34, 0.34, 0.9), t=0.02)
+    with unit('stack'):     # (the old stack's place: the reactor's radiator bank)
+        box('stack', (0.36, 0.38, 0.06), (-0.55, 0.55, 0.365), m=fgird)
+        fins_at('stackfin', -0.55, 0.55, 0.39, 0.32, 0.9, n=3, gap=0.11)
+        box('stacklamp', (0.05, 0.05, 0.05), (-0.55, 0.55, 1.33), m=famber)
+    rubble(12, 1.1, [fslab, fslab_hi, fgird, fplate], seed=31)
 
 @how(seed=37, stay=('hut', 'base', 'spool'))
 def relay_bots():
-    # the transmitter: a tapering riveted iron pylon with crossbars, a dish on an arm near its top, red lamps up it, a generator
-    # hut at its foot and cable spools
+    # the transmitter: a tapering girder pylon with crossbars, a dish on an arm near its top, amber lamps up it, a slab
+    # generator hut at its foot shedding heat through radiator fins, cable spools
     start('poi_relay_bots')
-    box('base', (0.7, 0.7, 0.16), (0, 0, 0.08), m=iron_d, bevel=0.02)
+    box('base', (0.7, 0.7, 0.16), (0, 0, 0.08), m=fslab, bevel=0.02)
     U = unit('tower'); U.__enter__()
     for i in range(4):
         sx, sy = (1 if i in (0, 1) else -1), (1 if i in (0, 3) else -1)
-        cyl('leg%d' % i, (sx * 0.28, sy * 0.28, 0.14), (sx * 0.08, sy * 0.08, 2.05), 0.035, m=iron, sides=5)
+        cyl('leg%d' % i, (sx * 0.28, sy * 0.28, 0.14), (sx * 0.08, sy * 0.08, 2.05), 0.035, m=fgird, sides=4)
     for k, z in enumerate((0.55, 1.0, 1.45, 1.85)):
         w = 0.28 - (z - 0.14) / 1.91 * 0.2
         for j, (a, b) in enumerate([((-w, -w), (w, -w)), ((w, -w), (w, w)), ((w, w), (-w, w)), ((-w, w), (-w, -w))]):
-            cyl('bar%d_%d' % (k, j), (a[0], a[1], z), (b[0], b[1], z), 0.018, m=iron_d, sides=4)
-        ball('lamp%d' % k, (w + 0.03, -w - 0.03, z), accent_lit, 0.04)
-    disc('top', 0.12, 0.1, 2.02, iron_d, 8); ball('beacon', (0, 0, 2.17), accent_lit, 0.07)
-    cyl('arm', (0, -0.1, 1.85), (0, -0.44, 1.85), 0.03, m=iron, sides=5)
+            cyl('bar%d_%d' % (k, j), (a[0], a[1], z), (b[0], b[1], z), 0.018, m=fgird, sides=4)
+        box('lamp%d' % k, (0.05, 0.05, 0.05), (w + 0.03, -w - 0.03, z), m=famber)
+    disc('top', 0.12, 0.1, 2.02, fslab_hi, 8); box('beacon', (0.1, 0.1, 0.1), (0, 0, 2.17), m=famber)
+    cyl('arm', (0, -0.1, 1.85), (0, -0.44, 1.85), 0.03, m=fgird, sides=4)
     o = blob('dish', r=0.34, scale=(1, 0.22, 1), sub=2, m=steel); o.location = (0, -0.5, 1.86); o.rotation_euler = (R(-20), 0, 0)
-    cyl('feed', (0, -0.52, 1.86), (0, -0.78, 1.92), 0.015, m=iron_d, sides=4); ball('feedtip', (0, -0.78, 1.92), accent_lit, 0.03)
+    cyl('feed', (0, -0.52, 1.86), (0, -0.78, 1.92), 0.015, m=fgird, sides=4); box('feedtip', (0.04, 0.04, 0.04), (0, -0.78, 1.92), m=famber)
+    sensor('eye', (0.0, -0.13, 1.45), w=0.12)
     U.__exit__(None, None, None)
-    box('hut', (0.5, 0.42, 0.38), (0.62, 0.5, 0.19), m=iron, bevel=0.02); box('hutroof', (0.56, 0.48, 0.05), (0.62, 0.5, 0.4), m=iron_d)
-    box('vent', (0.18, 0.02, 0.12), (0.62, 0.28, 0.24), m=fhot); disc('hutstack', 0.04, 0.2, 0.42, steel, 6, at=(0.75, 0.6))
+    box('hut', (0.5, 0.42, 0.38), (0.62, 0.5, 0.19), m=fslab, bevel=0.02); box('hutroof', (0.56, 0.48, 0.05), (0.62, 0.5, 0.4), m=fslab_hi)
+    box('hutvent', (0.18, 0.02, 0.12), (0.62, 0.28, 0.24), m=fvent); box('hutplate', (0.24, 0.02, 0.14), (0.62, 0.71, 0.22), m=fplate)
+    box('hutmark', (0.02, 0.1, 0.1), (0.36, 0.5, 0.24), m=accent)
+    with unit('hutfin'): fins_at('hutfin', 0.75, 0.6, 0.42, 0.16, 0.22, n=2, gap=0.08)
     for i, (x, y) in enumerate([(-0.6, 0.45), (-0.62, -0.35)]):
-        o = disc('spool%d' % i, 0.18, 0.12, 0, iron_d, 10); o.location = (x, y, 0.18); o.rotation_euler = (R(90), 0, R(30 * i))
-    cyl('cable', (-0.5, 0.42, 0.04), (-0.2, 0.18, 0.04), 0.02, m=soot, sides=4)
-    rubble(10, 1.0, [iron, iron_d, steel], seed=37)
+        o = disc('spool%d' % i, 0.18, 0.12, 0, fslab_hi, 10); o.location = (x, y, 0.18); o.rotation_euler = (R(90), 0, R(30 * i))
+    cyl('cable', (-0.5, 0.42, 0.04), (-0.2, 0.18, 0.04), 0.02, m=fseam, sides=4)
+    rubble(10, 1.0, [fslab, fslab_hi, fgird], seed=37)
 
 @how(seed=41, stay=('pad', 'crate', 'barrel'))
 def cache_bots():
-    # the stockpile: iron crates stacked two high, drums of fuel banded red, a corrugated lean-to on posts, a jib crane
+    # the stockpile: slab crates banded red stacked two high, fuel drums banded in hazard yellow, a slab lean-to on girder posts,
+    # a jib crane with an amber lamp
     start('poi_cache_bots')
-    box('pad', (1.8, 1.5, 0.06), (0, 0, 0.03), m=soot)
+    box('pad', (1.8, 1.5, 0.06), (0, 0, 0.03), m=fslab_hi)
     for i, (x, y, z, s) in enumerate([(-0.45, 0.25, 0.06, 0.42), (0.02, 0.25, 0.06, 0.42), (-0.22, 0.25, 0.455, 0.4), (0.5, 0.3, 0.06, 0.36), (-0.5, -0.3, 0.06, 0.34)]):
-        box('crate%d' % i, (s, s * 0.9, s * 0.95), (x, y, z + s * 0.475), m=iron if i % 2 == 0 else iron_d, bevel=0.02)
-        box('crateband%d' % i, (s * 1.02, s * 0.12, s * 0.97), (x, y, z + s * 0.475), m=steel)
+        box('crate%d' % i, (s, s * 0.9, s * 0.95), (x, y, z + s * 0.475), m=fslab if i % 2 == 0 else fslab_hi, bevel=0.015)
+        box('crateband%d' % i, (s * 1.02, s * 0.12, s * 0.97), (x, y, z + s * 0.475), m=fplate)
+    box('cratemark', (0.1, 0.02, 0.1), (-0.5, -0.462, 0.28), m=accent)
     for i, (x, y) in enumerate([(0.15, -0.35), (0.38, -0.42), (0.27, -0.16), (0.62, -0.2)]):
-        disc('barrel%d' % i, 0.11, 0.34, 0.06, iron_d, 9, at=(x, y)); disc('barrelband%d' % i, 0.115, 0.05, 0.28, accent_lit, 9, at=(x, y))
-    for i, (x, y) in enumerate([(-0.8, 0.62), (0.8, 0.62), (-0.8, 0.0), (0.8, 0.0)]): cyl('post%d' % i, (x, y, 0.06), (x, y, 0.88 + (0.62 - y) * 0.25), 0.03, m=steel, sides=5)
-    box('lean', (1.72, 0.8, 0.04), (0, 0.31, 0.96), m=iron, rot=(R(-12), 0, 0))
-    for k in range(6): box('rib%d' % k, (0.03, 0.82, 0.025), (-0.75 + k * 0.3, 0.31, 0.99), m=iron_d, rot=(R(-12), 0, 0))
-    cyl('jibpost', (0.75, -0.6, 0.06), (0.75, -0.6, 1.2), 0.04, m=iron, sides=6); cyl('jib', (0.75, -0.6, 1.18), (0.15, -0.6, 1.22), 0.03, m=iron, sides=5)
-    cyl('jibline', (0.22, -0.6, 1.2), (0.22, -0.6, 0.8), 0.008, m=soot, sides=3); box('jibload', (0.2, 0.2, 0.16), (0.22, -0.6, 0.72), m=steel)
-    rubble(10, 1.0, [iron, iron_d, steel, soot], seed=41)
+        disc('barrel%d' % i, 0.11, 0.34, 0.06, fslab, 9, at=(x, y)); disc('barrelband%d' % i, 0.115, 0.05, 0.28, fhaz, 9, at=(x, y))
+    for i, (x, y) in enumerate([(-0.8, 0.62), (0.8, 0.62), (-0.8, 0.0), (0.8, 0.0)]): cyl('post%d' % i, (x, y, 0.06), (x, y, 0.88 + (0.62 - y) * 0.25), 0.03, m=fgird, sides=4)
+    box('lean', (1.72, 0.8, 0.04), (0, 0.31, 0.96), m=fslab_hi, rot=(R(-12), 0, 0))
+    for k in range(6): box('rib%d' % k, (0.03, 0.82, 0.025), (-0.75 + k * 0.3, 0.31, 0.99), m=fgird, rot=(R(-12), 0, 0))
+    cyl('jibpost', (0.75, -0.6, 0.06), (0.75, -0.6, 1.2), 0.04, m=fgird, sides=4); cyl('jib', (0.75, -0.6, 1.18), (0.15, -0.6, 1.22), 0.03, m=fgird, sides=4)
+    cyl('jibline', (0.22, -0.6, 1.2), (0.22, -0.6, 0.8), 0.008, m=fseam, sides=3); box('jibload', (0.2, 0.2, 0.16), (0.22, -0.6, 0.72), m=fplate)
+    box('jiblamp', (0.045, 0.045, 0.045), (0.75, -0.6, 1.22), m=famber)
+    rubble(10, 1.0, [fslab, fslab_hi, fgird, fplate], seed=41)
 
 @how(seed=43, stay=('plinth', 'xfmr'))
 def battery_bots():
-    # the capacitor bank: three tall cells wound with brass coils and glowing at their caps, on an iron plinth; insulator
-    # stacks, a transformer and heavy cables to it
+    # the capacitor bank: three tall slab cells wound with coils and glowing at their caps, on a slab plinth; insulator stacks,
+    # a transformer shedding its heat through radiator fins, heavy cables to it
     start('poi_battery_bots')
-    box('plinth', (1.5, 0.9, 0.2), (0, 0.1, 0.1), m=iron_d, bevel=0.03)
+    box('plinth', (1.5, 0.9, 0.2), (0, 0.1, 0.1), m=fslab, bevel=0.02)
+    rivets('plinthrv', (-0.68, -0.354, 0.15), (0.68, -0.354, 0.15), 14, 0.012, friv)
+    box('plinthmark', (0.12, 0.02, 0.1), (-0.6, -0.352, 0.08), m=accent)
     for i, x in enumerate((-0.48, 0.0, 0.48)):
         with unit('cell%d' % i):
-            disc('cell%d' % i, 0.2, 1.3, 0.2, steel, 12, at=(x, 0.12))
+            disc('cell%d' % i, 0.2, 1.3, 0.2, fslab_hi, 12, at=(x, 0.12))
             for k in range(4): disc('coil%d_%d' % (i, k), 0.225, 0.08, 0.42 + k * 0.24, brass, 12, at=(x, 0.12))
-            disc('cap%d' % i, 0.23, 0.08, 1.5, iron_d, 12, at=(x, 0.12)); disc('glow%d' % i, 0.15, 0.05, 1.58, accent_lit, 12, at=(x, 0.12))
-            for k in range(3): disc('ins%d_%d' % (i, k), 0.06 - k * 0.008, 0.05, 1.63 + k * 0.05, mbone, 8, at=(x, 0.12))
-    box('xfmr', (0.5, 0.4, 0.48), (0.45, -0.6, 0.24), m=iron, bevel=0.02)
-    for k in range(4): box('fin%d' % k, (0.04, 0.44, 0.4), (0.24 + k * 0.14, -0.6, 0.24), m=iron_d)
-    box('warn', (0.2, 0.02, 0.12), (0.45, -0.81, 0.35), m=accent_lit)
+            disc('cap%d' % i, 0.23, 0.08, 1.5, fslab, 12, at=(x, 0.12)); disc('glow%d' % i, 0.15, 0.05, 1.58, fvent, 12, at=(x, 0.12))
+            for k in range(3): disc('ins%d_%d' % (i, k), 0.06 - k * 0.008, 0.05, 1.63 + k * 0.05, fgird, 8, at=(x, 0.12))
+    box('xfmr', (0.5, 0.4, 0.48), (0.45, -0.6, 0.24), m=fslab, bevel=0.02)
+    for k in range(4): box('fin%d' % k, (0.04, 0.44, 0.4), (0.24 + k * 0.14, -0.6, 0.24), m=frad)
+    box('warn', (0.2, 0.02, 0.12), (0.45, -0.81, 0.35), m=famber)
     for i, x in enumerate((-0.48, 0.0)):
-        P = bez((x, -0.06, 0.24), (x * 0.5 + 0.1, -0.55, 0.0), (0.22, -0.6, 0.12), 6); loft('cable%d' % i, [(tuple(p), 0.03, 0.03) for p in P], sides=5, m=soot)
-    rubble(10, 1.0, [iron, steel, brass], seed=43)
+        P = bez((x, -0.06, 0.24), (x * 0.5 + 0.1, -0.55, 0.0), (0.22, -0.6, 0.12), 6); loft('cable%d' % i, [(tuple(p), 0.03, 0.03) for p in P], sides=5, m=fseam)
+    rubble(10, 1.0, [fslab, fgird, brass], seed=43)
 
 @how(seed=47, stay=('foot',))
 def broadcast_bots():
-    # the loudspeaker tower: an iron trestle, a screen glowing in the enemy's colour, three horns at the top facing out, a beacon
+    # the jamming tower: a girder trestle, an emitter panel glowing behind its slats, three horns at the top facing out, a sensor
+    # head and a beacon
     start('poi_broadcast_bots')
     for i, (x, y) in enumerate([(-0.5, -0.4), (0.5, -0.4), (-0.5, 0.4), (0.5, 0.4)]):
-        box('foot%d' % i, (0.2, 0.2, 0.12), (x, y, 0.06), m=iron_d)
+        box('foot%d' % i, (0.2, 0.2, 0.12), (x, y, 0.06), m=fslab)
     U = unit('tower'); U.__enter__()
-    for i, (x, y) in enumerate([(-0.5, -0.4), (0.5, -0.4), (-0.5, 0.4), (0.5, 0.4)]): cyl('leg%d' % i, (x, y, 0.12), (x * 0.45, y * 0.45, 1.9), 0.04, m=iron, sides=5)
+    for i, (x, y) in enumerate([(-0.5, -0.4), (0.5, -0.4), (-0.5, 0.4), (0.5, 0.4)]): cyl('leg%d' % i, (x, y, 0.12), (x * 0.45, y * 0.45, 1.9), 0.04, m=fgird, sides=4)
     for k, z in enumerate((0.55, 1.05, 1.5)):
         f = 1 - (z - 0.12) / 1.78 * 0.55
         for j, (a, b) in enumerate([((-0.5, -0.4), (0.5, -0.4)), ((0.5, -0.4), (0.5, 0.4)), ((0.5, 0.4), (-0.5, 0.4)), ((-0.5, 0.4), (-0.5, -0.4))]):
-            cyl('bar%d_%d' % (k, j), (a[0] * f, a[1] * f, z), (b[0] * f, b[1] * f, z), 0.02, m=iron_d, sides=4)
-    box('screenback', (0.92, 0.1, 0.62), (0, -0.33, 1.15), m=iron_d, bevel=0.02); box('screen', (0.82, 0.03, 0.52), (0, -0.39, 1.15), m=accent_lit)
-    disc('deck', 0.36, 0.08, 1.9, iron_d, 8)
+            cyl('bar%d_%d' % (k, j), (a[0] * f, a[1] * f, z), (b[0] * f, b[1] * f, z), 0.02, m=fgird, sides=4)
+    box('screenback', (0.92, 0.1, 0.62), (0, -0.33, 1.15), m=fslab, bevel=0.015)
+    box('screen', (0.8, 0.02, 0.5), (0, -0.385, 1.15), m=fvent)
+    for k in range(7): box('slat%d' % k, (0.84, 0.03, 0.03), (0, -0.4, 0.93 + k * 0.073), m=fgird)
+    box('screenplate', (0.2, 0.02, 0.1), (0.32, -0.39, 1.5), m=fplate); box('screenmark', (0.08, 0.02, 0.08), (-0.36, -0.39, 1.5), m=accent)
+    disc('deck', 0.36, 0.08, 1.9, fslab_hi, 8)
     for i, a in enumerate((R(-90), R(30), R(150))):
         c, s = math.cos(a), math.sin(a)
-        loft('horn%d' % i, [((c * 0.1, s * 0.1, 2.08), 0.07, 0.07), ((c * 0.38, s * 0.38, 2.12), 0.1, 0.1), ((c * 0.62, s * 0.62, 2.18), 0.24, 0.2)], sides=8, m=steel, cap=False)
-        cyl('hornback%d' % i, (c * 0.06, s * 0.06, 1.98), (c * 0.14, s * 0.14, 2.1), 0.09, m=iron, sides=8)
-    disc('mast', 0.04, 0.4, 1.98, iron, 6); ball('beacon', (0, 0, 2.42), accent_lit, 0.07)
+        loft('horn%d' % i, [((c * 0.1, s * 0.1, 2.08), 0.07, 0.07), ((c * 0.38, s * 0.38, 2.12), 0.1, 0.1), ((c * 0.62, s * 0.62, 2.18), 0.24, 0.2)], sides=8, m=fslab_hi, cap=False)
+        cyl('hornback%d' % i, (c * 0.06, s * 0.06, 1.98), (c * 0.14, s * 0.14, 2.1), 0.09, m=fplate, sides=8)
+    disc('mast', 0.04, 0.4, 1.98, fgird, 6); box('beacon', (0.09, 0.09, 0.09), (0, 0, 2.42), m=famber)
+    box('eyepost', (0.03, 0.06, 0.12), (0.0, -0.06, 2.0), m=fgird); sensor('eye', (0.0, -0.1, 2.08), w=0.12)
     U.__exit__(None, None, None)
-    rubble(10, 1.0, [iron, iron_d, steel], seed=47)
+    rubble(10, 1.0, [fslab, fslab_hi, fgird], seed=47)
 
 # ================================================================ THE TALON: raised and worn
 @how(seed=53, slump=('tent', 'skirt', 'door'), stay=('ring', 'stake'), flat=('rib', 'pole'))
