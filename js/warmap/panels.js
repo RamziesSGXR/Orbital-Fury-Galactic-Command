@@ -6,6 +6,7 @@
 import { SHIPS } from '../space/config.js';
 import { SIDE, NONE, TYPES, BONUS, STATION, CAP, BUILD_DAYS, GROUND, GROUND_LIST, CLASSES, TROOPS, FOE, CLEARANCE } from './config.js';
 import { countWords, shipName } from './sim.js';
+import { teamsWith, fitToFight } from './vanguards.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const SHAPE_SVG = {
@@ -24,8 +25,16 @@ export const YARD_KEYS = Object.fromEntries(Object.entries(KEYS).map(([c, k]) =>
 export function stats(g) {
   const inc = Math.round(g.income('fed')), used = g.used('fed'), cap = g.cap('fed');
   return [{ k: `CREDITS +${inc} A DAY`, v: Math.floor(g.credits.fed).toLocaleString('en-US'), tone: g.credits.fed < 0 ? 'r' : '' }, { k: 'FLEET CAP', v: `${used}/${cap}`, tone: used >= cap ? 'a' : '' },
-    { k: 'CLEARANCE', v: `${g.clear.fed}${g.research ? ' ↑' : ''}`, act: 'clearance', title: 'Clearance: research, and what each level opens (C)' }, { k: 'DAY', v: String(Math.floor(g.day) + 1) }];
+    { k: 'CLEARANCE', v: `${g.clear.fed}${g.research ? ' ↑' : ''}`, act: 'clearance', title: 'Clearance: research, and what each level opens (C)' }, ...vgStat(g), { k: 'DAY', v: String(Math.floor(g.day) + 1) }];
 }
+// (step 4) the Vanguards: members fit of all of them (amber with any in repair); it opens their screen
+function vgStat(g) {
+  if (!g.teams || !g.teams.length) return [];
+  const all = g.teams.flatMap((t) => t.members), fit = all.filter(fitToFight).length;
+  return [{ k: 'VANGUARDS', v: `${fit}/${all.length}`, tone: fit < all.length ? 'a' : '', act: 'vanguards', title: 'Your Vanguard teams and the memorial wall (V)' }];
+}
+// (step 4) a team's line on its fleet's card, or at a world: its name and who is fit; it opens the Vanguards screen
+const teamLine = (t, at = '') => { const n = t.members.filter(fitToFight).length; return `<button class="wm-vgl" data-act="vanguards" data-t="${t.id}"><b>V</b>Team ${t.n} ${esc(t.name)}${at} <small>${n} of ${t.members.length} fit</small></button>`; };
 
 // ---------------------------------------------------------------- what's coming: one list, in time order
 export function listItems(g) {
@@ -63,6 +72,7 @@ function fleetCard(g, f, ui) {
   const mine = f.side === 'fed', on = ui.fleet === f.id, tr = g.troopsOf(f.ships);
   const where = f.lane ? `on the way to ${g.W(g.goal(f)).name}, ${days(g.eta(f))}` : f.path.length ? `leaving for ${g.W(g.goal(f)).name}` : 'in orbit';
   let h = `<div class="wm-fl${on ? ' on' : ''} ${f.side}" data-fleet="${f.id}"><div class="hd">${shape(f.side)}<b>${esc(mine ? f.name : 'Foundry ' + f.name)}</b><small>${f.ships.length} ship${f.ships.length === 1 ? '' : 's'}${tr > 0.05 ? ` · ${tr.toFixed(1)} companies aboard` : ''} · ${esc(where)}</small></div>`;
+  if (mine && g.teams) h += teamsWith(g, f.id).map((t) => teamLine(t, ' aboard')).join('');
   if (mine && on) {
     h += `<div class="wm-ships">${f.ships.map((s, i) => `<label class="wm-sr"><input type="checkbox" data-pick="${i}" ${ui.pick && ui.pick.has(i) ? 'checked' : ''}><span>${esc(shipName(s.key))}</span>${hullBar(s.hull)}${TROOPS.carry[s.key] ? `<small>${(s.troops || 0).toFixed(1)}</small>` : ''}</label>`).join('')}</div>
       <div class="row"><button class="plate btn sm${ui.tool === 'send' ? ' on' : ''}" data-act="send">SEND <kbd>M</kbd></button><button class="plate btn sm" data-act="split" ${ui.pick && ui.pick.size && ui.pick.size < f.ships.length && f.at != null ? '' : 'disabled'}>SPLIT OFF</button>${f.at != null && g.fleetsAt('fed', f.at).length > 1 ? '<button class="plate btn sm" data-act="merge">JOIN THE OTHERS</button>' : ''}${f.lane || f.path.length ? '<button class="plate btn sm" data-act="stop">STOP</button>' : ''}</div>`;
@@ -108,7 +118,8 @@ export function worldHtml(g, id, ui) {
   h += '</section>';
   // HERE: the fleets in orbit, and those on their way
   const here = g.fleets.filter((f) => g.fleetSeen(f) && (f.at === id));
-  h += `<section class="wm-here"><h4>HERE</h4>${here.length ? here.map((f) => fleetCard(g, f, ui)).join('') : '<p class="dim sm">No fleets in orbit.</p>'}</section>`;
+  const waiting = (g.teams || []).filter((t) => t.fleet == null && t.world === id);
+  h += `<section class="wm-here"><h4>HERE</h4>${here.length ? here.map((f) => fleetCard(g, f, ui)).join('') : '<p class="dim sm">No fleets in orbit.</p>'}${waiting.map((t) => teamLine(t, ' waits here')).join('')}</section>`;
   return h;
 }
 export function fleetHtml(g, id, ui) {
@@ -206,7 +217,8 @@ export function marks(g, view, ui) {
   for (const f of g.fleets) {
     if (!g.fleetSeen(f)) continue; const p = view.fleetScreen(f.id); if (!p || !p.in) continue;
     const tr = g.troopsOf(f.ships);
-    out.push({ key: 'f' + f.id, tag: 'button', cls: `wm-fc ${f.side}${ui.fleet === f.id ? ' on' : ''}`, inner: `${shape(f.side)}<b>${f.ships.length}</b>${tr > 0.05 ? '<i title="Troops aboard">▾</i>' : ''}`, x: p.x, y: p.y, data: { fleet: f.id } });
+    const vgs = f.side === 'fed' && g.teams ? teamsWith(g, f.id).length : 0;
+    out.push({ key: 'f' + f.id, tag: 'button', cls: `wm-fc ${f.side}${ui.fleet === f.id ? ' on' : ''}`, inner: `${shape(f.side)}<b>${f.ships.length}</b>${tr > 0.05 ? '<i title="Troops aboard">▾</i>' : ''}${vgs ? `<em title="Vanguards aboard">V${vgs > 1 ? vgs : ''}</em>` : ''}`, x: p.x, y: p.y, data: { fleet: f.id } });
   }
   return out;
 }

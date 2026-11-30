@@ -15,6 +15,7 @@
 //   g.resolveBattle(id) · g.pullBack(id) · g.callOff(id) · g.applySpace(id, result) · g.applyLand(id, won)
 //   g.save() -> plain JSON; War.load(json) -> a War that goes on exactly as the original would
 //   g.events            // [{ t: 'arrive'|'battle'|'owner'|'built'|'lost'|'over', ... }]: the view drains it (events.length = 0)
+//   g.teams, g.wall     // (step 4) the Vanguard teams and the memorial wall: js/warmap/vanguards.js
 // Worlds: { id, name, x, y, type, size, bonus, owner: 'fed'|'foundry'|null, capital: side|null, station: 0..5,
 //   sBuild: { to, left }|null, yard: [{ key, left }], slots: [kind|null] (size of them), gBuild: { slot, kind, left }|null,
 //   hurt (garrison lost, mending), claim: { side, t }|null, landT, seen: what you last saw there { day, owner, station, foe },
@@ -28,6 +29,7 @@ import { resolve as spaceResolve } from '../space/resolve.js';
 import { WM_VERSION, TIME, SIDE, FOE, WORLD, BONUS, STATION, CAP, BUILD_DAYS, GROUND, TROOPS, SPEED, PULLBACK, LEVELS, START, AI, CLEARANCE, MAPS } from './config.js';
 import { makeMap } from './map.js';
 import { think } from './ai.js';
+import * as VGR from './vanguards.js';
 
 const clsOf = (key) => SHIPS[key].cls;
 const FOUNDRY_NEW = { 2: ': Breakers in its yards', 3: ': Bastions in its yards', 4: ': Drone Tenders in its yards' };
@@ -82,6 +84,7 @@ export class War {
     this._adj = this.worlds.map(() => []);
     for (const [a, b, d] of this.lanes) { this._adj[a].push([b, d]); this._adj[b].push([a, d]); }
     this._vis = new Set(); this.see();
+    VGR.setUp(this);     // (step 4) the Vanguards: a new war's first team, aboard the fleet at the capital (and a save from before step 4 gets one)
   }
 
   // ---------------------------------------------------------------- what is where
@@ -225,6 +228,7 @@ export class War {
     // (step 5) research at our labs; the Foundry's clearance on its own clock
     if (this.research) { const r = this.labRate('fed'); if (r > 0 && (this.research.left -= r * dt) <= 0) { this.clear.fed = this.research.to; this.research = null; this.events.push({ t: 'clearance', side: 'fed', level: this.clear.fed }); this.note(`Clearance ${this.clear.fed} granted: ${this.opensWords(this.clear.fed)}.`, { tone: 'good', kind: 'clearance' }); } }
     { const F = CLEARANCE.foundry, n = this.clear.foundry + 1; if (n <= CLEARANCE.max && this.day >= F.at[n] * (F.level[this.level] || 1)) { this.clear.foundry = n; this.events.push({ t: 'clearance', side: 'foundry', level: n }); this.note(`Intelligence: the Foundry has reached clearance ${n}${FOUNDRY_NEW[n] || ''}.`, { tone: 'warn', kind: 'clearance' }); } }
+    VGR.tick(this, dt);     // (step 4) the Vanguards in repair
     if ((this.ai.t -= dt) <= 0) { this.ai.t = AI.think; think(this, 'foundry'); }
     this.see();
   }
@@ -235,7 +239,8 @@ export class War {
     const f = { id: this.nid++, side, name: side === 'fed' ? `${ORD(this.n[side])} Fleet` : `Column ${this.n[side] * 3 + 1}`, ships, at, lane: null, path: [], from: at };
     this.fleets.push(f); return f;
   }
-  drop(f) { this.fleets = this.fleets.filter((x) => x !== f); }
+  // a fleet goes: joined to `heir`, or lost (its Vanguard teams go with the heir, or get back on their own: js/warmap/vanguards.js)
+  drop(f, heir = null) { if (f.side === 'fed' && this.teams) VGR.fleetGone(this, f, heir); this.fleets = this.fleets.filter((x) => x !== f); }
   // send a fleet to a world; on a lane, it finishes the hop it is on (or turns back, if the way is back)
   move(fid, to) {
     const f = this.F(fid); if (!f || this.over || to == null || !this.worlds[to] || this.held(f)) return false;
@@ -262,14 +267,14 @@ export class War {
     if (f.path.length) { this.hop(f); return; }
     // come to rest: join a fleet of ours already resting here
     const rest = this.fleetsAt(f.side, w).find((o) => o !== f && !o.path.length);
-    if (rest) { rest.ships.push(...f.ships); this.drop(f); }
+    if (rest) { rest.ships.push(...f.ships); this.drop(f, rest); }
   }
   split(fid, idx) {
     const f = this.F(fid); if (!f || f.at == null || this.held(f) || !idx.length || idx.length >= f.ships.length) return null;
     const take = new Set(idx), ships = f.ships.filter((_, i) => take.has(i)); f.ships = f.ships.filter((_, i) => !take.has(i));
     return this.mkFleet(f.side, f.at, ships);
   }
-  merge(fid, into) { const f = this.F(fid), g = this.F(into); if (!f || !g || f === g || f.at == null || f.at !== g.at || f.side !== g.side) return false; g.ships.push(...f.ships); this.drop(f); return true; }
+  merge(fid, into) { const f = this.F(fid), g = this.F(into); if (!f || !g || f === g || f.at == null || f.at !== g.at || f.side !== g.side) return false; g.ships.push(...f.ships); this.drop(f, g); return true; }
 
   // ---------------------------------------------------------------- building
   canQueue(wid, key, side = 'fed') {

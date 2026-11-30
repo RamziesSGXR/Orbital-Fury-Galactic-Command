@@ -9,17 +9,22 @@
 // it, the wheel to zoom; double click a world to swoop to it. Space pauses, 1 2 3 are 1x 2x 4x. In a world's panel: S
 // raises the station, Q W E R T Y queue a corvette, frigate, transport, destroyer, cruiser, carrier, L lands. In the
 // battle panel: R resolve, P pull back. Tab steps through your fleets, F swoops to the selected world. By touch: tap,
-// one finger slides the board, two pinch and turn it. Nothing needs a hover.
+// one finger slides the board, two pinch and turn it. Nothing needs a hover. V opens the Vanguards (step 4), over the paused
+// map; V or Escape closes it.
 import { WarView } from '../warmap/view.js';
 import { War } from '../warmap/sim.js';
 import * as P from '../warmap/panels.js';
 import { TIME, SAVE_KEY, SIDE, TYPES, POSTS, CLEARANCE } from '../warmap/config.js';
 import { livery } from '../core/livery.js';
+import { vgHtml } from '../warmap/vgscreen.js';
+import { rename as vgRename } from '../warmap/vanguards.js';
+import { artStill } from '../core/lineart.js';
 
 let app, ui, audio, canvas, view = null, g = null, hud = null;
 let sel = null, fleet = null, tool = null, pick = new Set(), slot = null, battleOpen = null, odds = null, overShown = false;
 let pending = null;     // a battle being fought in another game: { id, est }
 let clearOpen = false;     // (step 5) the clearance panel
+let vg = null, vgPaused = false, vgArt = null;     // (step 4) the Vanguards screen: { tab, team, pick }; whether opening it paused the map; the figures
 let hudT = 0, tickT = 0, tickN = 0, saveT = 0, sigL = '', sigW = '', now = 0, lastTap = { w: null, t: 0 }, seenBattles = new Set(), told = false;
 const $ = (id) => document.getElementById(id);
 const els = new Map();     // the marks over the board, one element a key
@@ -37,11 +42,14 @@ function ownColour() {
 function buildHud() {
   hud = document.createElement('div'); hud.id = 'wm-hud'; hud.className = 'hidden';
   hud.innerHTML = `<div id="wm-marks"></div><aside id="wm-list" class="plate"></aside><aside id="wm-world" class="plate hidden"></aside>
-    <div id="wm-tip" class="hidden"></div><div id="wm-battle" class="hidden"></div>
+    <div id="wm-tip" class="hidden"></div><div id="wm-battle" class="hidden"></div><div id="wm-vg" class="hidden"></div>
     <div id="wm-ticker"><b>NEWS</b><span id="wm-news"></span></div>`;
   $('th-stage').appendChild(hud);
   hud.addEventListener('click', onClick);
   hud.addEventListener('change', (e) => { const c = e.target.closest('[data-pick]'); if (c) { const i = +c.dataset.pick; if (c.checked) pick.add(i); else pick.delete(i); drawPanels(true); } });
+  // (step 4) a name changed on the Vanguards screen: kept as it is typed; Enter is done
+  hud.addEventListener('input', (e) => { const c = e.target.closest('#wm-vg input[data-vg]'); if (c) vgName(c); });
+  hud.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.closest('#wm-vg input')) e.target.blur(); });
   // the marks are moved every frame: they are taken on the press, so a redraw between press and release cannot lose them
   $('wm-marks').addEventListener('pointerdown', (e) => { const m = e.target.closest('[data-world],[data-fleet]'); if (!m) return; e.preventDefault(); e.stopPropagation(); onMark(m.dataset, e.button === 2); });
   $('wm-marks').addEventListener('contextmenu', (e) => e.preventDefault());
@@ -85,6 +93,42 @@ function keepClear(id) {
   const p = view.worldScreen(g, id), panel = $('wm-world'), list = $('wm-list');
   const right = view.w - (panel ? 372 : 0) - 30, left = (list ? list.getBoundingClientRect().width : 0) + 40;
   if (p.x > right) view.pan(-(p.x - right), 0); else if (p.x < left) view.pan(left - p.x, 0);
+}
+
+// ---------------------------------------------------------------- (step 4) the Vanguards screen
+function company() { try { return livery().name || 'The Command'; } catch { return 'The Command'; } }
+function openVg(team = null, tab = 'teams') {
+  if (!g || battleOpen != null || !g.teams || !g.teams.length) return audio.deny();
+  const t = g.teams.find((x) => x.id === team) || (vg && g.teams.find((x) => x.id === vg.team)) || g.teams[0];
+  vg = { tab, team: t.id, pick: vg && vg.team === t.id ? vg.pick : t.members[0].id };
+  if (!ui.paused) { $('th-pause').click(); vgPaused = true; } else audio.click();
+  hud.classList.add('dim'); tip(''); drawVg();
+  // the figures: the line drawing of the Vanguard, standing (fit) and sitting (in repair), drawn once
+  if (!vgArt) { vgArt = {}; Promise.all([artStill({ model: 'vanguard', frame: 'stand' }, 150, 230, -0.5), artStill({ model: 'vanguard', frame: 'sit' }, 150, 230, -0.5)]).then(([fit, rep]) => { vgArt = { fit, rep: rep || fit }; if (vg) drawVg(); }).catch(() => {}); }
+}
+function closeVg() {
+  if (!vg) return; const a = document.activeElement; if (a && a.closest && a.closest('#wm-vg')) a.blur();
+  vg = null; $('wm-vg').classList.add('hidden'); $('wm-vg').innerHTML = ''; hud.classList.remove('dim');
+  if (vgPaused && ui.paused) $('th-pause').click(); else audio.click(); vgPaused = false; drawPanels(true);
+}
+function drawVg() { if (!vg || !g) return; $('wm-vg').innerHTML = vgHtml(g, vg, vgArt, company()); $('wm-vg').classList.remove('hidden'); }
+function vgAct(el) {
+  const d = el.dataset;
+  switch (d.vg) {
+    case 'close': return closeVg();
+    case 'tab': vg.tab = d.k; audio.click(); return drawVg();
+    case 'team': vg.team = +d.t; vg.pick = null; audio.click(); return drawVg();
+    case 'pick': vg.pick = +d.m; audio.click(); return drawVg();
+    case 'rename': { const i = $('wm-vg').querySelector('input[data-vg=tname]'); if (i) { i.focus(); i.select(); } return; }
+  }
+}
+function vgName(inp) {
+  const d = inp.dataset, t = g.teams.find((x) => x.id === (d.t != null ? +d.t : vg.team)); if (!t) return;
+  if (vgRename(g, t.id, d.vg === 'mname' ? +d.m : null, inp.value)) {
+    // the card follows as the name is typed (the input itself is left alone)
+    if (d.vg === 'mname') { const c = $('wm-vg').querySelector(`.vg-mem[data-m="${d.m}"] .n`), m = t.members.find((x) => x.id === +d.m); if (c && m) c.textContent = m.name.toUpperCase(); }
+    store();
+  }
 }
 
 // ---------------------------------------------------------------- the panels
@@ -162,6 +206,7 @@ function onClick(e) {
   const el = e.target.closest('button,[data-world],[data-fleet]'); if (!el || !g || el.closest('#wm-marks')) return;
   const d = el.dataset;
   if (el.closest('#wm-battle')) { if (d.act) battleAct(d.act); return; }
+  if (el.closest('#wm-vg')) { if (d.vg) vgAct(el); return; }
   if (d.battle != null) return openBattle(+d.battle);
   if (d.land != null) { const b = g.land(+d.land); if (b) { audio.click(); openBattle(b.id); } return; }
   if (d.act) return act(d.act, d, e);
@@ -188,6 +233,7 @@ function act(a, d) {
     case 'research': if (g.startResearch()) audio.coin(); else audio.deny(); return drawPanels(true);
     case 'unresearch': g.cancelResearch(); audio.click(); return drawPanels(true);
     case 'close-clear': clearOpen = false; audio.click(); return drawPanels(true);
+    case 'vanguards': return openVg(d.t != null ? +d.t : null);
   }
 }
 
@@ -222,12 +268,15 @@ function bindInput() {
   canvas.addEventListener('wheel', (e) => { if (mode.off) return; e.preventDefault(); const r = canvas.getBoundingClientRect(); view.zoomAt(Math.exp(-e.deltaY * 0.0013), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
   canvas.addEventListener('dblclick', (e) => { const r = canvas.getBoundingClientRect(), h = view.pick(e.clientX - r.left, e.clientY - r.top); if (h && h.kind === 'world') swoop(h.id); });
   window.addEventListener('keydown', onKey);
+  // (step 4) Escape closes the Vanguards screen before it opens the menu (this runs first: it listens on the way down)
+  window.addEventListener('keydown', (e) => { if (mode.off || !vg || e.key !== 'Escape' || !$('menu').hidden || !$('modal').hidden) return; e.preventDefault(); e.stopPropagation(); closeVg(); }, true);
   window.addEventListener('resize', () => { if (view && !mode.off) view.resize(); });
 }
 function setSpeed(s) { ui.speed = s; $('th-speed').textContent = s + '×'; if (ui.paused) $('th-pause').click(); else audio.click(); }
 function onKey(e) {
   if (mode.off || !g) return; if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return; if (!$('modal').hidden || !$('menu').hidden) return;
   const k = e.key.toLowerCase();
+  if (vg) { if (k === 'v') closeVg(); if (k === ' ' || k === 'tab') e.preventDefault(); return; }     // (step 4) the Vanguards screen: the map waits under it
   if (battleOpen != null) { if (k === 'r') battleAct('resolve'); else if (k === 'p') battleAct(g.B(battleOpen) && g.B(battleOpen).kind === 'land' ? 'calloff' : 'pull'); else if (k === 'f') battleAct('fight'); if (k === ' ') e.preventDefault(); return; }
   if (k === ' ') { e.preventDefault(); $('th-pause').click(); return; }
   if (k === '1' || k === '2' || k === '3') return setSpeed(TIME.speeds[+k - 1]);
@@ -237,6 +286,7 @@ function onKey(e) {
   if (k === 'home') return view.home();
   if (k === 'c') { clearOpen = !clearOpen; audio.click(); return drawPanels(true); }
   if (clearOpen && k === 'r') return act('research', {});
+  if (k === 'v') return openVg();
   if (sel == null) return;
   if (k === 'o') return openPost('orbit');
   if (k === 'b') return openPost('base');
@@ -261,7 +311,7 @@ function showOver() {
 // ---------------------------------------------------------------- a war
 function store() { if (!g || g.over) return; try { g.savedAt = Date.now(); localStorage.setItem(SAVE_KEY, JSON.stringify(g.save())); } catch { /* full: the war goes on unsaved */ } }
 function start(a) {
-  closeBattle(); overShown = false; sel = null; fleet = null; tool = null; pick = new Set(); slot = null; seenBattles = new Set(); sigL = sigW = '';
+  closeBattle(); if (vg) { vg = null; vgPaused = false; $('wm-vg').classList.add('hidden'); } overShown = false; sel = null; fleet = null; tool = null; pick = new Set(); slot = null; seenBattles = new Set(); sigL = sigW = '';
   g = null;
   if (a.mode === 'continue') { try { g = War.load(localStorage.getItem(SAVE_KEY)); } catch (err) { console.error(err); app.toast('The saved war could not be read. A new one begins.', 5000); } }
   if (!g) {
@@ -366,7 +416,7 @@ function back(out) {
 const mode = {
   off: true,
   init(a, frame) { app = a; ui = frame; audio = a.audio; canvas = $('v-warmap'); buildHud(); view = new WarView(canvas); bindInput();
-    $('th-stats').addEventListener('click', (e) => { if (mode.off) return; const el = e.target.closest('[data-act=clearance]'); if (el) openClearance(); }); },
+    $('th-stats').addEventListener('click', (e) => { if (mode.off) return; const el = e.target.closest('[data-act=clearance]'); if (el) openClearance(); if (e.target.closest('[data-act=vanguards]')) openVg(); }); },
   settings() {},
   enter(a) {
     mode.off = false; hud.classList.remove('hidden'); ui.speeds = TIME.speeds; $('th-stage').classList.add('wm');
@@ -379,7 +429,7 @@ const mode = {
   askLeave() { store(); app.leavePost(); },
   report() { return { warmap: true }; },
   store,
-  leave() { store(); mode.off = true; hud.classList.add('hidden'); $('th-stage').classList.remove('wm', 'paused', 'alert'); closeBattle(); $('modal').hidden = true; tool = null; },
+  leave() { store(); if (vg) { vg = null; vgPaused = false; $('wm-vg').classList.add('hidden'); $('wm-vg').innerHTML = ''; } mode.off = true; hud.classList.add('hidden'); $('th-stage').classList.remove('wm', 'paused', 'alert'); closeBattle(); $('modal').hidden = true; tool = null; },
   frame(dt, t, real) {
     if (!g) return; now += real;
     if (dt > 0 && !g.over) { g.step(dt / TIME.daySec); if (!told && g.day > 6) { told = true; tip(''); } }
@@ -402,6 +452,6 @@ const mode = {
     if ((saveT -= real) <= 0) { saveT = 10; store(); }
     if (g.over && !overShown) { overShown = true; setTimeout(showOver, 1200); }
   },
-  get war() { return g; }, get view() { return view; },
+  get war() { return g; }, get view() { return view; }, get vg() { return vg; },
 };
 export default mode;
