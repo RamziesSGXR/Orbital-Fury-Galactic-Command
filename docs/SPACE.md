@@ -144,6 +144,21 @@ and running lights; shells, missile trails and point-defence tracers that read; 
 with a short flash, not a long fireball. Sound, though space is silent, as the ship's sensors would play it: the game
 needs to be heard. 30 to 144 frames a second with 50 ships and hundreds of shots.
 
+**Sound (built, 0.99.2; `js/space/sound.js`)**, through the hull as the vision guide's section 5 has it, all of it made in
+the browser on the game's one sound engine, so the AUDIO options apply. Heard from where the camera looks, as far off as
+the camera is, so zooming out quietens the guns; in the tactical view the sensor room's quiet takes over. The hull: a
+low hum, and a drive rumble when our ships near the camera burn hard; our heavy guns as a deep thud, light guns a
+smaller one, missile cells and torpedo tubes as a thump and a hiss; our point defence as a fast buzz; hits on our plating
+as dull clangs, on our shields as a fizz; a part knocked out as a clunk with the sensors' two notes (up for theirs, down
+for ours); a torpedo through as a deep blow; a reactor as a long low boom with crackle (far off, muffled, with the
+sensors' report). The sensors: a rising hiss for an enemy shell passing close, a lock tone when a torpedo is fired at one
+of ours and a warning chirp that quickens as it nears; the jump drives' whine climbing through the count. Only our own
+guns are felt; theirs are heard by what they do. The captains' callouts are spoken (the browser's own voices; one voice
+for each captain, the flagship's for what the whole fleet sees), short and plain, a radio click either side, only while
+still fresh: "Kite, engines down", "Torpedoes away", "Torpedoes inbound", "Target destroyed", "We've lost the Kite".
+The score: a low drone, a pulse as the fleets close, drums and ticking metal as they meet (with a swell the first time),
+a bass figure when it is thick; easing off when one side is nearly gone, and falling away after.
+
 ## The first version
 
 1. **The Federation against the Foundry**: corvette, frigate, destroyer, cruiser and carrier, with fighter and bomber
