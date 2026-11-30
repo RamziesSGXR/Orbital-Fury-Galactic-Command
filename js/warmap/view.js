@@ -1,0 +1,222 @@
+// THE WAR MAP'S BOARD (docs/vision/war-map.md section 4): the war room's table zoomed until it fills the screen. Tilted,
+// from above (about 50 degrees, as the old map), turnable, zoomed from the whole small map down to one world. Worlds are
+// lit spheres in their type's colours (the station's planets, js/orbit/planets.js), with their atmosphere's rim; lanes
+// thin light; an owner's ring round each world; fleets are the fleet battle's own ship models, small (the fleet's biggest
+// ship stands for it: docs/ASSETS.md); the Foundry's fleets you can see heading somewhere are drawn ahead along their
+// lanes. What is read (names, counts, countdowns, the battle waiting) is HTML over this, placed with proj() (warmap/panels.js).
+// Map units: the rules' x and y are this scene's x and z; y is up.
+import * as THREE from '../vendor/three.js';
+import { modelJSON, staticGeo } from '../model3d.js';
+import { paintWorld, WORLDS } from '../orbit/planets.js';
+import { SHIPS } from '../space/config.js';
+import { TYPES, NONE, SIDE } from './config.js';
+
+const EL = 50 * Math.PI / 180, FOV = 38;
+const SHIP_LEN = { corvette: 1.15, frigate: 1.45, transport: 1.35, destroyer: 1.75, cruiser: 2.25, carrier: 2.35 };
+export const radiusOf = (w) => 1.45 + 0.4 * w.size;
+const rnd = (a) => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const V = new THREE.Vector3(), V2 = new THREE.Vector3();
+
+function dotTexture() {
+  const n = 64, cv = document.createElement('canvas'); cv.width = cv.height = n; const c = cv.getContext('2d'), g = c.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.25, 'rgba(255,255,255,0.5)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, n, n);
+  return new THREE.CanvasTexture(cv);
+}
+// the galaxy's own light under the board: a soft core and loose arms, painted once
+function glowTexture() {
+  const n = 512, cv = document.createElement('canvas'); cv.width = cv.height = n; const c = cv.getContext('2d'), R = rnd(7);
+  const g = c.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
+  g.addColorStop(0, 'rgba(150,190,205,0.32)'); g.addColorStop(0.2, 'rgba(90,140,165,0.16)'); g.addColorStop(0.6, 'rgba(40,70,95,0.06)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  c.fillStyle = g; c.fillRect(0, 0, n, n); c.globalCompositeOperation = 'lighter';
+  for (let arm = 0; arm < 3; arm++) for (let i = 0; i < 700; i++) {
+    const t = R(), a = arm * 2.094 + t * 4.2 + (R() - 0.5) * 0.5, r = (0.05 + t * 0.44) * n + (R() - 0.5) * 26, s = 2 + R() * 9;
+    const x = n / 2 + Math.cos(a) * r, y = n / 2 + Math.sin(a) * r, q = c.createRadialGradient(x, y, 0, x, y, s);
+    q.addColorStop(0, `rgba(${120 + R() * 60 | 0},${170 + R() * 50 | 0},${200 + R() * 40 | 0},${0.035 + R() * 0.05})`); q.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = q; c.fillRect(x - s, y - s, s * 2, s * 2);
+  }
+  const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; return tx;
+}
+const ATMO = { vertexShader: 'varying vec3 vN; varying vec3 vV; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+  fragmentShader: 'uniform vec3 c; uniform float k; varying vec3 vN; varying vec3 vV; void main() { float f = 1.0 - abs(dot(vN, vV)); gl_FragColor = vec4(c * 0.8 + 0.2, pow(f, 3.0) * 0.7 * k); }' };
+
+export class WarView {
+  constructor(canvas) {
+    this.canvas = canvas;
+    const R = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    R.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); R.outputColorSpace = THREE.SRGBColorSpace; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.1;
+    R.setClearColor(0x040608, 1);
+    const S = this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(FOV, 1, 0.5, 5000);
+    S.add(new THREE.HemisphereLight(0x9fb8cc, 0x0c1014, 0.5));
+    const sun = this.sun = new THREE.DirectionalLight(0xfff2dc, 2.6); sun.position.set(-40, 60, 30); S.add(sun);
+    const Rn = rnd(11), dot = this.dot = dotTexture();
+    // the far stars
+    { const n = 1600, pos = new Float32Array(n * 3), cl = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { const a = Rn() * 6.283, y = (Rn() - 0.35) * 1.6, r = 1400 + Rn() * 800, k = Math.sqrt(Math.max(0.05, 1 - Math.min(1, y * y))); pos.set([Math.cos(a) * r * k, y * r * 0.6 - 400, Math.sin(a) * r * k], i * 3); const b = 0.4 + Rn() * 0.5, w = Rn(); cl.set([b * (0.8 + 0.2 * w), b * 0.9, b * (1 - 0.2 * w)], i * 3); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(cl, 3));
+      S.add(new THREE.Points(g, new THREE.PointsMaterial({ size: 2, sizeAttenuation: false, vertexColors: true, map: dot, transparent: true, depthWrite: false }))); }
+    // the galaxy's glow under the board, and the table's faint grid
+    { const m = new THREE.Mesh(new THREE.PlaneGeometry(320, 320), new THREE.MeshBasicMaterial({ map: glowTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.85 }));
+      m.rotation.x = -Math.PI / 2; m.position.y = -6; S.add(m); }
+    { const pts = []; for (let r = 20; r <= 80; r += 20) for (let i = 0; i < 96; i++) { const a = i / 96 * 6.2832, b = (i + 1) / 96 * 6.2832; pts.push(Math.cos(a) * r, -0.6, Math.sin(a) * r * 0.72, Math.cos(b) * r, -0.6, Math.sin(b) * r * 0.72); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+      S.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x7fe9e0, transparent: true, opacity: 0.05 }))); }
+    this.board = new THREE.Group(); S.add(this.board);
+    this.geos = new Map(); this.wanted = new Set(); this.worlds = []; this.fleets = new Map();
+    this.col = { fed: new THREE.Color(SIDE.fed.colour), foundry: new THREE.Color(SIDE.foundry.colour), none: new THREE.Color(NONE.colour) };
+    this.tx = 0; this.tz = 0; this.az = -Math.PI / 2; this.zoom = 1; this.d0 = 120; this.w = this.h = 1; this.fly = null;
+    this.ray = new THREE.Raycaster();
+  }
+  setColours(own) { this.col.fed.set(own); this.sig = ''; }
+
+  // ---------------------------------------------------------------- the camera
+  resize() {
+    const r = this.canvas.getBoundingClientRect(), w = Math.max(1, r.width | 0), h = Math.max(1, r.height | 0); this.w = w; this.h = h;
+    this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+    // far enough that the whole small map is on screen at zoom 1, across and from front to back
+    const tv = Math.tan(FOV * Math.PI / 360), th = tv * this.camera.aspect;
+    this.d0 = Math.max(64 / th, 50 * Math.sin(EL) / tv); this.place();
+  }
+  get dist() { return this.d0 / this.zoom; }
+  get ppu() { return this.h / 2 / Math.tan(FOV * Math.PI / 360) / this.dist; }
+  place() {
+    const lim = 60, l = Math.hypot(this.tx, this.tz); if (l > lim) { this.tx *= lim / l; this.tz *= lim / l; }
+    const fx = Math.cos(this.az), fz = Math.sin(this.az), d = this.dist, c = this.camera;
+    c.position.set(this.tx - fx * d * Math.cos(EL), d * Math.sin(EL), this.tz - fz * d * Math.cos(EL)); c.lookAt(this.tx, 0, this.tz); c.updateMatrixWorld();
+  }
+  pan(dx, dy) { const fx = Math.cos(this.az), fz = Math.sin(this.az), k = 1 / this.ppu; this.tx += (fz * dx + fx * dy / Math.sin(EL)) * k; this.tz += (-fx * dx + fz * dy / Math.sin(EL)) * k; this.fly = null; this.place(); }
+  turn(da) { this.az += da; this.fly = null; this.place(); }
+  zoomAt(f, x, y) {
+    const before = this.ground(x, y); this.zoom = Math.max(0.75, Math.min(7, this.zoom * f)); this.place();
+    const after = this.ground(x, y); if (before && after) { this.tx += before[0] - after[0]; this.tz += before[1] - after[1]; this.place(); }
+    this.fly = null;
+  }
+  // swoop to a world (double-click, the list, a battle waiting)
+  focus(x, z, zoom = 3.2) { this.fly = { x, z, zoom, x0: this.tx, z0: this.tz, k0: this.zoom, t: 0 }; }
+  home() { this.focus(0, 0, 1); }
+  // the screen point of a world point, and whether it is in front of the camera
+  proj(x, y, z) { V.set(x, y, z).project(this.camera); return { x: (V.x + 1) / 2 * this.w, y: (1 - V.y) / 2 * this.h, in: V.z < 1 && V.x > -1.2 && V.x < 1.2 && V.y > -1.2 && V.y < 1.2 }; }
+  ground(x, y) {
+    V.set(x / this.w * 2 - 1, 1 - y / this.h * 2, 0.5).unproject(this.camera); const c = this.camera.position, dy = V.y - c.y;
+    if (Math.abs(dy) < 1e-6) return null; const t = -c.y / dy; if (t <= 0) return null;
+    return [c.x + (V.x - c.x) * t, c.z + (V.z - c.z) * t];
+  }
+  pick(x, y) {
+    this.ray.setFromCamera({ x: x / this.w * 2 - 1, y: 1 - y / this.h * 2 }, this.camera);
+    const hits = this.ray.intersectObjects([...this.worlds.map((o) => o.hit), ...[...this.fleets.values()].map((o) => o.hit)], false);
+    return hits.length ? hits[0].object.userData.pick : null;
+  }
+
+  // ---------------------------------------------------------------- a war to draw
+  setWar(g) {
+    if (this.of === g) return; this.of = g;
+    for (const o of this.worlds) this.board.remove(o.g); for (const o of this.fleets.values()) this.board.remove(o.g);
+    this.worlds = []; this.fleets.clear(); if (this.lanes) { this.board.remove(this.lanes); this.board.remove(this.paths); }
+    for (const w of g.worlds) {
+      const r = radiusOf(w), grp = new THREE.Group(); grp.position.set(w.x, 0, w.y);
+      const paint = TYPES[w.type].paint, tex = paintWorld(paint, 1000 + w.id * 37 + g.seed % 997, 256);
+      const mt = new THREE.CanvasTexture(tex.map); mt.colorSpace = THREE.SRGBColorSpace;
+      const mat = new THREE.MeshStandardMaterial({ map: mt, roughness: 0.95, metalness: 0 });
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(r, 40, 24), mat); ball.rotation.set(0.25, w.id, 0.1); grp.add(ball);
+      if (tex.clouds) { const ct = new THREE.CanvasTexture(tex.clouds); ct.colorSpace = THREE.SRGBColorSpace; ball.add(new THREE.Mesh(new THREE.SphereGeometry(r * 1.01, 40, 24), new THREE.MeshStandardMaterial({ map: ct, transparent: true, depthWrite: false, roughness: 1 }))); }
+      const atmoC = WORLDS[paint] && WORLDS[paint].atmo ? WORLDS[paint].atmo : 0x8090a0;
+      const atmo = new THREE.Mesh(new THREE.SphereGeometry(r * 1.12, 32, 20), new THREE.ShaderMaterial({ uniforms: { c: { value: new THREE.Color(atmoC) }, k: { value: 1 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, ...ATMO }));
+      grp.add(atmo);
+      // the owner's ring, flat on the table, and the selection's
+      const ring = new THREE.Mesh(new THREE.RingGeometry(r * 1.42, r * 1.42 + 0.32, 72), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
+      ring.rotation.x = -Math.PI / 2; ring.position.y = -0.05; grp.add(ring);
+      const halo = new THREE.Mesh(new THREE.CircleGeometry(r * 2.4, 48), new THREE.MeshBasicMaterial({ map: this.dot, color: 0xffffff, transparent: true, opacity: 0.18, depthWrite: false, blending: THREE.AdditiveBlending }));
+      halo.rotation.x = -Math.PI / 2; halo.position.y = -0.3; grp.add(halo);
+      const sel = new THREE.Mesh(new THREE.RingGeometry(r * 1.8, r * 1.8 + 0.18, 72), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
+      sel.rotation.x = -Math.PI / 2; sel.visible = false; grp.add(sel);
+      const hit = new THREE.Mesh(new THREE.SphereGeometry(r * 1.6, 12, 8), new THREE.MeshBasicMaterial({ visible: false })); hit.userData.pick = { kind: 'world', id: w.id }; grp.add(hit);
+      this.board.add(grp);
+      this.worlds.push({ id: w.id, g: grp, ball, mat, atmo, ring, halo, sel, hit, r, base: mat.color.clone() });
+    }
+    // the lanes: thin light, in the holder's colour where one side holds both ends
+    const pos = new Float32Array(g.lanes.length * 6); g.lanes.forEach(([a, b], i) => { const p = g.worlds[a], q = g.worlds[b]; pos.set([p.x, -0.1, p.y, q.x, -0.1, q.y], i * 6); });
+    const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); lg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.lanes.length * 6), 3));
+    this.lanes = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.75, depthWrite: false })); this.board.add(this.lanes);
+    // what is drawn ahead of fleets: the Foundry's on their way (and the selected fleet's way, in our colour)
+    const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(600 * 3), 3)); pg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(600 * 3), 3)); pg.setDrawRange(0, 0);
+    this.paths = new THREE.LineSegments(pg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.95, depthWrite: false })); this.paths.frustumCulled = false; this.board.add(this.paths);
+    this.sig = ''; this.home(); this.fly = null; this.tx = 0; this.tz = 2; this.zoom = 1; this.place();
+  }
+  // the fleet battle's models, fetched once (a stand-in wedge until each comes)
+  async want(keys) {
+    for (const k of keys) {
+      if (this.geos.has(k) || this.wanted.has(k)) continue; this.wanted.add(k);
+      const d = await modelJSON(`assets/models/sp_${k}.json`);
+      let geo; if (d) { geo = staticGeo(d); geo.computeBoundingBox(); } else { geo = new THREE.ConeGeometry(0.3, 1, 5); geo.rotateX(Math.PI / 2); }
+      this.geos.set(k, geo);
+      for (const o of this.fleets.values()) if (o.key === k) this._model(o);
+    }
+  }
+  _model(o) {
+    if (o.mesh) { o.g.remove(o.mesh); o.mesh = null; }
+    const geo = this.geos.get(o.key); if (!geo) return;
+    const D = SHIPS[o.key], L = SHIP_LEN[D.cls] || 1.4, len = geo.boundingBox ? geo.boundingBox.max.z - geo.boundingBox.min.z : 1;
+    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.45 })); m.scale.setScalar(L / Math.max(1e-3, len));
+    o.g.add(m); o.mesh = m;
+  }
+  _fleet(f) {
+    let o = this.fleets.get(f.id); if (o) return o;
+    const g = new THREE.Group(), hit = new THREE.Mesh(new THREE.SphereGeometry(1.4, 10, 8), new THREE.MeshBasicMaterial({ visible: false }));
+    hit.userData.pick = { kind: 'fleet', id: f.id }; g.add(hit);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.dot, color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending })); glow.scale.setScalar(2.4); glow.position.y = -0.35; g.add(glow);
+    o = { id: f.id, g, hit, glow, key: null, mesh: null, pos: new THREE.Vector3(), seen: true }; this.fleets.set(f.id, o); this.board.add(g); return o;
+  }
+  // where a fleet is on the board: in orbit (ours to the west of the world, theirs to the east), or on its lane
+  fleetPos(g, f, out = new THREE.Vector3()) {
+    if (f.lane) { const a = g.worlds[f.lane.from], b = g.worlds[f.lane.to], t = Math.min(1, f.lane.t / f.lane.days), ra = radiusOf(a) * 1.4, rb = radiusOf(b) * 1.4, L = Math.hypot(b.x - a.x, b.y - a.y), u = ra / L + t * Math.max(0, 1 - (ra + rb) / L);
+      return out.set(a.x + (b.x - a.x) * u, 1.2, a.y + (b.y - a.y) * u); }
+    const w = g.worlds[f.at], same = g.fleetsAt(f.side, f.at), k = same.indexOf(f), n = same.length, r = radiusOf(w) + 1.6;
+    const a = (f.side === 'fed' ? Math.PI : 0) + (k - (n - 1) / 2) * 0.62;
+    return out.set(w.x + Math.cos(a) * r, 1.0, w.y + Math.sin(a) * r * 0.9);
+  }
+  // each frame: the board follows the war (ui: { sel: worldId, fleet: fleetId, threatened: Set, now })
+  sync(g, ui, real) {
+    const t = ui.now || 0;
+    // the owner's colours, fog and selection
+    for (const o of this.worlds) {
+      const w = g.worlds[o.id], vis = g.visible(o.id), owner = vis ? w.owner : w.seen ? w.seen.owner : null, c = owner ? this.col[owner] : this.col.none;
+      o.ring.material.color.copy(c); o.ring.material.opacity = vis ? (owner ? 0.95 : 0.45) : 0.22;
+      o.halo.material.color.copy(c); o.halo.material.opacity = vis ? (owner ? 0.22 : 0.08) : 0.04;
+      o.mat.color.copy(o.base).multiplyScalar(vis ? 1 : 0.22); o.atmo.material.uniforms.k.value = vis ? 1 : 0.25;
+      o.sel.visible = ui.sel === o.id; if (o.sel.visible) o.sel.material.opacity = 0.6 + 0.3 * Math.sin(t * 3);
+      const thr = ui.threatened && ui.threatened.has(o.id); o.ring.scale.setScalar(thr ? 1 + 0.06 * (0.5 + 0.5 * Math.sin(t * 5)) : 1);
+      o.ball.rotation.y += real * 0.03;
+    }
+    // the lanes
+    { const cl = this.lanes.geometry.attributes.color, sig = g.lanes.map(([a, b]) => (g.worlds[a].owner || '-') + (g.worlds[b].owner || '-')).join('') + this.col.fed.getHexString();
+      if (sig !== this.sig) { this.sig = sig; g.lanes.forEach(([a, b], i) => { const A = g.worlds[a].owner, B = g.worlds[b].owner, c = A && A === B ? this.col[A] : this.col.none, k = A && A === B ? 0.55 : 0.32; for (const j of [0, 1]) cl.setXYZ(i * 2 + j, c.r * k, c.g * k, c.b * k); }); cl.needsUpdate = true; } }
+    // the fleets
+    const live = new Set();
+    for (const f of g.fleets) {
+      const seen = g.fleetSeen(f); if (!seen) continue; live.add(f.id);
+      const o = this._fleet(f), lead = f.ships.reduce((a, s) => (!a || SHIPS[s.key].cost > SHIPS[a.key].cost ? s : a), null).key;
+      if (o.key !== lead) { o.key = lead; this.want([lead]); this._model(o); }
+      this.fleetPos(g, f, o.pos); o.g.position.lerp(o.pos, Math.min(1, real * 8 + (o.placed ? 0 : 1))); o.placed = true;
+      // facing: along the lane, or toward the world's far side in orbit (ours east, theirs west)
+      let yaw; if (f.lane) { const a = g.worlds[f.lane.from], b = g.worlds[f.lane.to]; yaw = Math.atan2(b.x - a.x, b.y - a.y); } else yaw = f.side === 'fed' ? Math.PI / 2 : -Math.PI / 2;
+      o.g.rotation.y = yaw; o.glow.material.color.copy(this.col[f.side]); o.glow.material.opacity = ui.fleet === f.id ? 0.95 : 0.5;
+      o.g.visible = true;
+    }
+    for (const [id, o] of this.fleets) if (!live.has(id)) { this.board.remove(o.g); this.fleets.delete(id); }
+    // drawn ahead: the Foundry's fleets you can see on their way (to the world they go for), the selected fleet's way
+    const P = this.paths.geometry.attributes.position, C = this.paths.geometry.attributes.color; let n = 0;
+    const seg = (x0, z0, x1, z1, c, dash) => { const L = Math.hypot(x1 - x0, z1 - z0), steps = dash ? Math.max(1, Math.floor(L / 1.2)) : 1;
+      for (let i = 0; i < steps && n < 598; i += dash ? 2 : 1) { const u0 = i / steps, u1 = Math.min(1, (i + 1) / steps); P.setXYZ(n, x0 + (x1 - x0) * u0, 0.6, z0 + (z1 - z0) * u0); P.setXYZ(n + 1, x0 + (x1 - x0) * u1, 0.6, z0 + (z1 - z0) * u1); C.setXYZ(n, c.r, c.g, c.b); C.setXYZ(n + 1, c.r, c.g, c.b); n += 2; } };
+    const way = (f, c, dash) => { const o = this.fleets.get(f.id); if (!o) return; let x = o.g.position.x, z = o.g.position.z; const pts = [...(f.lane ? [f.lane.to] : []), ...f.path];
+      for (const id of pts) { const w = g.worlds[id]; seg(x, z, w.x, w.y, c, dash); x = w.x; z = w.y; } };
+    for (const f of g.fleets) if (f.side === 'foundry' && g.fleetSeen(f) && (f.lane || f.path.length)) way(f, this.col.foundry, true);
+    const sf = ui.fleet != null ? g.F(ui.fleet) : null; if (sf && sf.side === 'fed') way(sf, this.col.fed, false);
+    P.needsUpdate = true; C.needsUpdate = true; this.paths.geometry.setDrawRange(0, n);
+    // the swoop
+    if (this.fly) { const F = this.fly; F.t = Math.min(1, F.t + real * 1.6); const e = F.t * F.t * (3 - 2 * F.t);
+      this.tx = F.x0 + (F.x - F.x0) * e; this.tz = F.z0 + (F.z - F.z0) * e; this.zoom = F.k0 + (F.zoom - F.k0) * e; this.place(); if (F.t >= 1) this.fly = null; }
+  }
+  render() { this.renderer.render(this.scene, this.camera); }
+  worldScreen(g, id) { const w = g.worlds[id], o = this.worlds[id]; return this.proj(w.x, 0, w.y + (o ? 0 : 0)); }
+  fleetScreen(id) { const o = this.fleets.get(id); if (!o) return null; V2.copy(o.g.position); return this.proj(V2.x, V2.y + 0.9, V2.z); }
+}

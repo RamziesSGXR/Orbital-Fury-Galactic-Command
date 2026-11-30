@@ -1,0 +1,185 @@
+// THE WAR MAP'S PANELS (docs/vision/war-map.md section 4 and img/war-map/layout.svg): what's coming on the left, one list
+// in time order; the world panel on the right (ORBIT and GROUND); the battle panel in the middle over the paused map;
+// the ticker along the bottom (the story: every fact in it is also somewhere plain). And the marks over the board: each
+// world's name and owner in its side's shape, fleets with their counts, the Foundry's countdowns, a battle waiting.
+// Plain HTML strings from the war's state; the mode (js/modes/warmap.js) puts them on screen and takes the clicks.
+import { SHIPS } from '../space/config.js';
+import { SIDE, NONE, TYPES, BONUS, STATION, CAP, BUILD_DAYS, GROUND, GROUND_LIST, CLASSES, TROOPS, FOE } from './config.js';
+import { countWords, shipName } from './sim.js';
+
+export const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const SHAPE_SVG = {
+  shield: '<path d="M2 2 H20 V11 C20 17 11 21 11 21 C11 21 2 17 2 11 Z"/>',
+  block: '<rect x="2" y="2" width="18" height="18"/>',
+  none: '<circle cx="11" cy="11" r="8"/>',
+};
+export const shape = (side, cls = '') => `<svg class="wm-sh ${side || 'none'} ${cls}" viewBox="0 0 22 22">${SHAPE_SVG[side ? SIDE[side].shape : 'none']}</svg>`;
+export const days = (d) => (d < 0.95 ? 'under a day' : `${Math.round(d)} day${Math.round(d) === 1 ? '' : 's'}`);
+const dShort = (d) => (d < 0.95 ? '<1d' : `${Math.round(d)}d`);
+const ownerName = (o) => (o ? SIDE[o].name : NONE.name);
+const KEYS = { corvette: 'Q', frigate: 'W', transport: 'E', destroyer: 'R', cruiser: 'T', carrier: 'Y' };
+export const YARD_KEYS = Object.fromEntries(Object.entries(KEYS).map(([c, k]) => [k.toLowerCase(), c]));
+
+// ---------------------------------------------------------------- the top strip's numbers
+export function stats(g) {
+  const inc = Math.round(g.income('fed')), used = g.used('fed'), cap = g.cap('fed');
+  return [{ k: `CREDITS +${inc} A DAY`, v: Math.floor(g.credits.fed).toLocaleString('en-US') }, { k: 'FLEET CAP', v: `${used}/${cap}`, tone: used >= cap ? 'a' : '' }, { k: 'DAY', v: String(Math.floor(g.day) + 1) }];
+}
+
+// ---------------------------------------------------------------- what's coming: one list, in time order
+export function listItems(g) {
+  const out = [];
+  for (const b of g.battles) {
+    const w = g.W(b.world);
+    out.push({ cls: 'act', world: w.id, battle: b.id, when: 'NOW', head: b.kind === 'land' ? `Landing at ${w.name}` : `Battle at ${w.name}`, text: b.kind === 'land' ? (b.attacker === 'fed' ? 'Your troops are ready to go down.' : 'The Foundry is landing. Defend it.') : `Your ${g.shipsAt('fed', w.id).length} against their ${g.shipsAt('foundry', w.id).length}.` });
+  }
+  for (const w of g.worlds) if (w.owner === 'foundry' && g.shipsAt('fed', w.id).length && g.canLand(w.id).ok) out.push({ cls: 'act', world: w.id, land: w.id, when: 'READY', head: `Land at ${w.name}`, text: `Orbit is ours and ${g.troopsOf(g.shipsAt('fed', w.id)).toFixed(1)} companies are aboard.` });
+  for (const t of g.threats()) {
+    const w = g.W(t.to), f = g.F(t.fleet);
+    out.push({ cls: t.mine ? 'foe' : 'foe dim', world: t.to, fleet: t.fleet, when: dShort(t.eta), eta: t.eta, head: `Foundry fleet → ${w.name}`, text: `${countWords(f.ships.map((s) => s.key))}${t.mine ? ` · arrives in ${days(t.eta)}` : ''}` });
+  }
+  for (const f of g.fleets) if (f.side === 'fed' && (f.lane || f.path.length)) { const w = g.W(g.goal(f)), e = g.eta(f); out.push({ cls: 'own', world: w.id, fleet: f.id, when: dShort(e), eta: e, head: `${f.name} → ${w.name}`, text: `${f.ships.length} ship${f.ships.length === 1 ? '' : 's'}` }); }
+  for (const w of g.worlds) if (w.owner === 'fed') {
+    if (w.claim) continue;
+    if (w.yard.length) out.push({ cls: 'build', world: w.id, when: dShort(w.yard[0].left), eta: w.yard[0].left, head: `${shipName(w.yard[0].key)} at ${w.name}`, text: w.yard.length > 1 ? `then ${w.yard.length - 1} more` : 'in the yard' });
+    if (w.sBuild) out.push({ cls: 'build', world: w.id, when: dShort(w.sBuild.left), eta: w.sBuild.left, head: `Station level ${w.sBuild.to} at ${w.name}`, text: 'being raised' });
+    if (w.gBuild) out.push({ cls: 'build', world: w.id, when: dShort(w.gBuild.left), eta: w.gBuild.left, head: `${GROUND[w.gBuild.kind].name} at ${w.name}`, text: 'being built' });
+  }
+  for (const w of g.worlds) if (w.claim && w.claim.side === 'fed') out.push({ cls: 'own', world: w.id, when: dShort(TROOPS.claim - w.claim.t), eta: TROOPS.claim - w.claim.t, head: `Claiming ${w.name}`, text: 'Troops are going down.' });
+  const now = out.filter((x) => x.eta == null), later = out.filter((x) => x.eta != null).sort((a, b) => a.eta - b.eta);
+  return [...now, ...later];
+}
+export function listHtml(g, sel) {
+  const items = listItems(g), log = g.log.slice(-7).reverse();
+  return `<h3>WHAT'S COMING</h3>${items.length ? items.map((x) => `<button class="wm-li ${x.cls}${sel === x.world ? ' on' : ''}" data-world="${x.world}"${x.battle != null ? ` data-battle="${x.battle}"` : ''}${x.land != null ? ` data-land="${x.land}"` : ''}><i>${esc(x.when)}</i><b>${esc(x.head)}</b><span>${esc(x.text)}</span></button>`).join('') : '<p class="dim">Nothing on its way. Send a fleet, or queue a ship at a station.</p>'}
+    <h3 class="sub">WHAT HAPPENED</h3>${log.map((l) => `<button class="wm-lg ${l.tone}" ${l.world != null ? `data-world="${l.world}"` : ''}><i>DAY ${Math.floor(l.day) + 1}</i>${esc(l.text)}</button>`).join('')}`;
+}
+
+// ---------------------------------------------------------------- the world panel
+const hullBar = (h) => `<i class="wm-hb"><u style="width:${Math.round(Math.max(0, Math.min(1, h)) * 100)}%" class="${h < 0.35 ? 'r' : h < 0.65 ? 'a' : ''}"></u></i>`;
+function fleetCard(g, f, ui) {
+  const mine = f.side === 'fed', on = ui.fleet === f.id, tr = g.troopsOf(f.ships);
+  const where = f.lane ? `on the way to ${g.W(g.goal(f)).name}, ${days(g.eta(f))}` : f.path.length ? `leaving for ${g.W(g.goal(f)).name}` : 'in orbit';
+  let h = `<div class="wm-fl${on ? ' on' : ''} ${f.side}" data-fleet="${f.id}"><div class="hd">${shape(f.side)}<b>${esc(mine ? f.name : 'Foundry ' + f.name)}</b><small>${f.ships.length} ship${f.ships.length === 1 ? '' : 's'}${tr > 0.05 ? ` · ${tr.toFixed(1)} companies aboard` : ''} · ${esc(where)}</small></div>`;
+  if (mine && on) {
+    h += `<div class="wm-ships">${f.ships.map((s, i) => `<label class="wm-sr"><input type="checkbox" data-pick="${i}" ${ui.pick && ui.pick.has(i) ? 'checked' : ''}><span>${esc(shipName(s.key))}</span>${hullBar(s.hull)}${TROOPS.carry[s.key] ? `<small>${(s.troops || 0).toFixed(1)}</small>` : ''}</label>`).join('')}</div>
+      <div class="row"><button class="plate btn sm${ui.tool === 'send' ? ' on' : ''}" data-act="send">SEND <kbd>M</kbd></button><button class="plate btn sm" data-act="split" ${ui.pick && ui.pick.size && ui.pick.size < f.ships.length && f.at != null ? '' : 'disabled'}>SPLIT OFF</button>${f.at != null && g.fleetsAt('fed', f.at).length > 1 ? '<button class="plate btn sm" data-act="merge">JOIN THE OTHERS</button>' : ''}${f.lane || f.path.length ? '<button class="plate btn sm" data-act="stop">STOP</button>' : ''}</div>`;
+  } else if (!mine) h += `<p class="dim sm">${esc(countWords(f.ships.map((s) => s.key)))}</p>`;
+  return h + '</div>';
+}
+export function worldHtml(g, id, ui) {
+  const w = g.W(id), vis = g.visible(id), owner = vis ? w.owner : w.seen ? w.seen.owner : null, mine = w.owner === 'fed', T = TYPES[w.type];
+  const bonus = w.bonus ? `<span class="wm-bonus" title="${esc(BONUS[w.bonus].text)}">${esc(BONUS[w.bonus].name.toUpperCase())}</span>` : '';
+  let h = `<button class="wm-x" data-act="close" aria-label="Close">×</button><div class="wm-wh">${shape(owner, 'big')}<div><h2>${esc(w.name)}</h2><p>${esc(w.capital === owner && owner ? (owner === 'fed' ? 'Your capital' : 'The Foundry\'s capital') : ownerName(owner))} · ${esc(T.name)} · size ${w.size} ${bonus}</p>
+    <p class="dim">${w.owner && vis ? `${mine ? '+' : ''}${Math.round(g.incomeOf(w))} credits a day${mine ? '' : ' to them'} · ` : ''}garrison ${vis ? Math.round(g.garrison(w)) : '?'}</p></div></div>`;
+  if (!vis) return h + `<p class="wm-fog">${w.seen ? `Last seen on day ${Math.floor(w.seen.day) + 1}: ${esc(ownerName(w.seen.owner).toLowerCase())}${w.seen.foe ? `, ${w.seen.foe} Foundry ship${w.seen.foe === 1 ? '' : 's'} in orbit` : ''}.` : 'Never seen.'} Send a ship to look.</p>`;
+  if (w.claim) h += `<p class="wm-claim">${w.claim.side === 'fed' ? 'Claiming it' : 'The Foundry is claiming it'}: ${Math.round(w.claim.t / TROOPS.claim * 100)}%</p>`;
+  const land = mine ? null : g.canLand(id);
+  if (land && land.ok && g.shipsAt('fed', id).length) h += `<button class="plate btn go wm-landb" data-act="land">LAND AT ${esc(w.name.toUpperCase())} <kbd>L</kbd><small>${land.troops.toFixed(1)} companies aboard against a garrison of ${Math.round(g.garrison(w))}</small></button>`;
+  // ORBIT
+  h += `<section class="wm-half"><h4>ORBIT</h4><p>${w.station ? `Station level ${w.station}` : 'No station'}${w.sBuild ? ` · rising to ${w.sBuild.to}: ${days(w.sBuild.left)}` : ''}${mine ? ` · <span class="dim">${w.station * CAP.perStation} fleet cap</span>` : ''}</p>`;
+  if (mine) {
+    const q = g.canRaise(id), blk = g.shipsAt('foundry', id).length;
+    if (w.station < 5 && !w.sBuild) h += `<button class="plate btn sm wm-wide" data-act="raise" ${q.ok ? '' : 'disabled'} title="${esc(q.why || '')}">${w.station ? `RAISE TO LEVEL ${q.to}` : 'BUILD A STATION'} · ${q.cost} CR · ${q.days} DAYS <kbd>S</kbd></button>`;
+    else if (w.sBuild) h += `<button class="plate btn sm wm-wide" data-act="unraise">CANCEL THE STATION WORK (REFUND)</button>`;
+    if (blk) h += '<p class="wm-warn">The enemy is in orbit: the yard and the station wait.</p>';
+    if (w.yard.length) h += `<div class="wm-yard">${w.yard.map((y, i) => `<span>${esc(shipName(y.key))} <small>${i === 0 ? days(y.left) : 'queued'}</small><button data-act="unqueue" data-i="${i}" aria-label="Cancel">×</button></span>`).join('')}</div>`;
+    if (w.station) h += `<div class="wm-build">${CLASSES.map((c) => { const key = `fed_${c}`, q2 = g.canQueue(id, key), D = SHIPS[key], lock = w.station < STATION.needs[c];
+      return `<button class="plate btn sm" data-act="queue" data-key="${key}" ${q2.ok ? '' : 'disabled'} title="${esc(q2.ok ? `${D.role} ${BUILD_DAYS[c]} days, ${CAP.cls[c]} fleet cap.` : q2.why)}"><b>${esc(D.name.toUpperCase())}</b><small>${lock ? `STATION ${STATION.needs[c]}` : `${g.shipCost(w, key)} CR · ${BUILD_DAYS[c]}D · ${CAP.cls[c]} CAP`}</small><kbd>${KEYS[c]}</kbd></button>`; }).join('')}</div>`;
+    else h += '<p class="dim sm">A station is needed to build ships here.</p>';
+  }
+  h += '</section>';
+  // GROUND
+  h += `<section class="wm-half"><h4>GROUND</h4><div class="wm-slots">${w.slots.map((k, i) => {
+    if (k) return `<span class="wm-slot on" title="${esc(GROUND[k].text)}">${esc(GROUND[k].short)}</span>`;
+    if (w.gBuild && w.gBuild.slot === i) return `<span class="wm-slot up" title="${esc(GROUND[w.gBuild.kind].text)}">${esc(GROUND[w.gBuild.kind].short)}<small>${dShort(w.gBuild.left)}</small></span>`;
+    return mine ? `<button class="wm-slot add${ui.slot === i ? ' on' : ''}" data-act="slot" data-i="${i}" ${w.gBuild ? 'disabled' : ''} aria-label="Build here">+</button>` : '<span class="wm-slot">·</span>';
+  }).join('')}</div>`;
+  if (mine && ui.slot != null && !w.slots[ui.slot] && !w.gBuild) h += `<div class="wm-gchoice">${GROUND_LIST.map((k) => { const G = GROUND[k], q = G.later ? { ok: false, why: 'Comes later.' } : g.canBuild(id, ui.slot, k);
+    return `<button class="plate btn sm" data-act="ground" data-kind="${k}" ${q.ok ? '' : 'disabled'} title="${esc(q.ok ? G.text : q.why)}"><b>${esc(G.name.toUpperCase())}</b><small>${G.later ? 'LATER' : `${G.cost} CR · ${G.days}D`}</small></button>`; }).join('')}<p class="dim sm">${esc(GROUND.barracks.text)} ${esc(GROUND.mine.text)} ${esc(GROUND.defences.text)}</p></div>`;
+  if (mine && w.gBuild) h += `<button class="plate btn sm wm-wide" data-act="unground">CANCEL ${esc(GROUND[w.gBuild.kind].name.toUpperCase())} (REFUND)</button>`;
+  h += '</section>';
+  // HERE: the fleets in orbit, and those on their way
+  const here = g.fleets.filter((f) => g.fleetSeen(f) && (f.at === id));
+  h += `<section class="wm-here"><h4>HERE</h4>${here.length ? here.map((f) => fleetCard(g, f, ui)).join('') : '<p class="dim sm">No fleets in orbit.</p>'}</section>`;
+  return h;
+}
+export function fleetHtml(g, id, ui) {
+  const f = g.F(id); if (!f) return '';
+  return `<button class="wm-x" data-act="close" aria-label="Close">×</button><h4>FLEET</h4>${fleetCard(g, f, ui)}`;
+}
+
+// ---------------------------------------------------------------- the battle panel
+const HC = {
+  space: ['"{w} will be ours by supper. Do not disappoint." High Command', '"The Foundry has parked iron over {w}. Remove it." High Command', '"History is watching {w}, Commander. So are the shareholders." High Command'],
+  landFed: ['"Put boots on {w}. I want our flag there by morning." High Command', '"Orbit is yours. Now earn the ground." High Command'],
+  landFoe: ['"{w} is not to fall. That is not a request." High Command', '"The Foundry is landing on {w}. Hold it, or explain why." High Command'],
+};
+const pickLine = (list, n) => list[n % list.length];
+function sideList(keys, side) {
+  const c = {}; for (const k of keys) c[k] = (c[k] || 0) + 1;
+  return Object.entries(c).sort((a, b) => SHIPS[b[0]].cost - SHIPS[a[0]].cost).map(([k, n]) => `<li>${shape(side)}<b>${n}</b> ${esc(shipName(k).toLowerCase())}${n > 1 ? 's' : ''}</li>`).join('') || '<li class="dim">nothing</li>';
+}
+function oddsWords(p, lost) {
+  const w = p >= 0.8 ? 'Likely win' : p >= 0.55 ? 'Leaning our way' : p >= 0.45 ? 'Could go either way' : p >= 0.2 ? 'Likely loss' : 'Almost certain loss';
+  return lost == null ? w : `${w}, ${lost < 0.6 ? 'light losses' : lost < 2.5 ? `losses of about ${Math.max(1, Math.round(lost))} ship${Math.round(lost) > 1 ? 's' : ''}` : `heavy losses (about ${Math.round(lost)} ships)`}`;
+}
+export function battleHtml(g, b, odds, o = {}) {
+  const w = g.W(b.world), land = b.kind === 'land', ours = land && b.attacker === 'fed';
+  const line = pickLine(land ? (ours ? HC.landFed : HC.landFoe) : HC.space, b.id).replace('{w}', w.name);
+  let h = `<div class="plate wm-bp"><p class="wm-hc">${esc(line)}</p><h2>${land ? 'LANDING' : 'BATTLE'} AT ${esc(w.name.toUpperCase())}</h2>`;
+  if (!land) {
+    const S = g.sides(b);
+    h += `<div class="wm-sides"><div><h4 class="own">YOURS</h4><ul>${sideList(S.fed.map((s) => s.key), 'fed')}</ul><p class="dim sm">hulls ${Math.round(S.fed.reduce((a, s) => a + s.hull, 0) / Math.max(1, S.fed.length) * 100)}%</p></div>
+      <div><h4 class="foe">THE FOUNDRY</h4><ul>${sideList(S.foundry.map((s) => s.key), 'foundry')}</ul><p class="dim sm">${w.station && w.owner === 'foundry' ? `their station, level ${w.station}, stays out of it for now` : '&nbsp;'}</p></div></div>`;
+  } else {
+    const L = g.landing(b), att = b.attacker;
+    h += `<div class="wm-sides"><div><h4 class="${att === 'fed' ? 'own' : 'foe'}">GOING DOWN</h4><ul><li>${shape(att)}<b>${L.troops.toFixed(1)}</b> companies of ${att === 'fed' ? 'troops' : 'Foundry troops'}</li><li>${shape(att)}the fleet overhead's guns: <b>+${Math.round(L.support)}</b></li></ul><p class="dim sm">strength ${Math.round(L.A)}</p></div>
+      <div><h4 class="${att === 'fed' ? 'foe' : 'own'}">HOLDING ${esc(w.name.toUpperCase())}</h4><ul><li>${shape(w.owner)}garrison <b>${Math.round(L.D)}</b></li>${w.slots.includes('defences') ? `<li>${shape(w.owner)}defences: ${w.slots.filter((k) => k === 'defences').length}</li>` : ''}</ul><p class="dim sm">strength ${Math.round(L.D)}</p></div></div>`;
+  }
+  const p = odds ? odds.win : 0.5;
+  h += `<div class="wm-odds"><span>ODDS IF RESOLVED</span><i><u style="width:${Math.round(p * 100)}%"></u></i><p>${esc(oddsWords(p, land ? null : odds && odds.lostFed))}</p></div>`;
+  const fight = o.fight || {};
+  h += `<div class="wm-bb"><button class="plate btn go" data-act="fight" ${fight.ok ? '' : 'disabled'} title="${esc(fight.why || '')}">FIGHT IT <kbd>F</kbd>${fight.ok ? '' : `<small>${esc(fight.why || '')}</small>`}</button><button class="plate btn" data-act="resolve">RESOLVE <kbd>R</kbd></button>`;
+  if (!land) { const c = g.pullBackCost(b.id); h += `<button class="plate btn" data-act="pull" ${c && c.to != null ? '' : 'disabled'}>PULL BACK <kbd>P</kbd><small>${c && c.to != null ? `to ${esc(g.W(c.to).name)} · every ship hit${c.lost.length ? ` · ${c.lost.length} lost` : ''}` : 'nowhere to go'}</small></button>`; }
+  else if (ours) h += '<button class="plate btn" data-act="calloff">CALL IT OFF <kbd>P</kbd><small>the troops stay aboard</small></button>';
+  return h + '</div></div>';
+}
+
+// ---------------------------------------------------------------- the ticker: the story (the plain fact is always in the list too)
+const SPIN = {
+  taken: ['{w} liberated in textbook operation. Locals "mostly pleased".', 'Federation flag over {w}. Analysts call it "inevitable".'],
+  lost: ['Strategic repositioning at {w} hailed as triumph of flexibility.', '{w} "temporarily entrusted" to the Foundry, says spokesman.'],
+  claim: ['Foundry "expansion" at {w} called desperate by experts.', 'Iron creeps to {w}. Nobody here is worried, sources say.'],
+  battleWon: ['Decisive victory at {w}. Foundry morale "at an all-time low".', 'Fleet sweeps the sky over {w}. Shareholders applaud.'],
+  battleLost: ['Fleet "regroups with purpose" after spirited action at {w}.', 'Brave stand at {w} buys "valuable time", says High Command.'],
+  built: ['Yards at {w} turn out another proud hull.', 'Production at {w} beats targets nobody set.'],
+  idle: ['Recruitment up four hundred percent, says the recruiting office.', 'The war is going well, High Command confirms.', 'Foundry machines "cannot feel fear", which experts call a weakness.', 'Contractors report record quarter. The front sends its regards.'],
+};
+export function tickerLine(g, n) {
+  const ev = g.log.slice(-6).reverse().find((l) => l.kind && SPIN[l.kind === 'battle' ? (l.tone === 'good' ? 'battleWon' : 'battleLost') : l.kind]);
+  if (ev && n % 3 !== 2) { const k = ev.kind === 'battle' ? (ev.tone === 'good' ? 'battleWon' : 'battleLost') : ev.kind; return SPIN[k][n % SPIN[k].length].replace('{w}', ev.world != null ? g.W(ev.world).name : 'the front'); }
+  return SPIN.idle[n % SPIN.idle.length];
+}
+
+// ---------------------------------------------------------------- marks over the board
+// a list of { key, tag, cls, inner, x, y, data }: the mode keeps one element per key and moves it each frame
+export function marks(g, view, ui) {
+  const out = [], busy = new Map(g.battles.map((b) => [b.world, b.id])), thr = new Map();
+  for (const t of g.threats()) if (t.mine) thr.set(t.to, Math.min(thr.get(t.to) ?? 99, t.eta));
+  for (const w of g.worlds) {
+    const p = view.worldScreen(g, w.id); if (!p.in) continue;
+    const vis = g.visible(w.id), owner = vis ? w.owner : w.seen ? w.seen.owner : null, r = view.ppu * (1.45 + 0.4 * w.size);
+    const pips = vis && w.owner ? `${w.station ? `<em title="Station level ${w.station}">S${w.station}</em>` : ''}${w.slots.some(Boolean) ? `<em title="Built on the ground">${w.slots.filter(Boolean).length}/${w.size}</em>` : ''}` : '';
+    out.push({ key: 'w' + w.id, tag: 'button', cls: `wm-wl ${owner || 'none'}${vis ? '' : ' fog'}${ui.sel === w.id ? ' on' : ''}`, inner: `${shape(owner)}<b>${esc(w.name)}</b>${pips}${w.claim ? `<em class="cl">${Math.round(w.claim.t / TROOPS.claim * 100)}%</em>` : ''}`, x: p.x, y: p.y + r * 1.15 + 6, data: { world: w.id } });
+    if (thr.has(w.id)) out.push({ key: 'c' + w.id, tag: 'span', cls: 'wm-cd', inner: dShort(thr.get(w.id)), x: p.x + r + 8, y: p.y - r - 6, data: {} });
+    if (busy.has(w.id)) out.push({ key: 'b' + w.id, tag: 'button', cls: 'wm-bt', inner: '✕', x: p.x, y: p.y - r - 18, data: { world: w.id, battle: busy.get(w.id) } });
+  }
+  for (const f of g.fleets) {
+    if (!g.fleetSeen(f)) continue; const p = view.fleetScreen(f.id); if (!p || !p.in) continue;
+    const tr = g.troopsOf(f.ships);
+    out.push({ key: 'f' + f.id, tag: 'button', cls: `wm-fc ${f.side}${ui.fleet === f.id ? ' on' : ''}`, inner: `${shape(f.side)}<b>${f.ships.length}</b>${tr > 0.05 ? '<i title="Troops aboard">▾</i>' : ''}`, x: p.x, y: p.y, data: { fleet: f.id } });
+  }
+  return out;
+}
+export { FOE };

@@ -1,0 +1,283 @@
+// THE WAR MAP (docs/CAMPAIGN.md step 2; docs/vision/war-map.md): the new campaign, as a preview beside the old war room.
+// The rules are js/warmap/sim.js (a War, headless); the board js/warmap/view.js; the panels js/warmap/panels.js; this is
+// the game round them: the clock, input, the panels on screen, the battle panel's choices, the end, and the save.
+// Time runs (a day every TIME.daySec seconds at 1x; 2x and 4x) and stops by itself only for a battle waiting; after a
+// battle the map stays paused, the change shown on the board and written in the list (the hub's call 5).
+//
+// Controls: click a world to open its panel; click a fleet (its mark, or its card in the panel), then SEND (or M) and a
+// world, or right click a world, to move it; drag on the board to slide it, drag with the right or middle button to turn
+// it, the wheel to zoom; double click a world to swoop to it. Space pauses, 1 2 3 are 1x 2x 4x. In a world's panel: S
+// raises the station, Q W E R T Y queue a corvette, frigate, transport, destroyer, cruiser, carrier, L lands. In the
+// battle panel: R resolve, P pull back. Tab steps through your fleets, F swoops to the selected world. By touch: tap,
+// one finger slides the board, two pinch and turn it. Nothing needs a hover.
+import { WarView } from '../warmap/view.js';
+import { War } from '../warmap/sim.js';
+import * as P from '../warmap/panels.js';
+import { TIME, SAVE_KEY, SIDE } from '../warmap/config.js';
+import { livery } from '../core/livery.js';
+
+let app, ui, audio, canvas, view = null, g = null, hud = null;
+let sel = null, fleet = null, tool = null, pick = new Set(), slot = null, battleOpen = null, odds = null, overShown = false;
+let hudT = 0, tickT = 0, tickN = 0, saveT = 0, sigL = '', sigW = '', now = 0, lastTap = { w: null, t: 0 }, seenBattles = new Set(), told = false;
+const $ = (id) => document.getElementById(id);
+const els = new Map();     // the marks over the board, one element a key
+
+function hueOf(hex) { const n = parseInt(hex.slice(1), 16), r = (n >> 16) / 255, gg = ((n >> 8) & 255) / 255, bl = (n & 255) / 255, mx = Math.max(r, gg, bl), mn = Math.min(r, gg, bl), d = mx - mn; if (!d) return -1;
+  const h = mx === r ? ((gg - bl) / d) % 6 : mx === gg ? (bl - r) / d + 2 : (r - gg) / d + 4; return (h * 60 + 360) % 360; }
+// your livery's glow, unless it would read as an enemy's colour (or "act now"): then the default cyan (hub call 1)
+function ownColour() {
+  let c = SIDE.fed.colour; try { c = (livery().colours.glow || c).toLowerCase(); } catch { /* no livery yet */ }
+  const h = hueOf(c); if (h < 0) return c;
+  for (const e of ['#ff6a4d', '#ff9a3d', '#b58cff', '#f5d547']) { const k = hueOf(e), d = Math.min(Math.abs(h - k), 360 - Math.abs(h - k)); if (d < 28) return SIDE.fed.colour; }
+  return c;
+}
+
+function buildHud() {
+  hud = document.createElement('div'); hud.id = 'wm-hud'; hud.className = 'hidden';
+  hud.innerHTML = `<div id="wm-marks"></div><aside id="wm-list" class="plate"></aside><aside id="wm-world" class="plate hidden"></aside>
+    <div id="wm-tip" class="hidden"></div><div id="wm-battle" class="hidden"></div>
+    <div id="wm-ticker"><b>NEWS</b><span id="wm-news"></span></div>`;
+  $('th-stage').appendChild(hud);
+  hud.addEventListener('click', onClick);
+  hud.addEventListener('change', (e) => { const c = e.target.closest('[data-pick]'); if (c) { const i = +c.dataset.pick; if (c.checked) pick.add(i); else pick.delete(i); drawPanels(true); } });
+  // the marks are moved every frame: they are taken on the press, so a redraw between press and release cannot lose them
+  $('wm-marks').addEventListener('pointerdown', (e) => { const m = e.target.closest('[data-world],[data-fleet]'); if (!m) return; e.preventDefault(); e.stopPropagation(); onMark(m.dataset, e.button === 2); });
+  $('wm-marks').addEventListener('contextmenu', (e) => e.preventDefault());
+  $('wm-marks').addEventListener('dblclick', (e) => { const m = e.target.closest('[data-world]'); if (m) swoop(+m.dataset.world); });
+}
+function tip(t) { const el = $('wm-tip'); if (!el) return; el.textContent = t || ''; el.classList.toggle('hidden', !t); }
+
+// ---------------------------------------------------------------- choosing things
+function selectWorld(id, slide = true) {
+  if (id == null) { sel = null; slot = null; drawPanels(true); return; }
+  if (sel !== id) slot = null; sel = id;
+  const f = fleet != null ? g.F(fleet) : null; if (f && f.at !== id && !tool) { fleet = null; pick = new Set(); }
+  if (slide) keepClear(id); drawPanels(true);
+}
+function selectFleet(id) {
+  const f = g.F(id); if (!f) return;
+  fleet = id; pick = new Set(); tool = null; sel = f.at != null ? f.at : sel;
+  if (f.side === 'fed') tip(`${f.name}: SEND (or M), then a world; or right click a world.`); else tip('');
+  if (sel != null) keepClear(sel); drawPanels(true);
+}
+function send(to) {
+  const f = g.F(fleet); if (!f || f.side !== 'fed') return false;
+  if (g.move(f.id, to)) { audio.click(); tool = null; const e = g.eta(f); tip(to === f.at ? `${f.name} stays at ${g.W(to).name}.` : `${f.name} → ${g.W(to).name}: ${P.days(e)}.`); drawPanels(true); return true; }
+  audio.deny(); return false;
+}
+function onMark(d, right) {
+  if (d.battle != null) return openBattle(+d.battle);
+  if (d.fleet != null) { const f = g.F(+d.fleet); if (right && f && fleet != null && f.at != null) return send(f.at); if (f && f.side === 'fed' && tool === 'send' && f.at != null) return send(f.at); return selectFleet(+d.fleet); }
+  if (d.world != null) {
+    const id = +d.world, tnow = performance.now();
+    if ((right || tool === 'send') && fleet != null) return send(id);
+    if (lastTap.w === id && tnow - lastTap.t < 380) swoop(id); lastTap = { w: id, t: tnow };
+    selectWorld(id);
+  }
+}
+function swoop(id) { const w = g.W(id); view.focus(w.x, w.y, 3.2); }
+// the map slides so the panel never covers the selected world
+function keepClear(id) {
+  const p = view.worldScreen(g, id), panel = $('wm-world'), list = $('wm-list');
+  const right = view.w - (panel ? 372 : 0) - 30, left = (list ? list.getBoundingClientRect().width : 0) + 40;
+  if (p.x > right) view.pan(-(p.x - right), 0); else if (p.x < left) view.pan(left - p.x, 0);
+}
+
+// ---------------------------------------------------------------- the panels
+function drawPanels(force = false) {
+  if (!g || !hud) return;
+  const lh = P.listHtml(g, sel); if (force || lh !== sigL) { sigL = lh; $('wm-list').innerHTML = lh; }
+  const uiS = { fleet, tool, pick, slot };
+  let wh = '';
+  if (sel != null) wh = P.worldHtml(g, sel, uiS);
+  else if (fleet != null && g.F(fleet)) wh = P.fleetHtml(g, fleet, uiS);
+  if (force || wh !== sigW) { sigW = wh; $('wm-world').innerHTML = wh; $('wm-world').classList.toggle('hidden', !wh); }
+  ui.stats(P.stats(g));
+}
+function drawMarks() {
+  const list = P.marks(g, view, { sel, fleet }), seen = new Set(), box = $('wm-marks');
+  for (const m of list) {
+    let el = els.get(m.key);
+    if (!el || el.tagName.toLowerCase() !== m.tag) { if (el) el.remove(); el = document.createElement(m.tag); if (m.tag === 'button') el.type = 'button'; box.appendChild(el); els.set(m.key, el); }
+    if (el._c !== m.cls) { el._c = m.cls; el.className = m.cls; }
+    if (el._i !== m.inner) { el._i = m.inner; el.innerHTML = m.inner; }
+    for (const k of ['world', 'fleet', 'battle']) { const v = m.data[k]; if (v == null) delete el.dataset[k]; else el.dataset[k] = v; }
+    el.style.transform = `translate(${m.x | 0}px,${m.y | 0}px)`; seen.add(m.key);
+  }
+  for (const [k, el] of els) if (!seen.has(k)) { el.remove(); els.delete(k); }
+}
+
+// ---------------------------------------------------------------- the battle panel
+function fightOk(b) { return { ok: false, why: b.kind === 'land' ? 'The ground fight joins the map in a later version' : 'The fleet battle joins the map in the next version' }; }
+function openBattle(id) {
+  const b = g.B(id); if (!b) return;
+  battleOpen = id; odds = g.odds(b);
+  if (!ui.paused) $('th-pause').click();
+  swoop(b.world); selectWorld(b.world, false);
+  $('wm-battle').innerHTML = P.battleHtml(g, b, odds, { fight: fightOk(b) }); $('wm-battle').classList.remove('hidden'); hud.classList.add('dim');
+  tip('');
+}
+function closeBattle() { battleOpen = null; odds = null; $('wm-battle').classList.add('hidden'); $('wm-battle').innerHTML = ''; hud.classList.remove('dim'); }
+// after a fight: straight back to the paused map, the change shown, the result written plainly (and the next battle, if one waits)
+function settled(out) {
+  closeBattle(); drawPanels(true);
+  if (out) {
+    const w = g.W(out.world), good = out.kind === 'pull' ? null : out.winner === 'fed';
+    const t = out.kind === 'pull' ? `Pulled back from ${w.name}.` : out.kind === 'land' ? `${w.name}: the landing ${out.winner === out.attacker ? (out.attacker === 'fed' ? 'took the world' : 'took the world from us') : 'was thrown back'}.` : `Battle at ${w.name}: ${good ? 'won' : out.winner ? 'lost' : 'no winner'}.`;
+    ui.message(t, 4200); audio[good ? 'ready' : 'deny']();
+  }
+  const nxt = g.waiting(); if (nxt) setTimeout(() => { if (g && g.waiting() === nxt && battleOpen == null) openBattle(nxt.id); }, 900);
+}
+function battleAct(a) {
+  const b = g.B(battleOpen); if (!b) return closeBattle();
+  if (a === 'resolve') { audio.click(); return settled(g.resolveBattle(b.id)); }
+  if (a === 'pull' && b.kind === 'space') { const c = g.pullBackCost(b.id); if (!c || c.to == null) return audio.deny(); audio.click(); return settled(g.pullBack(b.id)); }
+  if (a === 'calloff' && b.kind === 'land' && b.attacker === 'fed') { audio.click(); g.callOff(b.id); closeBattle(); drawPanels(true); return; }
+  if (a === 'fight') { const f = fightOk(b); if (!f.ok) { audio.deny(); app.toast(f.why + '.'); } }
+}
+
+// ---------------------------------------------------------------- clicks on the panels
+function onClick(e) {
+  const el = e.target.closest('button,[data-world],[data-fleet]'); if (!el || !g || el.closest('#wm-marks')) return;
+  const d = el.dataset;
+  if (el.closest('#wm-battle')) { if (d.act) battleAct(d.act); return; }
+  if (d.battle != null) return openBattle(+d.battle);
+  if (d.land != null) { const b = g.land(+d.land); if (b) { audio.click(); openBattle(b.id); } return; }
+  if (d.act) return act(d.act, d, e);
+  if (d.fleet != null && !e.target.closest('input,label')) return selectFleet(+d.fleet);
+  if (d.world != null) { const id = +d.world; selectWorld(id); swoop(id); }
+}
+function act(a, d) {
+  const f = fleet != null ? g.F(fleet) : null;
+  switch (a) {
+    case 'close': sel = null; fleet = null; tool = null; slot = null; tip(''); return drawPanels(true);
+    case 'send': if (!f || f.side !== 'fed') return; tool = tool === 'send' ? null : 'send'; tip(tool ? `Click (or tap) the world to send ${f.name} to.` : ''); return drawPanels(true);
+    case 'stop': if (f && f.lane) { g.move(f.id, f.lane.to); f.path = []; } else if (f) f.path = []; audio.click(); return drawPanels(true);
+    case 'split': { if (!f) return; const n = g.split(f.id, [...pick]); if (n) { audio.click(); fleet = n.id; pick = new Set(); tip(`${n.name} split off. SEND it, or JOIN THE OTHERS.`); } return drawPanels(true); }
+    case 'merge': { if (!f) return; const o = g.fleetsAt('fed', f.at).find((x) => x !== f); if (o && g.merge(o.id, f.id)) audio.click(); pick = new Set(); return drawPanels(true); }
+    case 'land': { const b = g.land(sel); if (b) { audio.click(); openBattle(b.id); } else audio.deny(); return; }
+    case 'raise': if (g.raiseStation(sel)) audio.coin(); else audio.deny(); return drawPanels(true);
+    case 'unraise': g.cancelStation(sel); audio.click(); return drawPanels(true);
+    case 'queue': if (g.queueShip(sel, d.key)) audio.coin(); else audio.deny(); return drawPanels(true);
+    case 'unqueue': g.cancelShip(sel, +d.i); audio.click(); return drawPanels(true);
+    case 'slot': slot = slot === +d.i ? null : +d.i; audio.click(); return drawPanels(true);
+    case 'ground': if (g.buildGround(sel, slot, d.kind)) { audio.coin(); slot = null; } else audio.deny(); return drawPanels(true);
+    case 'unground': g.cancelGround(sel); audio.click(); return drawPanels(true);
+  }
+}
+
+// ---------------------------------------------------------------- the board: mouse and touch
+const ptrs = new Map(); let down = null, pinch = null;
+function bindInput() {
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  canvas.addEventListener('pointerdown', (e) => {
+    if (mode.off || battleOpen != null) return; canvas.setPointerCapture?.(e.pointerId);
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), a: Math.atan2(b.y - a.y, b.x - a.x) }; down = null; return; }
+    down = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, b: e.button, touch: e.pointerType === 'touch', moved: false };
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (mode.off) return; const p = ptrs.get(e.pointerId); if (p) { p.x = e.clientX; p.y = e.clientY; }
+    if (pinch && ptrs.size === 2) { const [a, b] = [...ptrs.values()], dd = Math.hypot(a.x - b.x, a.y - b.y), an = Math.atan2(b.y - a.y, b.x - a.x), r = canvas.getBoundingClientRect();
+      view.zoomAt(dd / Math.max(1, pinch.d), (a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top); view.turn(-(an - pinch.a)); pinch.d = dd; pinch.a = an; return; }
+    if (!down) return;
+    const dx = e.clientX - down.lx, dy = e.clientY - down.ly; down.lx = e.clientX; down.ly = e.clientY;
+    if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > (down.touch ? 9 : 5)) down.moved = true;
+    if (!down.moved) return;
+    if (down.b === 0) view.pan(dx, dy); else view.turn(dx * 0.006);
+  });
+  const up = (e) => {
+    ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null;
+    if (mode.off || !down) return; const dd = down; down = null; if (dd.moved) return;
+    const r = canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, hit = view.pick(x, y);
+    if (hit) return onMark(hit.kind === 'world' ? { world: hit.id } : { fleet: hit.id }, dd.b === 2);
+    if (dd.b === 0) { if (tool) { tool = null; tip(''); drawPanels(true); } else if (!dd.touch) { sel = null; fleet = null; slot = null; tip(''); drawPanels(true); } }
+  };
+  canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', (e) => { ptrs.delete(e.pointerId); pinch = null; down = null; });
+  canvas.addEventListener('wheel', (e) => { if (mode.off) return; e.preventDefault(); const r = canvas.getBoundingClientRect(); view.zoomAt(Math.exp(-e.deltaY * 0.0013), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+  canvas.addEventListener('dblclick', (e) => { const r = canvas.getBoundingClientRect(), h = view.pick(e.clientX - r.left, e.clientY - r.top); if (h && h.kind === 'world') swoop(h.id); });
+  window.addEventListener('keydown', onKey);
+  window.addEventListener('resize', () => { if (view && !mode.off) view.resize(); });
+}
+function setSpeed(s) { ui.speed = s; $('th-speed').textContent = s + '×'; if (ui.paused) $('th-pause').click(); else audio.click(); }
+function onKey(e) {
+  if (mode.off || !g) return; if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return; if (!$('modal').hidden || !$('menu').hidden) return;
+  const k = e.key.toLowerCase();
+  if (battleOpen != null) { if (k === 'r') battleAct('resolve'); else if (k === 'p') battleAct(g.B(battleOpen) && g.B(battleOpen).kind === 'land' ? 'calloff' : 'pull'); else if (k === 'f') battleAct('fight'); if (k === ' ') e.preventDefault(); return; }
+  if (k === ' ') { e.preventDefault(); $('th-pause').click(); return; }
+  if (k === '1' || k === '2' || k === '3') return setSpeed(TIME.speeds[+k - 1]);
+  if (k === 'm') return act('send', {});
+  if (k === 'tab') { e.preventDefault(); const l = g.fleets.filter((f) => f.side === 'fed'); if (!l.length) return; const i = l.findIndex((f) => f.id === fleet); const n = l[(i + (e.shiftKey ? -1 : 1) + l.length) % l.length]; selectFleet(n.id); const p = view.fleetPos(g, n); view.focus(p.x, p.z, Math.max(view.zoom, 2)); return; }
+  if (k === 'f' && sel != null) return swoop(sel);
+  if (k === 'home') return view.home();
+  if (sel == null) return;
+  if (k === 's') return act('raise', {});
+  if (k === 'l') return act('land', {});
+  if (P.YARD_KEYS[k] && g.W(sel).owner === 'fed') return act('queue', { key: 'fed_' + P.YARD_KEYS[k] });
+}
+
+// ---------------------------------------------------------------- the end
+function showOver() {
+  overShown = true; const won = g.over.winner === 'fed', w = g.W(g.over.world);
+  try { localStorage.removeItem(SAVE_KEY); } catch { /* no storage */ }
+  $('modal').innerHTML = `<div class="plate mbox wm-end"><h2>${won ? 'VICTORY' : 'DEFEAT'}</h2><p>${won ? `${P.esc(w.name)} is taken, and the Foundry's war with it. The news will call it inevitable.` : `${P.esc(w.name)} has fallen. The news will call it a strategic consolidation.`}</p>
+    <p class="dim">Day ${Math.floor(g.day) + 1}. You held ${g.holds('fed').length} of ${g.worlds.length} worlds.</p>
+    <div class="row"><button class="plate btn go" data-x="again">NEW WAR</button><button class="plate btn" data-x="menu">MAIN MENU</button></div></div>`;
+  $('modal').hidden = false;
+  $('modal').querySelector('[data-x=again]').onclick = () => { $('modal').hidden = true; audio.click(); start({ mode: 'new', level: g.level, capital: g.capitalOf('fed').name }); };
+  $('modal').querySelector('[data-x=menu]').onclick = () => { $('modal').hidden = true; audio.click(); g = null; app.leavePost(); };
+  audio[won ? 'win' : 'lose']();
+}
+
+// ---------------------------------------------------------------- a war
+function store() { if (!g || g.over) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify(g.save())); } catch { /* full: the war goes on unsaved */ } }
+function start(a) {
+  closeBattle(); overShown = false; sel = null; fleet = null; tool = null; pick = new Set(); slot = null; seenBattles = new Set(); sigL = sigW = '';
+  g = null;
+  if (a.mode === 'continue') { try { g = War.load(localStorage.getItem(SAVE_KEY)); } catch (err) { console.error(err); app.toast('The saved war could not be read. A new one begins.', 5000); } }
+  if (!g) g = new War({ seed: a.seed || 1 + Math.floor(Math.random() * 99991), level: a.level || 'normal', capital: a.capital || 'Solace' });
+  for (const el of els.values()) el.remove(); els.clear();
+  view.setWar(g); view.setColours(ownColour()); hud.style.setProperty('--wm-own', ownColour());
+  $('th-where').textContent = `${g.capitalOf('fed').name} · THE WAR MAP`;
+  const cap = g.capitalOf('fed'); selectWorld(cap.id, false);
+  told = false; tip('The war is running. Click a world for its panel. Click your fleet, then SEND and a world. Space pauses.');
+  if (ui.paused) $('th-pause').click();
+  drawPanels(true); $('wm-news').textContent = P.tickerLine(g, 0);
+  store();
+}
+
+const mode = {
+  off: true,
+  init(a, frame) { app = a; ui = frame; audio = a.audio; canvas = $('v-warmap'); buildHud(); view = new WarView(canvas); bindInput(); },
+  settings() {},
+  enter(a) {
+    mode.off = false; hud.classList.remove('hidden'); ui.speeds = TIME.speeds;
+    $('th-kind').textContent = 'WAR MAP · PREVIEW';
+    view.resize(); start(a.warmap || { mode: 'new' });
+  },
+  askLeave() { store(); app.leavePost(); },
+  report() { return { warmap: true }; },
+  store,
+  leave() { store(); mode.off = true; hud.classList.add('hidden'); closeBattle(); $('modal').hidden = true; tool = null; },
+  frame(dt, t, real) {
+    if (!g) return; now += real;
+    if (dt > 0 && !g.over) { g.step(dt / TIME.daySec); if (!told && g.day > 6) { told = true; tip(''); } }
+    // what happened: a sound for each thing that matters
+    for (const e of g.events) {
+      if (e.t === 'battle' && !seenBattles.has(e.battle)) { seenBattles.add(e.battle); audio.alarm(); }
+      else if (e.t === 'owner') { if (e.side === 'fed') audio.ready(); else if (e.was === 'fed') audio.deny(); }
+    }
+    g.events.length = 0;
+    // a battle waiting: the map stops, the camera goes to it, the panel opens
+    const b = g.waiting(); if (b && battleOpen == null && !g.over) openBattle(b.id);
+    const thr = new Set(g.threats().filter((x) => x.mine).map((x) => x.to));
+    view.sync(g, { sel, fleet, threatened: thr, now }, real); view.render(); drawMarks();
+    $('th-stage').classList.toggle('paused', !!ui.paused);
+    if ((hudT -= real) <= 0) { hudT = 0.25; if (fleet != null && !g.F(fleet)) { fleet = null; tool = null; } drawPanels(); }
+    if ((tickT -= real) <= 0) { tickT = 9; $('wm-news').textContent = P.tickerLine(g, tickN++); }
+    if ((saveT -= real) <= 0) { saveT = 10; store(); }
+    if (g.over && !overShown) { overShown = true; setTimeout(showOver, 1200); }
+  },
+  get war() { return g; }, get view() { return view; },
+};
+export default mode;
