@@ -16,7 +16,6 @@ import { builtCount, FORMS, fleet, infantryHeld, lzStatus } from './sim/infantry
 const noLvl = (what) => FLAT_BUILDS.has(what) || what === 'lz' || what === 'site';     // (0.52: nor the work site)      // (0.39) no levels: wire, foxholes, pickup points
 import { POSTS, INSIDE, crateSec, freeBuild } from './sim/posts.js';
 import { objectiveStatus, OBJ_NAME } from './sim/objectives.js';
-import { SQUAD_COLOR } from './sim/infantry.js';
 import { todAt, todName, todClock } from './render/sky.js';
 import { situation, tipsFor } from './data/tips.js';
 import { t, tl, getLang, LANGS } from './i18n.js';
@@ -40,7 +39,6 @@ function fitEl(e, min = 8) {
 }
 const FIT = '#tactical .tct span, #tactical .tco .n, #tactical .tco .s, #fire-btn, #weapons .wbtn .n';
 const ROLE_GLYPH = { leader: '★', rifle: '•', spec: '/', medic: '+' };     // (0.26) the four roles
-const SQUAD_COL = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(squadColor);
 // The doors on a selected post (Age of Empires style): go in (garrison it) and come out (release the garrison).
 const DOOR = '<path d="M4 21V4.5L12 3v18M12 3h6v18h-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="9.6" cy="12.5" r="1" fill="currentColor"/>';
 const DOOR_IN = `<svg viewBox="0 0 24 24" aria-hidden="true">${DOOR}<path d="M23 12h-8.5m3-3-3 3 3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -163,7 +161,7 @@ export class Hud {
     const sqbs = document.querySelector('#squads .sqbs');
     for (let i = 0; i < C.infantry.squads; i++) {
       const e = el('button', 'sqb', `<span class="n">S${i + 1}</span><span class="s">--</span>`);
-      e.dataset.sq = String(i); e.style.setProperty('--sc', SQUAD_COLOR[i] || '#9dd8ff'); e.type = 'button';
+      e.dataset.sq = String(i); e.style.setProperty('--sc', squadColor(i)); e.type = 'button';
       sqbs.appendChild(e);
     }
     document.querySelectorAll('#squads .sqb').forEach((e) => {
@@ -265,7 +263,7 @@ export class Hud {
     }
     const sqBox = document.querySelector('#tactical .tac-sq');
     for (let i = 0; i < C.infantry.squads; i++) {
-      const e = el('button', 'tcq', `S${i + 1}`); e.type = 'button'; e.style.setProperty('--sc', SQUAD_COLOR[i] || '#9dd8ff');
+      const e = el('button', 'tcq', `S${i + 1}`); e.type = 'button'; e.style.setProperty('--sc', squadColor(i));
       e.addEventListener('pointerdown', (ev) => { ev.preventDefault(); ev.stopPropagation(); this.onToSquad && this.onToSquad(i); });
       sqBox.appendChild(e);
     }
@@ -1199,7 +1197,7 @@ export class Hud {
     // (0.18) like Age of Empires II: a tile for each trooper selected (his role, his health); tap one to pick him alone
     const tiles = (list, max = 24) => `<div class="ts-tiles">${list.slice(0, max).map((a) => {
       const hp = Math.max(0, Math.min(1, a.hp / a.maxHp));
-      return `<button type="button" class="tt r-${a.role || 'rifle'}${a.down ? ' down' : ''}" data-pick="${a.id}" title="${esc(m.tag(a))}" style="--sc:${a.sq >= 0 ? (SQUAD_COL[a.sq] || '#9dd8ff') : '#c8d2cc'}"><b>${ROLE_GLYPH[a.role || 'rifle'] || '•'}</b><u style="width:${Math.round(hp * 100)}%"></u></button>`;
+      return `<button type="button" class="tt r-${a.role || 'rifle'}${a.down ? ' down' : ''}" data-pick="${a.id}" title="${esc(m.tag(a))}" style="--sc:${a.sq >= 0 ? (squadColor(a.sq) || '#9dd8ff') : '#c8d2cc'}"><b>${ROLE_GLYPH[a.role || 'rifle'] || '•'}</b><u style="width:${Math.round(hp * 100)}%"></u></button>`;
     }).join('')}${list.length > max ? `<span class="tt-more">+${list.length - max}</span>` : ''}</div>`;
     let h;
     if (sel && !sel.dead && sel.what === 'lz') {
@@ -1229,10 +1227,10 @@ export class Hud {
       h = `<div class="ts-h">${esc(t('tac.picked'))} <i>${esc(t('tac.troopers', { n: list.length }))}</i></div>${tiles(list)}<div class="ts-b">${esc(t('tac.pickHint'))}</div>`;
     } else if (sf.multi && sf.multi.length) {     // (0.22) several squads: each gets the orders, as itself
       const list = m.infantryAlive.filter((a) => sf.multi.includes(a.sq));
-      h = `<div class="ts-h">${sf.multi.map((i) => `<span style="color:${SQUAD_COL[i] || '#fff'}">S${i + 1}</span>`).join(' + ')} <i>${esc(t('tac.troopers', { n: list.length }))}</i></div>${tiles(list)}<div class="ts-r">${esc(t('tac.multi'))}</div>`;
+      h = `<div class="ts-h">${sf.multi.map((i) => `<span style="color:${squadColor(i) || '#fff'}">S${i + 1}</span>`).join(' + ')} <i>${esc(t('tac.troopers', { n: list.length }))}</i></div>${tiles(list)}<div class="ts-r">${esc(t('tac.multi'))}</div>`;
     } else if (q && q.n) {
       const list = m.infantryAlive.filter((a) => a.sq === q.i);
-      h = `<div class="ts-h" style="color:${SQUAD_COL[q.i] || '#fff'}">S${q.i + 1} <i>${esc(t('tac.troopers', { n: q.n }))}</i></div>${tiles(list)}`
+      h = `<div class="ts-h" style="color:${squadColor(q.i) || '#fff'}">S${q.i + 1} <i>${esc(t('tac.troopers', { n: q.n }))}</i></div>${tiles(list)}`
         + `<div class="ts-r">${esc(t('card.ord.' + (q.order.kind === 'post' ? 'post' : q.order.kind === 'build' ? 'build' : q.order.kind)) || q.order.kind)} · ${esc(t('form.' + (q.form || 'loose')))}</div>`;
     } else {
       const n = m.countAlly('S'), loose = m.infantryAlive.filter((a) => a.sq === -3).length;

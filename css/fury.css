@@ -6,7 +6,7 @@
   --line: rgba(157, 255, 184, 0.32);
   --panel: rgba(2, 14, 7, 0.62);
   --yellow: #ffe600;       /* Head Office accent (placeholder) */
-  --blue: #3da9ff;
+  --blue: #7fe9e0;     /* (the ground fight's guide, piece 2) ours: the livery's glow, set when the game opens (js/ground/data/side.js) */
   --red: #ff4a4a;
   --amber: #ffb020;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, "Liberation Mono", "Courier New", monospace;
@@ -681,7 +681,8 @@ body.touch #info-body { max-height: 56vh; }
 #bigmap { width: min(88vw, 64vh, 640px); height: auto; aspect-ratio: 1; border: 1px solid var(--line); border-radius: 4px; cursor: crosshair; touch-action: none; background: #020a05; }
 .map-key { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; font-size: 11px; color: var(--g-dim); letter-spacing: 0.06em; }
 .map-key .k-rad { color: #ff9a7a; opacity: 0.8; } .map-key .k-side { color: #7fd8ff; } .map-key .k-bcn { color: #6fc0ff; }
-.map-key .k-vg { color: #3da9ff; } .map-key .k-en { color: #ff7a5a; } .map-key .k-obj { color: var(--yellow); } .map-key .k-base { color: #c8d2cc; } .map-key .k-poi { color: #ffb020; } .map-key .k-boss { color: #ff8a6a; }
+.map-key .k-vg { color: var(--blue); } .map-key .k-en { color: var(--foe, #ff6a4d); }
+.map-key .k-sh svg { width: 10px; height: 10px; fill: currentColor; vertical-align: -1px; }     /* (piece 2) each side by its shape, as on the map */ .map-key .k-obj { color: var(--yellow); } .map-key .k-base { color: #c8d2cc; } .map-key .k-poi { color: #ffb020; } .map-key .k-boss { color: #ff8a6a; }
 #minimap { cursor: pointer; }
 @media (max-height: 520px) { #bigmap { width: min(70vh, 88vw); } .mapcard { padding: 8px 12px; } .mapcard .fine, .map-key { display: none; } }
 

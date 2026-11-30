@@ -30,6 +30,7 @@ import { buildStats, uavStats, infantryStats, buildLevel } from '../data/kit.js'
 import { todAt, skyTint } from './sky.js';
 import { Lighting, ambient, washKey, bakeWash } from './light.js';
 import { propCols } from './terrain.js';
+import { OWN, sideMark } from '../data/side.js';
 
 const SIZE = C.world.size;
 export const MINI_Q = 0.9;      // the share of the round minimap's width the (round) area of operations fills
@@ -289,7 +290,7 @@ export class Renderer {
       }
       case 'flyby': fx.push({ k: 'fly', x: ev.x1, y: ev.y1, x2: ev.x2, y2: ev.y2, t0: now + Math.max(0, ev.at - m.t), life: ev.dur, craft: ev.craft }); break;
       case 'callin_call': {     // (0.72) the beacon leaves his hand as he lets go, arcs over, and lands on the mark
-        const tc = ev.team >= 0 && m.teams[ev.team] ? m.teams[ev.team].color : '#ffe600', fly = 0.45 + Math.hypot(ev.x - ev.cx, ev.y - ev.cy) / 90;
+        const tc = ev.team >= 0 && m.teams[ev.team] ? m.teams[ev.team].color : OWN.col, fly = 0.45 + Math.hypot(ev.x - ev.cx, ev.y - ev.cy) / 90;
         if (ev.cx != null && !ev.mark) fx.push({ k: 'toss', x: ev.x, y: ev.y, x0: ev.cx, y0: ev.cy, t0: now + 0.26, life: fly, col: tc });     /* (0.72: a strike too big to throw is marked with a laser instead: drawn with the Vanguard) */
         fx.push({ k: 'ring', x: ev.x, y: ev.y, r: 26, t0: now + (ev.cx != null && !ev.mark ? 0.26 + fly : 0.3), life: 0.8, a: 1, col: '#ffe600' }); break;
       }
@@ -401,8 +402,8 @@ export class Renderer {
     this.fx.push({ k: 'trc', kind, x: ev.x, y: ev.y, x2: ev.tx, y2: ev.ty, t0: now, fl: flight, life: flight + 0.14, col, w, len, hit: ev.hit, big: ev.big, side: ev.s, imp: false, d, fac: m.faction.id, tall: !!ev.tall });
   }
 
-  enemyColor(m) { return this.settings.colorblind ? '#ffe600' : m.faction.color; }
-  allyColor() { return this.settings.colorblind ? '#4db3ff' : '#3da9ff'; }
+  enemyColor(m) { return m.faction.color; }     // (the side's own: the Molt, the Foundry or the Talon; the shapes tell them apart for colour-blind eyes, and yellow is for acting now, never a side)
+  allyColor() { return OWN.col; }     // (the ground fight's guide, piece 2: our side's colour, the livery's glow; calls 1 and 6)
 
   // ---------- main draw ----------
   // Camera transform (without screen shake). Main calls this before converting the mouse to a world position.
@@ -931,7 +932,7 @@ export class Renderer {
       else if (!flat) up = liftUnit(ctx, a.x, a.y, r, r * (H_ ? 0.5 : 0.42), wallA);
       else if (!VIEW.sh) { ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(a.x + r * 0.45, a.y + r * 0.35, r * 0.95, r * 0.7, 0, 0, TAU); ctx.fill(); }     // (0.59) its shadow
       if (!fine && u3 && a.mech && a.mech.hp > 0 && VIEW.m3.has('veh_mech')) { const mr = trueR('mech', r3 * 1.9), mv = (a.mv || 0) > 0.5; u3.push({ k: 'mech', x: a.x, y: a.y, r: mr, face: easeFace(a, a.aimUntil > t ? a.aimA : a.face), flash: t - (a.hurtAt ?? -9) < 0.1, walk: mv ? (a.gait || 0) / (mr * 1.2) * TAU : null, atk: !mv && t - (a.shotAt ?? -9) < 0.07 }); }     /* (0.72) the walker's stride is its own: a foot stays where it is put down (a cycle carries it 1.2 of its size); its guns run back as they fire */     // (GC 0.41) in a mech suit: the suit is what is seen
-      else if (!fine) { if (u3) u3.push(allyFig(m, a, t, VIEW.ts ? r3 : r3 * (H_ ? 1.25 : 1.1), tm ? tm.color : null, far3 !== '')); else drawAllyBody(ctx, a, r, pal.ally, tm ? tm.color : null, on, now, px, t); }
+      else if (!fine) { if (u3) u3.push(allyFig(m, a, t, VIEW.ts ? r3 : r3 * (H_ ? 1.25 : 1.1), null, far3 !== ''));     /* (piece 2: the model wears the livery, never a side colour) */ else drawAllyBody(ctx, a, r, pal.ally, tm ? tm.color : null, on, now, px, t); }
       if (t - (a.markAt ?? -9) < 2.2 && a.markX != null) {     // (0.72) marking a strike too big to throw: his laser on the ground, flickering, held while the ship lines up (callSec)
         const fk = 0.6 + 0.4 * Math.sin(now * 40 + a.id);
         if (this._t3) this._t3.push({ x: a.x, y: a.y, x2: a.markX, y2: a.markY, w: Math.max(px(1.8), 0.07) * (0.8 + 0.3 * fk), col: '#ff3a2a', up: VIEW.ts ? 1.35 : 3.4, up2: 0.15 });
@@ -956,9 +957,9 @@ export class Renderer {
     for (const p of m.pods) {
       const left = Math.max(0, p.landAt - t);
       const total = p.start ? C.vanguards.initialDropSec : p.type === 'H' ? C.vanguards.dropDelaySec : C.infantry.dropDelaySec;
-      const f = Math.min(1, left / total), col = p.type === 'H' ? '#ffe600' : pal.ally;
+      const f = Math.min(1, left / total), col = pal.ally;
       if (u3) {     // in 3D it comes down under a parachute; only its countdown is written
-        const tm = p.type === 'H' ? m.teams[p.team] : null; D3.push({ x: p.x, y: p.y, f, tint: tm ? tm.color : null, big: p.type !== 'H' });
+        const tm = p.type === 'H' ? m.teams[p.team] : null; D3.push({ x: p.x, y: p.y, f, tint: null, big: p.type !== 'H' });
         labels.push({ x: p.x, y: p.y, dy: 42, text: `${p.type === 'H' ? (tm ? m.slotTag(tm) : tr('lab.vanguard')) : `Infantry x${p.n}`} ${Math.ceil(left)}S`, col: tm ? tm.color : col, pri: 1 });
         continue;
       }
@@ -1137,10 +1138,10 @@ export class Renderer {
       // (0.53.6) before the Vanguards are down: the ring round the landing zone a drop can go in (nobody on the ground yet)
       if (m.earlyDrop()) {
         if (!ok && !m.alive.length) why = tr('deny.nearlz');
-        ctx.save(); ctx.strokeStyle = 'rgba(95,168,255,0.5)'; ctx.lineWidth = px(1.5); ctx.setLineDash([px(8), px(7)]);
+        ctx.save(); ctx.strokeStyle = `rgba(${OWN.rgb},0.5)`; ctx.lineWidth = px(1.5); ctx.setLineDash([px(8), px(7)]);
         ctx.beginPath(); ctx.arc(m.lz.x, m.lz.y, C.infantry.startR, 0, TAU); ctx.stroke(); ctx.restore();
       }
-      const col = ok ? '95,168,255' : '255,74,74';
+      const col = ok ? OWN.rgb : '255,74,74';
       ctx.strokeStyle = `rgba(${col},${0.6 + 0.35 * pulse})`; ctx.fillStyle = `rgba(${col},0.10)`; ctx.lineWidth = px(2); ctx.setLineDash([px(6), px(5)]); ctx.lineDashOffset = -now * px(10);
       ctx.beginPath(); ctx.arc(ax, ay, 14, 0, TAU); ctx.fill(); ctx.stroke(); ctx.setLineDash([]); ctx.lineDashOffset = 0;
       for (let i = 0; i < n; i++) { const a = (i / Math.max(1, n)) * TAU - Math.PI / 2; ctx.fillStyle = `rgba(${col},0.85)`; ctx.beginPath(); ctx.arc(ax + Math.cos(a) * 7, ay + Math.sin(a) * 7, Math.max(px(2.4), 1.4), 0, TAU); ctx.fill(); }
@@ -1159,7 +1160,7 @@ export class Renderer {
     plan.forEach((it, n) => {
       if (it.x === undefined || it.y === undefined) return;
       const x = it.x, y = it.y, k = it.kind, fire = k.startsWith('fire:'), bk = k.startsWith('build:') ? k.slice(6) : null;
-      const col = fire ? '255,210,74' : bk ? '61,224,255' : k === 'infantry' ? '95,168,255' : '157,255,184';
+      const col = fire ? '255,210,74' : bk ? '61,224,255' : k === 'infantry' ? OWN.rgb : '157,255,184';
       if (bk && bk !== 'bridge') {
         const f = Number.isFinite(it.face) ? it.face : Math.atan2(y - m.hy, x - m.hx);
         ctx.save(); ctx.globalAlpha = 0.4; postArt(ctx, { what: bk, x, y, face: f, face0: f, hurtAt: -99, r: 3.5, lvl: 1, cap: it.size || 3, ends: bk === 'wire' ? wireEnds(x, y, f) : undefined }, now, px, m.t);
@@ -1341,7 +1342,7 @@ export class Renderer {
       for (let k = 0; k < 5 && hit(r); k++) { off += 16 * d; r = { l: r.l, r: r.r, t: r.t + 16 * d, b: r.b + 16 * d }; }   // a crowded squad: stack the tags downward
       placed.push(r);
       ctx.fillStyle = 'rgba(0,0,0,0.62)'; ctx.fillRect(r.l, r.t, w, r.b - r.t);
-      ctx.fillStyle = tm ? tm.color : '#ffe600'; ctx.fillText(text, x, ty + off);
+      ctx.fillStyle = tm ? tm.color : OWN.col; ctx.fillText(text, x, ty + off);
     }
     if (scale / d >= 1.35 && !document.body.classList.contains('touch')) {   // phones: squad labels stand in for the individual Infantry name tags
       ctx.font = mono(8.5);
@@ -1383,7 +1384,7 @@ export class Renderer {
         for (let k = 0; k < 6 && hit(r); k++) { const dy = bh + 3 * d; r = { l: r.l, r: r.r, t: r.t - dy, b: r.b - dy }; }
         placed.push(r);
         const fade = Math.max(0, Math.min(1, (a.say.until - t) / 0.45, (t - (a.say.until - (H_ ? C.chatter.vgSec : C.chatter.infantrySec)) + 0.15) / 0.15));
-        const tm = H_ ? m.teams[a.team] : null, edge = H_ ? (tm ? tm.color : '#ffe600') : 'rgba(100,185,255,0.8)';
+        const tm = H_ ? m.teams[a.team] : null, edge = H_ ? (tm ? tm.color : OWN.col) : `rgba(${OWN.rgb},0.8)`;
         ctx.globalAlpha = fade * (H_ ? 1 : 0.88);
         ctx.fillStyle = 'rgba(2,12,6,0.82)'; ctx.strokeStyle = edge; ctx.lineWidth = Math.max(1, (H_ ? 1.4 : 1) * d);
         const rr = 5 * d;
@@ -1989,11 +1990,11 @@ export class Renderer {
       const g = hg.find((q) => Math.hypot(q.x - a.x, q.y - a.y) < 40);
       if (g) { g.tags.push(m.tag(a)); g.cols.push(col); } else hg.push({ x: a.x, y: a.y, tags: [m.tag(a)], cols: [col] });
     }
-    for (const g of hg) items.push({ x: g.x, y: g.y, col: g.cols[0], cols: g.cols, label: g.tags.join(' '), team: true });
+    for (const g of hg) items.push({ x: g.x, y: g.y, col: g.cols[0], label: g.tags.join(' '), team: true, shape: 'shield' });
     const sq = new Map();
     for (const a of m.infantryAlive) { const q = sq.get(a.sq) || { x: 0, y: 0, n: 0 }; q.x += a.x; q.y += a.y; q.n++; sq.set(a.sq, q); }
     const many = sq.size > 1 || m.infantry.sel >= 0;
-    for (const [i, q] of sq) items.push({ x: q.x / q.n, y: q.y / q.n, col: many ? squadColor(i) : this.allyColor(), label: many ? `S${i + 1}` : 'Infantry', team: true });
+    for (const [i, q] of sq) items.push({ x: q.x / q.n, y: q.y / q.n, col: many ? squadColor(i) : this.allyColor(), label: many ? `S${i + 1}` : 'Infantry', team: true, shape: 'shield' });
     const ao = m.objectives.find((o) => !o.done), task = m.plan && m.plan.task;
     if (task && task.kind !== 'main') items.push({ x: task.x, y: task.y, col: task.kind === 'base' ? '#c8d2cc' : '#7fd8ff', label: tr(TASK_LABEL[task.kind] || 'lab.base') });
     if (m.phase === 'objective' && ao) {
@@ -2002,9 +2003,10 @@ export class Renderer {
     }
     if (m.extraction.revealed && m.phase === 'extract') items.push({ x: m.extraction.x, y: m.extraction.y, col: '#ffe600', obj: true, label: tr('lab.extract') });   // (an arrow only once it is live)
     for (const p of m.pods) if (p.type === 'H' && !p.start) items.push({ x: p.x, y: p.y, col: '#ffe600', label: tr('lab.drop') });
-    for (const b of m.breaches) if (!b.dead && !b.kind) items.push({ x: b.x, y: b.y, col: this.enemyColor(m), label: tr('lab.breach') });
-    for (const b of m.breaches) if (!b.dead && b.kind === 'hole') items.push({ x: b.x, y: b.y, col: this.enemyColor(m), label: tr('lab.bugHole') });
-    for (const dr of m.drops || []) if (dr.state === 'hover' || dr.state === 'in') items.push({ x: dr.tx ?? dr.x, y: dr.ty ?? dr.y, col: this.enemyColor(m), label: tr(dr.mom ? 'lab.mother' : dr.kind === 'ship' ? 'n.dropship' : 'n.warpship') });
+    const esh = m.faction.shape || 'blob';
+    for (const b of m.breaches) if (!b.dead && !b.kind) items.push({ x: b.x, y: b.y, col: this.enemyColor(m), label: tr('lab.breach'), shape: esh });
+    for (const b of m.breaches) if (!b.dead && b.kind === 'hole') items.push({ x: b.x, y: b.y, col: this.enemyColor(m), label: tr('lab.bugHole'), shape: esh });
+    for (const dr of m.drops || []) if (dr.state === 'hover' || dr.state === 'in') items.push({ x: dr.tx ?? dr.x, y: dr.ty ?? dr.y, col: this.enemyColor(m), label: tr(dr.mom ? 'lab.mother' : dr.kind === 'ship' ? 'n.dropship' : 'n.warpship'), shape: esh });
     if (m.boss && !m.boss.dead) items.push({ x: m.boss.x, y: m.boss.y, col: '#ff6a4a', label: m.boss.name, far: true });
     const SU = m.supply;
     if (SU && SU.state === 'inbound' && SU.drop) items.push({ x: SU.drop.x, y: SU.drop.y, col: '#9dffb8', obj: true, label: tr('lab.supply') });
@@ -2039,12 +2041,11 @@ export class Renderer {
       ctx.save(); ctx.translate(ax, ay); ctx.rotate(ang);
       ctx.fillStyle = it.col; ctx.globalAlpha = 0.9;
       const z = it.team ? 1.35 : 1;   // teams get a bigger arrow with a dark edge, so they read over any ground
-      ctx.beginPath(); ctx.moveTo(10 * d * z, 0); ctx.lineTo(-6 * d * z, -7 * d * z); ctx.lineTo(-6 * d * z, 7 * d * z); ctx.closePath(); ctx.fill();
-      if (it.team) { ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.lineWidth = 1.5 * d; ctx.stroke(); }
+      if (it.shape) { ctx.beginPath(); ctx.moveTo(13 * d, 0); ctx.lineTo(6 * d, -5 * d); ctx.lineTo(6 * d, 5 * d); ctx.closePath(); ctx.fill(); }     // (piece 2, call 7) a side's own: a small tip, and its shape under it
+      else { ctx.beginPath(); ctx.moveTo(10 * d * z, 0); ctx.lineTo(-6 * d * z, -7 * d * z); ctx.lineTo(-6 * d * z, 7 * d * z); ctx.closePath(); ctx.fill(); }
+      if (it.team && !it.shape) { ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.lineWidth = 1.5 * d; ctx.stroke(); }
       ctx.restore();
-      if (it.cols && it.cols.length > 1) {          // one dot per Vanguard sharing the arrow
-        it.cols.forEach((c, i) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(ax - Math.cos(ang) * 14 * d + (i - (it.cols.length - 1) / 2) * 6 * d * Math.sin(ang), ay - Math.sin(ang) * 14 * d - (i - (it.cols.length - 1) / 2) * 6 * d * Math.cos(ang), 2.4 * d, 0, TAU); ctx.fill(); });
-      }
+      if (it.shape) { ctx.globalAlpha = 0.95; sideMark(ctx, it.shape, ax, ay, 6 * d, it.col, 'rgba(0,0,0,0.8)', 1.5 * d); }
       const dist = Math.round(Math.hypot(it.x - ui.cam.x, it.y - ui.cam.y));
       const text = document.body.classList.contains('touch') && !it.obj && !it.far ? it.label : `${it.label} ${dist}M`;   // phones: a distance only for the objective
       if (it.team) { ctx.font = `bold ${Math.round(11 * d)}px ui-monospace, Menlo, Consolas, monospace`; ctx.lineWidth = 3 * d; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; }
@@ -2141,9 +2142,9 @@ export class Renderer {
     const blink = (now % 1) < 0.18;
     for (let i = 0; i < 7; i++) {
       const x = cx - 40 + i * 14 + Math.sin(now * 0.4 + i) * 6, y = cy + 20 + Math.cos(now * 0.3 + i * 2) * 14;
-      ctx.fillStyle = '#3da9ff'; ctx.globalAlpha = blink ? 1 : 0.45;
+      ctx.fillStyle = OWN.col; ctx.globalAlpha = blink ? 1 : 0.45;
       ctx.beginPath(); ctx.arc(x, y, i < 2 ? 4.5 : 3, 0, TAU); ctx.fill();
-      if (blink) { ctx.strokeStyle = '#3da9ff'; ctx.lineWidth = 1.2 / scale; ctx.beginPath(); ctx.arc(x, y, 9, 0, TAU); ctx.stroke(); }
+      if (blink) { ctx.strokeStyle = OWN.col; ctx.lineWidth = 1.2 / scale; ctx.beginPath(); ctx.arc(x, y, 9, 0, TAU); ctx.stroke(); }
     }
     ctx.globalAlpha = 1;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -2344,10 +2345,10 @@ export class Renderer {
       else if (q.kind === 'jammer') { if (!q.done) { c.strokeStyle = '#ff6a4a'; c.lineWidth = 1.5; c.setLineDash([3, 3]); c.beginPath(); c.arc(x, y, q.R * k, 0, TAU); c.stroke(); c.setLineDash([]); c.fillStyle = '#ff6a4a'; c.beginPath(); c.moveTo(x, y - 5); c.lineTo(x + 4.5, y + 4); c.lineTo(x - 4.5, y + 4); c.closePath(); c.fill(); } }
       else if (!q.done) { c.strokeStyle = q.state === 'siege' ? '#ff8a6a' : '#9dd0ff'; c.lineWidth = 2; c.beginPath(); c.arc(x, y, 5, 0, TAU); c.stroke(); c.beginPath(); c.arc(x, y, 1.6, 0, TAU); c.stroke(); }
     }
-    for (const g of m.posts || []) { if (g.dead) continue; c.fillStyle = g.what === 'arty' ? '#6fc0ff' : '#3da9ff'; const s = g.what === 'arty' ? 3 : 2; c.fillRect(g.x * k - s, g.y * k - s, s * 2, s * 2); }     // what Infantry built
+    for (const g of m.posts || []) { if (g.dead) continue; c.fillStyle = OWN.col; const s = g.what === 'arty' ? 3 : 2; c.fillRect(g.x * k - s, g.y * k - s, s * 2, s * 2); }     // what Infantry built
     for (const bc of m.beacons || []) {
       const lit = bc.relit || t < C.beacons.darkSec;
-      c.strokeStyle = lit ? '#3da9ff' : 'rgba(140,150,150,0.5)'; c.lineWidth = 1.5;
+      c.strokeStyle = lit ? OWN.col : 'rgba(140,150,150,0.5)'; c.lineWidth = 1.5;
       c.beginPath(); c.moveTo(bc.x * k, bc.y * k - 5); c.lineTo(bc.x * k, bc.y * k + 4); c.moveTo(bc.x * k - 3.5, bc.y * k + 4); c.lineTo(bc.x * k + 3.5, bc.y * k + 4); c.stroke();
     }
     // The radar's last sweep (faint), enemies in view, enemies that gave themselves away, and a super heavy wherever it is
@@ -2359,8 +2360,10 @@ export class Renderer {
       c.globalAlpha = 1;
       if (t - RD.at < 1.2 && m.vgAlive.length) { c.strokeStyle = `rgba(157,255,184,${0.6 * (1 - (t - RD.at) / 1.2)})`; c.lineWidth = 1.5; c.beginPath(); c.arc(m.hx * k, m.hy * k, (40 + (t - RD.at) * 500) * k, 0, TAU); c.stroke(); }
     }
-    c.fillStyle = ec;
-    for (const e of m.enemies) if (!e.dead && (e.vis > 0 || e.revealUntil > t)) c.fillRect(e.x * k - 1, e.y * k - 1, 2, 2);
+    // (piece 2, call 7) each side by its shape as well as its colour: the enemy in theirs (the Molt a blob, the Foundry a block,
+    // the Talon a blade), ours a shield
+    const esh = m.faction.shape || 'blob', er = big ? 1.9 : 1.6;
+    for (const e of m.enemies) if (!e.dead && (e.vis > 0 || e.revealUntil > t)) { const hv = e.kind === 'H' || e.boss; sideMark(c, esh, e.x * k, e.y * k, hv ? er * 1.5 : er, ec, 'rgba(0,0,0,0.7)', 0.8); }
     const B = m.boss && !m.boss.dead ? m.boss : null;
     if (B) {
       const bx = B.x * k, by = B.y * k, s = big ? 9 : 6;
@@ -2371,17 +2374,16 @@ export class Renderer {
       if (big) { c.fillStyle = '#ff8a6a'; c.font = 'bold 13px ui-monospace, Menlo, Consolas, monospace'; c.textAlign = 'center'; c.fillText(B.name, bx, by - s - 9); }
     }
     // Vanguard pods, Infantry squads with their orders, and dropships
-    for (const p of m.pods) { c.strokeStyle = p.type === 'H' ? '#ffe600' : ac; c.lineWidth = 1.5; c.beginPath(); c.arc(p.x * k, p.y * k, 4, 0, TAU); c.stroke(); }
+    for (const p of m.pods) { c.strokeStyle = ac; c.lineWidth = 1.5; c.beginPath(); c.arc(p.x * k, p.y * k, 4, 0, TAU); c.stroke(); }
     drawMiniInfantry(c, m, k, ac);
     // Vanguards, with each one's ping in its group color
     c.fillStyle = ac;
     // (big and outlined so they stand out on the minimap; the tactical map adds each one's letter)
     for (const a of m.vgAlive) {
-      const tm = m.teams[a.team], col = tm ? tm.color : '#ffe600', x = a.x * k, y = a.y * k, r = big ? 5 : 6;
+      const tm = m.teams[a.team], col = tm ? tm.color : ac, x = a.x * k, y = a.y * k, r = big ? 5 : 6;
       if (a.ping) { c.strokeStyle = col; c.lineWidth = 1.5; c.beginPath(); c.arc(a.ping.x * k, a.ping.y * k, 3.5, 0, TAU); c.stroke(); }
-      c.fillStyle = 'rgba(0,0,0,0.85)'; c.beginPath(); c.arc(x, y, r + 2.6, 0, TAU); c.fill();
-      c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
-      c.fillStyle = '#ffffff'; c.beginPath(); c.arc(x, y, r * 0.4, 0, TAU); c.fill();
+      sideMark(c, 'shield', x, y, r + 1.2, col, 'rgba(0,0,0,0.9)', 2.4);     // (piece 2: ours, a shield)
+      c.fillStyle = '#ffffff'; c.beginPath(); c.arc(x, y - r * 0.15, r * 0.32, 0, TAU); c.fill();
       if (big && tm) { c.font = 'bold 11px ui-monospace, Menlo, Consolas, monospace'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,0.85)'; c.strokeText(tm.letter, x, y - r - 5); c.fillStyle = col; c.fillText(tm.letter, x, y - r - 5); c.textAlign = 'left'; }
     }
   }

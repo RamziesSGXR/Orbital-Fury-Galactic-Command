@@ -1,14 +1,16 @@
 import { CONFIG as C } from '../config.js';
 import { t } from '../i18n.js';
+import { SIDE } from '../../core/sides.js';
 
-// Faction traits. Blue is reserved for allies. Bugs are orange, bots red, lizards purple.
+// Faction traits. The colours are the sides' own, the same in every game (js/core/sides.js; calls 6 and 7): the Molt
+// amber-orange, the Foundry red, the Talon violet; ours is the livery's glow (data/side.js). They mark, never paint.
 // sight = how far they notice allies (always shorter than ally sight). Attack ranges and damage live in
 // CONFIG.combat.atk, per faction and per size.
 // Names (name, full, baseName, heavy) come from the language tables: fac.<id>, fac.<id>.full, fac.<id>.base, kind.<id>.H.
 export const FACTIONS = {
-  bugs:   { id: 'bugs',   color: '#FF7A1A', speed: 1.4, sight: 55, spread: 15 },
-  bots:   { id: 'bots',   color: '#FF3B3B', speed: 0.8, sight: 75, spread: 4 },
-  lizards: { id: 'lizards', color: '#B05CFF', speed: 1.0, sight: 65, spread: 8 },
+  bugs:   { id: 'bugs',   color: SIDE.molt.col, shape: SIDE.molt.shape, speed: 1.4, sight: 55, spread: 15 },
+  bots:   { id: 'bots',   color: SIDE.foundry.col, shape: SIDE.foundry.shape, speed: 0.8, sight: 75, spread: 4 },
+  lizards: { id: 'lizards', color: SIDE.talon.col, shape: SIDE.talon.shape, speed: 1.0, sight: 65, spread: 8 },
 };
 for (const f of Object.values(FACTIONS)) {
   Object.defineProperties(f, {

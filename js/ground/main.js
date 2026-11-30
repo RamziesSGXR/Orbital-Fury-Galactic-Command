@@ -26,6 +26,8 @@ import { acceptSupply, declineSupply, fillSupply, launchSupply, supplyFilling } 
 import { hbFilling, tapDemoCharge } from './sim/ops.js';
 import { note } from '../core/career.js';
 import { squad, upgrade } from '../core/roster.js';
+import { setOwn, FOE_SIDE } from './data/side.js';
+import { shapeSvg } from '../core/sides.js';
 const handsBusy = (m) => !!m && (supplyFilling(m) || hbFilling(m));     // the supply loader or the Demolition Charge is open
 import { t, setLang, getLang, applyDom, startLang } from './i18n.js';
 import { clampLevel, LEVELS, levelName, levelAt, TOP } from './difficulty.js';
@@ -111,7 +113,7 @@ function lookStart(src) {
   // The pixel look stays a test: only when the game is opened with it (F6 turns it off and on there).
   if (!src.flat) { cam.pixel = src.pixel === true ? 300 : src.pixel || 0; VIEW.ts = src.scale === 0 ? 0 : 1; if (VIEW.ts) { C.world.viewWidth = 170; C.world.zoomMin = 40; }
     window.addEventListener('keydown', (e) => { if (e.repeat) return; if (e.code === 'F6' && src.pixel) { e.preventDefault(); cam.pixel = cam.pixel ? 0 : (src.pixel === true ? 300 : src.pixel); } }, true); }
-  cam.livery = src.livery || null; cam.orbit = src.orbit ?? 1; cam.g3d = src.flat ? false : true;     // the land in 3D under the circling view     // the circling view: slow, as from high up; a full turn takes about twenty-six minutes of mission time
+  cam.livery = src.livery || null; setOwn(src.livery && src.livery.livery && src.livery.livery.glow); cam.orbit = src.orbit ?? 1; cam.g3d = src.flat ? false : true;     // the land in 3D under the circling view     // the circling view: slow, as from high up; a full turn takes about twenty-six minutes of mission time
 }
 function gcStart() {
   lookStart(GCX);
@@ -1725,6 +1727,7 @@ function openMap() {
   mapFrom = soft ? 'soft' : paused ? 'pause' : 'play';
   paused = true; firePending = false; setPlacing(null); setDrawing(false); mission.setFiring(false);
   UI.overlay('s-pause', false); UI.overlay('s-map', true);
+  { const k = document.querySelectorAll('.map-key .k-sh'); if (k.length > 1) { k[0].innerHTML = shapeSvg('fed'); k[1].innerHTML = shapeSvg(FOE_SIDE[mission.faction.id]); } $('s-map').style.setProperty('--foe', mission.faction.color); }     // (piece 2) the key in the sides' shapes and colours
   renderer.drawBigMap($('bigmap'), mission, cam);
   audio.click();
 }
