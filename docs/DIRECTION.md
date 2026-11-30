@@ -38,6 +38,8 @@ vigorous round of bug fixing" first; then:
   sci-fi realism.
 How it maps here:
 - **The galaxy map is the war room**: fronts, fleets, the three products, the rounds. Fleet battles are settled there.
+  (Players, 29 November 2026: a new map in real time, credits only, no rounds; fleet battles are **the space battle, a
+  fourth game**, or resolved. See docs/CAMPAIGN.md.)
 - **Orbit is the station's**: a station over a system is that system's defence in space and its shipyard.
 - **The ground, attacking, is the ground fight**: the landing on a system you are taking, covered by the fleet's guns.
 - **The ground, defending, is FOB Commander**: when the enemy lands where you have a base, the fight is at the base, as a
@@ -203,8 +205,23 @@ is to have all 3 mini-games be a part of one cohesive whole", so the games are j
    through the menu and each of the four games found; test/menu_saves.py. Left for later rounds: the Offices' troop and
    transport figures, turrets in a wave ignoring ammo and power, the utilities cache, a freighter that cannot unload
    holding its berth, the station's dilemmas out of sight on a phone, the base's garrison on a fortress assault.)**
+   **(0.98.3: the second round: those left over, and what playing every game from the menu and back, the campaign through
+   its rounds and every screen on a phone found. After it, no more bug rounds on the old war room, which is being
+   replaced; the games that stay keep being fixed.)**
 
-**Then: the pivot, designed first and agreed before it is built** (the pivot above; each item one version or more):
+**Players, 29 November 2026** (Ramzies): they don't want to play the full campaign, "it's not very fun"; told the Empire at
+War idea, "they seem to really like that idea, but the current vision isn't what they want". What puts them off: too slow,
+turn by turn; unclear what to do; battles that aren't fights; too much satire machinery. So the pivot comes next, as a
+new campaign built beside the old one, and fleet battles become **a playable space battle, a fourth game** (Ramzies). The
+design is **docs/CAMPAIGN.md**, to be agreed before it is built; its build order replaces items 3 to 8 below, which it
+takes in (publicity goes with the old campaign, rather than being stripped out of it first).
+**Where it is played** (Ramzies, 29 November 2026): PCs and laptops, with mouse and keyboard, touch screens (laptops,
+the Surface) and maybe a controller later; not phones. Nothing new is laid out for a phone, and phone-only layout work
+stops; touch stays. The bug hunts stopped too, as the scope changed with the new plan: a new game (the space battle) and a
+campaign made more our own.
+
+**Then: the pivot, designed first and agreed before it is built** (the pivot above; each item one version or more; now
+in the order of docs/CAMPAIGN.md):
 3. **Publicity out**: ratings, the loss by ratings, sponsors, stunts, footage, viewers, the network, galas and parades;
    the satire kept in the writing. (First, because the rest is simpler without it.)
 4. **The galaxy map as Empire at War's**: real time with pause; lanes; worlds with build slots and a station's level;
