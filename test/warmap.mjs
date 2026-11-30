@@ -1,0 +1,159 @@
+// The war map's rules, headless (docs/CAMPAIGN.md step 2; js/warmap/sim.js): `node test/warmap.mjs`. One JSON line a
+// check, then 'no faults found' or the FAULTS. A fault is anything thrown, a number that is not a number, a map that does
+// not read (lanes crossing, worlds cut off, capitals too close), a fleet in two places or none, credits below nothing, a
+// war that does not end, a Foundry that does not move or does not attack, a save that does not go on the same, a pull
+// back that does not pull back, or a step too slow.
+import { War } from '../js/warmap/sim.js';
+import { makeMap, hops } from '../js/warmap/map.js';
+import { botThink } from '../js/warmap/bot.js';
+import { TROOPS, CAP } from '../js/warmap/config.js';
+import { SHIPS } from '../js/space/config.js';
+
+const bad = [];
+const say = (o) => console.log(JSON.stringify(o));
+const fault = (m) => { if (bad.length < 40) bad.push(m); };
+
+// ---------------------------------------------------------------- the map
+function crosses(p, q, r, s) { const o = (a, b, c) => Math.sign((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)); return o(p, q, r) * o(p, q, s) < 0 && o(r, s, p) * o(r, s, q) < 0; }
+{
+  let minHop = 99, maxDeg = 0, lanes = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const m = makeMap(seed), W = m.worlds;
+    if (W.length !== 12) fault(`map ${seed}: ${W.length} worlds`);
+    if (new Set(W.map((w) => w.name)).size !== W.length) fault(`map ${seed}: two worlds share a name`);
+    const d = hops(W, m.lanes, W.find((w) => w.capital === 'fed').id);
+    if (W.some((w) => d[w.id] === Infinity)) fault(`map ${seed}: a world is cut off`);
+    minHop = Math.min(minHop, d[W.find((w) => w.capital === 'foundry').id]);
+    for (const [a, b, days] of m.lanes) if (!(days >= 1 && days <= 3)) fault(`map ${seed}: lane ${a}-${b} takes ${days} days`);
+    for (let i = 0; i < m.lanes.length; i++) for (let j = i + 1; j < m.lanes.length; j++) { const [a, b] = m.lanes[i], [c, e] = m.lanes[j]; if (a !== c && a !== e && b !== c && b !== e && crosses(W[a], W[b], W[c], W[e])) fault(`map ${seed}: lanes ${a}-${b} and ${c}-${e} cross`); }
+    const deg = W.map((w) => m.lanes.filter(([a, b]) => a === w.id || b === w.id).length); maxDeg = Math.max(maxDeg, ...deg); lanes += m.lanes.length;
+    if (W.filter((w) => w.owner === 'fed').length !== 3 || W.filter((w) => w.owner === 'foundry').length !== 3) fault(`map ${seed}: not three worlds a side`);
+    if (W.filter((w) => w.bonus).length !== 3) fault(`map ${seed}: ${W.filter((w) => w.bonus).length} bonuses`);
+  }
+  if (minHop < 3) fault(`a map has the capitals ${minHop} hops apart`);
+  say({ check: 'maps', seeds: 40, capitalsAtLeast: minHop, maxLanesAWorld: maxDeg, lanesAMap: +(lanes / 40).toFixed(1) });
+}
+
+// ---------------------------------------------------------------- the state stays sound
+function sound(g, where) {
+  let n = 0; const f1 = (m) => { if (n++ < 3) fault(`${where}: ${m}`); };
+  const walk = (o, p) => { if (typeof o === 'number') { if (!Number.isFinite(o)) f1(`${p} is ${o}`); return; } if (!o || typeof o !== 'object') return; if (Array.isArray(o)) o.forEach((v, i) => walk(v, p + '[' + i + ']')); else for (const k in o) walk(o[k], p + '.' + k); };
+  walk(g.save(), 'g');
+  for (const s of ['fed', 'foundry']) if (g.credits[s] < -1e-6) f1(`${s} credits ${g.credits[s]}`);
+  for (const f of g.fleets) {
+    if (!f.ships.length) f1(`fleet ${f.id} is empty`);
+    if ((f.at == null) === (f.lane == null)) f1(`fleet ${f.id} is ${f.at == null ? 'nowhere' : 'in two places'}`);
+    if (f.lane && g.laneDays(f.lane.from, f.lane.to) == null) f1(`fleet ${f.id} on a lane that is not there`);
+    for (const s of f.ships) { if (!(s.hull > 0 && s.hull <= 1)) f1(`a ship with hull ${s.hull}`); if (s.troops < -1e-9 || s.troops > (TROOPS.carry[s.key] || 0) + 1e-9) f1(`a ${s.key} with ${s.troops} troops`); if (SHIPS[s.key].faction !== f.side) f1(`a ${s.key} in a ${f.side} fleet`); }
+  }
+  for (const b of g.battles) { if (!g.W(b.world)) f1('a battle at no world'); else if (b.kind === 'space' && (!g.shipsAt('fed', b.world).length || !g.shipsAt('foundry', b.world).length)) f1(`a battle at ${g.W(b.world).name} with a side that has no ships`); }
+}
+
+// ---------------------------------------------------------------- a war played to the end: our side by the bot, every battle resolved
+function play(seed, level, o = {}) {
+  const g = new War({ seed, level }); let battles = 0, space = 0, landings = 0, moved = null, ourLanding = 0;
+  const f0 = new Map(g.fleets.filter((f) => f.side === 'foundry').map((f) => [f.id, f.at]));
+  for (let q = 0; q < (o.days || 900) * 4 && !g.over; q++) {
+    g.step(0.25);
+    if (g.waiting() && q % 3 === 0) { botThink(g, 'fed', o); sound(g, `war ${seed} ${level} day ${g.day.toFixed(1)}, a battle waiting`); }     // orders given while it waits change nothing in it
+    while (g.waiting() && !g.over) { const b = g.waiting(); battles++; if (b.kind === 'space') space++; else { landings++; if (b.attacker === 'fed') ourLanding++; } g.resolveBattle(b.id); }
+    if (moved == null && g.fleets.some((f) => f.side === 'foundry' && (f.at == null || f.at !== f0.get(f.id)))) moved = +g.day.toFixed(2);
+    if (q % 2 === 0) botThink(g, 'fed', o);
+    if (q % 8 === 0) sound(g, `war ${seed} ${level} day ${g.day.toFixed(1)}`);
+  }
+  return { g, battles, space, landings, ourLanding, moved };
+}
+const T0 = Date.now(), tally = { fed: 0, foundry: 0, none: 0 }, days = [];
+for (const level of ['easy', 'normal', 'hard']) for (const seed of [3, 11, 27, 40]) {
+  let r; try { r = play(seed, level); } catch (e) { fault(`war ${seed} ${level} threw: ${e.stack}`); continue; }
+  const g = r.g, w = g.over ? g.over.winner : 'none'; tally[w]++; if (g.over) days.push(g.day);
+  if (r.moved == null || r.moved > 10) fault(`war ${seed} ${level}: the Foundry did not move in its first ten days (${r.moved})`);
+  say({ check: 'war', seed, level, winner: w, day: Math.round(g.day), battles: r.battles, space: r.space, landings: r.landings, ours: r.ourLanding, foundryMoved: r.moved, worlds: { fed: g.holds('fed').length, foundry: g.holds('foundry').length } });
+}
+if (tally.none > 4) fault(`${tally.none} of 12 wars did not end in 900 days`);
+if (!tally.fed) fault('the bot never won a war, even on easy');
+if (!tally.foundry) fault('the Foundry never won a war, even on hard');
+say({ check: 'wars', ...tally, medianDay: days.length ? Math.round(days.sort((a, b) => a - b)[days.length >> 1]) : null, ms: Date.now() - T0 });
+
+// ---------------------------------------------------------------- the Foundry attacks a player who sits still
+{
+  let won = 0; const at = [];
+  for (const seed of [5, 9, 21]) { const r = play(seed, 'normal', { passive: true, days: 500 }); if (r.g.over && r.g.over.winner === 'foundry') { won++; at.push(Math.round(r.g.day)); } else fault(`passive ${seed}: the Foundry did not take our capital in 500 days (it holds ${r.g.holds('foundry').length} worlds)`); }
+  say({ check: 'passive', foundryWon: won, of: 3, days: at });
+}
+
+// ---------------------------------------------------------------- a save goes on exactly the same
+{
+  const r = play(17, 'normal', { days: 40 }), g = r.g, h = War.load(JSON.stringify(g.save()));
+  const run = (x) => { for (let q = 0; q < 200 && !x.over; q++) { x.step(0.25); while (x.waiting() && !x.over) x.resolveBattle(x.waiting().id); if (q % 2 === 0) botThink(x, 'fed'); } };
+  run(g); run(h);
+  const a = JSON.stringify(g.save()), b = JSON.stringify(h.save());
+  if (a !== b) fault(`a loaded save went its own way (day ${g.day.toFixed(2)} against ${h.day.toFixed(2)})`);
+  say({ check: 'save', day: +g.day.toFixed(2), same: a === b, bytes: a.length });
+}
+
+// ---------------------------------------------------------------- the battle panel's choices
+{
+  // run a war till our fleet meets theirs in orbit, then try each choice on a copy
+  let g = null;
+  for (const seed of [2, 4, 6, 8, 10, 12, 14]) {
+    const x = new War({ seed, level: 'hard' });
+    for (let q = 0; q < 2400 && !x.over; q++) { x.step(0.25); const b = x.waiting(); if (b && b.kind === 'space') { g = x; break; } while (x.waiting()) x.resolveBattle(x.waiting().id); if (q % 2 === 0) botThink(x, 'fed'); }
+    if (g) break;
+  }
+  if (!g) fault('no space battle came in seven wars');
+  else {
+    const b = g.waiting(), save = JSON.stringify(g.save()), od = g.odds(b);
+    if (!(od.win >= 0 && od.win <= 1)) fault(`odds ${od.win}`);
+    const cost = g.pullBackCost(b.id);
+    // pull back: every ship of ours there leaves on a lane, hurt
+    const p = War.load(save), pb = p.waiting(), before = p.shipsAt('fed', pb.world).map((s) => s.hull);
+    const fl = p.fleetsAt('fed', pb.world).map((f) => f.id);
+    p.pullBack(pb.id);
+    if (p.battles.length) fault('a battle still waits after pulling back');
+    if (p.fleetsAt('fed', pb.world).length) fault('a fleet of ours is still there after pulling back');
+    const after = fl.map((id) => p.F(id)).filter(Boolean);
+    if (after.some((f) => !f.lane)) fault('a fleet that pulled back is not on a lane');
+    if (after.some((f) => f.ships.some((s) => s.hull > Math.max(...before) - 0.1))) fault('a ship pulled back without a hit');
+    // resolve: the battle is gone and the loser has left
+    const r = War.load(save), rb = r.waiting(), res = r.resolveBattle(rb.id);
+    if (r.battles.length) fault('a battle still waits after resolving');
+    if (res.winner && r.shipsAt(res.winner === 'fed' ? 'foundry' : 'fed', rb.world).length) fault('the loser is still in orbit after the resolve');
+    p.step(5); r.step(5);
+    say({ check: 'battle panel', world: g.W(b.world).name, attacker: b.attacker, odds: +od.win.toFixed(2), lostIfResolved: +od.lostFed.toFixed(1), pullBackLoses: cost.lost.length, resolved: res.winner });
+  }
+}
+
+// ---------------------------------------------------------------- landings: more troops, better odds; a landing taken changes the world
+{
+  const g = new War({ seed: 31 }), w = g.worlds.find((x) => x.owner === 'foundry' && !x.capital);
+  for (const f of g.fleets.filter((x) => x.at === w.id && x.side === 'foundry')) g.drop(f);
+  const f = g.fleets.find((x) => x.side === 'fed'); f.at = w.id; f.lane = null; f.path = [];
+  const ps = [];
+  for (const n of [1, 2, 4, 8]) { f.ships = f.ships.filter((s) => s.key !== 'fed_transport'); for (let i = 0; i < n; i++) f.ships.push({ key: 'fed_transport', hull: 1, troops: 1 }); const b = g.land(w.id); ps.push(+g.landing(b).p.toFixed(2)); g.callOff(b.id); }
+  for (let i = 1; i < ps.length; i++) if (ps[i] < ps[i - 1]) fault(`landing odds fell with more troops: ${ps}`);
+  const b = g.land(w.id); g.applyLand(b.id, true);
+  if (w.owner !== 'fed') fault('a landing won did not take the world');
+  if (g.troopsOf(f.ships) > 0) fault('the troops are still aboard after landing');
+  say({ check: 'landing', odds: ps, taken: w.owner === 'fed' });
+}
+
+// ---------------------------------------------------------------- the fleet cap holds at the yard
+{
+  const g = new War({ seed: 8 }), cap = g.capitalOf('fed'); g.credits.fed = 1e6; cap.station = 5;
+  let n = 0; for (let i = 0; i < 60; i++) { for (const k of ['fed_cruiser', 'fed_frigate', 'fed_corvette']) if (g.queueShip(cap.id, k)) n++; for (const w of g.worlds) while (w.yard.length) g.shipDone(w, w.yard.shift()); }
+  if (g.used('fed') > g.cap('fed')) fault(`over the fleet cap: ${g.used('fed')} of ${g.cap('fed')}`);
+  say({ check: 'cap', built: n, used: g.used('fed'), cap: g.cap('fed'), cruiserPoints: CAP.cls.cruiser });
+}
+
+// ---------------------------------------------------------------- speed
+{
+  const g = new War({ seed: 12 }), t0 = performance.now(); let q = 0;
+  for (; q < 4 * 300 && !g.over; q++) { g.step(0.25); while (g.waiting()) g.resolveBattle(g.waiting().id); if (q % 2 === 0) botThink(g, 'fed'); }
+  const ms = performance.now() - t0, per = ms / Math.max(1, g.day);
+  if (per > 4) fault(`a day takes ${per.toFixed(2)} ms to run (with its battles resolved)`);
+  say({ check: 'speed', days: Math.round(g.day), msADay: +per.toFixed(3) });
+}
+
+if (bad.length) { console.log('FAULTS'); for (const b of bad) console.log(' - ' + b); process.exit(1); }
+console.log('no faults found');
