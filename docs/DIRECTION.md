@@ -215,6 +215,7 @@ turn by turn; unclear what to do; battles that aren't fights; too much satire ma
 new campaign built beside the old one, and fleet battles become **a playable space battle, a fourth game** (Ramzies). The
 design is **docs/CAMPAIGN.md**, to be agreed before it is built; its build order replaces items 3 to 8 below, which it
 takes in (publicity goes with the old campaign, rather than being stripped out of it first).
+**(0.99: step 1, the space battle alone, built: FLEET BATTLE on PLAY, the Federation against the Foundry, docs/SPACE.md.)**
 **Where it is played** (Ramzies, 29 November 2026): PCs and laptops, with mouse and keyboard, touch screens (laptops,
 the Surface) and maybe a controller later; not phones. Nothing new is laid out for a phone, and phone-only layout work
 stops; touch stays. The bug hunts stopped too, as the scope changed with the new plan: a new game (the space battle) and a

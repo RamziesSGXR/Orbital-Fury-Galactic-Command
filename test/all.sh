@@ -1,5 +1,5 @@
 #!/bin/bash
-# Every check, one line each: bash test/all.sh [war|ground|base|station|whole]  (needs the game served on :8080)
+# Every check, one line each: bash test/all.sh [war|ground|base|station|space|whole]  (needs the game served on :8080)
 cd "$(dirname "$0")/.."
 # (GC 0.93) on Windows (Git Bash) the tests use the installed Chrome; elsewhere CHROME, or /usr/bin/google-chrome
 [ -z "$CHROME" ] && [ -f "/c/Program Files/Google/Chrome/Application/chrome.exe" ] && export CHROME='C:\Program Files\Google\Chrome\Application\chrome.exe'
@@ -11,6 +11,7 @@ case "${1:-all}" in
   ground)  run python3 test/mission.py victory; run python3 test/mission.py defeat; for t in field.py enemies.py props.py air.py view.py sites3d.py; do run python3 test/$t; done; run python3 test/enemies.py grass bots; run python3 test/enemies.py grass lizards; run python3 test/allies.py grass bots; run python3 test/allies.py grass lizards ;;
   base)    run python3 test/base_waves.py; run python3 test/sites.py base; run python3 test/people.py base; run python3 test/buildings.py; run python3 test/base_ui.py; run python3 test/base_fixes.py; run python3 test/base_offices.py; run python3 test/base_fx.py; run python3 test/base_found.py; run python3 test/base_walls.py; run python3 test/surface.py ;;
   station) run python3 test/sites.py orbit; run python3 test/people.py orbit; run python3 test/joins.py ;;
-  whole)   T=560 run node test/sim.mjs; T=560 run node test/games.mjs ;;
-  all)     for g in war ground base station whole; do echo "== $g"; bash "$0" $g; done ;;
+  whole)   T=560 run node test/sim.mjs; T=560 run node test/games.mjs; T=560 run node test/space.mjs ;;
+  space)   T=420 run python3 test/space_ui.py ;;     # (GC 0.99) the fleet battle from the menu; its rules are test/space.mjs, in whole
+  all)     for g in war ground base station space whole; do echo "== $g"; bash "$0" $g; done ;;
 esac

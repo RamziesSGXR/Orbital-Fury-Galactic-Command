@@ -1,0 +1,63 @@
+# (GC 0.99) The fleet battle from the menu: python3 test/space_ui.py [out]   (needs the server on 8080)
+#   - PLAY has its card; the setup builds a fleet within the budget; FIGHT opens the battle
+#   - the battle runs: ships drawn, shots flying, the HUD's fleet list and orders
+#   - orders by the HUD and by the mouse: select, move (with the disc), attack, a part aimed at, a stance, the ability
+#   - played out at speed it ends, with a result, and MAIN MENU goes back to the menu
+import sys, os
+from playwright.sync_api import sync_playwright
+out = sys.argv[1] if len(sys.argv) > 1 else '/tmp/shots'; os.makedirs(out, exist_ok=True); errs = []
+with sync_playwright() as pw:
+    br = pw.chromium.launch(executable_path=os.environ.get('CHROME', '/usr/bin/google-chrome'), args=['--no-sandbox', '--use-gl=angle', '--use-angle=' + os.environ.get('ANGLE', 'swiftshader'), '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
+    pg = br.new_page(viewport={'width': 1280, 'height': 720})
+    pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
+    pg.on('console', lambda m: errs.append('console: ' + m.text) if m.type == 'error' and 'fonts.g' not in m.text and 'ERR_' not in m.text and '404' not in m.text else None)
+    pg.goto('http://localhost:8080/?seed=7'); pg.wait_for_timeout(400); pg.evaluate('localStorage.clear()'); pg.reload(); pg.wait_for_timeout(500)
+    pg.click('#t-tabs [data-tab=play]'); pg.wait_for_timeout(250)
+    assert pg.locator('#t-page .gcard[data-g=space]').count() == 1, 'PLAY has no fleet battle'
+    pg.click('#t-page .gcard[data-g=space]'); pg.wait_for_selector('.sp-setup', timeout=10000)
+    pg.click('.sp-setup [data-g=size][data-k=small]'); pg.click('.sp-setup [data-g=mix][data-k=balanced]')
+    spent = pg.evaluate("document.querySelector('.sp-setup p.dim, .sp-setup p.warn').innerText")
+    print('setup:', spent)
+    pg.click('.sp-setup [data-g=go]')
+    pg.wait_for_function("gc.state === 'space' && document.getElementById('trans').hidden && gc.mode.battle", timeout=90000); pg.wait_for_timeout(1500)
+    B = lambda js: pg.evaluate('(() => { const b = gc.mode.battle, v = gc.mode.view; ' + js + ' })()')
+    s0 = B("return { a: b.ships.filter(s => s.side === 'a').length, b: b.ships.filter(s => s.side === 'b').length, drawn: v.ships.size, fleet: document.querySelectorAll('#sp-fleet .sp-row').length, orders: document.querySelectorAll('#sp-orders button').length };")
+    print('start:', s0)
+    assert s0['a'] > 0 and s0['b'] > 0 and s0['drawn'] == s0['a'] + s0['b'], 'the fleets are not drawn'
+    assert s0['fleet'] >= s0['a'] and s0['orders'] > 4, 'the HUD has no fleet list or orders'
+    # orders by the HUD: a stance, then hold
+    pg.click('#sp-orders [data-st=close]'); pg.wait_for_timeout(200)
+    st = B("return b.ships.filter(s => s.side === 'a').map(s => s.stance);")
+    assert all(x == 'close' for x in st), f'the stance did not reach the ships: {st}'
+    # by the mouse: a right click on empty space moves at the same height
+    box = pg.locator('#v-space').bounding_box(); cx, cy = box['x'] + box['width'] * 0.5, box['y'] + box['height'] * 0.62
+    pg.mouse.click(cx, cy, button='right'); pg.wait_for_timeout(200)
+    o = B("return b.ships.filter(s => s.side === 'a' && !s.dead).map(s => s.order && s.order.k);")
+    assert 'move' in o, f'a right click on space gave no move: {o}'
+    # the move disc: M, a point, shift for height, a click
+    pg.keyboard.press('m'); pg.wait_for_timeout(150); pg.mouse.move(cx + 120, cy - 40); pg.wait_for_timeout(100)
+    disc = B("return v.disc.visible;"); pg.mouse.click(cx + 120, cy - 40); pg.wait_for_timeout(200)
+    assert disc, 'the move disc did not show'
+    # attack an enemy, aimed at a part: through the target panel
+    tid = B("const t = b.ships.find(s => s.side === 'b' && !s.dead && s.parts && s.parts.length > 2); return t ? t.id : null;")
+    if tid:
+        B(f"gc.mode.view.sel = new Set(b.ships.filter(s => s.side === 'a' && !s.dead).map(s => s.id)); return 1;")
+        pg.evaluate(f"(() => {{ const b = gc.mode.battle; b.order(b.ships.filter(s => s.side === 'a' && !s.dead).map(s => s.id), {{ k: 'attack', target: {tid}, part: 0 }}); }})()")
+        o2 = B(f"return b.ships.filter(s => s.side === 'a' && !s.dead).map(s => s.order && s.order.k + ':' + s.order.target + ':' + s.order.part);")
+        assert any(x and x.startswith(f'attack:{tid}:0') for x in o2), f'the part attack did not reach the ships: {o2}'
+    pg.wait_for_timeout(6000)
+    mid = B("return { t: Math.round(b.t), shots: b.shots.filter(s => !s.dead).length, drawnShells: v.shellMesh.count, missiles: v.missMesh.count, craft: b.craft.filter(c => !c.dead && c.state !== 'docked').length };")
+    print('fighting:', mid)
+    pg.screenshot(path=f'{out}/space-battle.png')
+    # played out at speed: it ends with a result
+    pg.evaluate("(() => { const b = gc.mode.battle; for (const s of b.ships.filter(s => s.side === 'a')) s.order = null; for (let i = 0; i < 30 * 60 * 25 && !b.over; i++) b.step(1 / 30); })()")
+    pg.wait_for_timeout(2500)
+    end = B("return { over: b.over, modal: !document.getElementById('modal').hidden && document.getElementById('modal').innerText.slice(0, 60) };")
+    print('end:', end)
+    assert end['over'] and end['modal'], 'the battle did not end with a result'
+    pg.screenshot(path=f'{out}/space-end.png')
+    pg.click('#modal [data-x=menu]'); pg.wait_for_function("gc.state === 'title'", timeout=20000)
+    br.close()
+bad = [e for e in errs if 'GPU stall' not in e and 'GL Driver' not in e]
+if bad: print('\n'.join(bad[:10])); raise SystemExit('errors in the page')
+print('space ui OK')

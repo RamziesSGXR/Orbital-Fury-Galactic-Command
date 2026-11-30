@@ -1,0 +1,152 @@
+# The space battle
+
+Step 1 of the new campaign (docs/CAMPAIGN.md): the fourth game. A design to agree before it is built (29 November 2026).
+
+## What it is
+
+A fleet battle in real time, with pause, in orbit over a world. **Alone**, from PLAY: pick a fleet and an enemy and fight.
+**In the campaign**, every fight in orbit: when a fleet arrives where the enemy has ships or a station, you fight it here,
+or resolve it, or pull back.
+
+The model is Empire at War's space battles: a fleet you command as a fleet, not one ship you fly; a few kinds of ship that
+each do one job; aiming at the parts of big ships. Our twist is sci-fi realism: weapons and damage that work the way
+they would, read at a glance.
+
+## What a battle looks like
+
+You come out of the jump at the edge of orbit, the world turning below, its sun to one side. The enemy is ahead: a
+Foundry line, three heavy ships and their drone screen. You pause, pick your cruiser, and order it to hold at long range
+and fire on the lead ship's engines. You send your frigates wide to flank, and launch the carrier's bombers behind the
+corvettes, whose guns will thin the drones. Unpause. Shells you can see crawl across the gap; missiles streak out and
+most are shot down; the bombers get through and the lead ship's engines go dark, so it drifts out of the line. Ten
+minutes later the last Foundry ship breaks up, venting, and what is left of your fleet goes back to the map.
+
+## The field
+
+- **A slice of orbit**: the world below and behind as the backdrop, its sun, its moons and stars (the station game's sky
+  and planets, reused). Debris from older fights here and there. The station, if there is one.
+- **Full 3D movement** (Ramzies, 29 November 2026): ships climb and dive as well as turn, as in Homeworld. Above, below
+  and behind are real places to be: a fleet can be flanked from under its keel.
+- **Kept readable in 3D**: a faint grid at the height of the selected ships, a line from every ship down to it with a
+  tick for its height, and range rings drawn on it; ships that are above the grid and below it shown differently.
+- **Camera**: it orbits round whatever it looks at; zoom from the whole field down to one ship; focus on the selected
+  ships; follow one; a key for the tactical view (the whole field as icons, heights and ranges, the way Homeworld's
+  sensors view works), where orders can be given too.
+- **Size**: 5 to 25 ships a side, and fighter wings on top. Ten to fifteen minutes a battle.
+
+## The ships
+
+Each side has its own versions; the Federation's, small to big:
+- **Fighters and bombers**, in wings of six, from carriers (and from a station's hangars). Fighters hunt bombers, drones
+  and missiles; bombers carry torpedoes to big ships.
+- **Corvette**: fast and light; point-defence guns that shoot down missiles, fighters and drones. The escort.
+- **Frigate**: the line; missiles at long range. Cheap, so there are many.
+- **Destroyer**: the ship-killer: torpedoes and a heavy gun, fast enough to get to the flank.
+- **Cruiser**: the backbone: heavy mass-driver turrets, thick armour. The ship you build a fleet round.
+- **Carrier**: launches and recovers wings; weak guns of its own; keep it back.
+- **Transport** (campaign only): carries the troops and the Vanguards; it has to survive for the landing.
+Bigger ships (a battleship) come later, with clearance.
+
+## Weapons and damage
+
+Real, then readable:
+- **Mass drivers** fire shells you can see. They take time to arrive, so a far, fast, turning target is hard to hit; a
+  slow big one is not. Best against armour.
+- **Missiles** are guided and reach far, but point defence and fighters can shoot them down. Many missiles beat a little
+  point defence; a lot of point defence beats a few missiles.
+- **Torpedoes** are big, slow and deadly; they need escorts, bombers or a gap in the point defence to get through.
+- **Point defence**: automatic guns that shoot at missiles, torpedoes, fighters and drones near the ship.
+- **Armour**, thicker at the front than at the sides, back and belly, worn through where it is hit. Flanking, from any
+  side or from below, matters.
+- **Each side protects itself its own way** (Ramzies, 29 November 2026):
+  - **The Federation**: armour, with **light shields** that stop the small fast stuff (point-defence rounds, fighters'
+    guns, splinters) and recharge; heavy shells and torpedoes go through them to the armour.
+  - **The Foundry**: **all armour**, the thickest there is, and nothing else.
+  - **The Talon**: **shields are their thing**: strong ones that soak a great deal and recharge, over thin armour. Each
+    ship's shield generator is a part you can aim at; knock it out and the ship is soft.
+  - **The Molt**: **nothing**, no armour or shields to speak of. They hide in clouds of spore smoke that missiles cannot
+    lock through and guns can only fire into close up, and swarm in with small, light craft that board ships and take
+    them.
+- **Parts.** The big ships (destroyer and up) have parts you can aim at: engines (it stops moving), gun turrets (that gun
+  stops), hangars (no more launches), point defence (missiles get through), the reactor (hit it hard enough and the ship
+  blows). Crippling a ship can be better than killing it.
+- **Ships do not mend in the battle.** Damage goes back to the map, to be repaired at a station.
+
+## Orders
+
+Select ships, or a group, and give them:
+- **Move** (to a point in space, with its height, and a facing), **attack** a ship, **aim at a part**, **escort** a
+  ship, **hold position**.
+- **Stance**: close in, keep at their best range, or keep away.
+- **Formation** for a group, in 3D: wall, wedge, sphere (round what it guards), screen.
+- **Abilities**: one or two a class, on a cooldown, for example the corvette's point defence overdrive, the frigate's
+  full missile salvo, the destroyer's torpedo spread, the cruiser's flank speed, the carrier's strike (every wing at one
+  target).
+- **Pull back**: the fleet spins up its jump drives and, after a count, jumps out, with whatever is still alive.
+- **Pause** any time, and give orders while paused.
+
+## Controls
+
+- **Moving in 3D**, as Homeworld does it: a move order puts a disc at the selected ships' height; point where on it to
+  go, then raise or lower the point for height, and confirm.
+- **Mouse and keyboard**: left click to select (drag a box for several); right click to move (hold shift while moving
+  the mouse to set the height) or attack; ctrl and a number to make a group, the number to pick it; space to pause; keys
+  for abilities; drag with the right or middle button to turn the camera, WASD to pan, the wheel to zoom; F to focus on
+  the selection; Tab to cycle ships; the tactical view on a key.
+- **Touch** (laptops, the Surface): tap to select; one finger dragged on empty space turns the camera, two fingers pan,
+  pinch to zoom; press and drag to box select. With ships selected, tap an enemy to attack; for a move, tap MOVE, tap a
+  point on the disc, then drag the height slider beside it and tap GO. The orders, abilities, stance, pause and pull
+  back are big buttons on screen. Nothing needs a hover.
+- **A controller, later**: every action is already a button, so it can map to one: a stick for the point on the disc,
+  the triggers for height, cycling for ships and targets, a wheel for orders.
+
+## The station in the fight
+
+When the battle is over a station, the station is in it: a huge ship that cannot move, with the guns, hangars, point
+defence and hull built on it in the station game, each a part the enemy can aim at. In the campaign, what happens to it
+here happens to the station. (This comes with step 3 of the campaign, bases and stations on the map.)
+
+## The enemies
+
+Each fights its own way, so each wants a different fleet:
+- **The Foundry** (machines): heavy armour, slow to turn, long-range guns, drone swarms instead of fighters, repair drones
+  between battles. They advance in lines and never run. Beat them by flanking, where the armour is thin, and by killing
+  engines.
+- **The Molt** (bugs): living ships with no armour or shields. They come inside clouds of spore smoke, where missiles
+  lose their lock and guns only work close in; swarms of small, light craft latch on and board, and a ship whose crew
+  loses is taken; big brood ships spawn more. Beat them at range before they reach you, with point defence and a
+  screen, and keep out of the smoke.
+- **The Talon** (lizards): fast raiders behind strong shields over thin armour; hit and run; they leave when they are
+  losing. Beat them by pinning them (corvettes, fighters) and knocking out shield generators, then anything gets
+  through.
+
+## Alone, from PLAY
+
+A skirmish: pick your fleet from a budget (or a ready-made one), the enemy, the world over which you fight, and the
+difficulty. Win and it pays into the STORE and CAREER like the other games. Later, a run of set battles and a station
+defence.
+
+## Resolving it
+
+In the campaign a battle can be resolved: the numbers weigh each side's ships, what beats what (point defence against
+missiles, fighters against bombers, and so on) and a little luck, and say who wins and what each side loses. Playing it
+well should do better than the resolve.
+
+## The look and sound
+
+Sci-fi realism: the world lit by its sun; ships in proper materials (the realism order of DIRECTION), with engine light
+and running lights; shells, missile trails and point-defence tracers that read; a ship that dies breaks up and vents,
+with a short flash, not a long fireball. Sound, though space is silent, as the ship's sensors would play it: the game
+needs to be heard. 30 to 144 frames a second with 50 ships and hundreds of shots.
+
+## The first version
+
+1. **The Federation against the Foundry**: corvette, frigate, destroyer, cruiser and carrier, with fighter and bomber
+   wings for us and drones for them; parts on the destroyer and up; our light shields over armour against their armour
+   alone.
+2. Full 3D movement with the move disc and the height grid; orders, stances, one ability a class, pause and pull back;
+   mouse and keyboard, and touch.
+3. A skirmish screen on PLAY; the numbers that resolve a battle; tests (a battle played by the computer on both sides to
+   the end, the resolve against played results, a save in the middle).
+4. New ship models made in Blender (five classes for each side and the craft), in the realism order.
+Then the Molt and the Talon, and the station in the fight, in the campaign's later steps.

@@ -1,0 +1,130 @@
+// THE SPACE BATTLE'S NUMBERS (GC 0.99, docs/SPACE.md). One file for the rules, the models and the view to agree on.
+// Units: metres, seconds, radians unless a name says degrees. No DOM, no three.js: the simulation runs headless.
+//
+// A SHIP'S FRAME: every position on a ship (its parts, its guns) is given in its own frame as fractions of its half-size:
+//   f  forward   (+1 the bow, -1 the stern)        times L / 2
+//   r  right     (+1 starboard, -1 port)           times W / 2
+//   u  up        (+1 the top deck, -1 the keel)    times H / 2
+// The models are made to the same frame (tools/blender/space.py): in Blender the bow is to -Y and up is +Z, as every model
+// in this game; L, W and H below are the size each is built to.
+
+export const SPACE_VERSION = 1;
+
+// ---------------------------------------------------------------- the weapons
+// range: how far it fires; speed: of the shot (m/s); reload: seconds between shots (a salvo fires `salvo` at once);
+// dmg: per hit; pen: how well it gets through armour (0 none, 1 all); spread: aiming error (radians);
+// arc: how far off the bow it can fire (degrees; 180 is a turret that turns all round, the hull permitting);
+// hp: a missile or torpedo's hit points (point defence must hit it this many times); turn: a guided shot's turn rate.
+export const WEAPONS = {
+  mdLight:  { name: 'Light mass driver', kind: 'shell',   range: 2600, speed: 950,  reload: 1.4, dmg: 14,  pen: 0.3,  spread: 0.004, arc: 180 },
+  mdHeavy:  { name: 'Heavy mass driver', kind: 'shell',   range: 4200, speed: 1150, reload: 3.2, dmg: 62,  pen: 0.7,  spread: 0.003, arc: 160 },
+  spinal:   { name: 'Spinal driver',     kind: 'shell',   range: 6200, speed: 1450, reload: 8,   dmg: 170, pen: 0.9,  spread: 0.002, arc: 8 },
+  artillery:{ name: 'Siege driver',      kind: 'shell',   range: 7200, speed: 720,  reload: 6,   dmg: 95,  pen: 0.5,  spread: 0.006, arc: 140, splash: 60 },
+  missile:  { name: 'Missile cells',     kind: 'missile', range: 7000, speed: 380,  reload: 7,   dmg: 36,  pen: 0.4,  salvo: 4, hp: 1, turn: 1.3, arc: 180 },
+  torpedo:  { name: 'Torpedo tube',      kind: 'torpedo', range: 5200, speed: 210,  reload: 16,  dmg: 280, pen: 0.9,  salvo: 1, hp: 3, turn: 0.45, arc: 30 },
+  pd:       { name: 'Point defence',     kind: 'pd',      range: 950,  rof: 8,      dmg: 2,    pen: 0.05, kill: 0.06, arc: 180 },     // rof: rounds a second; kill: the chance one round downs a missile
+  // the small craft's own guns
+  gunCraft: { name: 'Cannon',            kind: 'craft',   range: 650,  rof: 3,      dmg: 1.6,  pen: 0.08 },
+  torpCraft:{ name: 'Light torpedo',     kind: 'torpedo', range: 1800, speed: 260,  reload: 0,   dmg: 120, pen: 0.85, salvo: 1, hp: 2, turn: 0.8, arc: 25 },
+};
+
+// ---------------------------------------------------------------- protection
+// Armour is thickest at the bow: a hit's facing scales the armour it meets. A hit takes off
+//   dmg x (1 - rating x FACING[face] x left x (1 - pen))   from the hull,
+// and wears that facing's armour (left, 0..1) by dmg / wear. Shields come first: see SHIELDS.
+export const FACING = { front: 1, side: 0.72, top: 0.62, belly: 0.5, rear: 0.4 };
+// (Ramzies, 29 November 2026) each side protects itself its own way:
+//   light:  the Federation's: stops what has less than `stops` pen (point defence, craft cannon, splinters), recharges
+//   strong: the Talon's (later): stops everything until it is down, recharges; its generator is a part to aim at
+//   none:   the Foundry (all armour) and the Molt (nothing; they hide in spore smoke and board)
+export const SHIELDS = { light: { stops: 0.25, delay: 4, rate: 0.1 }, strong: { stops: 1.01, delay: 6, rate: 0.06 }, none: null };     // rate: of its max, a second
+
+// ---------------------------------------------------------------- the factions
+export const FACTIONS = {
+  fed:     { name: 'Federation', shields: 'light', look: 'gunmetal plates, pale panels, cyan running lights', retreatAt: 0.25 },
+  foundry: { name: 'The Foundry', shields: 'none', look: 'red iron slabs, furnace-orange vents', retreatAt: 0 },      // they never run
+  // (later) talon: { shields: 'strong' }, molt: { shields: 'none', smoke: true, boarders: true }
+};
+
+// ---------------------------------------------------------------- the ships
+// L W H: size in metres. speed (m/s), accel (m/s2), turn (degrees a second). hull: hit points. armour: rating 0..1 and wear
+// (armour points per facing). shield: max (0 none). guns: [weapon, part index or -1 if fixed in the hull]. parts: what can be
+// aimed at: kind, hp, and where (f r u). wings: craft carried. cost: credits (the skirmish budget, the campaign's price).
+// ability: its one ability (ABILITIES). role: one line for the cards.
+const P = (kind, hp, f, r, u) => ({ kind, hp, f, r, u });
+export const SHIPS = {
+  // ---- the Federation
+  fed_corvette:  { faction: 'fed', cls: 'corvette', name: 'Corvette', L: 70, W: 22, H: 14, speed: 165, accel: 40, turn: 42, hull: 960, armour: { rating: 0.25, wear: 420 }, shield: 60,
+                   guns: [['mdLight', -1], ['pd', 1], ['pd', 2], ['pd', 3]], parts: [P('engine', 180, -0.9, 0, 0), P('pd', 100, 0.3, 0, 0.9), P('pd', 100, -0.3, 0.9, 0), P('pd', 100, -0.3, -0.9, 0)],
+                   cost: 300, ability: 'pdBoost', role: 'Fast escort. Its point defence shoots down missiles, torpedoes, fighters and drones.' },
+  fed_frigate:   { faction: 'fed', cls: 'frigate', name: 'Frigate', L: 120, W: 30, H: 22, speed: 115, accel: 26, turn: 26, hull: 1860, armour: { rating: 0.35, wear: 660 }, shield: 90,
+                   guns: [['missile', 1], ['missile', 2], ['mdLight', -1], ['pd', 3]], parts: [P('engine', 280, -0.9, 0, 0), P('launcher', 180, 0.35, -0.5, 0.95), P('launcher', 180, 0.35, 0.5, 0.95), P('pd', 100, -0.2, 0, 0.95)],
+                   cost: 450, ability: 'salvo', role: 'The line. Missiles at long range, many of them.' },
+  fed_destroyer: { faction: 'fed', cls: 'destroyer', name: 'Destroyer', L: 180, W: 34, H: 30, speed: 98, accel: 20, turn: 19, hull: 3150, armour: { rating: 0.45, wear: 960 }, shield: 130,
+                   guns: [['torpedo', 1], ['mdHeavy', 2], ['pd', 3], ['pd', 4]], parts: [P('engine', 440, -0.92, 0, 0), P('tube', 320, 0.95, 0, 0), P('turret', 360, 0.25, 0, 0.95), P('pd', 120, -0.3, 0.9, 0.3), P('pd', 120, -0.3, -0.9, 0.3), P('reactor', 520, -0.35, 0, 0), P('shieldgen', 240, -0.55, 0, 0.9)],
+                   cost: 800, ability: 'torpSpread', role: 'The ship-killer. Torpedoes and a heavy gun; fast enough to reach the flank.' },
+  fed_cruiser:   { faction: 'fed', cls: 'cruiser', name: 'Cruiser', L: 300, W: 60, H: 50, speed: 62, accel: 12, turn: 10, hull: 8100, armour: { rating: 0.6, wear: 1950 }, shield: 220,
+                   guns: [['mdHeavy', 1], ['mdHeavy', 2], ['mdHeavy', 3], ['mdHeavy', 4], ['missile', 5], ['pd', 6], ['pd', 7], ['pd', 8], ['pd', 9]],
+                   parts: [P('engine', 760, -0.93, 0, 0), P('turret', 520, 0.55, 0, 0.95), P('turret', 520, 0.3, 0, 0.98), P('turret', 520, -0.45, 0, 0.95), P('turret', 520, 0.35, 0, -0.95), P('launcher', 300, 0.05, 0, 0.95),
+                           P('pd', 140, 0.7, 0.8, 0.3), P('pd', 140, 0.7, -0.8, 0.3), P('pd', 140, -0.6, 0.85, 0.2), P('pd', 140, -0.6, -0.85, 0.2), P('reactor', 1040, -0.25, 0, 0), P('shieldgen', 400, -0.65, 0, 0.9)],
+                   cost: 1800, ability: 'flank', role: 'The backbone. Heavy guns and thick armour; build the fleet round it.' },
+  fed_carrier:   { faction: 'fed', cls: 'carrier', name: 'Carrier', L: 340, W: 90, H: 50, speed: 52, accel: 10, turn: 8, hull: 7500, armour: { rating: 0.45, wear: 1560 }, shield: 200,
+                   guns: [['mdLight', 1], ['pd', 4], ['pd', 5], ['pd', 6], ['pd', 7]],
+                   parts: [P('engine', 720, -0.93, 0, 0), P('turret', 320, 0.6, 0, 0.95), P('hangar', 600, 0.1, 0.95, 0), P('hangar', 600, 0.1, -0.95, 0),
+                           P('pd', 140, 0.75, 0.8, 0.3), P('pd', 140, 0.75, -0.8, 0.3), P('pd', 140, -0.6, 0.85, 0.3), P('pd', 140, -0.6, -0.85, 0.3), P('reactor', 960, -0.3, 0, 0), P('shieldgen', 400, -0.7, 0, 0.9)],
+                   wings: [['fed_fighter', 2], ['fed_bomber', 2]], cost: 2000, ability: 'strike', role: 'Launches fighter and bomber wings. Weak guns of its own: keep it back.' },
+  fed_transport: { faction: 'fed', cls: 'transport', name: 'Transport', L: 160, W: 40, H: 34, speed: 72, accel: 14, turn: 12, hull: 2100, armour: { rating: 0.3, wear: 720 }, shield: 80,
+                   guns: [['pd', 1]], parts: [P('engine', 360, -0.92, 0, 0), P('pd', 120, 0.2, 0, 0.95)], cost: 400, ability: null, campaign: true, role: 'Carries the troops and the Vanguards. It has to live for the landing.' },
+  // ---- the Foundry: slower, heavier, all armour, never runs
+  foundry_corvette:  { faction: 'foundry', cls: 'corvette', name: 'Picket', L: 80, W: 26, H: 18, speed: 125, accel: 30, turn: 30, hull: 1200, armour: { rating: 0.45, wear: 600 }, shield: 0,
+                       guns: [['mdLight', -1], ['pd', 1], ['pd', 2]], parts: [P('engine', 220, -0.9, 0, 0), P('pd', 120, 0.2, 0.9, 0.4), P('pd', 120, 0.2, -0.9, 0.4)],
+                       cost: 320, ability: 'brace', role: 'An armoured picket with point defence.' },
+  foundry_frigate:   { faction: 'foundry', cls: 'frigate', name: 'Lancer', L: 140, W: 30, H: 26, speed: 85, accel: 18, turn: 17, hull: 2280, armour: { rating: 0.55, wear: 900 }, shield: 0,
+                       guns: [['spinal', 1], ['pd', 2]], parts: [P('engine', 340, -0.9, 0, 0), P('spinal', 400, 0.9, 0, 0), P('pd', 120, -0.1, 0, 0.95)],
+                       cost: 480, ability: 'overcharge', role: 'One long spinal gun down its length: it must face what it kills.' },
+  foundry_destroyer: { faction: 'foundry', cls: 'destroyer', name: 'Breaker', L: 200, W: 40, H: 36, speed: 72, accel: 14, turn: 13, hull: 3900, armour: { rating: 0.62, wear: 1260 }, shield: 0,
+                       guns: [['mdHeavy', 1], ['mdHeavy', 2], ['pd', 3], ['pd', 4]], parts: [P('engine', 520, -0.92, 0, 0), P('turret', 440, 0.45, 0, 0.95), P('turret', 440, -0.1, 0, 0.95), P('pd', 140, 0.6, 0.9, 0.3), P('pd', 140, 0.6, -0.9, 0.3), P('reactor', 640, -0.4, 0, 0)],
+                       cost: 820, ability: 'brace', role: 'Two heavy turrets behind a slab of armour.' },
+  foundry_cruiser:   { faction: 'foundry', cls: 'cruiser', name: 'Bastion', L: 320, W: 70, H: 60, speed: 46, accel: 8, turn: 7, hull: 10200, armour: { rating: 0.75, wear: 2700 }, shield: 0,
+                       guns: [['artillery', 1], ['artillery', 2], ['mdHeavy', 3], ['mdHeavy', 4], ['mdHeavy', 5], ['pd', 6], ['pd', 7], ['pd', 8]],
+                       parts: [P('engine', 920, -0.93, 0, 0), P('artillery', 600, 0.5, 0, 0.95), P('artillery', 600, 0.15, 0, 0.98), P('turret', 520, -0.3, 0, 0.95), P('turret', 520, 0.4, 0.9, 0), P('turret', 520, 0.4, -0.9, 0),
+                               P('pd', 160, 0.75, 0, 0.6), P('pd', 160, -0.5, 0.9, 0.3), P('pd', 160, -0.5, -0.9, 0.3), P('reactor', 1280, -0.3, 0, 0)],
+                       cost: 1900, ability: 'brace', role: 'A fortress that moves: siege drivers at long range, armour everywhere.' },
+  foundry_carrier:   { faction: 'foundry', cls: 'carrier', name: 'Drone Tender', L: 300, W: 80, H: 56, speed: 44, accel: 8, turn: 7, hull: 8700, armour: { rating: 0.6, wear: 2100 }, shield: 0,
+                       guns: [['mdHeavy', 1], ['pd', 4], ['pd', 5], ['pd', 6]],
+                       parts: [P('engine', 840, -0.93, 0, 0), P('turret', 480, 0.6, 0, 0.95), P('hangar', 640, 0, 0.95, 0), P('hangar', 640, 0, -0.95, 0), P('pd', 160, 0.7, 0.8, 0.3), P('pd', 160, -0.6, 0.85, 0.3), P('pd', 160, -0.6, -0.85, 0.3), P('reactor', 1120, -0.3, 0, 0)],
+                       wings: [['foundry_drone', 4]], cost: 2000, ability: 'swarm', role: 'Puts out drone swarms that hunt fighters, missiles and anything soft.' },
+};
+
+// ---------------------------------------------------------------- the small craft
+// Flown in wings of `n`; they fight from their carrier and go back to it to rearm (a carrier with no hangar left can't
+// take them back or put out more). torps: what a bomber carries before it must rearm.
+export const CRAFT = {
+  fed_fighter:   { faction: 'fed', name: 'Fighter wing', n: 6, L: 14, speed: 310, turn: 130, hp: 22, gun: 'gunCraft', hunts: ['craft', 'missile', 'torpedo'], role: 'Hunts bombers, drones and missiles.' },
+  fed_bomber:    { faction: 'fed', name: 'Bomber wing', n: 6, L: 20, speed: 230, turn: 85, hp: 34, gun: 'gunCraft', torps: 1, torp: 'torpCraft', hunts: ['ship'], role: 'Carries torpedoes to big ships.' },
+  foundry_drone: { faction: 'foundry', name: 'Drone swarm', n: 8, L: 8, speed: 290, turn: 150, hp: 14, gun: 'gunCraft', hunts: ['craft', 'missile', 'ship'], role: 'Cheap and many; they go for what is softest.' },
+};
+
+// ---------------------------------------------------------------- abilities: one a class, on a cooldown
+export const ABILITIES = {
+  pdBoost:    { name: 'Point defence overdrive', for: 10, cool: 40, desc: 'Point defence fires twice as fast.' },
+  salvo:      { name: 'Full salvo',              for: 0,  cool: 45, desc: 'Every missile cell fires now, whatever its reload.' },
+  torpSpread: { name: 'Torpedo spread',          for: 0,  cool: 50, desc: 'Three torpedoes at once, fanned so point defence cannot take them all.' },
+  flank:      { name: 'Flank speed',             for: 12, cool: 50, desc: 'Engines past their limit: half again as fast and quicker to turn.' },
+  strike:     { name: 'Strike',                  for: 0,  cool: 30, desc: 'Every wing goes at one target.' },
+  brace:      { name: 'Brace',                   for: 10, cool: 45, desc: 'Damage control at the plates: the armour wears half as fast.' },
+  overcharge: { name: 'Overcharge',              for: 0,  cool: 40, desc: 'The spinal driver fires now, at double damage.' },
+  swarm:      { name: 'Swarm',                   for: 0,  cool: 35, desc: 'Every drone swarm goes at one target.' },
+};
+
+// ---------------------------------------------------------------- the battle
+export const BATTLE = {
+  dt: 1 / 30,             // the simulation's fixed step
+  field: 14000,           // the field's width; the fight is fought in a box this wide, half as tall
+  start: 9000,            // how far apart the fleets jump in (a little outside missile range: the approach is quick at 2x or 4x)
+  jump: 15,               // seconds to spin up the jump drives and pull back
+  hitR: 0.42,             // a shell hits inside an ellipsoid this fraction of the ship's size
+  partShare: 0.6,         // aimed at a part: this share of hits land on it
+  stances: { close: 0.35, range: 0.75, away: 1.05 },      // the distance kept, as a fraction of the ship's longest gun
+  formations: ['wall', 'wedge', 'sphere', 'screen'],
+};

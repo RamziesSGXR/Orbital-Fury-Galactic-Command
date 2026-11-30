@@ -1,6 +1,6 @@
 # Orbital Fury: Galactic Command
 
-**Prototype 0.98.3.** One war, run from four posts, in one game.
+**Prototype 0.99.** One war, run from four posts, in one game.
 
 You found a command (a name, a livery: emblem and colours) and hold the centre of the galaxy against three enemies. Everything in
 the war is yours to run, and each part changes the others:
@@ -21,6 +21,31 @@ game into your user folder (no admin needed) and puts **Galactic Command** on th
 double-click **PLAY.bat** in the unzipped folder to play without installing. Either opens the game full screen in its own
 Microsoft Edge window, served from your own computer only (nothing goes online); closing the window stops it. Touch screens
 work: tap, drag and pinch. `INSTALL.bat -Remove` takes it away again.
+
+## What's new in 0.99: the fleet battle
+
+The first step of the new campaign (docs/CAMPAIGN.md): a fourth game, **FLEET BATTLE**, on the PLAY tab. A battle in orbit,
+in real time with pause and full 3D movement, the Federation against the Foundry (docs/SPACE.md is the design).
+
+- **The setup**: how big a battle (small, medium, large), your fleet (a ready-made one or your own, ship by ship within the
+  budget), how hard (the enemy's fleet at 80%, 100% or 125% of yours) and the world over which it is fought.
+- **Five classes a side**, each with one job: corvettes (point defence), frigates (missiles), destroyers (torpedoes and a
+  heavy gun), cruisers (heavy mass drivers, thick armour) and carriers (fighter and bomber wings; the Foundry's put out
+  drone swarms). New models for all of them, their turrets and their craft, made in Blender to the battle's own numbers.
+- **Sci-fi realism**: shells you can see crossing the gap (far, fast, turning targets are missed), guided missiles and
+  torpedoes that point defence shoots down, armour thickest at the bow and worn through where it is hit (flank them), and
+  the parts of a big ship to aim at: engines, turrets, launchers, hangars, point defence, the reactor, the shield generator.
+  The Federation has light shields that stop point defence and craft cannon; the Foundry is all armour.
+- **Orders**: move (with the move disc, for height, as Homeworld does it), attack, aim at a part, escort, hold; three
+  stances, four formations, one ability a class, pull back. Ships with no orders fight on their own.
+- **Kept readable in 3D**: a grid at the height of the selected ships, a line from every ship down to it, range rings, and
+  marks over ships too small to see.
+- **Mouse and keyboard, and touch**: left click and drag to select, right click to act, the right or middle button to
+  turn the camera; by touch, tap, hold and drag to box select, MOVE and the height slider. Space pauses; 1x to 4x.
+- **The end**: who won, what each side lost, and the news's view of it. The rules run headless and are tested
+  (test/space.mjs: battles to the end, the counters, a save in the middle, the resolve against play); the game from the
+  menu is test/space_ui.py.
+- Still to come in it: the Molt and the Talon, sound, the station in the fight, and the campaign map that sends fleets here.
 
 ## What's new in 0.98.3: the second round of fixes
 

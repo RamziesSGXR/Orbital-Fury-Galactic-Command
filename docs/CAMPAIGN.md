@@ -96,7 +96,9 @@ ammunition, tech) and the market go.
   - Ship classes, small to big: corvettes (fast, kill fighters and missiles), frigates (the line), destroyers,
     cruisers (heavy guns), carriers (fighter and bomber wings), and transports.
   - Sci-fi realism: mass drivers with slow shells you have to lead, missiles and torpedoes that point defence can stop,
-    armour that is worn through, ships that turn slowly. Readable first, real second.
+    armour that is worn through, ships that turn slowly, full 3D movement. Each side protects itself its own way: our
+    light shields over armour, the Foundry all armour, the Talon strong shields, the Molt nothing but spore smoke and
+    boarders. The full design is docs/SPACE.md.
   - As in Empire at War: give orders to ships and groups (move, attack, focus a target), and aim at a big ship's parts
     (its engines, guns, hangars, shield or armour sections) to cripple it before it dies. Each class has one or two
     abilities.
@@ -173,7 +175,8 @@ Everything can be played or resolved; playing it well beats resolving it; nothin
 
 Each step is a version, played by players before the next is started.
 1. **The space battle, alone**, from PLAY: two fleets of the main classes, the Federation against the Foundry, real time
-   with pause, and the numbers that resolve it. The first new thing players can play.
+   with pause, and the numbers that resolve it. The first new thing players can play. **(0.99: built, as FLEET BATTLE;
+   docs/SPACE.md. Still to do in it: the Molt and the Talon, sound, the station in the fight.)**
 2. **The war map, small**, beside the old campaign (as a preview on the menu): real time with pause, worlds and their
    panels, credits and the fleet cap, fleets on lanes, one enemy, every battle played or resolved (space and ground),
    the battle panel. The old campaign stays until this one is better. Steps 1 and 2 can be built side by side.

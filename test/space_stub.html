@@ -1,0 +1,29 @@
+<!doctype html><html><head><meta charset="utf-8"><base href="/"><title>space view stub</title><link rel="stylesheet" href="css/gc.css">
+<style>html,body{margin:0;height:100%;background:#000}#c{position:fixed;inset:0;width:100%;height:100%}</style></head><body><canvas id="c"></canvas>
+<script type="module">
+// (GC 0.99) the space view against a stand-in battle, before the simulation is in: for screenshots of the look alone
+import { SpaceView } from './js/space/view.js';
+import { SHIPS, BATTLE } from './js/space/config.js';
+const A = ['fed_cruiser', 'fed_carrier', 'fed_destroyer', 'fed_frigate', 'fed_frigate', 'fed_corvette', 'fed_corvette', 'fed_corvette'];
+const B = ['foundry_cruiser', 'foundry_destroyer', 'foundry_frigate', 'foundry_frigate', 'foundry_corvette', 'foundry_carrier'];
+let id = 1; const ships = [];
+const put = (key, side, i, n) => { const D = SHIPS[key], z = side === 'a' ? -2200 : 2200, x = (i - (n - 1) / 2) * 420, y = (i % 3 - 1) * 180;
+  ships.push({ id: id++, side, key, faction: D.faction, cls: D.cls, pos: [x, y, z], vel: [0, 0, side === 'a' ? D.speed * 0.5 : -D.speed * 0.5], fwd: [0, 0, side === 'a' ? 1 : -1], up: [0, 1, 0], hull: D.hull * (0.4 + Math.random() * 0.6), hullMax: D.hull, shield: D.shield, shieldMax: D.shield,
+    armour: { front: 1, side: 1, top: 1, belly: 1, rear: 1 }, parts: D.parts.map((p) => ({ kind: p.kind, hp: p.hp, hpMax: p.hp, f: p.f, r: p.r, u: p.u, alive: true })), guns: D.guns.map(([w, part]) => ({ w, part, cd: 0, aim: [0, 0, side === 'a' ? 1 : -1], target: null })), stance: 'range', dead: false }); };
+A.forEach((k, i) => put(k, 'a', i, A.length)); B.forEach((k, i) => put(k, 'b', i, B.length));
+const shots = []; for (let i = 0; i < 60; i++) shots.push({ id: 1000 + i, kind: i % 5 === 0 ? 'missile' : 'shell', w: i % 5 === 0 ? 'missile' : 'mdHeavy', side: i % 2 ? 'a' : 'b', pos: [(Math.random() - 0.5) * 3000, (Math.random() - 0.5) * 400, (Math.random() - 0.5) * 3000], vel: [0, 0, i % 2 ? 900 : -900], dead: false });
+const b = { t: 0, ships, craft: [], shots, wings: [], events: [] };
+const v = new SpaceView(document.getElementById('c'));
+await v.loadModels([...A, ...B, 'fed_fighter', 'fed_bomber', 'foundry_drone']);
+v.setBattle(b, { own: 'a', seed: +(new URLSearchParams(location.search).get('seed') || 5) });
+v.sel = new Set([1, 2]);
+window.__v = v; window.__b = b;
+let last = performance.now();
+function frame(now) { const dt = Math.min(0.05, (now - last) / 1000); last = now; b.t += dt;
+  for (const s of ships) for (let k = 0; k < 3; k++) s.pos[k] += s.vel[k] * dt;
+  for (const sh of shots) { for (let k = 0; k < 3; k++) sh.pos[k] += sh.vel[k] * dt; if (Math.abs(sh.pos[2]) > 3000) sh.pos[2] = -Math.sign(sh.pos[2]) * 3000; }
+  if (Math.random() < 0.2) { const s = ships[Math.floor(Math.random() * ships.length)]; b.events.push({ t: 'hit', ship: s.id, at: [s.pos[0], s.pos[1] + 20, s.pos[2]], dmg: 40, shield: s.shieldMax > 0 && Math.random() < 0.5, part: -1 }); }
+  v.drain(b.events); b.events.length = 0; v.sync(dt); v.render(); requestAnimationFrame(frame); }
+requestAnimationFrame(frame);
+window.addEventListener('resize', () => v.resize());
+</script></body></html>
