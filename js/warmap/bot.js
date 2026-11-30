@@ -20,7 +20,12 @@ export function botThink(g, me = 'fed', o = {}) {
     if (!idle(f)) continue;
     // where we hold orbit over a world of theirs with troops aboard: land
     if (g.W(f.at).owner === foe && g.canLand(f.at, me).ok) { g.land(f.at, me); return; }
-    if (f !== main) { if (main.at != null && main.at !== f.at) g.move(f.id, main.at); else if (main.at === f.at) g.merge(f.id, main.id); continue; }
+    if (f !== main) {
+      // a column with troops aboard claims what nobody holds (as the Foundry's do); otherwise it joins the main fleet
+      const free = g.worlds.filter((w) => !w.owner && !g.shipsAt(foe, w.id).length && !g.fleets.some((o) => o !== f && o.side === me && g.goal(o) === w.id)).sort((a, b) => g.routeDays(f.at, a.id) - g.routeDays(f.at, b.id));
+      if (g.size !== 'small' && troops(f) > 0.05 && free.length) { if (g.W(f.at).owner || g.shipsAt(foe, f.at).length) g.move(f.id, free[0].id); continue; }
+      if (main.at != null && main.at !== f.at) g.move(f.id, main.at); else if (main.at === f.at) g.merge(f.id, main.id); continue;
+    }
     // the main fleet: claim, then strike
     const free = g.worlds.filter((w) => !w.owner && !g.shipsAt(foe, w.id).length).sort((a, b) => g.routeDays(f.at, a.id) - g.routeDays(f.at, b.id));
     if (troops(f) > 0.05 && free.length && free[0].id !== f.at) { g.move(f.id, free[0].id); continue; }

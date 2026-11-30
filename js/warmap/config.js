@@ -125,5 +125,15 @@ export const AI = {
 };
 
 // names for the worlds; the Foundry's capital is its own
-export const NAMES = ['Kessa', 'Varo', 'Halden', 'Merrow', 'Tessaly', 'Corran', 'Ostra', 'Vel', 'Brann', 'Ilium Reach', 'Sabe', 'Nadir', 'Thule', 'Arvin', 'Caddo', 'Perdue', 'Lusk', 'Orrin', 'Calder', 'Mirren'];
+export const NAMES = ['Kessa', 'Varo', 'Halden', 'Merrow', 'Tessaly', 'Corran', 'Ostra', 'Vel', 'Brann', 'Ilium Reach', 'Sabe', 'Nadir', 'Thule', 'Arvin', 'Caddo', 'Perdue', 'Lusk', 'Orrin', 'Calder', 'Mirren',
+  // (step 5) more, for the medium and large maps
+  'Dunmore', 'Hask', 'Liro', 'Pellam', 'Quint', 'Rhee', 'Sorrel', 'Tamsin', 'Ulver', 'Wend', 'Yarrow', 'Zell', 'Abernath', 'Brisk', 'Coll', 'Drask',
+  'Emberly', 'Fenn', 'Gorse', 'Hollin', 'Isk', 'Jarrow', 'Kell', 'Marrick', 'Nolle', 'Osric', 'Penhale', 'Ruskin', 'Sallow', 'Tarn'];
+// (step 5) the map sizes: worlds, the half-width and half-depth of the board, the gap kept between worlds, the longest lane;
+// the Foundry's extra claiming columns; bonuses on the map
+export const MAPS = {
+  small: { name: 'SMALL', n: 12, text: 'Twelve worlds: an evening.' },
+  medium: { name: 'MEDIUM', n: 24, hx: 74, hy: 50, gap: 15, lane: 30, columns: 1, bonuses: 5, text: 'About twenty-four worlds: a few evenings.' },
+  large: { name: 'LARGE', n: 40, hx: 98, hy: 66, gap: 15, lane: 30, columns: 2, bonuses: 8, text: 'About forty worlds: a long campaign.' },
+};
 export const FOUNDRY_CAPITAL = 'Crucible';
