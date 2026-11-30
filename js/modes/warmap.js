@@ -109,10 +109,15 @@ function drawMarks() {
 }
 
 // ---------------------------------------------------------------- the battle panel
-function fightOk(b) { return b.kind === 'land' ? { ok: false, why: 'The ground fight joins the map in the next version' } : { ok: true }; }
+function fightOk() { return { ok: true }; }
+// the ground fight's ground for each of our world types (hub call 11: one list of world types)
+const GROUND_OF = { highlands: 'grass', desert: 'desert', jungle: 'jungle', ice: 'ice', moon: 'moon', city: 'city' };
+const LEVEL_ADJ = { easy: -1, normal: 0, hard: 1 };
 // FIGHT IT: the fleet battle, with the two fleets as they stand (their damage too), over this world; the map waits, saved
 function fight(b) {
-  const w = g.W(b.world), S = g.sides(b), est = odds ? odds.lostFed : null;
+  const w = g.W(b.world);
+  if (b.kind === 'land') return fightGround(b, w);
+  const S = g.sides(b), est = odds ? odds.lostFed : null;
   pending = { id: b.id, est }; store(); closeBattle();
   app.door('space', { system: { id: 9003, name: `BATTLE AT ${w.name.toUpperCase()}` }, skirmish: { campaign: true, seed: b.seed, title: `BATTLE AT ${w.name.toUpperCase()}`, world: TYPES[w.type].paint, level: g.level,
     a: { faction: 'fed', ships: S.fed.map((s) => ({ key: s.key, hull: s.hull })) }, b: { faction: 'foundry', ships: S.foundry.map((s) => ({ key: s.key, hull: s.hull })) } } });
@@ -254,12 +259,27 @@ function start(a) {
   store();
 }
 
+// a landing, fought: the ground fight (Orbital Fury), attacking with our troops under the fleet's guns, or defending the
+// world against the Foundry's. How hard it is follows the garrison it has to beat (or that holds) and the war's difficulty;
+// the fleet overhead gives our Vanguards more lives, the defences more troopers at the landing zone.
+function fightGround(b, w) {
+  const L = g.landing(b), atk = b.attacker === 'fed', est = odds ? odds.win : null;
+  const level = Math.max(1, Math.min(10, Math.round((atk ? L.D : L.A) / 8) + 1 + (LEVEL_ADJ[g.level] || 0)));
+  const support = atk ? { lives: Math.min(6, Math.round(L.support / 4)), garrison: 0 } : { lives: 0, garrison: w.slots.filter((k) => k === 'defences').length * 2 };
+  // one purse (hub call 3): the ground fight's armoury spends the war's credits, and its kit is kept with the war
+  const camp = app.camp; if (g.kit) camp.kit = g.kit; else g.kit = camp.kit; camp.wallet.bal = Math.floor(g.credits.fed);
+  pending = { id: b.id, est, land: true }; store(); closeBattle();
+  app.door('ground', { system: { id: 9005, name: `LANDING AT ${w.name.toUpperCase()}` }, warmap: { side: atk ? 'atk' : 'def', faction: 'foundry', biome: GROUND_OF[w.type] || 'grass', place: w.name, seed: b.seed, level, support } });
+}
 // back from a fight in another game: its debrief has been read; the map, still paused, shows what changed and says it plainly
 function back(out) {
   $('th-where').textContent = `${g.capitalOf('fed').name} · THE WAR MAP`;
   if (!ui.paused) $('th-pause').click();
   const p = pending; pending = null; let res = null;
   if (p && g.B(p.id) && out.space && out.result) res = g.applySpace(p.id, out.result, 'played', p.est);
+  else if (p && g.B(p.id) && out.ground && !out.abandon) { const b = g.B(p.id); res = g.applyLand(p.id, b.attacker === 'fed' ? !!out.win : !out.win, 'played', p.est); }
+  // what the ground fight spent comes off the war's credits; what it earned comes in at a quarter (GC.link.creditShare, as the old war room)
+  if (p && p.land && out.ground && out.credits) g.credits.fed = Math.max(0, g.credits.fed + (out.credits > 0 ? out.credits * 0.25 : out.credits));
   if (p) { const w = g.W(g.B(p.id) ? g.B(p.id).world : (res ? res.world : null) ?? 0); if (w) { swoop(w.id); selectWorld(w.id, false); } }
   drawPanels(true); store();
   if (res) settled(res); else if (g.waiting()) openBattle(g.waiting().id);

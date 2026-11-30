@@ -83,6 +83,25 @@ with sync_playwright() as pw:
     assert back['paused'] and '(fought)' in back['last'] and 'Resolved, it would have cost' in back['last'], 'the fought battle did not come back to the map'
     pg.screenshot(path=f'{out}/warmap-fought.png')
     while G('return !!g.waiting();'): pg.click('#wm-battle [data-act=resolve]'); pg.wait_for_timeout(1100)
+    # a landing, fought: the ground fight opens with the map's enemy, ground and side; its result comes back and decides the world
+    G("for (let q = 0; q < 2400 && !g.over; q++) { const w = g.waiting(); if (w && w.kind === 'land') break; if (w) { g.resolveBattle(w.id); continue; } g.step(0.25); if (q % 2 === 0) window.__bot(g, 'fed'); } return 1;")
+    pg.wait_for_selector('#wm-battle:not(.hidden) [data-act=fight]:not([disabled])', timeout=15000); pg.wait_for_timeout(600)
+    land = G("const b = g.waiting(), w = g.W(b.world); return { world: w.id, name: w.name, type: w.type, attacker: b.attacker, owner: w.owner, credits: Math.floor(g.credits.fed) };")
+    pg.screenshot(path=f'{out}/warmap-landing.png')
+    pg.click('#wm-battle [data-act=fight]')
+    pg.wait_for_function("gc.state === 'ground' && !!document.getElementById('g-frame') && !!window.gcGround", timeout=90000); pg.wait_for_timeout(2500)
+    gx = pg.evaluate("(() => { const x = window.gcGround; return { faction: x.faction, biome: x.biome, side: x.side, place: x.place, level: x.level, op: x.op, wallet: x.wallet.bal }; })()")
+    print('landing:', land, '->', gx)
+    assert gx['faction'] == 'bots' and gx['place'] == land['name'] and gx['side'] == ('atk' if land['attacker'] == 'fed' else 'def'), 'the ground fight did not get the landing'
+    assert gx['wallet'] == land['credits'], f"the ground fight's armoury has its own purse ({gx['wallet']}), not the war's ({land['credits']})"
+    pg.screenshot(path=f'{out}/warmap-ground.png')
+    pg.evaluate("window.gcGround.onResult({ outcome: 'victory', livesLeft: 6, livesMax: 10, minutes: 9, kills: 40 })")
+    pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden", timeout=60000); pg.wait_for_timeout(1500)
+    lb = G(f"return {{ owner: g.W({land['world']}).owner, paused: document.getElementById('th-stage').classList.contains('paused'), last: g.log.slice(-2).map(l => l.text).join(' | ') }};")
+    print('after the landing:', lb)
+    assert lb['owner'] == 'fed' and lb['paused'] and 'Resolved, the odds were' in lb['last'], 'the ground fight\'s win did not decide the world'
+    pg.screenshot(path=f'{out}/warmap-landed.png')
+    while G('return !!g.waiting();'): pg.click('#wm-battle [data-act=resolve]'); pg.wait_for_timeout(1100)
     # out to the menu and back: CONTINUE brings the same war
     day = G('return g.day;')
     pg.click('#th-leave'); pg.wait_for_function("gc.state === 'title'", timeout=20000); pg.wait_for_timeout(300)

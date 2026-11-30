@@ -412,7 +412,7 @@ window.addEventListener('keydown', (e) => {
   const i = TABS.findIndex((x) => x[0] === tab); setTab(TABS[i < 0 ? (dir > 0 ? 0 : TABS.length - 1) : (i + dir + TABS.length) % TABS.length][0]);     // (from the livery, which has no tab: to either end)
 });
 // ---- (0.39) one post on its own: FOB Commander (the base) and Orbital Commander (the station)
-const SOLO_NAME = { base: 'FOB COMMANDER', orbit: 'ORBITAL COMMANDER', space: 'FLEET BATTLE', warmap: 'WAR MAP' };
+const SOLO_NAME = { base: 'FOB COMMANDER', orbit: 'ORBITAL COMMANDER', space: 'FLEET BATTLE', warmap: 'WAR MAP', ground: 'FIRE SUPPORT' };
 // (GC 0.99) the fleet battle: its setup (the fleets, the enemy, the world), then the battle, as a post alone
 function spaceSetup() { import('./space/setup.js').then((m) => m.openSetup({ app, audio, modal: $('modal') }, enterSpace)).catch((err) => { console.error(err); app.toast('The fleet battle could not be opened. ' + (err && err.message ? err.message : ''), 5000); }); }
 async function enterSpace(setup) {
@@ -560,7 +560,7 @@ const PASS = {
 async function enterTheatre(kind, args, alone = false) {
   if (state !== 'war' && !alone) return;
   app.keep(); audio.strikeCall();
-  const [over, title, sub] = alone && kind === 'warmap' ? ['WAR ROOM', 'THE WAR MAP', 'The table is lit. The Foundry is already moving.'] : alone ? [kind === 'base' ? 'SURFACE' : 'ORBIT', SOLO_NAME[kind] + (tutorial ? ': TUTORIAL' : ''), tutorial ? 'A practice post. Nothing here is saved.' : kind === 'base' ? 'One base, yours to grow. Roads first, then let it grow along them.' : kind === 'space' ? 'Jump complete. Enemy fleet on the scopes. All ships to battle stations.' : 'One station, yours to lay out. Its people will do the rest.'] : PASS[kind](args);
+  const [over, title, sub] = alone && kind === 'warmap' ? ['WAR ROOM', 'THE WAR MAP', 'The table is lit. The Foundry is already moving.'] : alone && kind === 'ground' ? ['DROP', args.system.name, 'Gunnery crew to stations. The landing goes in under your guns.'] : alone ? [kind === 'base' ? 'SURFACE' : 'ORBIT', SOLO_NAME[kind] + (tutorial ? ': TUTORIAL' : ''), tutorial ? 'A practice post. Nothing here is saved.' : kind === 'base' ? 'One base, yours to grow. Roads first, then let it grow along them.' : kind === 'space' ? 'Jump complete. Enemy fleet on the scopes. All ships to battle stations.' : 'One station, yours to lay out. Its people will do the rest.'] : PASS[kind](args);
   $('tr-over').textContent = over; $('tr-title').textContent = title; $('tr-sub').textContent = sub; $('tr-bar').style.width = '8%';
   app.crest($('tr-crest')); $('trans').hidden = false;
   const t0 = performance.now();
