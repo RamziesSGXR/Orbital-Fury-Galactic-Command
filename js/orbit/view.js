@@ -566,6 +566,34 @@ export class View {
     this.crateIM.visible = this.figOn;
   }
 
+  // (GC 0.99.7, the realism checklist 6: only what spins has gravity) The ring, drum and disc turn about the spine, each at the rate
+  // its radius needs for about one g (a turn every 13 to 17 s), and what rides on its rim turns with it. In the hull view only:
+  // inside, in the cutaway, the blueprint and while fitting out, they stand still, as their rooms and people are drawn. One whose
+  // rim still carries what may not ride it (a station built before the rule) stands still too.
+  _spin(dt) {
+    const st = this.st, J = C.joins, on = this.mode === 'hull' && !this.cutaway && !this.open && !this.edit, ver = `${st.parts.size}|${st._ver || 0}`;
+    if (this._spinVer !== ver) {
+      this._spinVer = ver; const ride = this._ride = new Map(), bad = new Set();
+      for (const p of st.parts.values()) {
+        const T = J.turn.includes(p.type) ? p : p.parent ? st.turning(st.parts.get(p.parent) || p, p.pport) : null;
+        if (!T) continue; ride.set(p.id, T.id); if (p !== T && !J.rim.includes(p.type)) bad.add(T.id);
+      }
+      for (const [id, t] of [...ride]) if (bad.has(t)) ride.delete(id);
+      this._ang = this._ang || new Map();
+    }
+    const S = this._sq || (this._sq = { q: new THREE.Quaternion(), r: new THREE.Quaternion(), y: new THREE.Quaternion(), v: new THREE.Vector3(), ax: new THREE.Vector3(0, 1, 0) });
+    for (const p of st.parts.values()) {
+      const o = this.partObjs.get(p.id); if (!o) continue;
+      const tid = this._ride.get(p.id), T = tid != null ? st.parts.get(tid) : null;
+      if (!T || !on) { if (o.userData.turned) { o.position.set(...p.pos); o.quaternion.set(...p.quat); o.userData.turned = false; } if (T && p === T) this._ang.set(T.id, 0); continue; }
+      if (p === T) this._ang.set(T.id, ((this._ang.get(T.id) || 0) + Math.sqrt(9.81 / ((C.parts[T.type].r || 5) * C.scale.m)) * (T.state === 'active' ? dt : 0)) % (Math.PI * 2));
+      const a = this._ang.get(T.id) || 0;
+      S.q.set(...T.quat); S.y.setFromAxisAngle(S.ax, a); S.r.copy(S.q).multiply(S.y).multiply(S.q.clone().invert());     // the turn about T's spine, in the station's frame
+      if (p === T) o.quaternion.set(...p.quat).premultiply(S.r);
+      else { S.v.set(p.pos[0] - T.pos[0], p.pos[1] - T.pos[1], p.pos[2] - T.pos[2]).applyQuaternion(S.r); o.position.set(T.pos[0] + S.v.x, T.pos[1] + S.v.y, T.pos[2] + S.v.z); o.quaternion.set(...p.quat).premultiply(S.r); }
+      o.userData.turned = true;
+    }
+  }
   // ---------------------------------------------------------------- sync with the simulation
   sync(now, dt) {
     const st = this.st;
@@ -582,6 +610,7 @@ export class View {
       if (p.type === 'billboard' && o.userData.show !== (p.show || 'slogans')) this._showOn(o, p);
       this._rooms(p);
     }
+    this._spin(dt);
     this.zone.scale.setScalar(st.radius);
     this._ships(now, dt);
     this._eva(now);

@@ -209,12 +209,26 @@ export class Station {
     const J = C.joins, d = C.parts[type], hd = this.def(host), port = this.port(host, pi), up = port.dir[1] > 0.7, vert = Math.abs(port.dir[1]) > 0.7;
     if (J.open.includes(host.type) && !d.loose) return `${hd.name} is an open frame: only arrays, racks, tanks and other fittings hang on it`;
     if (J.round.includes(type) && port.kind !== 'S') return 'It goes round the spine: use a port on the top or bottom of a spine part';
+    const turns = this.turning(host, pi);
+    if (turns && !J.rim.includes(type)) return `The ${this.def(turns).name} turns for gravity: only hab and cargo modules and blisters ride its rim. Put it on the still spine`;
     const cap = J.cap[type];
     if (cap === 'up' && !up) return `${d.name} stands upright: use a port that faces up`;
     if (cap === 'vertical' && !vert) return `${d.name} stands on end: use a port that faces up or down`;
     if (J.side.includes(type) && vert) return `${d.name} faces outward: use a side port`;
     if (vert && port.kind !== 'S' && !J.stack.includes(host.type) && !d.loose && !cap) return `That is a mount on the ${hd.name}: it takes fittings (arrays, dishes, turrets, screens), a dome or a spire`;
     return '';
+  }
+  // (GC 0.99.7) The turning part a new part on this port would ride with (a ring, drum or disc, by its rim, or anything already
+  // riding one), or null. A part on a spine port of a turning part is on its axis: it does not ride it.
+  turning(host, pi) {
+    const T = C.joins.turn;
+    if (T.includes(host.type) && this.port(host, pi).kind !== 'S') return host;
+    for (let q = host, n = 0; q && q.parent && n < 64; n++) {
+      const par = this.parts.get(q.parent); if (!par) break;
+      if (T.includes(par.type) && this.port(par, q.pport).kind !== 'S') return par;
+      q = par;
+    }
+    return null;
   }
   // Can it go there, turned however it has to be? Tries the turn asked for first, then the others. { ok, why, rot }: the turn that
   // fits, or the reason the one asked for does not.

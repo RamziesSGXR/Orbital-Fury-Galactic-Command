@@ -2,11 +2,11 @@
 //   STYLES   the five ready-made liveries, and your own
 //   EMBLEM   the emblem in layers, as in a shooter's emblem editor: up to 16 shapes, each with its colour, size, turn,
 //            place, opacity, mirror, outline and "keep inside" (drawn only over the layers under it)
-//   COLOURS  hulls and roofs, trim, accent, lights, the hull's finish, and how the troopers dress
+//   COLOURS  hulls and roofs, trim, accent, lights, the hull's paint (a real paint) and finish, and how the troopers dress
 //   NAME     the command's name and motto, and a picture of your own in place of the emblem
 // The page is drawn as HTML by pageLivery() and wired up by bindLivery(); a slider or a drag repaints the pictures only, so
 // nothing is rebuilt under the pointer. Every change is kept at once, on this device.
-import { livery, setLivery, hasLivery, PRESETS, presetById, SHAPES, COLOURS, FINISHES, MAX_LAYERS, drawEmblem, asFaction } from './livery.js';
+import { livery, setLivery, hasLivery, PRESETS, presetById, SHAPES, COLOURS, FINISHES, PAINTS, paintHex, MAX_LAYERS, drawEmblem, asFaction } from './livery.js';
 import { drawLogo, drawTrooper, readUpload, ensureLogo } from '../base/logo.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
@@ -72,8 +72,9 @@ function pageEmblem(l) {
 function pageColours(l) {
   const C = l.colours, U = l.uniform;
   const row = (label, f, v, note) => `<span title="${esc(note)}">${label}</span>${sw(f, v)}`;
-  return `<div class="lvcols">${row('HULLS AND ROOFS', 'primary', C.primary, "The station's hull, the base's roofs and the ship's plating")}${row('TRIM', 'secondary', C.secondary, 'Stripes, edges and nameplates')}
+  return `<div class="lvcols">${row('HULLS AND ROOFS', 'primary', C.primary, "The base's roofs and the bands on the station's hull")}${row('TRIM', 'secondary', C.secondary, 'Stripes, edges and nameplates')}
     ${row('ACCENT', 'accent', C.accent, 'Dark bands, frames and fittings')}${row('LIGHTS', 'glow', C.glow, 'Lamps, windows and signs')}
+    <span title="The station's hull is painted in a real paint; your colours go on its bands, nameplate and emblem">HULL PAINT</span><div class="seg">${PAINTS.map(([k, n]) => `<button class="plate btn sm${(l.paint || 'grey') === k ? ' on' : ''}" data-lv="hullpaint" data-k="${k}">${n}</button>`).join('')}</div>
     <span>HULL FINISH</span><div class="seg">${FINISHES.map(([k, n]) => `<button class="plate btn sm${l.finish === k ? ' on' : ''}" data-lv="finish" data-k="${k}">${n}</button>`).join('')}</div>
     ${row('UNIFORM', 'uniform', U.uniform, "The troopers' armour")}${row('HELMET', 'helmet', U.helmet, "The troopers' helmets")}${row('ARMBAND', 'armband', U.armband, 'The armband, with your emblem on the shoulder')}</div>
     <div class="lvrow">${btn('paint', 'PAINT THE EMBLEM IN THESE COLOURS', { title: "Recolours the emblem's layers with your hull, trim, accent and light colours, in order" })}</div>`;
@@ -83,7 +84,7 @@ function pageName(l) {
   return `<div class="lvname"><label>COMMAND NAME<input id="lv-n" maxlength="32" autocomplete="off" value="${esc(l.name)}"></label><label>MOTTO<input id="lv-m" maxlength="40" autocomplete="off" value="${esc(l.motto)}"></label></div>
     <div class="lvsec"><span>YOUR OWN PICTURE</span><div class="lvrow">${btn('upload', l.emblem.img ? 'CHANGE THE PICTURE' : 'UPLOAD A PICTURE')}${l.emblem.img ? btn('unup', 'REMOVE IT') : ''}<input type="file" id="lv-file" accept="image/*" hidden></div>
       <p class="soon">A picture of your own (up to 2 MB) is worn in place of the emblem, shrunk to 128 pixels and kept on this device.</p></div>
-    <div class="lvsec"><span>WHERE IT IS WORN</span><ul class="lvwhere"><li><b>THE WAR ROOM</b>your emblem and name over the map</li><li><b>THE GROUND</b>your troopers' armour, armbands and banners</li><li><b>THE STATION</b>the hull, its finish and trim, the lights and the emblem on its side</li><li><b>FOB COMMANDER</b>the roofs, the trim and the emblem on the buildings</li></ul>
+    <div class="lvsec"><span>WHERE IT IS WORN</span><ul class="lvwhere"><li><b>THE WAR ROOM</b>your emblem and name over the map</li><li><b>THE GROUND</b>your troopers' armour, armbands and banners</li><li><b>THE STATION</b>the hull's paint and finish, your colours on its bands, the lights and the emblem on its side</li><li><b>FOB COMMANDER</b>the roofs, the trim and the emblem on the buildings</li></ul>
       <p class="soon">Each game puts on the livery as it opens: a game already open wears the new one the next time you go in.</p></div>
     ${base ? `<div class="lvrow">${btn('reset', `BACK TO ${esc(base.name.toUpperCase())}`, { title: 'Throws away your changes to this style' })}</div>` : ''}`;
 }
@@ -108,10 +109,10 @@ function shapeThumb(c, k) {
   thumb(c, STRIPES.has(k) ? { layers: [{ k: 'circle', c: '#3a4248', x: 50, y: 50, s: 0.96 }, { k, c: fg, x: 50, y: 50, s: 1, m: true }] }
     : { layers: [{ k, c: fg, x: 50, y: 50, s: k.startsWith('sym:') ? 0.8 : 0.92, t: 'AB' }] });
 }
-// a hull plate in the livery: the finish in the hull colour, a trim stripe, the accent band, the lights and the emblem
+// a hull plate in the livery: the finish in the hull's paint, a trim stripe, the accent band, the lights and the emblem
 function drawHull(c, l) {
   const g = c.getContext('2d'), W = c.width, H = c.height, C = l.colours; g.save(); g.clearRect(0, 0, W, H);
-  g.fillStyle = C.primary; g.fillRect(0, 0, W, H);
+  g.fillStyle = paintHex(l.paint); g.fillRect(0, 0, W, H);
   const dark = 'rgba(0,0,0,0.28)', light = 'rgba(255,255,255,0.10)';
   g.lineWidth = 1.5;
   if (l.finish === 'panels' || l.finish === 'hazard') { for (let x = 0; x <= W; x += 45) { g.strokeStyle = dark; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); } for (let y = 0; y <= H; y += 38) { g.strokeStyle = dark; g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); g.strokeStyle = light; g.beginPath(); g.moveTo(0, y + 2); g.lineTo(W, y + 2); g.stroke(); } }
@@ -211,6 +212,7 @@ export function bindLivery(root, { redraw, changed = () => {}, audio = null, toa
       case 'clear': snap(); L.length = 0; sel = 0; return done();
       case 'undo': return doUndo();
       case 'finish': snap(); l.finish = d.k; return done();
+      case 'hullpaint': snap(); l.paint = d.k; return done();
       case 'paint': { snap(); const pal = [l.colours.primary, l.colours.secondary, l.colours.accent, l.colours.glow], map = new Map(); for (const x of L) { if (!map.has(x.c)) map.set(x.c, pal[map.size % pal.length]); x.c = map.get(x.c); } return done(); }
       case 'reset': { const p = presetById(l.preset); if (!p) return; snap(); setLivery(fromPreset(l.preset, l)); sel = 0; changed(); return redraw(); }
       case 'upload': { const file = box.querySelector('#lv-file'); if (file) file.click(); return; }

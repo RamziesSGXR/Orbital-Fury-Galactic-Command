@@ -17,6 +17,7 @@ import { makeGuide, guideSeen } from './guide.js';
 import { binds } from '../core/binds.js';
 import { makePanels, ROLE, ROLE_ONE, READOUT } from './orbit-panels.js';
 import { SLOTS } from '../orbit/parts.js';
+import { paintHex } from '../core/livery.js';     // (GC 0.99.7) the station's hull paint
 const KB = binds('orbit');     // (GC 0.73) the player's own keys
 
 const $ = (id) => document.getElementById(id);
@@ -53,7 +54,7 @@ function foeOf(sys) {
 const stationFaction = (sys) => ({ ...structuredClone(C.founding.def), ...structuredClone(app.faction), station: /\bstation$/i.test(sys.name) ? sys.name : `${sys.name} Station` });   // (0.76) not "Kestrel Station Station"
 // (0.66) the livery every game wears: the hull and trim, the accent, the finish and the lights (a soft wash of the glow colour)
 const soft = (c) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(c.substr(i, 2), 16) * 0.45 + 255 * 0.55).toString(16).padStart(2, '0')).join('');
-const livery = (f) => ({ ...C.livery.def, hull: f.primary, trim: f.secondary, ...(f.livery ? { accent: f.livery.accent, plating: f.livery.finish, ...(/^#[0-9a-f]{6}$/i.test(f.livery.glow || '') ? { lights: soft(f.livery.glow) } : {}) } : {}) });
+const livery = (f) => ({ ...C.livery.def, hull: paintHex(f.livery && f.livery.paint), trim: f.secondary,     /* (GC 0.99.7) a real paint, your colours on the bands */ ...(f.livery ? { accent: f.livery.accent, plating: f.livery.finish, ...(/^#[0-9a-f]{6}$/i.test(f.livery.glow || '') ? { lights: soft(f.livery.glow) } : {}) } : {}) });
 
 // ---------------------------------------------------------------- the shared frame
 function tabs() {

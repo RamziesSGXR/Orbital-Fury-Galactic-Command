@@ -11,7 +11,7 @@ case "${1:-all}" in
   ground)  run python3 test/mission.py victory; run python3 test/mission.py defeat; for t in field.py enemies.py props.py air.py view.py sites3d.py; do run python3 test/$t; done; run python3 test/enemies.py grass bots; run python3 test/enemies.py grass lizards; run python3 test/allies.py grass bots; run python3 test/allies.py grass lizards ;;
   base)    run python3 test/base_waves.py; run python3 test/sites.py base; run python3 test/people.py base; run python3 test/buildings.py; run python3 test/base_ui.py; run python3 test/base_fixes.py; run python3 test/base_offices.py; run python3 test/base_fx.py; run python3 test/base_found.py; run python3 test/base_walls.py; run python3 test/surface.py ;;
   station) run python3 test/sites.py orbit; run python3 test/people.py orbit; run python3 test/joins.py ;;
-  whole)   T=560 run node test/games.mjs; T=560 run node test/space.mjs ;;
+  whole)   T=560 run node test/games.mjs; T=560 run node test/space.mjs; run node test/station_spin.mjs ;;     # (GC 0.99.7) the station's turning rims
   space)   T=420 run python3 test/space_ui.py ;;     # (GC 0.99) the fleet battle from the menu; its rules are test/space.mjs, in whole
   warmap)  run node test/warmap.mjs; T=420 run python3 test/warmap_ui.py; T=420 run python3 test/warmap_posts.py; T=420 run python3 test/warmap_maps.py ;;     # (the war map, CAMPAIGN.md step 2) its rules headless, then from the menu
   all)     for g in menu warmap ground base station space whole; do echo "== $g"; bash "$0" $g; done ;;

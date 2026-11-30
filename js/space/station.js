@@ -55,10 +55,12 @@ export async function standIn(level = 3, seed = 7) {
   };
   const c1 = add('core', 1, 1), re = add('reactor', c1, 1), c0 = add('core', 1, 0);
   add('hab', 1, 2); const tr = add('truss', 1, 3); add('dockport', tr, 1); add('solar', c1, 2, 2); add('solar', c1, 4, 2); add('turret', c0, 5); add('gunmount', c1, 3);
+  // (GC 0.99.7, the realism checklist 6) the ring turns for gravity, so its guns stand on a still core above it, and the docking
+  // ring (still) on that core's top carries the last two
   if (L >= 2) { const c2 = add('longcore', re, 1), rg = add('ring', c2, 1); add('turret', c0, 3); add('shield', c1, 5); add('hangar', 1, 4);
-    if (L >= 3) { add('battery', c0, 2); add('strikerhangar', 1, 5); add('turret', c2, 2); add('gunmount', c2, 4); add('shield', c2, 6); add('turret', rg, 2); add('turret', rg, 4); }
-    if (L >= 4) { add('dronebay', c2, 8); add('gunmount', c0, 4); add('bigring', rg, 1); add('reactor', c0, 1); }
-    if (L >= 5) { add('lance', c2, 3); add('gunmount', c2, 5); add('shield', c2, 7); add('turret', c2, 9); add('turret', rg, 3); add('turret', rg, 5); } }
+    if (L >= 3) { const c3 = add('core', rg, 1); add('battery', c0, 2); add('strikerhangar', 1, 5); add('turret', c2, 2); add('gunmount', c2, 4); add('shield', c2, 6); add('turret', c3, 2); add('turret', c3, 4);
+      if (L >= 4) { add('dronebay', c2, 8); add('gunmount', c0, 4); const br = add('bigring', c3, 1); add('reactor', c0, 1);
+        if (L >= 5) { add('lance', c2, 3); add('gunmount', c2, 5); add('shield', c2, 7); add('turret', c2, 9); add('turret', br, 3); add('turret', br, 5); } } } }
   return [...st.parts.values()].map((p) => ({ id: p.id, type: p.type, pos: p.pos, quat: p.quat, fault: false }));
 }
 
