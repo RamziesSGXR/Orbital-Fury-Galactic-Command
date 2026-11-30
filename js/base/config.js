@@ -37,7 +37,6 @@ export const C = {
   // calendar hour is C.WEEK / 24 of simulation time, and at 1x it takes REAL_HOUR seconds. Inside a calendar day the
   // simulation runs six watches (C.DAY each, four hours), each closing its own books. People and vehicles move at their own pace.
   REAL_HOUR: 180,
-  INSPECT_AT: 0.55,         // the Publicity Office inspects this far into each week
   START: { supplies: 4500, credits: 600, troops: 6, morale: 55 },
   WAGE: 2,                 // credits a day for every colonist on the staff
   OVERDRAFT: 800,          // how far credits may go below zero before the Bureau stops lending
@@ -329,8 +328,8 @@ export const B = {
               desc: 'Statistically approved wagering on Talon RNG cores. Luck and victory, both supervised. Good for morale and credits; the Publicity Office frowns slightly.' },
   cryo:     { name: 'Cryopreservation Storage', group: 'military', w: 3, d: 2, cost: 680, up: 18, pw: -5, crew: 1, tech: 'archive', needs: ['hdbarracks'], large: true, odds: 0.05,
               desc: 'A select few Vanguards kept frozen for just-in-case service, thawed when called. Special operations +5% odds.' },
-  brig:     { name: 'Security Brig', group: 'military', w: 3, d: 2, cost: 560, up: 14, pw: -3, crew: 1, tech: 'archive', large: true, weekly: { tru: 2 }, inspect: 5,
-              desc: 'Containment emitters and restraint bolts for prisoners, rogue AI cores, and any Vanguard who forgets what Brand Standards means. +2 Publicity a day; inspections +5.' },
+  brig:     { name: 'Security Brig', group: 'military', w: 3, d: 2, cost: 560, up: 14, pw: -3, crew: 1, tech: 'archive', large: true, weekly: { tru: 2 },
+              desc: 'Containment emitters and restraint bolts for prisoners, rogue AI cores, and any Vanguard who forgets what Brand Standards means. +2 Publicity a day.' },
   partyhq:  { stage: 2, name: 'Party Headquarters', group: 'propaganda', w: 3, d: 3, cost: 820, up: 18, pw: -3, unique: true, needs: ['truth'], large: true, prop: 10, staff: 3, weekly: { tru: 1 }, reviews: 3,
               desc: 'Administrative heart of the base\'s political life. +1 Publicity a day, and three more roster files a watch get read.' },
   palace:   { stage: 3, name: 'Palace of Culture and Science', group: 'propaganda', w: 5, d: 5, cost: 2600, up: 40, pw: -6, unique: true, tech: 'civic', needs: ['partyhq'], large: true, prop: 30, mor: 6, pride: 2, staff: 4,
