@@ -48,14 +48,19 @@ to be checked against 6.
 
 ## To merge (the duplicates found on 30 November 2026)
 
-- **Warships.** The old one-per-side ships (`ship_fed`, `ship_foundry`, `ship_molt`, `ship_talon`, world.py) are drawn by
-  the war room, the ground fight's ship overhead and the station; the space battle has its own fleet (`sp_*`,
-  space.py), one model per class. Target: the space battle's classes everywhere (the map shows the fleet's lead class,
-  small; the ground fight's gunship is the fleet overhead; the station's yard and drydock build and mend `sp_*`), and
-  the old four retired. The Molt's and Talon's classes come with CAMPAIGN.md step 5.
-- **Strike craft.** The ground fight's air strikes and the station's craft use `veh_striker`; the space battle has
-  `sp_fed_fighter` and `sp_fed_bomber`. Decide whether the striker is the bomber (one craft that fights in orbit and
-  strikes the ground) or a craft of its own.
+- **Warships: done for the Federation where the old ship was drawn** (one-model branch, 30 November 2026). The fleet's
+  classes are read by class name through one loader, `js/fleet3d.js` (`fleetGeo('fed_cruiser')`: the hull with its turrets
+  where `sp_parts.json` puts them), so a remade class comes into every game with no further change. The menu's war room
+  shows the cruiser going by; the station's drydock takes whichever Federation classes fit its frame, at true size (today
+  the corvette and the frigate). The ground fight draws no ship model (its gunship is the camera). Still to do: the old
+  war room (`js/galaxy`) and the menu's line-art picture (`tools/lineart.js`, `assets/menu/art-war.png`) still draw
+  `ship_fed` and `ship_foundry`; they go when the new war map replaces `js/galaxy` and the picture is redrawn from the
+  remade hulls. **The Molt and the Talon have no space-battle ships yet: `ship_molt` and `ship_talon` stay until
+  CAMPAIGN.md step 5.** The station's freighter has no model: it is the station's own container ship, built in code.
+- **Strike craft: decided and done** (Ramzies, 30 November 2026: the carrier's two wings, by job). The ground fight's
+  strafe, rockets and air call fly `sp_fed_fighter`; smoke, cluster, napalm, the heavy strike and the squadron fly
+  `sp_fed_bomber` (`craft` in `js/ground/data/callin.js`); the station's Striker Hangar keeps bombers on its pads and
+  launches one. `veh_striker` is retired (file removed, no longer built by vehicles.py).
 - **The station in the space battle** (hub call 12): it must be the station game's own model (`station`, station.py),
   not a new one.
 - **Transports and landers.** `sp_fed_transport` (space) and `veh_dropship` / `veh_shuttle` (ground, base, station) do
@@ -90,22 +95,22 @@ Generated from the code on 30 November 2026 (who names each file). "space battle
 
 | Model | Made by (tools/blender/) | Used by |
 |---|---|---|
-| `ship_fed` | world.py | ground fight, station, war room |
-| `ship_foundry` | world.py | ground fight |
-| `ship_molt` | world.py | ground fight |
-| `ship_talon` | world.py | ground fight |
+| `ship_fed` | world.py | the old war room (js/galaxy), the menu's line-art picture; to go with them |
+| `ship_foundry` | world.py | the old war room (js/galaxy); to go with it |
+| `ship_molt` | world.py | the old war room (js/galaxy); kept until CAMPAIGN.md step 5 |
+| `ship_talon` | world.py | the old war room (js/galaxy); kept until CAMPAIGN.md step 5 |
 
 ### Space battle
 
 | Model | Made by (tools/blender/) | Used by |
 |---|---|---|
-| `sp_fed_bomber` | space.py | space battle |
+| `sp_fed_bomber` | space.py | space battle, ground fight (strikes), station (Striker Hangar) |
 | `sp_fed_carrier` | space.py | space battle |
-| `sp_fed_corvette` | space.py | space battle |
-| `sp_fed_cruiser` | space.py | space battle |
+| `sp_fed_corvette` | space.py | space battle, station (drydock) |
+| `sp_fed_cruiser` | space.py | space battle, menu's war room |
 | `sp_fed_destroyer` | space.py | space battle |
-| `sp_fed_fighter` | space.py | space battle |
-| `sp_fed_frigate` | space.py | space battle |
+| `sp_fed_fighter` | space.py | space battle, ground fight (strikes) |
+| `sp_fed_frigate` | space.py | space battle, station (drydock) |
 | `sp_fed_transport` | space.py | space battle |
 | `sp_fed_turret` | space.py | space battle |
 | `sp_fed_turret_light` | space.py | space battle |
@@ -128,7 +133,6 @@ Generated from the code on 30 November 2026 (who names each file). "space battle
 | `veh_lrv` | vehicles.py | ground fight, FOB Commander |
 | `veh_mech` | vehicles.py | ground fight |
 | `veh_shuttle` | vehicles.py | ground fight, COLLECTION |
-| `veh_striker` | vehicles.py | ground fight, station |
 | `veh_uav` | vehicles.py | ground fight |
 
 ### Enemy dropships

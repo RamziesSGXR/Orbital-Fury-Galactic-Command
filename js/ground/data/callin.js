@@ -17,17 +17,19 @@ const M = (L, Mm, H, B) => ({ L, M: Mm, H, B });
 
 export const CALLINS = {
   // ---------- Striker: fixed-wing strikes ----------
+  // (GC 0.99.1, Ramzies) flown by the carrier's two wings, the space battle's own craft (docs/ASSETS.md): `craft: 'fighter'`
+  // (sp_fed_fighter) for the guns and rockets, the bomber (sp_fed_bomber) for everything that drops
   striker_strafe:  { cat: 'STRIKER', g: 'STR', cd: 55, k: 'strike', use: 'cluster', min: 4,
-                   pat: 'line', n: 14, len: 46, span: 0.9, delay: 3.5, dmg: 70, splash: 3.4, mult: M(1, 0.9, 0.25, 0.05), fly: true },
+                   pat: 'line', n: 14, len: 46, span: 0.9, delay: 3.5, dmg: 70, splash: 3.4, mult: M(1, 0.9, 0.25, 0.05), fly: true, craft: 'fighter' },
   striker_air:     { cat: 'STRIKER', g: 'AIR', cd: 70, k: 'strike', use: 'cluster', min: 5, base: true,
-                   pat: 'line', n: 5, len: 32, span: 0.8, delay: 4, dmg: 300, splash: 9, mult: M(1, 1, 0.6, 0.3), fly: true },
+                   pat: 'line', n: 5, len: 32, span: 0.8, delay: 4, dmg: 300, splash: 9, mult: M(1, 1, 0.6, 0.3), fly: true, craft: 'fighter' },
   striker_cluster: { cat: 'STRIKER', g: 'CLU', cd: 65, k: 'strike', use: 'cluster', min: 4,
                    pat: 'scatter', n: 16, len: 20, span: 1.2, delay: 4, dmg: 95, splash: 5, mult: M(1, 0.8, 0.2, 0.1), fly: true },
   striker_napalm:  { cat: 'STRIKER', g: 'INC', cd: 75, k: 'strike', use: 'cluster', min: 5,
                    pat: 'line', n: 4, len: 28, span: 0.7, delay: 4, dmg: 90, splash: 8, mult: M(1, 0.9, 0.4, 0.1), fly: true,
                    zone: { kind: 'fire', r: 8, sec: 10, dps: 30 } },
   striker_rockets: { cat: 'STRIKER', g: 'RKT', cd: 60, k: 'strike', use: 'cluster', min: 3, heavy: true, anti: true,
-                   pat: 'scatter', n: 6, len: 8, span: 1.2, delay: 3.5, dmg: 240, splash: 5.5, mult: M(1, 1, 0.7, 0.15), fly: true, base: true },
+                   pat: 'scatter', n: 6, len: 8, span: 1.2, delay: 3.5, dmg: 240, splash: 5.5, mult: M(1, 1, 0.7, 0.15), fly: true, base: true, craft: 'fighter' },
   striker_heavy:     { cat: 'STRIKER', g: 'HVY', cd: 110, k: 'strike', use: 'heavy', base: true,
                    pat: 'point', n: 1, len: 0, span: 0, delay: 5, dmg: 2400, splash: 22, mult: M(1, 1, 1, 0.6), fly: true, safe: 34, anti: true },
   striker_smoke:   { cat: 'STRIKER', g: 'SMK', cd: 60, k: 'zone', use: 'smoke',

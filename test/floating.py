@@ -20,7 +20,7 @@ from scipy.spatial import cKDTree
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'assets', 'models')
 # models (or pack:part) whose loose pieces are meant: things in the air by design
-ALLOW = {'ship_fed', 'ship_molt', 'ship_foundry', 'ship_talon', 'veh_dropship', 'veh_striker', 'veh_uav', 'drop_foundry', 'drop_talon', 'veh_shuttle'}
+ALLOW = {'ship_fed', 'ship_molt', 'ship_foundry', 'ship_talon', 'veh_dropship', 'veh_uav', 'drop_foundry', 'drop_talon', 'veh_shuttle'}
 
 
 def geom(d, frame='stand'):

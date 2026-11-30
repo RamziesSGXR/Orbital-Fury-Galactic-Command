@@ -70,6 +70,8 @@ def dropship():     # the troop carrier: a hull with a shoulder wing, a ducted l
     # the chin gun in its ball under the nose
     c = at(-1.85); ball('turret', (0, -1.85, c[3] - c[2] - 0.02), steel_d, 0.14)
     cyl('gun', (0, -1.92, c[3] - c[2] - 0.05), (0, -2.5, c[3] - c[2] - 0.09), 0.045, m=black, sides=6)
+# (GC 0.99.1, Ramzies) RETIRED: the Striker's runs are flown by the carrier's fighter and bomber (space.py, sp_fed_fighter and
+# sp_fed_bomber; docs/ASSETS.md, one model for one thing). Kept here for its shapes; it is no longer in ALL, so it is not built.
 def striker():      # the strike fighter: a dart with swept wings, twin fins, bombs under them
     start('veh_striker')
     yl('fuse', [(-2.6, 0.03, 0.03, 0.5), (-1.8, 0.26, 0.2, 0.5), (-0.4, 0.4, 0.3, 0.52), (1.2, 0.38, 0.28, 0.52), (2.2, 0.26, 0.2, 0.52)], 8, uni)
@@ -282,7 +284,7 @@ def worksite():     # a work site: scaffolding, stores and a mast, where somethi
     disc('drum', 0.11, 0.3, 0.04, uni_d, 8, at=(0.66, 0.5)); cyl('mast', (-0.6, -0.5, 0), (-0.6, -0.5, 2.0), 0.025, m=steel_d, sides=4); ball('lamp', (-0.6, -0.5, 2.04), hazard, 0.07); box('sign', (0.4, 0.03, 0.26), (0, -0.46, 1.14), m=hazard)
 
 OUT = {}
-ALL = (dropship, striker, lrv, mech, shuttle, drone, uav, mine, shieldgen, trench, cover0, cover1, cover2, lz, bridge, worksite)     # (GC 0.64: the wire is fleet.py's)
+ALL = (dropship, lrv, mech, shuttle, drone, uav, mine, shieldgen, trench, cover0, cover1, cover2, lz, bridge, worksite)     # (GC 0.64: the wire is fleet.py's)
 for fn in ALL:
     fn(); bpy.context.view_layer.update()
     OUT[MADE[-1]] = export(MADE[-1], CUR, MECH_FRAMES if MADE[-1] == 'veh_mech' else {'stand': (lambda: None)}, lod=0)     # (GC 0.72: the walker walks)
