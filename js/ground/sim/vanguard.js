@@ -35,7 +35,7 @@ export function applyRoster(m, a, ti) {
   a.stimMax = K.stims + (fx.stims || 0); a.grenMax = K.grenades + (fx.gren || 0); a.stims = a.stimMax; a.gren = a.grenMax;
   a.gun = g ? { dmg: g.dmg ?? 1, every: g.every ?? 1, range: g.range ?? 1, acc: g.acc ?? 1 } : null; a.gunP = null;
   a.spd = fx.speed || 1; a.sightMul = fx.sight || 1; a.bldMul = fx.bld || 1; a.grenMul = fx.grenDmg || 1; a.nerve = fx.nerve || 1;
-  a.aud = fx.aud || 0; a.payMul = fx.pay || 1; a.signMul = fx.sign || 1;
+  a.payMul = fx.pay || 1; a.signMul = fx.sign || 1;
   a.medic = fx.heal || 0; a.medicR = fx.healR || 0; a.cheer = fx.cheer || 0; a.cheerR = fx.cheerR || 0;
 }
 // A medic: every PULSE seconds, a shot of health to the worst hurt ally close by (heal a second, on average). Not one who is down:

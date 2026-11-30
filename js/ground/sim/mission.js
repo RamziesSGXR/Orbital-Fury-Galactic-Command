@@ -198,7 +198,7 @@ export class Mission {
     const dBase = C.ramp.base * this.dmgFac;
     this.dmgMul = Math.min(C.ramp.dmgCap * dBase, dBase * (1 + C.ramp.dmg * this.W));
     this.bag = [];
-    this.ups = { lives: 0, policy: 0, network: 0, ...(opts.ups || {}) };     // (GC 0.69) the STORE's upgrades for the ground (core/roster.js)
+    this.ups = { lives: 0, policy: 0, ...(opts.ups || {}) };     // (GC 0.69) the STORE's upgrades for the ground (core/roster.js)
     this.vg = { lives: maxLives() + (this.ups.lives | 0), max: maxLives() + (this.ups.lives | 0) };    // a full set of lives every mission
     this.wiped = false;
     this.infantry = initInfantry();
