@@ -24,11 +24,11 @@ const mode = {
     const objs = GROUND_OBJ[atk ? 'atk' : 'def'];
     window.gcGround = {
       kit: g.kit, wallet: g.wallet, tier: W.tier || 0, hints: app.settings.hints, level: W.level || 3, support: W.support || null, livery: app.faction,     // (tier: the war map's clearance opens the armoury)
-      faction: GROUND_FOE[W.faction] || 'bots', biome: W.biome || 'grass', seed: W.seed, obj: objs[W.seed % objs.length], post: null, fleet: W.fleet || null,     // (the ground fight's item 3: the fleet in orbit, if the map sends it)
+      faction: GROUND_FOE[W.faction] || 'bots', biome: W.biome || 'grass', seed: W.seed, obj: objs[W.seed % objs.length], post: null, fleet: W.fleet || null, team: W.team || null,     // (the ground fight's item 3: the fleet in orbit, if the map sends it)
       op: atk ? `Landing at ${W.place}` : `Defence of ${W.place}`, side: atk ? 'atk' : 'def', place: W.place,
       callsign: (app.faction.name || '').toUpperCase().replace(/[^\w \-.]/g, '').slice(0, 16),
       preview: () => ({ chips: [], notes: [] }),
-      onResult: (r) => { const win = WON(r.outcome); snap = null; setTimeout(() => ui.leave({ ground: true, win, livesLeft: r.livesLeft, livesMax: r.livesMax, credits: g.wallet.bal - credits0 }), 0); },
+      onResult: (r) => { const win = WON(r.outcome); snap = null; setTimeout(() => ui.leave({ ground: true, win, livesLeft: r.livesLeft, livesMax: r.livesMax, credits: g.wallet.bal - credits0, team: W.team ? (r.team || []) : null }), 0); },     // (team: CAMPAIGN.md step 4, each member sent: { id, letter, name, state, downs, cause, kills })
       onAbort: () => { mode.undo(); setTimeout(() => ui.leave({ ground: true, abandon: true }), 0); },
     };
     $('s-theatre').classList.add('bare');

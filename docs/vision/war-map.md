@@ -66,7 +66,7 @@ the fog, its glow). **A game board first:** where the mood and the reading clash
 - **Light and time of day.** The war room's dark. The map lit from within: the galaxy's glow, each system's sun lighting
   its world, the hologram's soft emission. No day and night. **Red alert:** while a world of yours is under attack, the
   room's light and the table's rim dim to red, like a ship's alert (agreed).
-- **Palette by side** (today's values, from `js/galaxy/config.js` and `js/core/warroom.js`):
+- **Palette by side** (today's values, from `js/galaxy/config.js` and the war room that stood behind the menu until 0.99):
 
   | | Colour | Hex | Note |
   |---|---|---|---|
@@ -128,7 +128,7 @@ the fog, its glow). **A game board first:** where the mood and the reading clash
   ![A system selected today](img/war-map/today-system-panel.jpg)
   - *On vision:* the tilted 3D disc with lit worlds, lanes and the galaxy's glow (`js/galaxy/view_gl.js`); each side's
     colour and its own little ship; a board you can turn and zoom; the live war room behind the menu
-    (`js/core/warroom.js`), a dark command deck round a holo-table, which is the atmosphere this guide builds on.
+    (`js/core/warroom.js` until 0.99), a dark command deck round a holo-table, which is the atmosphere this guide builds on.
   - *Off:* rounds and END ROUND; eight offices along the bottom, two of them publicity and ratings; three products and
     a market; well over a hundred systems in rings with lanes crossing everywhere, so nothing reads; worlds as tiny dots;
     three fronts as slices of a pie; the selected world drawn flat in 2D; card battles; a hint bar that takes a third

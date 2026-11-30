@@ -344,7 +344,12 @@ const BANDS = C.combat.bands;
 export function bandOf(d, R) { if (!R) return 0; const f = d / R; return f <= BANDS.short ? 0 : f <= BANDS.medium ? 1 : 2; }
 export const bandAcc = (b) => BANDS.acc[b], bandDmg = (b) => BANDS.dmg[b];
 
+// (the war map's teams) the ally whose shot this is (m.shooter), so a kill goes to the member of the team who made it
 export function fireShot(m, src, e, prof, by, side = 'a', snd = '') {
+  const was = m.shooter; m.shooter = side === 'a' ? src : null;
+  try { return fireShot0(m, src, e, prof, by, side, snd); } finally { m.shooter = was; }
+}
+function fireShot0(m, src, e, prof, by, side, snd) {
   if (side === 'a') src.shotAt = m.t;                        // (0.26: an ally who has just fired is in a fight: see speedMul)
   const hi = m.terrain.attackMul(src.x, src.y, e.x, e.y);   // from a rise the same shot hits harder
   if (hi > 1.001) prof = { ...prof, dmg: prof.dmg * hi };
@@ -363,7 +368,7 @@ export function fireShot(m, src, e, prof, by, side = 'a', snd = '') {
   if (prof.flight > 0) {
     // (0.58) a grenade lands and lies there until its fuse is out (seen, and run from); a rocket goes off where it lands
     const fuse = snd === 'grenade' ? Math.max(prof.flight, prof.fuse ?? C.combat.grenadier.fuse) : prof.flight;
-    m.shells.push({ x: tx, y: ty, at: m.t + fuse, land: m.t + prof.flight, born: m.t, gren: snd === 'grenade', dmg: prof.dmg, splash: prof.splash || 0, mult, by, friendly: true, quiet: true, fx: src.x, fy: src.y });
+    m.shells.push({ x: tx, y: ty, at: m.t + fuse, land: m.t + prof.flight, born: m.t, gren: snd === 'grenade', dmg: prof.dmg, splash: prof.splash || 0, mult, by, friendly: true, quiet: true, fx: src.x, fy: src.y, who: side === 'a' ? src : null });
     return hit;
   }
   if (!hit) {
