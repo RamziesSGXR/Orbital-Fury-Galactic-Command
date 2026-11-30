@@ -231,7 +231,11 @@ vision guides for the look, docs/ASSETS.md for the models.
    heavy strike, the station's hangar launches bombers; the old Striker retired); the station's own model in the battle.
 3. **The new war map**, CAMPAIGN.md step 2, to docs/vision/war-map.md. *Done* (30 November 2026, as a preview on PLAY beside the
    old campaign): the map in real time, fleets on lanes, fight or resolve, landings in the ground fight, one purse.
-4. **The ground fight to its guide** (docs/vision/ground-fight.md section 9): publicity out, the gunner's console, the
+4. **Bases and stations on the map**, CAMPAIGN.md step 3. *Done* (30 November 2026): posts opened from a world's panel on
+   the war's purse, a Foundry landing on a base as its wave, the station counted in battles over its world (fought, once
+   the fleet battle has the station: under way), posts at half pace while away. Left for FOB Commander's own rework: its
+   loan and market, its land as the world's ground, the map's ground slots and its buildings as one.
+5. **The ground fight to its guide** (docs/vision/ground-fight.md section 9): publicity out, the gunner's console, the
    six world types, the Vanguards downed not dead, the side colours. *Under way.*
 
 **Pushing** (Ramzies, 30 November 2026): nothing goes to GitHub until the redesign is further on.
