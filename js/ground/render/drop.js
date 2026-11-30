@@ -21,6 +21,8 @@ export class DropFilm {
     this.fade = document.createElement('div'); this.fade.id = 'dropfade'; host.appendChild(this.fade);
     this.skip = document.createElement('div'); this.skip.id = 'dropskip'; this.skip.textContent = 'ANY KEY TO SKIP'; host.appendChild(this.skip);
   }
+  // cut it short (the mission started under it)
+  stopNow() { if (this.on && this._stop) this._stop('stopped'); }
   // fleet: the classes overhead; biome: the ground's world; seed; glow: our side's colour (the pods' trails)
   async play({ fleet = ['flagship', 'frigate', 'transport'], biome = 'grass', seed = 1, glow = '#7fe9e0', models = 'assets/models/' } = {}) {
     let R;
@@ -32,7 +34,7 @@ export class DropFilm {
     scene.background = new THREE.Color('#020306');
     const sunDir = new THREE.Vector3(0.6, 0.35, -0.7).normalize();
     const sun = new THREE.DirectionalLight('#fff4e4', 3.0); sun.position.copy(sunDir).multiplyScalar(1000); scene.add(sun);
-    scene.add(new THREE.HemisphereLight('#9fb6d8', '#1a1612', 0.55));
+    scene.add(new THREE.HemisphereLight('#9fb6d8', '#3a4a5a', 1.1)); scene.add(new THREE.AmbientLight('#8090a0', 0.5));     // (the world's light coming up off it)
     // the stars
     { const n = 1600, p = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const v = new THREE.Vector3().randomDirection().multiplyScalar(400000); p.set([v.x, v.y, v.z], i * 3); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: '#cfd8e8', size: 1.4, sizeAttenuation: false }))); }
@@ -69,9 +71,10 @@ export class DropFilm {
     }
     this.R = R; let done = null; const end = new Promise((res) => { done = res; });
     const t0 = performance.now(), stop = (why) => { if (!this.on) return; this.on = false; done(why); };
+    this._stop = stop;
     const key = (e) => { if (e.type === 'keydown' && (e.repeat || e.code === 'F5')) return; stop('skipped'); };
     addEventListener('keydown', key, true); this.host.addEventListener('pointerdown', key);
-    const camA = new THREE.Vector3(mid - 200, 120, 420), camB = new THREE.Vector3(mid + 40, -400, 160);
+    const camA = new THREE.Vector3(mid - 260, 420, 640), camB = new THREE.Vector3(mid + 40, -400, 160);
     const frame = () => {
       if (!this.on) return;
       const s = (performance.now() - t0) / 1000;
@@ -79,10 +82,10 @@ export class DropFilm {
       for (const q of pods) { const u = Math.max(0, s - q.t0), dist = 30 * u + 260 * u * u; q.p.position.copy(q.o).addScaledVector(q.d, dist); q.p.visible = u > 0;
         const len = Math.min(dist, 30 + 120 * u); q.tr.visible = u > 0.05; q.tr.scale.set(1, len, 1); q.tr.position.copy(q.p.position).addScaledVector(q.d, -len / 2); q.tr.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), q.d.clone().negate()); }
       // the camera: beside the fleet, then turning down after the pods, then falling with them into the cloud
-      const a = ease(s / 3.2), b = ease((s - 2.6) / 4.2);
+      const a = ease((s - 0.9) / 2.6), b = ease((s - 2.8) / 4.0);     // (a moment on the fleet first)
       const pc = pods[3] ? pods[3].p.position : camB;
       cam.position.lerpVectors(camA, camB, a).lerp(pc.clone().add(new THREE.Vector3(40, 80 - 3000 * b * b, 120)), b * 0.85);
-      cam.lookAt(new THREE.Vector3(mid, 0, 0).lerp(pc, Math.min(1, a * 1.2)).add(new THREE.Vector3(0, -1500 * b, 0)));
+      cam.lookAt(new THREE.Vector3(mid, -260, -200).lerp(pc, Math.min(1, a * 1.2)).add(new THREE.Vector3(0, -1500 * b, 0)));     // (down at the fleet, the world's curve under it)
       if (clouds) clouds.rotation.y += 0.0002;
       this.fade.style.opacity = String(Math.max(0, Math.min(1, (s - (DROP_SEC - 1.6)) / 1.3)));
       R.render(scene, cam);

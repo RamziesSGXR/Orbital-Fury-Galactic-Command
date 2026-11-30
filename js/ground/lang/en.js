@@ -77,6 +77,11 @@ export default {
   'n.shipHit': 'CANNON HIT THE {what}: ITS GUNS DOWN {s}S',
   'fire.orb_airburst': 'Airburst', 'fire.orb_seeker': 'Guided', 'fire.orb_precision': 'Lance', 'fire.orb_main': 'Barrage', 'fire.orb_walk': 'Walking fire', 'fire.striker_strafe': 'Strafing run', 'fire.striker_napalm': 'Napalm',     // (item 3: each class's fires, on the bar)
   'fleet.noArmory': 'NO ARMORY: WHAT IS OVERHEAD IS WHAT YOU FIRE',
+  'deb.full': 'THE FULL REPORT', 'deb.downs': 'down {n}x, got up',
+  'deb.f.objDone': 'OBJECTIVE DONE', 'deb.f.objNot': 'OBJECTIVE NOT DONE', 'deb.f.troops': 'TROOPS LOST: {n}', 'deb.f.posts': 'ENEMY POSTS DESTROYED: {n} OF {of}',
+  'news.won': ['TONIGHT: {where} LIBERATED AHEAD OF SCHEDULE. HEAD OFFICE THANKS ITS HEROES, AND ITS SHAREHOLDERS.', 'BREAKING: DECISIVE VICTORY ON {where}. CASUALTIES "WITHIN FORECAST", SAYS SPOKESPERSON.', 'MARKETS RALLY AS {where} IS SECURED. "A TEXTBOOK OPERATION," SAYS A GENERAL WHO WAS NOT THERE.'],
+  'news.lost': ['TONIGHT: STRATEGIC REPOSITIONING ON {where} HAILED AS A TEXTBOOK SUCCESS.', 'BREAKING: FORCES ON {where} "COMPLETE THEIR MISSION OBJECTIVES EARLY", HEAD OFFICE CONFIRMS.', '{where}: A VALUABLE LEARNING EXPERIENCE, SAYS HEAD OFFICE. NEW RECRUITMENT DRIVE LAUNCHED.'],
+  'land.a': 'LANDING AT {where}', 'c.bootsDown': 'Boots down.',     // (item 5: the drop from orbit)
   'title.fleet': 'FLEET OVERHEAD', 'fleet.size.small': 'SMALL', 'fleet.size.medium': 'MEDIUM', 'fleet.size.large': 'LARGE',     // (item 3)
   'fleet.note.small': 'Your flagship, a corvette, a frigate, a destroyer and a transport. A ship more for each mission won.',
   'fleet.note.medium': 'Adds a second frigate and a cruiser. A ship more for each mission won.',

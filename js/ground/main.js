@@ -26,7 +26,8 @@ import { acceptSupply, declineSupply, fillSupply, launchSupply, supplyFilling } 
 import { hbFilling, tapDemoCharge } from './sim/ops.js';
 import { note, remember } from '../core/career.js';
 import { squad } from '../core/roster.js';
-import { setOwn, FOE_SIDE } from './data/side.js';
+import { setOwn, FOE_SIDE, OWN } from './data/side.js';
+import { DropFilm } from './render/drop.js';
 import { applyFleet, SIZES as FLEET_SIZES, forLevel, fromShips, grown as growFleet, otherFire } from './data/fleet.js';
 import { shapeSvg } from '../core/sides.js';
 import { worldOf } from '../core/worlds.js';
@@ -117,7 +118,7 @@ function lookStart(src) {
   // The pixel look stays a test: only when the game is opened with it (F6 turns it off and on there).
   if (!src.flat) { cam.pixel = src.pixel === true ? 300 : src.pixel || 0; VIEW.ts = src.scale === 0 ? 0 : 1; if (VIEW.ts) { C.world.viewWidth = 170; C.world.zoomMin = 40; }
     window.addEventListener('keydown', (e) => { if (e.repeat) return; if (e.code === 'F6' && src.pixel) { e.preventDefault(); cam.pixel = cam.pixel ? 0 : (src.pixel === true ? 300 : src.pixel); } }, true); }
-  cam.livery = src.livery || null; setOwn(src.livery && src.livery.livery && src.livery.livery.glow);
+  cam.livery = src.livery || null; setOwn(src.livery && src.livery.livery && src.livery.livery.glow); UI.setDebriefLivery(src.livery);
   { const bm = $('brandmark'), nm = String((src.livery && src.livery.name) || '').replace(/[<>&"]/g, '').trim(); if (bm) bm.innerHTML = `${shapeSvg('fed')}<b>${nm || 'THE COMMAND'}</b>`; }     // (piece 5) the command's mark, in a corner of the console
   cam.orbit = src.orbit ?? 1; cam.g3d = src.flat ? false : true;     // the land in 3D under the circling view     // the circling view: slow, as from high up; a full turn takes about twenty-six minutes of mission time
 }
@@ -1242,6 +1243,15 @@ function goBrief(again = false) {
     onMenu: () => { audio.unlock(); audio.click(); outMenu(true); },
   });
   endLabels();
+  // (the ground fight's guide, item 5) the drop from orbit plays over the briefing while the mission is built; when it is over
+  // (or skipped) and the map is ready, the team goes down at once: no briefing card to read, no countdown
+  if (wantDrop()) {
+    dropFilm = dropFilm || new DropFilm($('drop'));
+    dropFilm.play({ fleet: fleetNow(), biome: info.biome, seed: info.seed, glow: OWN.col }).then(() => {
+      const go = () => { if (briefCtl !== ctl || state !== 'brief') return; const b = $('b-continue'); if (b && !b.disabled) { dropLanding = true; b.click(); } else setTimeout(go, 120); };
+      go();
+    });
+  }
   // Build the terrain while the loading bar runs. The bar always lasts at least C.ui.minLoadSec.
   setTimeout(() => { if (briefCtl !== ctl) return; buildFor(info.biome, info.seed); ctl.terrainReady(); }, 80);
 }
@@ -1281,7 +1291,20 @@ function goHome() {
 const FACTION_OK = (f) => ['bugs', 'bots', 'lizards'].includes(f);
 const BIOME_OK = (b) => ['ice', 'grass', 'desert', 'jungle', 'moon', 'mars', 'city'].includes(b);     // (the six world types; mars is the desert's red variant)
 
+// (item 5) the drop plays where the new look does, never for the tutorials, the bot or a test that asks for none (?nodrop)
+const wantDrop = () => !!LOOK3 && !BOT && !qs.has('nodrop') && !(session && session.tutorial) && !document.documentElement.dataset.test;
+let dropFilm = null, dropLanding = false;
+// the one line over the area as the team lands: where, who against, and the job
+function landLine() {
+  const el = $('landline'); if (!el || !mission) return;
+  const o = mission.objectives[0], where = info.place || mission.biome.name;
+  $('landline-a').textContent = t('land.a', { where: String(where).toUpperCase() });
+  $('landline-b').textContent = `${mission.faction.name}. ${o ? o.text || '' : ''}`.trim();
+  el.classList.remove('hidden'); el.classList.add('on'); clearTimeout(landLine.t);
+  landLine.t = setTimeout(() => { el.classList.remove('on'); setTimeout(() => el.classList.add('hidden'), 700); }, 5200);
+}
 function deploy() {
+  if (dropFilm) dropFilm.stopNow();
   audio.unlock();
   holdMission();     // (0.41) the run is kept as it is now, with this mission waiting in it, until the mission is over
   // (0.48.1) every run has an id the community feed posts by, once each for its start and its end (feed.js); an old run without the flag
@@ -1316,9 +1339,11 @@ function enterPlay() {
   // ?skipstart (tests) drops straight in.
   if ((!qs.has('skipstart') && !BOT) || mission.ls) {
     if (mission.defenders) { const d = mission.defenders; mission.notice(t('n.defenders', { n: d.n, place: t('place.' + (d.type === 'nuke' ? 'launch' : d.type === 'vip' ? 'pickup' : d.type)) }), 'good'); }
-    if (!mission.ls) hud.notice(t('tac.startNote'), 'info');     // (0.21: a line in the log, not a card over the squad; the tutorial teaches the rest)
+    if (!mission.ls && !dropLanding) hud.notice(t('tac.startNote'), 'info');     // (item 5: after the drop from orbit there is no countdown to place troops in)     // (0.21: a line in the log, not a card over the squad; the tutorial teaches the rest)
   }
   hud.setTcTab('units'); setTac(true);     // (0.20: the command panel is up from the start, on the troops)
+  // (item 5) straight out of the drop from orbit: the team goes down now, the camera on them, and one line over the area
+  if (dropLanding) { dropLanding = false; if (mission.deployNow().ok) audio.ready(); cam.follow = true; landLine(); setTimeout(() => { if (mission && state === 'play') hud.radio(t('c.bootsDown')); }, 3200); }
 }
 // (0.28) the command radio: the tutorial's story and what is said in it, to read again (and a phone's feed)
 const radioLog = new RadioLog();

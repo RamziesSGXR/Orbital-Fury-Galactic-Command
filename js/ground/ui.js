@@ -6,6 +6,7 @@ import { fmtTime, fmtNum, sessionTotals, MAX_NAME, carriesOn, levelReached } fro
 import { CALLINS, CAT_COLOR } from './data/callin.js';
 import { LETTERS, TEAM_COLOR } from './data/names.js';
 import { SLOTKEY } from './keys.js';
+import { vanguardFace } from './render/faces.js';
 import { ORDER as FLEET_ORDER, CLASSES as FLEET_CLASSES } from './data/fleet.js';
 import { perkN, perkPct, perksTotal } from './data/perks.js';
 import { siteGain } from './sim/sites.js';
@@ -2059,6 +2060,22 @@ function deathList(res) {
   if (d.length > 140) rows.push(`<div class="d-none">${esc(t('deb.more', { n: d.length - 140 }))}</div>`);
   return rows.join('');
 }
+// (item 5) the debrief's top: each Vanguard by name and face (their figure, close: render/faces.js), how they came out of it;
+// the troops lost and the enemy's posts destroyed; and one news line spinning it as a triumph whatever happened
+let debLivery = null;
+export const setDebriefLivery = (l) => { debLivery = l || null; };
+function debriefTop(info, res) {
+  const face = vanguardFace(debLivery), col = { back: '#9dffb8', wounded: '#ffd24a', gone: '#ff8a6a' }, s = res.stats || {};
+  $('d-team').innerHTML = (res.team || []).map((q) => `<div class="dt ${q.state}"><img alt="" src="${face}"><b>${esc(q.name || q.code)}</b><span style="color:${col[q.state]}">${esc(t('deb.x.' + q.state))}</span>${q.state === 'gone' && q.cause ? `<i>${esc(q.cause)}</i>` : q.downs ? `<i>${esc(t('deb.downs', { n: q.downs }))}</i>` : ''}</div>`).join('');
+  $('d-facts').innerHTML = [
+    t(res.objDone ? 'deb.f.objDone' : 'deb.f.objNot'),
+    t('deb.f.troops', { n: s.lostS || 0 }),
+    t('deb.f.posts', { n: res.bases || 0, of: res.baseTotal || 0 }),
+  ].map((x) => `<span>${esc(x)}</span>`).join('');
+  const lines = tl('news.' + (WON_OUT.has(res.outcome) ? 'won' : 'lost')), where = String(info.place || (BIOMES[info.biome] ? BIOMES[info.biome].name : '')).toUpperCase();
+  $('d-news').textContent = lines.length ? lines[(res.kills || 0) % lines.length].replace('{where}', where) : '';
+}
+const WON_OUT = new Set(['victory', 'complete']);
 // (piece 4) the team, each by name: back, wounded (went down and came back) or gone (and how); before it, (0.53.12) the
 // Fire-Support Ship each group flew from
 function shipLine(res) {
@@ -2118,6 +2135,7 @@ export function fillDebrief(info, res, session, block = '', startCr = null) {
     + esc(t('deb.x.share', { a: pct(res.share.player), b: pct(res.share.squad), c: pct(res.share.callin) }))
     + (s.callinCalls ? `<br>${esc(t('deb.x.calls', { n: s.callinCalls, top: top ? ` (${top})` : '', u: s.uavs, o: s.orbCalls }))}` : '')
     + shipLine(res);
+  debriefTop(info, res);     // (item 5) the team by name and face, the facts, the news line
   // (0.51) the score is the credits earned: the mission's, and the operation's so far
   $('d-mscore').textContent = fmtNum(c.total);
   $('d-sscore').textContent = fmtNum(session.score);
