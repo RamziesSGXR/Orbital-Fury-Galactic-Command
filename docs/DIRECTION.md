@@ -213,7 +213,12 @@ vision guides for the look, docs/ASSETS.md for the models.
    map, the ground fight's ship overhead, the station's yard); the strike craft: the carrier's two wings by job
    (Ramzies, 30 November 2026: the fighter strafes and fires rockets, the bomber drops smoke, cluster, napalm and the
    heavy strike, the station's hangar launches bombers; the old Striker retired); the station's own model in the battle.
-3. **The new war map**, CAMPAIGN.md step 2, to docs/vision/war-map.md.
+3. **The new war map**, CAMPAIGN.md step 2, to docs/vision/war-map.md. *Done* (30 November 2026, as a preview on PLAY beside the
+   old campaign): the map in real time, fleets on lanes, fight or resolve, landings in the ground fight, one purse.
+4. **The ground fight to its guide** (docs/vision/ground-fight.md section 9): publicity out, the gunner's console, the
+   six world types, the Vanguards downed not dead, the side colours. *Under way.*
+
+**Pushing** (Ramzies, 30 November 2026): nothing goes to GitHub until the redesign is further on.
 
 **Next** (CAMPAIGN.md's steps, each with its guide): bases and stations on the map (step 3; fob-commander.md,
 station.md); the Vanguard teams and the STORE as their armoury (step 4); clearance, the Molt and the Talon in every game,
