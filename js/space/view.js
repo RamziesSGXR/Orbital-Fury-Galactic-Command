@@ -19,6 +19,10 @@ const SHOT_COL = { fed: new THREE.Color('#bff6ff'), foundry: new THREE.Color('#f
 const FACE_K = { front: 0.6, side: 1, top: 1, belly: 1.25, rear: 1.35 }, UNIT_Z = new THREE.Vector3(0, 0, 1), BLAST = 2.0;
 const HEAD_OWN = [0.85, 0.97, 1], HEAD_FOE = [1, 0.78, 0.5], PLUME_OWN = [0.62, 0.9, 1], PLUME_OWN_T = [0.9, 0.97, 1], PLUME_FOE = [1, 0.62, 0.32], PLUME_FOE_T = [1, 0.72, 0.42];
 const CRAFT_OWN = [0.6, 0.95, 1], CRAFT_FOE = [1, 0.55, 0.22];
+// (GC 0.99.4) where in the orbit, and the sun by the world: its size, colour and strength
+export const ORBITS = ['day', 'terminator', 'shadow'];
+const SUN_BY_WORLD = { desert: { size: 1.45, col: 0xfffaf2, k: 1.15 }, mars: { size: 1.3, col: 0xfff8ee, k: 1.1 }, ice: { size: 0.6, col: 0xe8f0ff, k: 0.85 },
+  highlands: { size: 1, col: 0xfff4e0, k: 1 }, jungle: { size: 1.05, col: 0xfff2dc, k: 1 }, moon: { size: 0.9, col: 0xfff6ea, k: 0.95 } };
 const GLOW_RE = /glow|light|lamp|emit|vent|engine|neon|window|run|beacon|furnace|thrust/i;
 const v3 = (a) => new THREE.Vector3(a[0] * K, a[1] * K, a[2] * K);
 const TMP4 = new THREE.Vector3(), TMP5 = new THREE.Vector3(), TMPQ4 = new THREE.Quaternion(), M2 = new THREE.Matrix4(), DEG = Math.PI / 180;
@@ -94,20 +98,29 @@ export class SpaceView {
   }
 
   // ---------------------------------------------------------------- the sky: stars, the sun, the world below, its moons
-  newSky(seed, type = null) {
+  // (GC 0.99.4) the light is where in the orbit the fleets meet (docs/vision/space-battle.md, "Light"): over the day side, the
+  // sun high and the world lit below; at the terminator, the sun low and hard, the world half lit; in the world's shadow, no sun
+  // on the hulls at all, the world's night face below with its cities, the ships lit by their own lights, drives and fire. One
+  // hard sun, sized by the world (big and white over a hot desert, small and cold over ice); stars faint when it is up.
+  newSky(seed, type = null, orbit = null) {
     const r = new RNG((seed * 9301 + 49297) % 233280 || 7); this.sky.clear();
+    const ORB = this.orbit = ORBITS.includes(orbit) ? orbit : ORBITS[((seed * 7) >>> 0) % 3];
     const sp = [], N = 3200, RS = 200000;
     for (let i = 0; i < N; i++) { const u = r.next() * 2 - 1, a = r.next() * Math.PI * 2; sp.push(Math.sqrt(1 - u * u) * Math.cos(a) * RS, u * RS, Math.sqrt(1 - u * u) * Math.sin(a) * RS); }
     const sz = new Float32Array(N); for (let i = 0; i < N; i++) sz[i] = r.next() < 0.06 ? 2.4 : r.next() < 0.3 ? 1.6 : 1.1;
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
-    this.sky.add(new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xdfeee6, size: 1.5, sizeAttenuation: false, transparent: true, opacity: 0.85, depthWrite: false })));
+    this.sky.add(new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xdfeee6, size: 1.5, sizeAttenuation: false, transparent: true, opacity: ORB === 'shadow' ? 0.95 : ORB === 'terminator' ? 0.7 : 0.45, depthWrite: false })));
     // the world fills the bottom of the view, as from orbit; the sun to one side, lighting it
-    const pa = r.range(0, Math.PI * 2), sa = pa + (r.chance(0.5) ? 1 : -1) * r.range(0.9, 1.9), se = r.range(0.55, 0.95);     // high enough to light the world's face below
+    const pa = r.range(0, Math.PI * 2), sa = pa + (r.chance(0.5) ? 1 : -1) * r.range(0.9, 1.9);
+    const se = ORB === 'day' ? r.range(0.55, 0.95) : ORB === 'terminator' ? r.range(0.03, 0.12) : r.range(-0.55, -0.3);     // the sun's height over the world's horizon
     this.sunDir = new THREE.Vector3(Math.cos(sa) * Math.cos(se), Math.sin(se), Math.sin(sa) * Math.cos(se)).normalize();
-    const sun = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.flashT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xfff4e0 }));
-    sun.position.copy(this.sunDir).multiplyScalar(180000); sun.scale.setScalar(30000); this.sky.add(sun);
-    this.sun.position.copy(this.sunDir).multiplyScalar(1000); this.sun.target.position.set(0, 0, 0); this.bgSun.position.copy(this.sunDir);
     this.worldType = type && WORLDS[type] ? type : WORLD_TYPES[r.int(WORLD_TYPES.length)];
+    const SW = SUN_BY_WORLD[this.worldType] || SUN_BY_WORLD.highlands;
+    const sun = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.flashT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: SW.col }));
+    sun.position.copy(this.sunDir).multiplyScalar(180000); sun.scale.setScalar(30000 * SW.size); sun.visible = ORB !== 'shadow'; this.sky.add(sun);
+    this.sun.position.copy(this.sunDir).multiplyScalar(1000); this.sun.target.position.set(0, 0, 0); this.bgSun.position.copy(this.sunDir);
+    this.sun.color.set(SW.col); this.sun.intensity = ORB === 'shadow' ? 0 : 3.2 * SW.k; this.bgSun.intensity = 2.1 * SW.k;
+    this.fill.intensity = ORB === 'day' ? 0.4 : ORB === 'terminator' ? 0.24 : 0.12; this.gasLight = ORB === 'shadow' ? 0.3 : ORB === 'terminator' ? 0.75 : 1;
     const W = WORLDS[this.worldType], tex = paintWorld(this.worldType, Math.floor(r.next() * 9999), 1024);
     const mapT = new THREE.CanvasTexture(tex.map); mapT.colorSpace = THREE.SRGBColorSpace; mapT.anisotropy = 4;
     // the world far below (the skybox moves with the camera, so it never slides): its day side turned up to the sun and to us
@@ -118,6 +131,16 @@ export class SpaceView {
       uniforms: { c: { value: new THREE.Color(W.atmo) } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       vertexShader: 'varying vec3 vN; varying vec3 vV; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
       fragmentShader: 'uniform vec3 c; varying vec3 vN; varying vec3 vV; void main() { float f = 1.0 - abs(dot(vN, vV)); gl_FragColor = vec4(c * 0.8 + 0.2, pow(f, 5.0) * 0.55); }' })));
+    // the cities on its night face (a world that is lived on), seen where the sun is not
+    if (this.worldType !== 'moon') {
+      const c = document.createElement('canvas'); c.width = 2048; c.height = 1024; const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, 2048, 1024);
+      for (let k = 0; k < 90; k++) { const cx = r.range(0, 2048), cy = r.range(180, 844), n = 20 + r.int(70), rad = r.range(6, 40);
+        for (let j = 0; j < n; j++) { const a = r.range(0, 6.283), d = Math.pow(r.next(), 1.6) * rad; x.fillStyle = `rgba(255,${190 + r.int(50)},${110 + r.int(70)},${r.range(0.4, 1)})`; x.fillRect(cx + Math.cos(a) * d, cy + Math.sin(a) * d * 0.7, 1.6, 1.6); } }
+      const lt = new THREE.CanvasTexture(c); lt.colorSpace = THREE.SRGBColorSpace;
+      planet.add(new THREE.Mesh(new THREE.SphereGeometry(PR * 1.0015, 160, 80), new THREE.ShaderMaterial({ uniforms: { map: { value: lt }, sun: { value: this.sunDir.clone() } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+        vertexShader: 'varying vec2 vUv; varying vec3 vNw; void main() { vUv = uv; vNw = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: 'uniform sampler2D map; uniform vec3 sun; varying vec2 vUv; varying vec3 vNw; void main() { float night = smoothstep(0.05, -0.25, dot(vNw, sun)); gl_FragColor = vec4(texture2D(map, vUv).rgb * night * 1.3, 1.0); }' })));
+    }
     this.sky.add(planet); this.planet = planet;
     this.fill.groundColor.set(W.atmo || '#3a3224').multiplyScalar(0.6);
     for (let i = 0, nm = 1 + r.int(2); i < nm; i++) {
@@ -128,7 +151,8 @@ export class SpaceView {
     // an environment for reflections: dark space, the sun's patch and the world's glow below
     if (!this.pmrem) this.pmrem = new THREE.PMREMGenerator(this.renderer);
     const es = new THREE.Scene(), eg = new THREE.SphereGeometry(10, 32, 16), cols = new Float32Array(eg.attributes.position.count * 3), wc = new THREE.Color(W.atmo || '#506070');
-    for (let i = 0; i < eg.attributes.position.count; i++) { TMP.fromBufferAttribute(eg.attributes.position, i).normalize(); const sd = Math.max(0, TMP.dot(this.sunDir)), dn = Math.max(0, -TMP.y);
+    const sunK = ORB === 'shadow' ? 0 : 1, glowK = ORB === 'day' ? 1 : ORB === 'terminator' ? 0.6 : 0.2;
+    for (let i = 0; i < eg.attributes.position.count; i++) { TMP.fromBufferAttribute(eg.attributes.position, i).normalize(); const sd = Math.max(0, TMP.dot(this.sunDir)) * sunK, dn = Math.max(0, -TMP.y) * glowK;
       cols[i * 3] = 0.01 + Math.pow(sd, 24) * 6 + dn * wc.r * 0.5; cols[i * 3 + 1] = 0.012 + Math.pow(sd, 24) * 5.6 + dn * wc.g * 0.5; cols[i * 3 + 2] = 0.02 + Math.pow(sd, 24) * 5 + dn * wc.b * 0.5; }
     eg.setAttribute('color', new THREE.BufferAttribute(cols, 3)); es.add(new THREE.Mesh(eg, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
     if (this.env) this.env.dispose(); this.env = this.pmrem.fromScene(es, 0.02).texture;
@@ -158,10 +182,10 @@ export class SpaceView {
   _turretFor(faction, kind) { return kind === 'pd' ? 'pd' : kind === 'artillery' ? 'foundry_artillery' : faction === 'foundry' ? 'foundry_turret' : 'fed_turret'; }
 
   // ---------------------------------------------------------------- a battle to draw
-  setBattle(b, { own = 'a', seed = 7, world = null } = {}) {
+  setBattle(b, { own = 'a', seed = 7, world = null, orbit = null } = {}) {
     this.b = b; this.own = own; this.sel.clear(); this.hover = null;
     for (const v of this.ships.values()) this.world.remove(v.g); this.ships.clear();
-    this.newSky(seed, world);
+    this.newSky(seed, world, orbit); this._scenery(seed);
     this.trails.clear(); this.flashes.length = 0; this.tracers.length = 0; this.debris.length = 0;
     for (const pc of this.pieces) this.world.remove(pc.g); this.pieces.length = 0; this.sparks.list.length = 0; this.vapour.list.length = 0; this.craftTrails.clear(); this.blast.userData.k = 0;
     // the camera behind our line and above it, close enough to see our biggest ship as a ship, the enemy as shapes against
@@ -171,6 +195,23 @@ export class SpaceView {
     this.controls.target.set(at.x, at.y, at.z + dir * 1400 * K);
     this.camera.position.set(at.x + L * 0.9 * K, at.y + L * 0.75 * K, at.z - dir * L * 2.2 * K);
     this.controls.update();
+  }
+  // the field: orbit is mostly empty; a few satellites of a world that is lived on, and a navigation beacon blinking
+  _scenery(seed) {
+    if (this.scen) this.world.remove(this.scen);
+    const g = this.scen = new THREE.Group(), r = new RNG(seed * 31 + 7); this.world.add(g); this.sats = [];
+    const foil = new THREE.MeshStandardMaterial({ color: 0xb9a26a, roughness: 0.35, metalness: 0.85, envMap: this.env }), panel = new THREE.MeshStandardMaterial({ color: 0x1a2840, roughness: 0.3, metalness: 0.6, envMap: this.env }), frame = new THREE.MeshStandardMaterial({ color: 0x8a9096, roughness: 0.5, metalness: 0.6, envMap: this.env });
+    for (let i = 0, n = 3 + r.int(3); i < n; i++) {
+      const sat = new THREE.Group(), sc = r.range(0.7, 1.4);
+      sat.add(new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.6), foil));
+      for (const sx of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.02, 0.5), panel); p.position.x = sx * 1.05; sat.add(p); const a = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.04, 0.04), frame); a.position.x = sx * 0.3; sat.add(a); }
+      const d = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.05, 0.12, 12), frame); d.rotation.x = Math.PI / 2; d.position.z = 0.4; sat.add(d);
+      sat.position.set(r.range(-600, 600), r.range(-160, 160), r.range(-650, 650)); sat.scale.setScalar(sc); sat.rotation.set(r.range(0, 6), r.range(0, 6), r.range(0, 6));
+      sat.userData.spin = new THREE.Vector3(r.range(-0.04, 0.04), r.range(-0.06, 0.06), r.range(-0.04, 0.04)); g.add(sat); this.sats.push(sat);
+    }
+    const bc = new THREE.Group(); bc.add(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 3, 8), frame)); const ring = new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.06, 6, 24), foil); ring.rotation.x = Math.PI / 2; bc.add(ring);
+    this.beacon = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowT, color: 0xff5a4a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })); this.beacon.position.y = 1.7; this.beacon.scale.setScalar(4); bc.add(this.beacon);
+    bc.position.set(r.chance(0.5) ? r.range(250, 550) : r.range(-550, -250), r.range(-60, 60), r.range(-200, 200)); g.add(bc);
   }
   _centre(list) { const c = new THREE.Vector3(); if (!list.length) return c; for (const s of list) c.add(TMP.set(s.pos[0], s.pos[1], s.pos[2])); return c.multiplyScalar(K / list.length); }
   _shipObj(s) {
@@ -650,6 +691,9 @@ export class SpaceView {
     for (let i = this.debris.length - 1; i >= 0; i--) { const d = this.debris[i]; d.t += ft; if (d.t > d.life || nd >= 1500) { this.debris.splice(i, 1); continue; } d.p.addScaledVector(d.v, ft);
       TMPQ.setFromEuler(TMPE.set(d.w.x * d.t, d.w.y * d.t, d.w.z * d.t, 'XYZ')).multiply(d.q); TMPM.compose(d.p, TMPQ, TMPS.setScalar(d.s * Math.min(1, (d.life - d.t) / 3))); this.debMesh.setMatrixAt(nd++, TMPM); }
     this.debMesh.count = nd; this.debMesh.instanceMatrix.needsUpdate = true;
+    // the field: satellites turning slowly, the beacon's blink
+    if (this.sats) for (const sat of this.sats) { sat.rotation.x += sat.userData.spin.x * ft; sat.rotation.y += sat.userData.spin.y * ft; sat.rotation.z += sat.userData.spin.z * ft; }
+    if (this.beacon) { const ph = (performance.now() / 1000) % 1.6; this.beacon.material.opacity = ph < 0.12 ? 1 : ph < 0.3 ? 0.25 : 0.05; }
     // sparks and gas
     this.sparks.step(ft); this.vapour.step(ft); this.sparks.draw(this.glows); this.vapour.draw(this.gas, this.gasLight);
     this.ribbons.end(); this.glows.end(); this.gas.end();

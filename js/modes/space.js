@@ -320,7 +320,7 @@ async function start(a) {
   // (GC 0.99.3) our hulls in your livery: its trim colour on the bands, its accent on the emblem, your glow on the running lights
   { let L = null; try { L = livery().colours; } catch { /* no livery yet */ } view.setLivery({ sp_fed_livery: (L && L.secondary) || '#7fe9e0', sp_fed_livery_accent: (L && L.accent) || '#e8eef0', sp_fed_glow: own }); }
   await view.loadModels([...a.a.ships, ...a.b.ships].map((k) => (typeof k === 'string' ? k : k.key)).concat(Object.keys(CRAFT)));
-  view.setBattle(b, { own: 'a', seed: a.seed || 1, world: a.world || null }); view.sel = sel;
+  view.setBattle(b, { own: 'a', seed: a.seed || 1, world: a.world || null, orbit: a.orbit || null }); view.sel = sel;
   for (const m of marks.values()) m.remove(); marks.clear();
   $('th-where').textContent = a.title;
   // it opens paused, on a one-line briefing
