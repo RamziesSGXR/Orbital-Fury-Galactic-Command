@@ -4,7 +4,7 @@
 # its front to -Y. They do not move: one frame, `stand`. A material named `accent` or `accent_lit` is given the enemy's
 # own colour by the game, so one mast serves all three enemies.
 import math
-from mathutils import Vector
+from mathutils import Vector, Euler
 R = math.radians; TAU = math.pi * 2
 wipe()
 conc = mat('s_conc', '#8d8f8a', rough=0.95); conc_d = mat('s_conc_d', '#5f625e', rough=0.95); dirt = mat('s_dirt', '#6f6248', rough=1.0)
@@ -16,6 +16,10 @@ flagc = mat('s_flag', '#7fe9e0'); accent = mat('accent', '#ff5a3a'); accent_lit 
 m_mound = mat('s_m_mound', '#7a4a22', rough=1.0); m_light = mat('s_m_light', '#96602e', rough=1.0); m_dark = mat('s_m_dark', '#2a1608'); m_hot = mat('s_m_hot', '#ff9a3a', emit=2.0); bone = mat('s_bone', '#e0d2aa')
 t_hide = mat('s_t_hide', '#6a3ea8'); t_dark = mat('s_t_dark', '#2c1848'); t_bone = mat('s_t_bone', '#efe6cf'); t_lit = mat('s_t_lit', '#c8ff6a', emit=2.0)
 f_iron = mat('s_f_iron', '#5a2a24', rough=0.6, metal=0.4); f_dark = mat('s_f_dark', '#231210'); f_hot = mat('s_f_hot', '#ff5a3a', emit=2.0); f_steel = mat('s_f_steel', '#6a6a6e', rough=0.5, metal=0.6)
+# (the Foundry in direction E: black slab on girders, red iron plates, furnace-orange vents and radiators, amber lamps)
+fj_slab = mat('s_f_slab', '#19140f', rough=0.7, metal=0.25); fj_slab_hi = mat('s_f_slab_hi', '#2b231d', rough=0.68, metal=0.25); fj_girder = mat('s_f_girder', '#2f2a28', rough=0.6, metal=0.5)
+fj_plate = mat('s_f_iron_plate', '#86321f', rough=0.6, metal=0.3); fj_seam = mat('s_f_seam', '#0b0807', rough=0.9); fj_rivet = mat('s_f_rivet', '#bb7352', rough=0.5, metal=0.5)
+fj_vent = mat('s_f_vent_hot', '#ff7a3d', emit=4.0); fj_rad = mat('s_f_radiator_glow', '#e0561f', emit=2.4); fj_amber = mat('s_f_amber_lamp', '#ffb040', emit=3.5)
 
 MADE = []
 def start(name):
@@ -176,16 +180,45 @@ def jam_bugs(): # the Molt's jammer: a howler, a living horn that screams over y
     for i, (z, a, r) in enumerate([(0.55, 0.4, 0.15), (0.95, 2.6, 0.13), (1.35, 4.4, 0.12), (1.8, 1.2, 0.11), (0.3, 5.3, 0.17)]): blob('sac%d' % i, r=r, loc=(math.cos(a) * 0.2, math.sin(a) * 0.2, z), sub=1, m=m_hot)
     for i in range(5):
         a = i / 5 * TAU + 0.3; spike('root%d' % i, (math.cos(a) * 0.3, math.sin(a) * 0.3, 0.14), (math.cos(a) * 1.02, math.sin(a) * 1.02, 0.02), 0.09, m=m_dark)
-def jam_bots(): # the Foundry's jammer: a crawler with a mast of panels that drowns your call-ins
+def jam_bots(): # the Foundry's jammer (direction E, as its ships and troops): a tracked crawler of black slab with a red plate at
+    # the front, a radiator bank on its back, and a girder lattice mast hung with three emitter panels glowing behind their
+    # slats, a crossbar with amber lamps and a sensor head on top; that drowns your call-ins
     start('side_jam_bots')
-    box('base', (0.8, 1.3, 0.3), (0, 0, 0.3), m=f_iron, bevel=0.04)
-    for s in (-1, 1): box('track%d' % s, (0.24, 1.44, 0.3), (s * 0.5, 0, 0.16), m=f_dark, bevel=0.06)
-    box('strip', (0.5, 0.03, 0.06), (0, -0.66, 0.34), m=f_hot); disc('table', 0.36, 0.12, 0.45, f_steel, 10); cyl('mast', (0, 0, 0.55), (0, 0, 2.3), 0.065, m=f_steel, sides=7)
-    for i in range(3):
-        a = i / 3 * TAU + 0.5; x, y = math.cos(a), math.sin(a)
-        box('panel%d' % i, (0.5, 0.05, 0.85), (x * 0.3, y * 0.3, 1.62), m=f_dark, bevel=0.012, rot=(R(-12), 0, a + math.pi / 2)); box('glow%d' % i, (0.36, 0.02, 0.1), (x * 0.33, y * 0.33, 1.86), m=f_hot, rot=(R(-12), 0, a + math.pi / 2))
-        cyl('arm%d' % i, (0, 0, 1.6), (x * 0.28, y * 0.28, 1.6), 0.025, m=f_steel, sides=4)
-    box('bar', (1.0, 0.06, 0.06), (0, 0, 2.34), m=f_steel, rot=(0, 0, R(25))); lamp('e1', (math.cos(R(25)) * 0.5, math.sin(R(25)) * 0.5, 2.34), f_hot, 0.07); lamp('e2', (-math.cos(R(25)) * 0.5, -math.sin(R(25)) * 0.5, 2.34), f_hot, 0.07)
+    for s in (-1, 1):
+        box('track%d' % s, (0.24, 1.44, 0.3), (s * 0.5, 0, 0.16), m=fj_seam, bevel=0.06)
+        for k in range(4): cyl('wheel%d%d' % (s > 0, k), (s * 0.6, -0.5 + k * 0.333, 0.16), (s * 0.65, -0.5 + k * 0.333, 0.16), 0.09, m=fj_girder, sides=8)
+        box('skirt%d' % (s > 0), (0.04, 1.2, 0.14), (s * 0.64, 0, 0.3), m=fj_slab_hi)
+    box('base', (0.8, 1.3, 0.3), (0, 0, 0.3), m=fj_slab, bevel=0.03)
+    box('plate', (0.6, 0.04, 0.2), (0, -0.66, 0.3), m=fj_plate)
+    for k in range(6): box('rv%d' % k, (0.024, 0.024, 0.024), (-0.25 + k * 0.1, -0.685, 0.38), m=fj_rivet)
+    box('mark', (0.02, 0.14, 0.14), (0.405, -0.35, 0.32), m=accent)
+    box('vent', (0.5, 0.02, 0.14), (0, 0.66, 0.3), m=fj_vent)
+    for k in range(3): box('slat%d' % k, (0.54, 0.03, 0.025), (0, 0.675, 0.25 + k * 0.05), m=fj_girder)
+    for k in range(4): box('fin%d' % k, (0.02, 0.3, 0.26), (-0.18 + k * 0.12, 0.42, 0.58), m=fj_rad)
+    for s in (-1, 1):
+        for j, y in enumerate((0.27, 0.57)): cyl('finpost%d%d' % (s > 0, j), (s * 0.22, y, 0.45), (s * 0.22, y, 0.71), 0.012, m=fj_girder, sides=4)
+        cyl('finrail%d' % (s > 0), (-0.22, 0.27 if s < 0 else 0.57, 0.71), (0.22, 0.27 if s < 0 else 0.57, 0.71), 0.012, m=fj_girder, sides=4)
+    disc('table', 0.3, 0.1, 0.45, fj_girder, 8)
+    for i in range(3):     # the lattice mast: three legs closing in toward the top, braced in rings
+        a = i / 3 * TAU + 0.5; cyl('leg%d' % i, (math.cos(a) * 0.2, math.sin(a) * 0.2, 0.55), (math.cos(a) * 0.06, math.sin(a) * 0.06, 2.3), 0.03, m=fj_girder, sides=4)
+    for k, z in enumerate((1.0, 1.5, 2.0)):
+        r = 0.2 - (z - 0.55) / 1.75 * 0.14
+        for i in range(3):
+            a0, a1 = i / 3 * TAU + 0.5, (i + 1) / 3 * TAU + 0.5
+            cyl('ring%d_%d' % (k, i), (math.cos(a0) * r, math.sin(a0) * r, z), (math.cos(a1) * r, math.sin(a1) * r, z), 0.015, m=fj_girder, sides=4)
+    disc('cap', 0.1, 0.06, 2.28, fj_slab_hi, 6)
+    for i in range(3):     # the emitter panels, each tipped out a little, the glow behind slats on its outer face (local -Y)
+        a = i / 3 * TAU + 0.5; x, y = math.cos(a), math.sin(a); c = Vector((x * 0.3, y * 0.3, 1.62)); Rm = Euler((R(-12), 0, a + math.pi / 2)).to_matrix()
+        at = lambda lx, ly, lz: tuple(c + Rm @ Vector((lx, ly, lz)))
+        box('panel%d' % i, (0.5, 0.06, 0.85), at(0, 0, 0), m=fj_slab_hi, bevel=0.012, rot=(R(-12), 0, a + math.pi / 2))
+        box('glow%d' % i, (0.4, 0.02, 0.72), at(0, -0.035, 0), m=fj_vent, rot=(R(-12), 0, a + math.pi / 2))
+        for k in range(6): box('pslat%d_%d' % (i, k), (0.44, 0.03, 0.03), at(0, -0.05, -0.31 + k * 0.124), m=fj_girder, rot=(R(-12), 0, a + math.pi / 2))
+        box('pplate%d' % i, (0.3, 0.03, 0.08), at(0, -0.04, 0.4), m=fj_plate, rot=(R(-12), 0, a + math.pi / 2))
+        cyl('arm%d' % i, (0, 0, 1.6), (x * 0.28, y * 0.28, 1.6), 0.025, m=fj_girder, sides=4)
+    box('bar', (1.0, 0.06, 0.06), (0, 0, 2.34), m=fj_girder, rot=(0, 0, R(25)))
+    for k, sg in enumerate((1, -1)): box('e%d' % (k + 1), (0.08, 0.08, 0.08), (sg * math.cos(R(25)) * 0.5, sg * math.sin(R(25)) * 0.5, 2.34), m=fj_amber)
+    box('eye', (0.14, 0.12, 0.1), (0, 0, 2.41), m=fj_slab_hi)
+    for k in range(3): box('lens%d' % k, (0.025, 0.016, 0.025), (-0.035 + k * 0.035, -0.066, 2.41), m=fj_amber)
 def jam_lizards():  # the Talon's jammer: a living crystal hung between three great bones, that clouds the mind
     start('side_jam_lizards')
     for i, (x, y, r) in enumerate([(0.3, 0.2, 0.34), (-0.36, 0.1, 0.3), (0.02, -0.36, 0.28)]): blob('stone%d' % i, r=r, scale=(1, 1, 0.42), loc=(x, y, 0.04), sub=1, m=t_dark, rough=0.2, seed=i)
