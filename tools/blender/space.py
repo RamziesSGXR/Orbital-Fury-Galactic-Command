@@ -1,7 +1,8 @@
 # THE SPACE BATTLE'S SHIPS (GC 0.99, docs/SPACE.md): every ship, craft and turret of the fleet battle, built to the sizes and
 # part positions in js/space/config.js. Run headless (it never opens or touches a scene of yours):
 #   "E:\SteamLibrary\steamapps\common\Blender\blender.exe" -b --factory-startup --python tools/blender/space.py
-#   after a  --  :  --renders <folder>  where the review pictures go (default ROOT/renders/space);  --only a,b  just those models
+#   after a  --  :  --root <folder>  build there instead of ROOT (export/, renders/, space.blend: a worktree's own);
+#                   --renders <folder>  where the review pictures go (default ROOT/renders/space);  --only a,b  just those models
 #                   (sp_ names; the others keep their entries in sp_parts.json);  --norender  no pictures;  --markers  a dot on every part
 # It execs the kit next to it (tools/blender/gc_kit.py, whose ROOT, ~/Documents/GalacticCommandAssets, holds export/ and renders/;
 # if that folder is missing the script works in tools/blender/_space_build instead), reads config.js for each ship's L, W, H, parts
@@ -17,9 +18,9 @@
 # which model sits there, where its origin goes and which way its up points (a belly turret hangs upside down, a casemate one lies
 # on its side; at rest its barrels point to the bow).
 #
-# THE LOOK: sci-fi realism, hard surface, believable at their size. The Federation: dark gunmetal hulls in angular plates over darker
-# seams, pale panels, cyan running lights, windows as rows of small lights, docking and navigation lights, a little hazard yellow,
-# engines glowing cyan-white. The Foundry (direction E, "spine and blocks", chosen 30 November 2026): an exposed girder spine with
+# THE LOOK: sci-fi realism, hard surface, believable at their size (docs/ASSETS.md's realism checklist). The Federation (GC 0.99.3):
+# thrust towers built round the drive, decks stacked across the ship toward it (see THE FEDERATION below), realistic light and mid
+# greys over dark seams, the livery only as bands, hull numbers and the emblem, running lights in the livery's glow, warm windows. The Foundry (direction E, "spine and blocks", chosen 30 November 2026): an exposed girder spine with
 # red-iron and black armour blocks hung on it like plates, the heaviest cluster at the bow, the reactor bare amidships, a bare drive
 # (tanks, one great bell, radiator fins glowing furnace orange), sensor masts and amber lamps, guns round the hull, not in a row.
 # Every light's material name matches both js/surface.js kindOf (glow, _lit, hot, lamp: no surface detail) and js/space/view.js
@@ -46,6 +47,7 @@ OUT_DIR = os.path.join(ROOT, 'export'); MODELS = os.path.join(REPO, 'assets', 'm
 ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 def _arg(name, default=None):
     return ARGS[ARGS.index(name) + 1] if name in ARGS and ARGS.index(name) + 1 < len(ARGS) else default
+if _arg('--root'): ROOT = _arg('--root'); OUT_DIR = os.path.join(ROOT, 'export')     # (GC 0.99.3) a build folder of its own
 RENDERS = _arg('--renders', os.path.join(ROOT, 'renders', 'space'))
 ONLY = set(filter(None, (_arg('--only', '') or '').split(',')))
 NORENDER = '--norender' in ARGS; MARKERS = '--markers' in ARGS; LODVIEW = '--lodview' in ARGS
@@ -76,16 +78,21 @@ def PP(S, i): p = S['parts'][i]; return P(S, p['f'], p['r'], p['u'])
 
 # ---------------------------------------------------------------- materials (the kit's mat(): name, colour, emission, roughness, metal)
 wipe()
-F = dict(     # the Federation (fleet.py's field kit, at ship scale)
-    armor=mat('sp_fed_armor', '#434b53', rough=0.5, metal=0.55), armor_m=mat('sp_fed_armor_m', '#57606a', rough=0.5, metal=0.5),
-    armor_d=mat('sp_fed_armor_d', '#2c3238', rough=0.55, metal=0.5), seam=mat('sp_fed_seam', '#17191c', rough=0.7, metal=0.3),
-    plate=mat('sp_fed_plate', '#6e777f', rough=0.5, metal=0.4), pale=mat('sp_fed_pale', '#a1aab0', rough=0.55, metal=0.2),
-    black=mat('sp_fed_black', '#121518', rough=0.7, metal=0.2), steel=mat('sp_fed_steel', '#878f96', rough=0.4, metal=0.7),
-    hazard=mat('sp_fed_hazard', '#e8b72a', rough=0.6), bay=mat('sp_fed_bay', '#1b2024', rough=0.8, metal=0.2),
-    glow=mat('sp_fed_glow', '#7fe9e0', emit=3.0), win=mat('sp_fed_window_lit', '#c4eefa', emit=2.0), eng=mat('sp_fed_engine_hot', '#b4f6ff', emit=6.0),
+F = dict(     # the Federation (GC 0.99.3: realistic light and mid greys over dark seams, as docs/vision/space-battle.md section 4 has it)
+    armor=mat('sp_fed_armor', '#8f979e', rough=0.55, metal=0.45), armor_m=mat('sp_fed_armor_m', '#a9b0b5', rough=0.55, metal=0.4),
+    armor_d=mat('sp_fed_armor_d', '#6c747b', rough=0.6, metal=0.45), seam=mat('sp_fed_seam', '#2a2f34', rough=0.75, metal=0.3),
+    plate=mat('sp_fed_plate', '#bcc2c6', rough=0.55, metal=0.35), pale=mat('sp_fed_pale', '#c9ced1', rough=0.6, metal=0.2),
+    black=mat('sp_fed_black', '#15181b', rough=0.7, metal=0.2), steel=mat('sp_fed_steel', '#7d858c', rough=0.4, metal=0.7),
+    hazard=mat('sp_fed_hazard', '#e8b72a', rough=0.6), bay=mat('sp_fed_bay', '#1c2125', rough=0.8, metal=0.2),
+    glow=mat('sp_fed_glow', '#7fe9e0', emit=3.0), win=mat('sp_fed_window_lit', '#f3ead2', emit=2.0), eng=mat('sp_fed_engine_hot', '#c8f4ff', emit=6.0),
     red=mat('sp_fed_lamp_red', '#ff4a3a', emit=4.0), green=mat('sp_fed_lamp_green', '#4aff8a', emit=4.0), lamp=mat('sp_fed_lamp', '#fff4dc', emit=4.0),
     baylit=mat('sp_fed_bay_lamp', '#ffe2a8', emit=2.5), shield=mat('sp_fed_shield_glass', '#58c8d8', emit=0.8, rough=0.15, metal=0.1),
-    canopy=mat('sp_fed_canopy_glass', '#1d3c4c', emit=0.3, rough=0.1))
+    canopy=mat('sp_fed_canopy_glass', '#1d3c4c', emit=0.3, rough=0.1),
+    # the livery (the game paints these in the player's colours: its secondary and its accent), white stencils, radiators, tanks
+    livery=mat('sp_fed_livery', '#7fe9e0', rough=0.6, metal=0.2), livery2=mat('sp_fed_livery_accent', '#e8eef0', rough=0.6, metal=0.2),
+    stencil=mat('sp_fed_stencil', '#e6e9eb', rough=0.6, metal=0.1), radiator=mat('sp_fed_radiator', '#3a3f44', rough=0.6, metal=0.5),
+    rad=mat('sp_fed_radiator_glow', '#5e2216', emit=1.2), tank=mat('sp_fed_tank', '#cfd1cc', rough=0.65, metal=0.15),
+    truss=mat('sp_fed_truss', '#4b5258', rough=0.55, metal=0.6))
 D = dict(     # the Foundry: direction E, "spine and blocks" (chosen 30 November 2026): red iron #6e2a1e to #a53a26, black slabs, furnace orange
     iron_d=mat('sp_fd_iron_d', '#6e2a1e', rough=0.62, metal=0.3), iron=mat('sp_fd_iron', '#86321f', rough=0.6, metal=0.3),
     iron_hi=mat('sp_fd_iron_hi', '#a53a26', rough=0.58, metal=0.3), slab=mat('sp_fd_slab', '#19140f', rough=0.7, metal=0.25),
@@ -560,51 +567,78 @@ def t_fd_artillery():
     b.done(); d.done(); TURRET_INFO['sp_foundry_artillery'] = {'bore': bore, 'reach': 42.4, 'r': 10.0}
 
 # ================================================================ CRAFT (the bow to -Y, the middle of the box at the origin)
+def craft_rcs(d, c, n, s_):
+    """A thruster on a craft's skin: a steel ring and its dark nozzle."""
+    decal(d, c, n, (0, 1, 0), s_, s_, F['steel'], 0.02); decal(d, c, n, (0, 1, 0), s_ * 0.6, s_ * 0.6, F['black'], 0.035)
+def craft_seams(d, st, ys, lift=0.02):
+    """Panel seams across a craft's back and its upper chines at the stations ys, and one down the middle."""
+    for y in ys:
+        s_ = sec(st, y)
+        for k in (7, 0, 6, 1, 5):
+            E = s_[(k + 1) % 8] - s_[k]
+            if E.length < 0.3: continue
+            p, n = on_edge(st, k, 0.5, y); decal(d, p, n, E, E.length * 0.48, 0.025, F['seam'], lift)
+    p0, n0 = on_edge(st, 7, 0.5, ys[0]); p1, n1 = on_edge(st, 7, 0.5, ys[-1]); decal(d, (p0 + p1) / 2, n0, p1 - p0, (p1 - p0).length / 2, 0.025, F['seam'], lift)
 def c_fed_fighter():
-    # a 14 m strike fighter: a faceted dart, a canopy, swept wings with cyan leading-edge lights, canted twin fins, twin engines.
+    # (GC 0.99.3: docs/ASSETS.md's realism checklist, 5) a 14 m strike fighter that flies in orbit and over the ground: a lifting body,
+    # no wings and no fins. A flat chined wedge, wider aft, its canopy forward on the back; twin drive bells in the stern; thruster
+    # blocks at the four corners, fore and aft; a chin cannon and two rocket pods under the body (it strafes and fires rockets);
+    # running lights along the chines in the livery's glow, red and green at the chine tips.
     start('sp_fed_fighter'); b = MB('ff_body'); d = MB('ff_detail', detail=True)
-    hull(b, hull_rings([(-7.0, 0.1, 0.22, 0.16, 0.08, -0.12, 0.1, -0.22), (-4.0, 0.45, 0.72, 0.8, 0.28, -0.28, 0.5, -0.58), (0.0, 0.6, 0.95, 1.1, 0.32, -0.34, 0.7, -0.72),
-                              (4.6, 0.6, 0.9, 1.2, 0.28, -0.34, 0.72, -0.7), (6.2, 0.5, 0.78, 1.0, 0.24, -0.3, 0.62, -0.6)]),
-         [F['armor'], F['armor_m'], F['armor_d'], F['armor_d'], F['armor_d'], F['armor_m'], F['armor'], F['armor_m']], caps=(None, F['armor_d']))
-    hull(b, hull_rings([(-3.6, 0.1, 0.78, 0.3, 0.72, 0.6, 0.35, 0.5), (-2.4, 0.3, 1.22, 0.5, 1.08, 0.6, 0.55, 0.5), (-0.6, 0.3, 1.28, 0.5, 1.12, 0.6, 0.55, 0.5), (0.5, 0.15, 0.98, 0.35, 0.9, 0.6, 0.4, 0.5)]),
+    st = [(-7.0, 0.1, 0.15, 0.25, 0.05, -0.05, 0.2, -0.15), (-4.5, 0.9, 0.75, 1.9, 0.15, 0.0, 1.5, -0.45), (-1.0, 1.6, 1.15, 3.3, 0.2, 0.0, 2.7, -0.6),
+          (3.0, 1.9, 1.1, 4.0, 0.18, -0.02, 3.4, -0.6), (6.0, 1.8, 0.95, 4.1, 0.15, -0.05, 3.5, -0.55), (7.0, 1.6, 0.85, 3.8, 0.1, -0.05, 3.2, -0.5)]
+    hull(b, hull_rings(st), [F['plate'], F['armor_m'], F['armor_d'], F['armor'], F['armor_d'], F['armor_m'], F['plate'], F['pale']], caps=(None, F['armor_d']))
+    hull(b, hull_rings([(-4.0, 0.1, 0.72, 0.3, 0.68, 0.6, 0.35, 0.5), (-2.8, 0.3, 1.25, 0.5, 1.12, 0.6, 0.55, 0.5), (-0.8, 0.3, 1.32, 0.5, 1.18, 0.6, 0.55, 0.5), (0.4, 0.15, 1.08, 0.35, 1.0, 0.6, 0.4, 0.5)]),
          [F['canopy']] * 8, caps=(F['canopy'], F['armor_d']))
     for sx in (-1, 1):
-        prism(b, [V(sx * 0.9, -0.6, -0.12), V(sx * 0.9, 4.2, -0.12), V(sx * 4.5, 5.3, -0.12), V(sx * 4.5, 3.2, -0.12)], (0, 0, 1), 0.2, F['armor'], m_side=F['armor_d'], bottom=True)
-        bar(d, (sx * 1.0, -0.62, -0.02), (sx * 4.45, 3.14, -0.02), 0.12, 0.08, F['glow'])
-        decal(d, (sx * 3.6, 4.25, 0.1), (0, 0, 1), (0, 1, 0), 0.6, 0.35, F['hazard'], 0.01)
-        prism(b, [V(sx * 0.62, 3.6, 0.7), V(sx * 0.62, 6.1, 0.7), V(sx * 1.25, 6.4, 1.85), V(sx * 1.2, 5.3, 1.85)], (sx, 0, 0), 0.12, F['armor_d'], bottom=True)
-        nozzle(b, (sx * 0.55, 6.2, 0.04), (0, 1, 0), 0.42, 0.48, 0.8, F['steel'], F['armor_d'], F['eng'], sides=8)
-        octa(d, (sx * 4.45, 4.4, -0.02), 0.1, F['red'] if sx > 0 else F['green'])
-    ocyl(b, (0, -5.0, -0.35), (0, -7.0, -0.35), 0.07, F['black'], sides=5)
-    decal(d, (0, 2.4, 0.925), (0, 0, 1), (0, 1, 0), 1.7, 0.32, F['pale'], 0.02)
+        nozzle(b, (sx * 1.5, 7.0, 0.15), (0, 1, 0), 0.5, 0.62, 0.9, F['steel'], F['armor_d'], F['eng'], sides=8)
+        for y, w in ((-4.2, 1.85), (5.4, 4.05)):
+            craft_rcs(d, (sx * w, y, 0.08), (sx, 0, 0), 0.12)
+            craft_rcs(d, (sx * w * 0.75, y, 0.95 if y > 0 else 0.62), (0, 0, 1), 0.11); craft_rcs(d, (sx * w * 0.75, y, -0.58 if y > 0 else -0.45), (0, 0, -1), 0.11)
+        p0, n0 = on_edge(st, 0 if sx > 0 else 6, 0.85, -4.5); p1, n1 = on_edge(st, 0 if sx > 0 else 6, 0.85, 5.8)
+        bar(d, p0 + n0 * 0.05, p1 + n1 * 0.05, 0.08, 0.06, F['glow'])
+        octa(d, (sx * 4.12, 6.1, 0.05), 0.09, F['red'] if sx > 0 else F['green'])
+        # a rocket pod under the body
+        obox(b, (sx * 2.1, 0.8, -0.95), (0.8, 4.2, 0.62), F['armor_d'], mtop=F['armor'])
+        for c_ in range(2):
+            for r_ in range(2): decal(d, (sx * 2.1 + (c_ - 0.5) * 0.36, -1.31, -0.95 + (r_ - 0.5) * 0.28), (0, -1, 0), (1, 0, 0), 0.11, 0.11, F['black'], 0.02)
+        stripes(d, (sx * 2.1, 0.8, -1.27), (0, 0, -1), (0, 1, 0), 1.6, 0.25, 5, [F['hazard'], F['black']], 0.01)
+    ocyl(b, (0, -4.4, -0.62), (0, -7.4, -0.62), 0.08, F['black'], sides=6); obox(b, (0, -3.4, -0.58), (0.5, 2.0, 0.35), F['armor_d'])
+    decal(d, (0, 3.6, 1.12), (0, 0, 1), (0, 1, 0), 1.6, 0.3, F['livery'], 0.02); octa(d, (0, 7.0, 0.9), 0.08, F['lamp'])
+    craft_seams(d, st, (-3.0, 1.0, 4.6)); decal(d, (0, 2.2, 1.14), (0, 0, 1), (1, 0, 0), 1.2, 0.9, F['armor'], 0.015)
+    for sx in (-1, 1): stencil(d, (sx * 2.4, 2.0, 0.95), V(sx * 0.25, 0, 1), 1.0, 0.4, 2, 0.02)
     b.done(); d.done()
 
 def c_fed_bomber():
-    # a 20 m torpedo bomber: a deep faceted fuselage, a stepped cockpit, broad swept wings with engine pods at their roots, twin
-    # fins, and its torpedo slung under the belly (hazard-banded, the warhead pale).
+    # (GC 0.99.3) a 20 m bomber that flies in orbit and over the ground: a deeper lifting body, no wings and no fins. Its canopy forward;
+    # the heavy ordnance (in orbit a torpedo) slung in a cradle in its belly; two drive bells and two smaller ones in the stern;
+    # thruster blocks at the corners; running lights along the chines.
     start('sp_fed_bomber'); b = MB('fb_body'); d = MB('fb_detail', detail=True)
-    hull(b, hull_rings([(-10.0, 0.2, 0.35, 0.3, 0.15, -0.25, 0.2, -0.45), (-7.0, 0.9, 1.25, 1.55, 0.55, -0.55, 1.0, -1.05), (-2.0, 1.2, 1.65, 2.15, 0.65, -0.75, 1.35, -1.45),
-                              (5.0, 1.2, 1.55, 2.15, 0.6, -0.75, 1.35, -1.45), (8.4, 1.0, 1.35, 1.8, 0.5, -0.65, 1.15, -1.25)]),
-         [F['armor'], F['armor_m'], F['armor_d'], F['armor_d'], F['armor_d'], F['armor_m'], F['armor'], F['armor_m']], caps=(None, F['armor_d']))
-    hull(b, hull_rings([(-7.6, 0.2, 1.1, 0.5, 1.0, 0.8, 0.6, 0.7), (-5.6, 0.55, 1.8, 0.85, 1.55, 0.8, 0.9, 0.7), (-2.6, 0.4, 1.7, 0.7, 1.5, 0.8, 0.75, 0.7)]),
+    st = [(-10.0, 0.2, 0.3, 0.4, 0.1, -0.1, 0.3, -0.3), (-7.0, 1.4, 1.3, 2.8, 0.35, 0.05, 2.2, -0.9), (-2.0, 2.2, 1.75, 4.8, 0.4, 0.0, 3.9, -1.2),
+          (4.0, 2.4, 1.7, 5.4, 0.35, -0.05, 4.4, -1.2), (8.5, 2.2, 1.5, 5.4, 0.3, -0.1, 4.4, -1.1), (10.0, 2.0, 1.35, 5.0, 0.25, -0.1, 4.0, -1.0)]
+    hull(b, hull_rings(st), [F['plate'], F['armor_m'], F['armor_d'], F['armor'], F['armor_d'], F['armor_m'], F['plate'], F['pale']], caps=(None, F['armor_d']))
+    hull(b, hull_rings([(-7.8, 0.2, 1.2, 0.5, 1.1, 0.9, 0.6, 0.8), (-6.0, 0.55, 1.95, 0.85, 1.7, 0.9, 0.9, 0.8), (-3.2, 0.4, 1.9, 0.7, 1.7, 0.9, 0.75, 0.8)]),
          [F['canopy']] * 8, caps=(F['canopy'], F['armor_d']))
     for sx in (-1, 1):
-        prism(b, [V(sx * 1.9, -2.2, -0.45), V(sx * 1.9, 6.2, -0.45), V(sx * 7.0, 7.4, -0.45), V(sx * 7.0, 4.0, -0.45)], (0, 0, 1), 0.32, F['armor'], m_side=F['armor_d'], bottom=True)
-        bar(d, (sx * 2.0, -2.24, -0.29), (sx * 6.95, 3.94, -0.29), 0.14, 0.1, F['glow'])
-        x = sx * 2.75
-        ocyl(b, (x, 1.0, -0.2), (x, 8.6, -0.2), 0.95, F['armor_d'], sides=6, r2=0.9, caps=(True, False))
-        nozzle(b, (x, 8.6, -0.2), (0, 1, 0), 0.9, 0.95, 1.3, F['steel'], F['armor_d'], F['eng'], sides=6)
-        decal(d, (x, 0.6, -0.2), (0, -1, 0), (1, 0, 0), 0.7, 0.7, F['black'], 0.42)
-        prism(b, [V(sx * 0.9, 5.4, 1.4), V(sx * 0.9, 8.4, 1.3), V(sx * 1.7, 9.2, 2.85), V(sx * 1.6, 7.6, 2.85)], (sx, 0, 0), 0.14, F['armor_d'], bottom=True)
-        octa(d, (sx * 6.95, 5.6, -0.29), 0.12, F['red'] if sx > 0 else F['green'])
-        stripes(d, (sx * 5.2, 5.6, -0.12), (0, 0, 1), (0, 1, 0), 0.9, 0.35, 4, [F['hazard'], F['black']], 0.01)
-    decal(d, (0, 1.6, 1.6), (0, 0, 1), (0, 1, 0), 3.2, 0.6, F['pale'], 0.02)
-    # the torpedo under the belly, on its rack
-    obox(b, (0, 0.0, -1.62), (1.0, 6.0, 0.4), F['armor_d'])
-    ocyl(b, (0, -4.0, -2.25), (0, 4.2, -2.25), 0.62, F['plate'], sides=8)
-    ocyl(b, (0, -4.0, -2.25), (0, -5.4, -2.25), 0.62, F['pale'], sides=8, r2=0.1, caps=(False, True))
-    band(d, (0, -2.6, -2.25), (0, 1, 0), 0.64, 0.5, 8, [F['hazard'], F['black']])
-    for a in (0.0, 1.571): bar(b, (math.cos(a) * -1.05, 3.6, -2.25 + math.sin(a) * -1.05), (math.cos(a) * 1.05, 3.6, -2.25 + math.sin(a) * 1.05), 0.08, 1.0, F['armor_d'], up=V(0, 1, 0))
+        nozzle(b, (sx * 2.0, 10.0, 0.35), (0, 1, 0), 0.8, 0.95, 1.3, F['steel'], F['armor_d'], F['eng'], sides=10)
+        nozzle(b, (sx * 3.9, 10.0, 0.05), (0, 1, 0), 0.42, 0.5, 0.8, F['steel'], F['armor_d'], F['eng'], sides=8)
+        for y, w in ((-6.6, 2.85), (8.2, 5.42)):
+            craft_rcs(d, (sx * w, y, 0.15), (sx, 0, 0), 0.16)
+            craft_rcs(d, (sx * w * 0.7, y, 1.45 if y > 0 else 1.15), (0, 0, 1), 0.15); craft_rcs(d, (sx * w * 0.7, y, -1.12 if y > 0 else -0.85), (0, 0, -1), 0.15)
+        p0, n0 = on_edge(st, 0 if sx > 0 else 6, 0.85, -7.0); p1, n1 = on_edge(st, 0 if sx > 0 else 6, 0.85, 9.0)
+        bar(d, p0 + n0 * 0.05, p1 + n1 * 0.05, 0.1, 0.07, F['glow'])
+        octa(d, (sx * 5.45, 8.8, 0.1), 0.12, F['red'] if sx > 0 else F['green'])
+        stripes(d, (sx * 3.6, 6.0, -1.22), (0, 0, -1), (0, 1, 0), 0.9, 0.3, 4, [F['hazard'], F['black']], 0.01)
+    decal(d, (0, 4.0, 1.72), (0, 0, 1), (0, 1, 0), 2.6, 0.45, F['livery'], 0.02); octa(d, (0, 10.0, 1.3), 0.1, F['lamp'])
+    craft_seams(d, st, (-4.6, 0.0, 5.0, 8.6)); decal(d, (0, -0.8, 1.76), (0, 0, 1), (1, 0, 0), 1.8, 1.6, F['armor'], 0.015)
+    for sx in (-1, 1): stencil(d, (sx * 3.4, 1.0, 1.4), V(sx * 0.2, 0, 1), 1.4, 0.5, 3, 0.02)
+    # the ordnance cradle in the belly, and in it the torpedo (hazard-banded, the warhead pale)
+    decal(d, (0, 0.6, -1.2), (0, 0, -1), (0, 1, 0), 4.8, 1.0, F['black'], 0.02)
+    obox(b, (0, 0.6, -1.36), (1.1, 7.0, 0.32), F['armor_d'])
+    ocyl(b, (0, -3.6, -1.98), (0, 4.6, -1.98), 0.62, F['plate'], sides=8)
+    ocyl(b, (0, -3.6, -1.98), (0, -5.0, -1.98), 0.62, F['pale'], sides=8, r2=0.1, caps=(False, True))
+    band(d, (0, -2.2, -1.98), (0, 1, 0), 0.64, 0.5, 8, [F['hazard'], F['black']])
+    nozzle(d, (0, 4.6, -1.98), (0, 1, 0), 0.35, 0.45, 0.5, F['steel'], F['armor_d'], F['black'], sides=8)
     b.done(); d.done()
 
 def c_fd_drone():
@@ -703,362 +737,474 @@ def fed_engines(sh, y_face, nozzles, block, glow_ring=True):
         nozzle(sh.sb, (x, y_face, z), (0, 1, 0), r0, r1, L, F['steel'], F['armor_d'], F['eng'], sides=12 if r1 > 2 else 10)
         if glow_ring: annulus(sh.lt, (x, y_face, z), (0, 1, 0), r0 * 1.04, r0 * 1.13, 12, [F['glow']], 0.01)
 
+# ---------------------------------------------------------------- thrust towers (GC 0.99.3; docs/vision/space-battle.md section 4,
+# docs/ASSETS.md's realism checklist, img/space-battle/shape-language.svg). Every Federation ship is built round its drive, which is
+# the floor. From the bow: an armoured bow (a wedge of heavy plate laid in overlapping rows), a forward block with the guns and the
+# sensors, a long spine of tanks and machinery carrying the radiators (panels standing out from it above and below, glowing dull red)
+# and the thruster blocks, an after block where the crew live (decks stacked across the ship toward the drive: rows of windows run
+# round the hull, a frame between every few decks), then the thrust plate and one great bell. The sections are eight-cornered and the
+# same above as below: no deck that is "up", no bridge, no wings. Guns all round the hull, each barbette facing the way its mount faces;
+# point defence at the corners, on short outriggers where it stands out from the hull. Realistic light and mid greys over dark seams;
+# the livery only as bands, the hull number and the emblem on the flanks (sp_fed_livery, sp_fed_livery_accent: the game paints them in
+# the player's colours), the running lights in the livery's glow (sp_fed_glow).
+def OCT(y, hw, hh, ch, cz=None):
+    """A tower's section at y (a station for prof8): half-width hw, half-height hh, its corners cut by ch across and cz up and down."""
+    cz = ch if cz is None else cz
+    return (y, hw - ch, hh, hw, hh - cz, -hh + cz, hw - ch, -hh)
+TOW_EM = [F['seam']] * 8     # the hull under its plates: the seams between them
+TOW_EM_LOD = [F['armor_m'], F['armor'], F['armor_m'], F['armor_d'], F['armor_m'], F['armor'], F['armor_m'], F['armor']]
+def tw_hull(name, st, caps=(True, True)): return fed_hull(name, st, caps, em=TOW_EM, em_lod=TOW_EM_LOD)
+def tw_pick(seed): return chooser(F['plate'], ((F['armor_m'], 0.24), (F['pale'], 0.1), (F['armor'], 0.07)), seed)
+def tw_plates(pl, rg, spans, pw, plen, h, skip=None, seed=0, sides=2, hvar=0.5, faces=range(8)):
+    """Plates on every face of a tower's hull (the corners' narrower), pw across and plen along, h proud."""
+    g = max(0.2, min(pw, plen) * 0.06)
+    for k in faces: plating(pl, rg, k, spans, pw * (0.75 if k % 2 == 0 else 1.0), plen, g, h, tw_pick(seed * 8 + k), skip=skip, sides=sides, hvar=hvar)
+def grow8(s, g): return (s[0] + g * 0.6, s[1] + g, s[2] + g, s[3] + g * 0.4, s[4] - g * 0.4, s[5] + g * 0.6, s[6] - g)
+def tw_sleeve(mb, st, y, w, g, m):
+    """A sleeve round the hull at y, w long and g proud of it: a frame between decks, or a band of the livery."""
+    a, b = y - w / 2, y + w / 2
+    rg = [ringY(a, prof8(*grow8(interp_st(st, a), g))), ringY(b, prof8(*grow8(interp_st(st, b), g)))]
+    hull(mb, rg, [m] * 8, caps=(m, m))
+def tw_decks(sh, st, y0, y1, step, lift, every=2.6, w=0.9, ht=0.55, skip=None, frame=3, faces=range(8), dark=0.14, slot=1.9, rows=1):
+    """Decks stacked across the ship from y0 to y1, one every step: at each a row of lit windows round the hull (one every `every`
+    metres across each face, a few dark), and a frame round the hull every `frame` decks."""
+    n = max(1, int(round((y1 - y0) / step))); step = (y1 - y0) / n
+    w = w * slot; every = every * slot * 0.75     # (slots, close: a deck reads as a line across the face, not a scatter of dots)
+    for i in range(n):
+        y = y0 + step * (i + 0.5); s = sec(st, y)
+        if i % rows: continue
+        for k in faces:
+            E = s[(k + 1) % 8] - s[k]; L_ = E.length
+            if L_ < every * 0.7: continue
+            cnt = max(1, int(L_ / every))
+            for j in range(cnt):
+                p, nn = on_edge(st, k, (j + 0.5) / cnt, y)
+                if (skip and skip(p)) or hsh(i, j, k, int(y0) & 0xff) < dark: continue
+                decal(sh.lt, p, nn, E, w / 2, ht / 2, F['win'], lift)
+        if frame and i % frame == frame - 1 and i < n - 1: tw_sleeve(sh.sb, st, y0 + step * (i + 1), max(0.5, step * 0.16), lift + 0.08, F['armor_d'])
+SEG = {'0': 'abcdef', '1': 'bc', '2': 'abged', '3': 'abgcd', '4': 'fgbc', '5': 'afgcd', '6': 'afgedc', '7': 'abc', '8': 'abcdefg', '9': 'abcdfg'}
+SEGXY = {'a': ((0, 1), (1, 1)), 'b': ((1, 0.5), (1, 1)), 'c': ((1, 0), (1, 0.5)), 'd': ((0, 0), (1, 0)), 'e': ((0, 0), (0, 0.5)), 'f': ((0, 0.5), (0, 1)), 'g': ((0, 0.5), (1, 0.5))}
+def face_axes(n):
+    """On a face looking along n: the way text reads seen from outside (t) and its up (s)."""
+    n = Vector(n).normalized(); up = V(0, 0, 1) if abs(n.z) < 0.9 else V(0, -1, 0)
+    t = (-n).cross(up).normalized(); return n, t, n.cross(t).normalized()
+def hull_number(mb, text, c, n, h, m, lift):
+    """The hull number in seven-segment stencil, h tall, centred at c on a face looking along n."""
+    n, t, s = face_axes(n); w = h * 0.55; sp = w + h * 0.3; k = h * 0.13; x0 = -(len(text) * sp - h * 0.3) / 2; c = Vector(c)
+    for i, ch in enumerate(text):
+        for sg in SEG.get(ch, ''):
+            (ax, ay), (bx, by) = SEGXY[sg]; mx = x0 + i * sp + (ax + bx) / 2 * w; my = ((ay + by) / 2 - 0.5) * h; horiz = ay == by
+            decal(mb, c + t * mx + s * my, n, t if horiz else s, (w if horiz else h / 2) / 2 + k / 2, k / 2, m, lift)
+def emblem(mb, c, n, r, lift):
+    """The emblem on a flank: the side's shield in the livery's accent, a chevron in its colour on it."""
+    n, t, s = face_axes(n); c = Vector(c)
+    P = lambda x, y, l: c + n * l + t * x * r + s * y * r
+    mb.face([P(-0.8, 0.85, lift), P(0.8, 0.85, lift), P(0.8, 0.05, lift), P(0.0, -0.95, lift), P(-0.8, 0.05, lift)], F['livery2'], out=n)
+    l2 = lift + 0.03
+    mb.face([P(-0.5, 0.5, l2), P(0.0, 0.1, l2), P(0.5, 0.5, l2), P(0.5, 0.18, l2), P(0.0, -0.28, l2), P(-0.5, 0.18, l2)], F['livery'], out=n)
+def stencil(mb, c, n, w, h, lines, lift):
+    """Warning stencils: a few short white lines of 'text' (w by h in all), the way markings read at size."""
+    n, t, s = face_axes(n); c = Vector(c)
+    for i in range(lines):
+        ln = w * (0.55 + 0.45 * hsh(int(c.x * 7), int(c.y * 3), i, 41))
+        decal(mb, c + s * (h / 2 - h * (i + 0.5) / lines) + t * (ln - w) / 2, n, t, ln / 2, h / lines * 0.28, F['stencil'], lift)
+def tw_radiator(sh, c, n, t, a, b, th=0.5):
+    """A radiator panel standing out on its hinge, 2a along t by 2b, th thick: its faces glow dull red (in the far copy too) between
+    dark ribs; the hinge along its root."""
+    n, t, s = frame_of(n, t); c = Vector(c)
+    obox(sh.sb, c, (2 * a, 2 * b, th), F['radiator'], axes=(t, s, n))
+    ribs = max(5, int(a / 1.2)); bay = 1.9 * a / ribs
+    for sg in (1, -1):
+        for k in range(ribs): decal(sh.sb, c + n * sg * th / 2 + t * (-a * 0.95 + bay * (k + 0.5)), n * sg, t, bay * 0.16, b * 0.86, F['rad'], 0.02)
+        decal(sh.dt, c + n * sg * th / 2 + s * (b * 0.9), n * sg, t, a * 0.97, max(0.08, b * 0.04), F['steel'], 0.03)
+    root = c - s * b
+    ocyl(sh.dt, root - t * a, root + t * a, max(0.3, th * 0.9), F['steel'], sides=8)
+def tank(sh, a, b, r, sides=14):
+    """A long tank from a to b with domed ends and two bands (a coarse twin in the far copy)."""
+    a, b = Vector(a), Vector(b); ax = (b - a).normalized(); d = min(r * 0.5, (b - a).length * 0.2)
+    for mb, sd in ((sh.dt, sides), (sh.fr, max(6, sides // 2))):
+        ocyl(mb, a, a + ax * d, r * 0.55, F['tank'], sides=sd, r2=r, caps=(True, False))
+        ocyl(mb, a + ax * d, b - ax * d, r, F['tank'], sides=sd, caps=(False, False))
+        ocyl(mb, b - ax * d, b, r, F['tank'], sides=sd, r2=r * 0.55, caps=(False, True))
+    for f in (0.18, 0.82): band(sh.dt, a.lerp(b, f), ax, r * 1.025, max(0.3, r * 0.14), sides, [F['armor_d']])
+def rcs(sh, c, s_, outs):
+    """A thruster block: a small housing, a nozzle on each face it fires from."""
+    c = Vector(c); obox(sh.sb, c, (s_, s_, s_), F['armor_d'], mtop=F['armor'])
+    for o in outs:
+        o = Vector(o).normalized(); tt = V(0, 0, 1) if abs(o.z) < 0.9 else V(1, 0, 0)
+        decal(sh.dt, c + o * s_ / 2, o, tt, s_ * 0.32, s_ * 0.32, F['steel'], 0.015); decal(sh.dt, c + o * s_ / 2, o, tt, s_ * 0.2, s_ * 0.2, F['black'], 0.03)
+def rcs_on(sh, st, y, s_, fore):
+    """Thruster blocks on the four corners of a block at y, firing out of the corner and along the ship."""
+    for k in (0, 2, 4, 6):
+        p, n = on_edge(st, k, 0.5, y); rcs(sh, p + n * (s_ * 0.45), s_, [n, V(0, -1 if fore else 1, 0)])
+def tw_up(p, q):
+    """The way a mount faces: out of a corner (both r and u large), off the top or the belly, or out of a flank."""
+    sx = 1 if q.x > 0 else -1; sz = 1 if q.z > 0 else -1
+    if abs(p['r']) >= 0.45 and abs(p['u']) >= 0.45: return V(sx, 0, sz).normalized()
+    if abs(p['u']) >= abs(p['r']): return V(0, 0, sz)
+    return V(sx, 0, 0)
+def in_sec(st, p):
+    s = sec(st, p.y); sg = 0
+    for i in range(8):
+        a, b = s[i], s[(i + 1) % 8]; cr = (b.x - a.x) * (p.z - a.z) - (b.z - a.z) * (p.x - a.x)
+        if abs(cr) < 1e-9: continue
+        if sg == 0: sg = 1 if cr > 0 else -1
+        elif (cr > 0) != (sg > 0): return False
+    return True
+def tw_mount(sh, i, st=None, depth=None, up=None):
+    """A barbette at a gun or point-defence part, facing the way its mount faces, reaching down to the hull under it (st's section) or
+    depth; a point-defence mount that stands well out from the hull is carried on an outrigger arm."""
+    p = sh.S['parts'][i]; q = sh.p(i); up = up or tw_up(p, q)
+    if depth is None:
+        depth = 1.5
+        if st is not None:
+            for k in range(1, 260):
+                if in_sec(st, q - up * (k * 0.25)): depth = k * 0.25 + 0.8; break
+    model = sh.mm.get(i); r = 1.8 if p['kind'] == 'pd' else (4.6 if model == 'sp_fed_turret_light' else 7.6)
+    if p['kind'] == 'pd' and depth > 3.5:
+        a = q - up * (depth - 0.6); bar(sh.sb, q - up * 0.9, a, 2.8, 2.4, F['armor_d'], up=V(0, 1, 0) if abs(up.y) < 0.9 else V(0, 0, 1))
+        if abs(up.z) < 0.1: decal(sh.lt, (q - up * 0.9).lerp(a, 0.5) + V(0, 0, 1.4), V(0, 0, 1), up, (depth - 1.5) / 2 * 0.8, 0.12, F['glow'], 0.02)
+        depth = 1.4
+    barbette(sh.sb, q, up, r, depth, F['armor_d'], rim=[F['hazard'], F['black']], sides=12 if r < 3 else 24, rim_h=min(0.8, r * 0.12), mtop=F['armor'])
+    sh.put(i, q, up)
+def tw_bow(sh, y0, y1, hw, hh, ch, tip=0.5, ph=0.6, seed=0):
+    """The armoured bow: a wedge of heavy plate from the hull's full section (y1) to a blunt armoured face (y0), its plates thick and
+    laid in overlapping rows, an armour plate over the face itself."""
+    ym = y0 + (y1 - y0) * 0.4
+    st = [OCT(y0, hw * tip, hh * tip, ch * tip), OCT(ym, hw * 0.9, hh * 0.9, ch * 0.95), OCT(y1, hw, hh, ch)]
+    rg = tw_hull('bow', st)
+    tw_plates(sh.pl, rg, [0, 1], max(2.0, hw * 0.55), max(3.0, (y1 - y0) * 0.32), ph, sides=4, hvar=0.25, seed=seed)
+    s0 = sec(st, y0); c0 = sum(s0, Vector()) / 8
+    prism(sh.sb, [c0 + (v - c0) * 0.86 for v in s0], (0, -1, 0), ph * 1.6, F['armor_m'], F['armor_d'])
+    return st
+def tw_block(sh, name, y0, y1, hw, hh, ch, taper=1.0, caps=(True, True)):
+    """A block of the tower from y0 to y1 (narrowing by taper toward y0)."""
+    st = [OCT(y0, hw * taper, hh * taper, ch * taper), OCT(y1, hw, hh, ch)]
+    return st, tw_hull(name, st, caps)
+def tw_drive(sh, y_face, r_plate, bell, verniers=()):
+    """The drive on the after block's stern face: the thrust plate, one great bell (r0, r1, length) and any verniers (x, z, r, length)."""
+    yb = y_face + r_plate * 0.18
+    ocyl(sh.sb, (0, y_face - 0.5, 0), (0, yb, 0), r_plate, F['armor_d'], sides=24, caps=(False, True), mcap=F['steel'])
+    annulus(sh.dt, (0, yb, 0), (0, 1, 0), r_plate * 0.86, r_plate * 0.92, 24, [F['hazard'], F['black']], 0.02)
+    r0, r1, L = bell
+    nozzle(sh.sb, (0, yb, 0), (0, 1, 0), r0, r1, L, F['steel'], F['armor_d'], F['eng'], sides=20)
+    band(sh.dt, (0, yb + L * 0.25, 0), (0, 1, 0), r0 + (r1 - r0) * 0.25 + 0.08, max(0.3, L * 0.05), 20, [F['armor_d']], r2=r0 + (r1 - r0) * 0.3 + 0.08)
+    annulus(sh.lt, (0, yb, 0), (0, 1, 0), r0 * 1.04, r0 * 1.12, 16, [F['glow']], 0.01)
+    for x, z, rr, LL in verniers: nozzle(sh.sb, (x, yb, z), (0, 1, 0), rr * 0.75, rr, LL, F['steel'], F['armor_d'], F['eng'], sides=10)
+def spine(sh, y0, y1, k, t):
+    """The spine: a square girder k from its axis, the tanks and machinery hung round it."""
+    truss(sh.sb, sh.dt, k, k, y0, y1, max(4.0, k * 1.6), t, F['truss'])
+def nav(sh, y, hw, z=0.0, r=0.3):
+    """Navigation lights on the flanks: red to port (+X), green to starboard."""
+    octa(sh.lt, (hw, y, z), r, F['red']); octa(sh.lt, (-hw, y, z), r, F['green'])
+def chine_strip(sh, st, y0, y1, lift):
+    """Running lights in the livery's glow along the four corners."""
+    for k in (0, 2, 4, 6): edge_strip(sh.lt, st, k, 0.5, y0, y1, 0.16, 0.08, F['glow'], lift=lift)
+def reactor_ring(sh, i, hw, hh, ch, half, lift):
+    """The reactor's housing round the spine: an armoured drum (eight-cornered) with glowing vents round it."""
+    q = sh.p(i); st, rg = tw_block(sh, 'reactor', q.y - half, q.y + half, hw, hh, ch)
+    tw_plates(sh.pl, rg, [0], max(2.0, hw * 0.5), half * 0.6, lift * 0.6, seed=77)
+    for k in range(8):
+        p, n = on_edge(st, k, 0.5, q.y); vent(sh.dt, p, n, (0, 1, 0), half * 0.55, max(0.5, hw * 0.08), 3, F['black'], F['glow'], lift + 0.05)
+    sh.put(i, q); return st
+
 def fed_corvette():
-    # small and sharp: an arrowhead hull, its upper sides raked in broad facets to a narrow deck, a chin gun, sponsons on the flanks
-    # carrying the side point defence and swept radiator fins, a low armoured bridge, a keel blade, three engines at the stern.
-    sh = Ship('fed_corvette'); sb, pl, dt, lt = sh.sb, sh.pl, sh.dt, sh.lt
-    st = [(-35.0, 0.2, 0.9, 0.35, 0.3, -0.4, 0.2, -1.0), (-24, 1.4, 3.4, 3.4, 1.0, -1.0, 1.2, -3.2), (-12, 2.4, 5.2, 5.4, 1.4, -1.4, 1.8, -4.8),
-          (0, 2.8, 5.8, 6.4, 1.6, -1.6, 2.2, -5.6), (12, 3.0, 5.9, 6.6, 1.6, -1.8, 2.4, -5.8), (24, 3.0, 5.6, 6.4, 1.5, -1.8, 2.4, -5.4), (29, 2.9, 5.2, 6.0, 1.4, -1.6, 2.3, -5.0)]
-    rg = fed_hull('hull', st)
-    pd1 = sh.p(1); bridge = far_box((0, 9, 6), (3.4, 9.0, 2))
-    fed_plate_all(pl, rg, range(1, 6), (3.8, 6.5), 0.13, skip=any_of(lambda c: (c - pd1).length < 2.3, bridge, far_box((0, 11, 0), (10, 13.5, 2.3))))
+    # a short tower: the armoured bow, the forward block with the point defence on top and the keel gun under it, a short spine (four
+    # tanks, a radiator above and below, the side point defence out on arms from the machinery block), the crew block, the bell.
+    sh = Ship('fed_corvette'); sb, pl, dt, lt = sh.sb, sh.pl, sh.dt, sh.lt; H_ = 0.12; LIFT = H_ * 1.3 + 0.05
+    st_b = tw_bow(sh, -35, -26, 5.2, 5.6, 1.8, tip=0.5, ph=0.28, seed=1)
+    st_f, rg = tw_block(sh, 'fore', -26, -6, 5.2, 5.6, 1.8)
+    tw_plates(pl, rg, [0], 4.05, 5.88, H_, seed=2, skip=lambda c: (c - sh.p(1)).length < 2.4 or (c.z < -4 and abs(c.x) < 1.5))
+    tw_decks(sh, st_f, -24, -8, 2.9, LIFT, every=2.0, w=0.6, ht=0.4, faces=(1, 5), frame=0, rows=2)
+    tw_mount(sh, 1, st_f)
+    # the keel gun (the fixed light mass driver): its housing under the forward block, its barrel out under the bow
+    obox(sb, (0, -16, -6.2), (2.4, 22, 1.4), F['armor_d'], mtop=F['armor']); ocyl(sb, (0, -27, -6.2), (0, -34.8, -6.2), 0.4, F['black'], sides=8)
+    obox(dt, (0, -34.2, -6.2), (0.9, 1.1, 0.9), F['armor']); stripes(dt, (0, -16, -6.92), (0, 0, -1), (0, 1, 0), 3.0, 0.5, 6, [F['hazard'], F['black']], 0.02)
+    # the spine
+    spine(sh, -6, 17, 2.0, 0.5)
     for sx in (-1, 1):
-        srg = fed_hull('sponson%d' % sx, [(-4, 0.5, 1.0, 0.7, 0.6, -1.4, 0.5, -1.8), (1, 1.5, 1.8, 1.9, 1.1, -1.9, 1.6, -2.3), (20, 1.5, 1.8, 1.9, 1.1, -1.9, 1.6, -2.3), (25, 1.0, 1.4, 1.4, 0.8, -1.5, 1.1, -1.9)], x0=sx * 7.4)
-        plating(pl, srg, 7, [1], 3, 6.5, 0.25, 0.12, fed_pick()['chine']); plating(pl, srg, 0 if sx > 0 else 6, [1], 3, 6.5, 0.25, 0.12, fed_pick()['side'])
-        plating(pl, srg, 1 if sx > 0 else 5, [1], 4.0, 6.5, 0.25, 0.12, chooser(F['armor_m'], ((F['pale'], 0.25),), 20 + sx), skip=lambda c: abs(c.y - 10.5) < 2.2)
-        prism(sb, [V(sx * 9.1, 13, 0.25), V(sx * 9.1, 25, 0.25), V(sx * 10.7, 28.0, 0.25), V(sx * 10.7, 22.5, 0.25)], (0, 0, 1), 0.35, F['armor_d'], bottom=True)
-        bar(lt, (sx * 10.6, 22.8, 0.62), (sx * 10.6, 27.6, 0.62), 0.12, 0.08, F['glow'])
-        octa(lt, (sx * 10.74, 28.0, 0.42), 0.26, F['red'] if sx > 0 else F['green'])
-        windows(lt, (sx * 9.32, 0.5, 0.9), (sx * 9.32, 20.0, 0.9), (sx, 0, 0), 16, 0.45, 0.28, F['win'], 0.16, skip=lambda c: abs(c.y - 10.5) < 2.4)
-        stripes(dt, (sx * 7.4, -3.2, 0.1), V(0, -1, 0.3), (1, 0, 0), 1.2, 0.5, 5, [F['hazard'], F['black']], 0.04)
-        edge_windows(lt, st, 1 if sx > 0 else 5, 0.35, -16, -5, 1.5, 0.45, 0.28, F['win'], 0.16)
-        edge_strip(lt, st, 0 if sx > 0 else 6, 0.04, -26, 2, 0.14, 0.1, F['glow'])
-        p_, n_ = on_edge(st, 1 if sx > 0 else 5, 0.5, -20); octa(lt, p_ + n_ * 0.1, 0.18, F['lamp'])
-    fed_barbettes(sh, st, r_pd=1.8)
-    brg = fed_hull('bridge', [(1.0, 1.0, 6.05, 2.0, 5.8, 5.3, 2.4, 5.0), (4.0, 1.6, 6.6, 2.6, 6.1, 5.3, 2.8, 5.0), (14.5, 1.6, 6.6, 2.6, 6.1, 5.3, 2.8, 5.0), (17.0, 1.2, 6.35, 2.0, 5.9, 5.3, 2.2, 5.0)])
-    plating(pl, brg, 7, [1], 3.2, 3.4, 0.2, 0.1, fed_pick()['pale'])
-    A, B_, C, D_, n = quad_of(brg, 0, 7); decal(lt, (A + B_ + C + D_) / 4, n, (1, 0, 0), 0.9, 0.3, F['win'], 0.03)
-    for k in (0, 6):
-        A, B_, C, D_, n = quad_of(brg, 1, k); windows(lt, bil(A, B_, C, D_, 0.5, 0.05), bil(A, B_, C, D_, 0.5, 0.95), n, 9, 0.4, 0.22, F['win'], 0.03)
-    bar(dt, (0, 13.5, 6.6), (0, 13.5, 7.0), 0.18, 0.18, F['steel'], up=V(1, 0, 0)); octa(lt, (0, 13.5, 6.86), 0.13, F['lamp'])
-    obox(dt, (1.0, 10.0, 6.72), (1.1, 1.6, 0.22), F['armor_m'])
-    prism(sb, [V(-0.3, 8, -5.6), V(-0.3, 26, -5.2), V(-0.3, 27.2, -7.0), V(-0.3, 17, -7.0)], (1, 0, 0), 0.6, F['armor_d'], bottom=True)
-    octa(lt, (0, 26.2, -6.7), 0.24, F['red']); bar(lt, (0.32, 17.5, -6.6), (0.32, 25.8, -6.6), 0.1, 0.12, F['glow'], up=V(1, 0, 0))
-    # the chin gun (the fixed light mass driver)
-    obox(sb, (0, -18.5, -4.1), (2.6, 11.0, 1.6), F['armor_d'])
-    ocyl(sb, (0, -24.0, -3.95), (0, -34.6, -3.95), 0.36, F['black'], sides=8)
-    obox(dt, (0, -34.0, -3.95), (0.95, 1.0, 0.95), F['armor'])
-    decal(lt, (0, -18.5, -4.9), (0, 0, -1), (0, 1, 0), 4.5, 0.1, F['glow'], 0.01)
-    stripes(dt, (0, -30.0, 1.0), V(0, -0.35, 1), (1, 0, 0), 1.1, 0.35, 5, [F['hazard'], F['black']], 0.05)
-    fed_engines(sh, 33.0, [(0, 0.9, 1.75, 2.05, 2.0), (-3.0, -1.5, 1.25, 1.5, 1.85), (3.0, -1.5, 1.25, 1.5, 1.85)], ((0, 30.8, 0.0), (9.4, 4.4, 7.4)))
+        for sz in (-1, 1): tank(sh, (sx * 2.95, -4, sz * 2.95), (sx * 2.95, 8.5, sz * 2.95), 1.45, 12)
+    mst, mrg = tw_block(sh, 'machinery', 9, 16, 3.6, 3.6, 1.0)
+    tw_plates(pl, mrg, [0], 2.97, 4.76, 0.08, seed=3)
+    for i in (2, 3): tw_mount(sh, i, depth=abs(sh.p(i).x) - 3.6 + 0.8)
+    tw_radiator(sh, (0, 2.5, 2.4 + 2.0), (1, 0, 0), (0, 1, 0), 5.5, 2.0, 0.3); tw_radiator(sh, (0, 2.5, -2.4 - 2.0), (1, 0, 0), (0, 1, 0), 5.5, 2.0, 0.3)
+    for y in (-4.6, 15.4):
+        for sx in (-1, 1): rcs(sh, (sx * 3.2, y, 3.2), 0.9, [(sx, 0, 0), (0, 0, 1)]); rcs(sh, (sx * 3.2, y, -3.2), 0.9, [(sx, 0, 0), (0, 0, -1)])
+    # the crew block
+    st_a, rg = tw_block(sh, 'aft', 17, 30.4, 5.6, 6.0, 2.0)
+    tw_plates(pl, rg, [0], 4.05, 5.6, H_, seed=4, skip=lambda c: abs(c.y - 18.0) < 0.9)
+    tw_decks(sh, st_a, 19, 30, 2.6, LIFT, every=1.9, w=0.6, ht=0.4, frame=2)
+    tw_sleeve(sb, st_a, 18.0, 1.2, LIFT * 0.6, F['livery'])
+    for sx in (-1, 1):
+        hull_number(dt, '14', (sx * 5.6, 24.5, 1.4), (sx, 0, 0), 1.5, F['stencil'], LIFT + 0.02)
+        emblem(dt, (sx * 5.2, -17, 0.6), (sx, 0, 0), 1.3, LIFT + 0.02)
+        stencil(dt, (sx * 5.2, -21.5, -2.6), (sx, 0, 0), 2.2, 0.8, 3, LIFT + 0.02)
+    nav(sh, 28.5, 5.85); chine_strip(sh, st_a, 19, 29, LIFT)
+    octa(lt, (0, -35.3, 2.4), 0.22, F['lamp']); octa(lt, (0, 30.0, 6.2), 0.22, F['lamp'])
+    tw_drive(sh, 30.4, 4.2, (2.2, 3.8, 3.8))
     return sh.done()
 
 def fed_frigate():
-    # the line: slim and long, two armoured missile-cell boxes raised on the forward deck, a bridge and its mast amidships, the point
-    # defence on its back, a chin gun, a keel fin, the main engines and two outboard engine nacelles on pylons.
-    sh = Ship('fed_frigate'); sb, pl, dt, lt = sh.sb, sh.pl, sh.dt, sh.lt
-    st = [(-60, 0.3, 2.2, 0.6, 1.2, -1.0, 0.3, -2.2), (-48, 2.4, 6.4, 4.4, 3.0, -2.6, 2.0, -5.2), (-32, 4.4, 8.8, 7.6, 4.4, -3.8, 3.4, -7.8),
-          (-12, 5.0, 9.4, 8.8, 5.0, -4.2, 4.0, -8.8), (12, 5.0, 9.4, 9.0, 5.0, -4.4, 4.2, -8.8), (34, 4.6, 8.8, 8.4, 4.6, -4.2, 3.9, -8.4), (47, 4.2, 8.0, 7.6, 4.2, -3.8, 3.6, -7.6)]
-    rg = fed_hull('hull', st)
-    launch = [far_box(sh.p(i), (3.0, 8.8, 6)) for i in sh.idx('launcher')]; sup = far_box((0, 9.5, 9.5), (4.8, 19.5, 1.6))
-    fed_plate_all(pl, rg, range(1, 6), (4.6, 8.5), 0.16, skip=any_of(sup, *launch))
-    # the missile cells: an armoured box over each, a grid of hatches on top
+    # a longer tower: the missile cells in armoured boxes on its flanks (hatches on top), the point defence on a pedestal over the spine,
+    # four tanks and three radiators, the crew block, the bell.
+    sh = Ship('fed_frigate'); sb, pl, dt, lt = sh.sb, sh.pl, sh.dt, sh.lt; H_ = 0.16; LIFT = H_ * 1.3 + 0.05
+    tw_bow(sh, -60, -46, 7.5, 8.5, 2.6, tip=0.5, ph=0.36, seed=11)
+    st_f, rg = tw_block(sh, 'fore', -46, -4, 7.5, 8.5, 2.6)
+    boxes = lambda c: abs(c.x) > 6.0 and -31.0 < c.y < -5.0 and c.z > -7
+    tw_plates(pl, rg, [0], 4.86, 7, H_, seed=12, skip=lambda c: boxes(c) or (c.z < -7 and abs(c.x) < 1.6))
+    tw_decks(sh, st_f, -44, -6, 3.0, LIFT, every=2.2, w=0.7, ht=0.45, skip=boxes, frame=4, faces=(1, 5, 0, 6), rows=2)
     for i in sh.idx('launcher'):
-        q = sh.p(i); sx = 1 if q.x > 0 else -1
-        obox(sb, (q.x, q.y, q.z - 2.95), (5.4, 17.0, 5.9), F['armor'], mtop=F['armor_d'])
+        q = sh.p(i); sx = 1 if q.x > 0 else -1; xc = sx * 11.1
+        obox(sb, (xc, q.y, q.z - 6.3), (7.2, 24, 12.6), F['armor'], mtop=F['armor_d'])
+        plating(pl, [ringY(q.y - 12, [(sx * 14.7, q.z - 12.4), (sx * 14.7, q.z - 0.2)]), ringY(q.y + 12, [(sx * 14.7, q.z - 12.4), (sx * 14.7, q.z - 0.2)])], 0, [0], 3.0, 5.0, 0.24, H_, tw_pick(13 + sx), out=(sx, 0, 0))
         for c_ in range(2):
-            for r_ in range(5):
-                cc = V(q.x + (c_ - 0.5) * 2.5, q.y + (r_ - 2) * 3.1, q.z)
-                decal(dt, cc, (0, 0, 1), (0, 1, 0), 1.3, 1.08, F['plate'], 0.02); decal(dt, cc, (0, 0, 1), (0, 1, 0), 1.08, 0.86, F['black'], 0.05)
-        stripes(dt, (q.x, q.y - 8.52, q.z - 0.7), (0, -1, 0), (1, 0, 0), 2.6, 0.45, 9, [F['hazard'], F['black']], 0.02)
-        bar(lt, (q.x + sx * 2.72, q.y - 7.5, q.z - 1.4), (q.x + sx * 2.72, q.y + 7.5, q.z - 1.4), 0.12, 0.12, F['glow'], up=V(sx, 0, 0))
-        plating(pl, [ringY(q.y - 8.5, [(q.x + sx * 2.7, q.z - 5.9), (q.x + sx * 2.7, q.z)]), ringY(q.y + 8.5, [(q.x + sx * 2.7, q.z - 5.9), (q.x + sx * 2.7, q.z)])], 0, [0], 2.8, 4.2, 0.22, 0.12, fed_pick()['side'], out=(sx, 0, 0))
+            for r_ in range(6):
+                cc = V(xc + (c_ - 0.5) * 3.0, q.y + (r_ - 2.5) * 3.6, q.z)
+                decal(dt, cc, (0, 0, 1), (0, 1, 0), 1.6, 1.3, F['plate'], 0.02); decal(dt, cc, (0, 0, 1), (0, 1, 0), 1.35, 1.05, F['black'], 0.05)
+        stripes(dt, (xc, q.y - 12.02, q.z - 1.0), (0, -1, 0), (1, 0, 0), 3.4, 0.5, 9, [F['hazard'], F['black']], 0.02)
+        stencil(dt, (sx * 14.75, q.y + 4, q.z - 4.0), (sx, 0, 0), 4.0, 1.4, 3, H_ + 0.05)
+        decal(lt, (sx * 14.75, q.y, q.z - 10.6), (sx, 0, 0), (0, 1, 0), 11.0, 0.12, F['glow'], H_ + 0.05)
         sh.put(i, q)
-    # superstructure: the bridge forward, a long low deckhouse behind carrying the point defence
-    sst = [(-9, 2.0, 9.9, 3.0, 9.6, 8.8, 3.2, 8.6), (-5, 3.0, 10.4, 4.2, 10.0, 8.8, 4.4, 8.6), (2, 3.0, 10.4, 4.2, 10.0, 8.8, 4.4, 8.6), (4.5, 3.2, 9.95, 4.4, 9.7, 8.8, 4.6, 8.6),
-           (24, 3.0, 9.95, 4.2, 9.7, 8.8, 4.4, 8.6), (28, 2.0, 9.7, 3.0, 9.5, 8.8, 3.2, 8.6)]
-    srg = fed_hull('deckhouse', sst)
-    plating(pl, srg, 7, [3], 2.6, 4.0, 0.2, 0.1, fed_pick()['pale'], skip=lambda c: (c - sh.p(3)).length < 2.4)
-    A, B_, C, D_, n = quad_of(srg, 0, 7); decal(lt, (A + B_ + C + D_) / 4, n, (1, 0, 0), 1.9, 0.4, F['win'], 0.03)
-    for k in (0, 6):
-        A, B_, C, D_, n = quad_of(srg, 0, k); decal(lt, (A + B_ + C + D_) / 4, n, (0, 1, 0), 1.2, 0.25, F['win'], 0.03)
-    for sx in (1, -1):
-        edge_windows(lt, sst, 1 if sx > 0 else 5, 0.5, -4, 1.5, 0.9, 0.42, 0.26, F['win'], 0.04)
-        edge_windows(lt, sst, 1 if sx > 0 else 5, 0.45, 5, 23, 1.5, 0.42, 0.26, F['win'], 0.04)
-    bar(dt, (0, -1.0, 10.4), (0, -1.0, 11.0), 0.25, 0.25, F['steel'], up=V(1, 0, 0)); obox(dt, (0, -1.0, 10.82), (2.4, 0.3, 0.2), F['armor_m'])
-    octa(lt, (1.1, -1.0, 10.82), 0.12, F['red']); octa(lt, (-1.1, -1.0, 10.82), 0.12, F['green'])
-    fed_barbettes(sh, sst)
-    # hull windows, running lights, docking lights
-    for sx in (1, -1):
-        e = 1 if sx > 0 else 5
-        edge_windows(lt, st, e, 0.25, -42, 40, 2.4, 0.5, 0.3, F['win'], 0.2)
-        edge_windows(lt, st, e, 0.62, -30, 30, 3.2, 0.5, 0.3, F['win'], 0.2)
-        edge_strip(lt, st, 0 if sx > 0 else 6, 0.03, -46, -32, 0.16, 0.12, F['glow']); edge_strip(lt, st, 0 if sx > 0 else 6, 0.03, -11, 44, 0.16, 0.12, F['glow'])
-        p_, n_ = on_edge(st, e, 0.5, -44); octa(lt, p_ + n_ * 0.12, 0.25, F['lamp'])
-        stripes(dt, *on_edge(st, 0 if sx > 0 else 6, 0.5, -52), (0, 1, 0), 2.2, 0.5, 7, [F['hazard'], F['black']], 0.18)
-    # keel fin
-    prism(sb, [V(-0.35, 4, -9.0), V(-0.35, 34, -8.6), V(-0.35, 36, -11.0), V(-0.35, 14, -11.0)], (1, 0, 0), 0.7, F['armor_d'], bottom=True)
-    octa(lt, (0, 35.2, -10.6), 0.3, F['red']); bar(lt, (0.37, 15, -10.6), (0.37, 34, -10.6), 0.12, 0.14, F['glow'], up=V(1, 0, 0))
-    # chin gun
-    obox(sb, (0, -40, -5.6), (3.2, 14, 2.2), F['armor_d']); ocyl(sb, (0, -46, -5.4), (0, -59.5, -5.4), 0.5, F['black'], sides=8)
-    obox(dt, (0, -58.6, -5.4), (1.3, 1.6, 1.3), F['armor']); decal(lt, (0, -40, -6.72), (0, 0, -1), (0, 1, 0), 5.5, 0.12, F['glow'], 0.01)
-    # nacelles on pylons
+    # the keel gun
+    obox(sb, (0, -26, -9.2), (3.0, 32, 1.6), F['armor_d'], mtop=F['armor']); ocyl(sb, (0, -42, -9.2), (0, -59.8, -9.2), 0.5, F['black'], sides=8)
+    obox(dt, (0, -59.2, -9.2), (1.2, 1.4, 1.2), F['armor'])
+    # the spine
+    spine(sh, -4, 32, 3.0, 0.7)
     for sx in (-1, 1):
-        x = sx * 12.4; nst = [(28, 0.6, 1.4, 1.4, 0.6, -0.6, 0.6, -1.4), (33, 1.1, 2.55, 2.55, 1.1, -1.1, 1.1, -2.55), (52, 1.1, 2.55, 2.55, 1.1, -1.1, 1.1, -2.55), (55.4, 0.95, 2.25, 2.25, 0.95, -0.95, 0.95, -2.25)]
-        nrg = fed_hull('nacelle%d' % sx, nst, x0=x, z0=-1.5)
-        plating(pl, nrg, 7, [1], 2.5, 4.0, 0.2, 0.1, fed_pick()['chine']); plating(pl, nrg, 0 if sx > 0 else 6, [1], 2.5, 4.0, 0.2, 0.1, fed_pick()['side'])
-        annulus(lt, (x, 28.6, -1.5), (0, -1, 0), 1.0, 1.25, 8, [F['glow']], 0.02)
-        nozzle(sb, (x, 55.4, -1.5), (0, 1, 0), 2.1, 2.25, 4.0, F['steel'], F['armor_d'], F['eng'], sides=10)
-        prism(sb, [V(sx * 7.6, 34, -1.9), V(sx * 7.6, 47, -1.9), V(sx * 10.6, 49, -1.9), V(sx * 10.6, 37, -1.9)], (0, 0, 1), 0.8, F['armor_d'], bottom=True)
-        bar(lt, (x, 33.5, -1.5 + 2.62), (x, 51.5, -1.5 + 2.62), 0.15, 0.1, F['glow'])
-        octa(lt, (sx * 14.75, 44, -1.5), 0.24, F['red'] if sx > 0 else F['green'])
-    fed_engines(sh, 56.0, [(-2.8, 0.8, 2.3, 2.7, 4.0), (2.8, 0.8, 2.3, 2.7, 4.0), (0, -3.6, 1.4, 1.6, 3.0)], ((0, 51.6, 0.0), (12.0, 8.8, 11.0)))
+        for sz in (-1, 1): tank(sh, (sx * 4.6, -2, sz * 4.6), (sx * 4.6, 19, sz * 4.6), 2.3, 14)
+    mst, mrg = tw_block(sh, 'machinery', 22, 31.6, 5.6, 5.6, 1.6)
+    tw_plates(pl, mrg, [0], 3.78, 5.6, 0.1, seed=14)
+    pq = sh.p(3); obox(sb, (0, pq.y, 6.4), (3.4, 3.4, 6.6), F['armor_d'], mtop=F['armor']); tw_mount(sh, 3, depth=1.2)
+    tw_radiator(sh, (0, 3.5, 3.2 + 3.4), (1, 0, 0), (0, 1, 0), 5.0, 3.4, 0.35); tw_radiator(sh, (0, 17.5, 3.2 + 2.2), (1, 0, 0), (0, 1, 0), 3.0, 2.2, 0.35)
+    tw_radiator(sh, (0, 8.5, -3.2 - 3.6), (1, 0, 0), (0, 1, 0), 10.0, 3.6, 0.35)
+    for y in (-2.5, 30.6):
+        for sx in (-1, 1): rcs(sh, (sx * 4.6, y, 4.6), 1.2, [(sx, 0, 0), (0, 0, 1)]); rcs(sh, (sx * 4.6, y, -4.6), 1.2, [(sx, 0, 0), (0, 0, -1)])
+    # the crew block
+    st_a, rg = tw_block(sh, 'aft', 32, 50.4, 8.0, 9.2, 2.8)
+    tw_plates(pl, rg, [0], 4.86, 6.44, H_, seed=15, skip=lambda c: abs(c.y - 33.2) < 1.0)
+    tw_decks(sh, st_a, 34.5, 50, 2.6, LIFT, every=2.0, w=0.7, ht=0.45, frame=2)
+    tw_sleeve(sb, st_a, 33.2, 1.6, LIFT * 0.6, F['livery'])
+    for sx in (-1, 1):
+        hull_number(dt, '22', (sx * 8.0, 42, 2.0), (sx, 0, 0), 2.2, F['stencil'], LIFT + 0.02)
+        emblem(dt, (sx * 7.5, -39, 1.0), (sx, 0, 0), 1.9, LIFT + 0.02)
+    nav(sh, 48.5, 8.25); chine_strip(sh, st_a, 35, 49, LIFT)
+    octa(lt, (0, -60.3, 3.6), 0.3, F['lamp']); octa(lt, (0, 50.4, 9.6), 0.3, F['lamp'])
+    tw_drive(sh, 50.4, 6.0, (3.2, 5.6, 8.5))
     return sh.done()
 
 def fed_destroyer():
-    # the ship-killer: long and lean, the torpedo tube in a heavy armoured snout at the bow, the heavy turret on the forward deck, a
-    # stepped bridge, the reactor's collar amidships with the point defence on sponsons before it, the shield dome on the low after
-    # deck, stabiliser wings and a keel fin, four engines.
-    sh = Ship('fed_destroyer'); sb, pl, dt, lt = sh.sb, sh.pl, sh.dt, sh.lt
-    st = [(-89.95, 3.4, 4.0, 4.6, 2.2, -2.2, 3.4, -4.0), (-76, 4.2, 5.2, 5.6, 2.8, -2.8, 4.2, -5.2), (-52, 5.4, 8.8, 8.4, 4.6, -4.6, 5.2, -8.4), (-36, 7.0, 12.2, 12.0, 6.6, -6.0, 7.0, -11.0),
-          (-12, 7.8, 13.0, 13.6, 7.0, -6.4, 7.8, -12.0), (38, 7.8, 13.0, 13.6, 7.0, -6.4, 7.8, -12.0), (46, 7.4, 11.0, 13.4, 6.6, -6.4, 7.6, -11.8), (64, 7.2, 10.8, 13.0, 6.4, -6.2, 7.4, -11.4),
-          (78, 6.6, 10.2, 12.0, 6.0, -5.8, 6.8, -10.4)]
-    rg = fed_hull('hull', st)
-    tur = sh.p(2); bridge = far_box((0, 12.5, 14), (7.2, 15, 2.2)); collar = far_box((0, 31.5, 0), (20, 5.6, 20)); dome = far_box(sh.p(6), (5.5, 5.5, 6))
-    fed_plate_all(pl, rg, range(1, 8), (5.0, 8.5), 0.2, skip=any_of(lambda c: (c - tur).length < 7.8, bridge, collar, dome, far_box((0, 23, 4.5), (20, 7, 3.5))))
-    # the torpedo tube: its armoured fairing along the snout, its mouth in the bow face
-    q = sh.p(1)
-    obox(sb, (0, -78, 5.2), (5.0, 22, 2.4), F['armor'], mtop=F['armor_m'])
-    for y in (-86, -80, -74, -70): decal(dt, (0, y, 6.42), (0, 0, 1), (1, 0, 0), 1.6, 0.9, F['black'], 0.02)
-    disc(dt, (0, -89.95, 0), (0, -1, 0), 2.7, 12, F['black'], 0.02)
-    annulus(dt, (0, -89.95, 0), (0, -1, 0), 2.75, 3.3, 16, [F['hazard'], F['black']], 0.02)
-    annulus(lt, (0, -89.95, 0), (0, -1, 0), 2.2, 2.45, 12, [F['glow']], 0.04)
+    # long and lean: the torpedo tube's mouth in a heavy armoured snout, the heavy turret on top of the forward block, the reactor's
+    # housing on the spine with the point defence out on arms from it, the shield generator on a pedestal over the after spine, tanks
+    # and radiators, the crew block, the bell.
+    sh = Ship('fed_destroyer'); sb, pl, dt, lt = sh.sb, sh.pl, sh.dt, sh.lt; H_ = 0.2; LIFT = H_ * 1.3 + 0.05
+    tw_bow(sh, -90, -62, 10.5, 11.5, 3.2, tip=0.6, ph=0.55, seed=21)
+    disc(dt, (0, -90.9, 0), (0, -1, 0), 2.7, 16, F['black'], 0.02); annulus(dt, (0, -90.9, 0), (0, -1, 0), 2.75, 3.4, 16, [F['hazard'], F['black']], 0.02)
+    annulus(lt, (0, -90.9, 0), (0, -1, 0), 2.2, 2.45, 12, [F['glow']], 0.04); sh.put(1, V(0, -85.5, 0))
+    st_f, rg = tw_block(sh, 'fore', -62, 2, 10.5, 11.5, 3.2)
+    tur = sh.p(2)
+    tw_plates(pl, rg, [0], 5.94, 8.4, H_, seed=22, skip=lambda c: (c - tur).length < 8.2)
+    tw_decks(sh, st_f, -60, 0, 3.2, LIFT, every=2.4, w=0.8, ht=0.5, skip=lambda c: (c - tur).length < 8.6, frame=4, faces=(1, 5, 0, 6), rows=2)
+    tw_mount(sh, 2, st_f)
+    spine(sh, 2, 62, 4.0, 0.9)
     for sx in (-1, 1):
-        p_, n_ = on_edge(st, 1 if sx > 0 else 5, 0.5, -84); octa(lt, p_ + n_ * 0.15, 0.3, F['lamp'])
-        stripes(dt, *on_edge(st, 0 if sx > 0 else 6, 0.5, -70), (0, 1, 0), 3.0, 0.6, 8, [F['hazard'], F['black']], 0.22)
-    # bridge
-    bst = [(-2, 3.6, 13.9, 5.4, 13.5, 12.6, 5.6, 12.4), (3, 5.0, 14.4, 6.6, 14.0, 12.6, 6.8, 12.4), (24, 5.0, 14.4, 6.6, 14.0, 12.6, 6.8, 12.4), (27, 3.4, 14.0, 5.0, 13.7, 12.6, 5.2, 12.4)]
-    brg = fed_hull('bridge', bst)
-    plating(pl, brg, 7, [1], 3.2, 4.2, 0.22, 0.12, fed_pick()['pale'])
-    A, B_, C, D_, n = quad_of(brg, 0, 7); decal(lt, (A + B_ + C + D_) / 4, n, (1, 0, 0), 2.6, 0.4, F['win'], 0.03)
-    for k in (0, 6):
-        A, B_, C, D_, n = quad_of(brg, 0, k); decal(lt, (A + B_ + C + D_) / 4, n, (0, 1, 0), 1.6, 0.25, F['win'], 0.03)
-    for sx in (1, -1): edge_windows(lt, bst, 1 if sx > 0 else 5, 0.45, 3, 24, 1.3, 0.45, 0.28, F['win'], 0.04)
-    bar(dt, (0, 8, 14.4), (0, 8, 15.0), 0.3, 0.3, F['steel'], up=V(1, 0, 0)); obox(dt, (0, 8, 14.85), (3.6, 0.4, 0.3), F['armor_m']); octa(lt, (0, 8, 14.75), 0.15, F['lamp'])
-    obox(dt, (2.6, 18, 14.65), (2.0, 3.0, 0.5), F['armor_m']); ocyl(dt, (-2.4, 16, 14.4), (-2.4, 16, 14.95), 1.0, F['armor_d'], sides=10)
-    # point defence sponsons, the reactor collar, the dome
-    for i in sh.idx('pd'):
-        q = sh.p(i); sx = 1 if q.x > 0 else -1
-        obox(sb, (sx * 13.7, q.y - 4.0, q.z), (1.8, 13.0, 5.2), F['armor_d'], mtop=F['armor'])
-        plating(pl, [ringY(q.y - 10.4, [(sx * 14.6, q.z + 2.6), (sx * 14.6, q.z - 2.6)]), ringY(q.y + 2.4, [(sx * 14.6, q.z + 2.6), (sx * 14.6, q.z - 2.6)])], 0, [0], 2.6, 3.2, 0.2, 0.1, fed_pick()['side'], skip=lambda c, q=q: (c - q).length < 2.4, out=(sx, 0, 0))
-        barbette(sb, q, (sx, 0, 0), 1.8, 1.6, F['armor_d'], rim=[F['hazard'], F['black']], sides=12, mtop=F['armor']); sh.put(i, q, V(sx, 0, 0))
-    fed_barbettes(sh, st)
-    fed_reactor(sh, st, 5, half=2.8, grow=0.7)
-    fed_dome(sh, 6, 11.0, 3.8)
-    for sx in (1, -1):
-        e = 1 if sx > 0 else 5
-        edge_windows(lt, st, e, 0.25, -50, 14, 2.6, 0.55, 0.32, F['win'], 0.25)
-        edge_windows(lt, st, e, 0.6, -40, 70, 3.0, 0.55, 0.32, F['win'], 0.25, skip=lambda c: abs(c.y - 31.5) < 4 or abs(c.y - 23) < 7.5)
-        edge_strip(lt, st, 0 if sx > 0 else 6, 0.03, -74, -36, 0.18, 0.14, F['glow']); edge_strip(lt, st, 0 if sx > 0 else 6, 0.03, 40, 76, 0.18, 0.14, F['glow'])
-        prism(sb, [V(sx * 12.2, 50, -5.5), V(sx * 12.2, 74, -5.5), V(sx * 17.0, 80, -5.5), V(sx * 17.0, 64, -5.5)], (0, 0, 1), 0.8, F['armor_d'], bottom=True)
-        bar(lt, (sx * 16.85, 64.5, -4.6), (sx * 16.85, 79.5, -4.6), 0.15, 0.1, F['glow'])
-        octa(lt, (sx * 16.7, 80.0, -5.1), 0.3, F['red'] if sx > 0 else F['green'])
-    prism(sb, [V(-0.4, 40, -11.8), V(-0.4, 72, -10.8), V(-0.4, 76, -15.0), V(-0.4, 52, -15.0)], (1, 0, 0), 0.8, F['armor_d'], bottom=True)
-    octa(lt, (0, 75, -14.6), 0.35, F['red']); bar(lt, (0.42, 53, -14.6), (0.42, 74, -14.6), 0.14, 0.16, F['glow'], up=V(1, 0, 0))
-    fed_engines(sh, 86.0, [(-4.2, 3.6, 3.0, 3.4, 4.0), (4.2, 3.6, 3.0, 3.4, 4.0), (-4.2, -3.6, 3.0, 3.4, 4.0), (4.2, -3.6, 3.0, 3.4, 4.0)], ((0, 82.0, 0.0), (18.0, 8.0, 16.0)))
+        for sz in (-1, 1): tank(sh, (sx * 6.3, 4, sz * 6.3), (sx * 6.3, 22, sz * 6.3), 2.6, 14)
+        tank(sh, (sx * 6.3, 41, -6.3), (sx * 6.3, 60, -6.3), 2.6, 14)
+    rst = reactor_ring(sh, 5, 9.0, 9.0, 2.6, 7.5, LIFT)
+    for i in (3, 4): tw_mount(sh, i, depth=abs(sh.p(i).x) - 9.0 + 0.8)
+    obox(sb, (0, 49.5, 6.75), (8, 10, 6.5), F['armor_d'], mtop=F['armor']); fed_dome(sh, 6, 10.0, 3.5)
+    tw_radiator(sh, (0, 13, 4.4 + 5.0), (1, 0, 0), (0, 1, 0), 8.0, 5.0, 0.4); tw_radiator(sh, (0, 13, -4.4 - 5.0), (1, 0, 0), (0, 1, 0), 8.0, 5.0, 0.4)
+    for y in (3.5, 60.5):
+        for sx in (-1, 1): rcs(sh, (sx * 5.0, y, 5.0), 1.4, [(sx, 0, 0), (0, 0, 1)]); rcs(sh, (sx * 5.0, y, -5.0), 1.4, [(sx, 0, 0), (0, 0, -1)])
+    st_a, rg = tw_block(sh, 'aft', 62, 80, 11.5, 12.5, 3.5)
+    tw_plates(pl, rg, [0], 5.94, 7, H_, seed=23, skip=lambda c: abs(c.y - 63.4) < 1.2)
+    tw_decks(sh, st_a, 65, 80, 2.8, LIFT, every=2.2, w=0.8, ht=0.5, frame=2)
+    tw_sleeve(sb, st_a, 63.4, 2.0, LIFT * 0.6, F['livery'])
+    for sx in (-1, 1):
+        hull_number(dt, '31', (sx * 11.5, 71.5, 3.0), (sx, 0, 0), 3.0, F['stencil'], LIFT + 0.02)
+        emblem(dt, (sx * 10.5, -44, 1.5), (sx, 0, 0), 2.6, LIFT + 0.02)
+        stencil(dt, (sx * 10.5, -50, -5.5), (sx, 0, 0), 4.5, 1.6, 4, LIFT + 0.02)
+        p_, n_ = on_edge(st_f, 1 if sx > 0 else 5, 0.5, -30); decal(dt, p_, n_, (0, 1, 0), 2.6, 2.0, F['armor_d'], LIFT); decal(dt, p_, n_, (0, 1, 0), 2.1, 1.5, F['black'], LIFT + 0.02)
+        stripes(dt, p_ + V(0, 0, -2.4), n_, (0, 1, 0), 2.6, 0.3, 8, [F['hazard'], F['black']], LIFT + 0.02)
+    nav(sh, 77, 11.75); chine_strip(sh, st_a, 65, 79, LIFT)
+    octa(lt, (0, -90.5, 6.5), 0.35, F['lamp']); octa(lt, (0, 80, 12.8), 0.35, F['lamp'])
+    tw_drive(sh, 80, 8.0, (4.4, 7.6, 8.4))
     return sh.done()
 
 def fed_cruiser():
-    # the backbone: a long hull with broad armoured shoulders and heavy belt plates, two turrets forward (the second raised to fire
-    # over the first), the missile cells, a stepped citadel and bridge with its masts, a third turret aft and a fourth under the keel,
-    # the reactor's collar, the shield dome on the after deck, point defence fore and aft on both sides, a keel fin, five engines.
-    sh = Ship('fed_cruiser'); sb, pl, dt, lt = sh.sb, sh.pl, sh.dt, sh.lt
-    st = [(-150, 1.0, 5.0, 1.8, 2.0, -2.0, 1.0, -4.0), (-132, 6.0, 11.5, 11.0, 5.0, -4.0, 5.0, -9.0), (-110, 11.0, 16.0, 21.0, 9.5, 2.0, 9.0, -13.0),
-          (-92, 13.5, 18.0, 24.0, 10.5, 1.0, 11.0, -16.0), (-64, 15.0, 18.0, 29.0, 6.0, -4.0, 12.0, -18.0), (62, 15.0, 18.0, 29.0, 6.0, -4.0, 12.0, -18.0),
-          (84, 14.0, 18.0, 24.2, 10.0, 0.0, 11.0, -17.0), (112, 13.0, 17.0, 22.0, 9.0, -1.0, 10.0, -15.0), (128, 12.0, 16.0, 20.0, 8.0, -2.0, 9.0, -14.0)]
-    rg = fed_hull('hull', st)
-    tur = [sh.p(i) for i in sh.idx('turret')]; cit = far_box((0, 29.5, 20), (13, 26, 3.5)); launch = far_box(sh.p(5), (8.5, 8.5, 6))
-    collar = far_box((0, 37.5, 0), (40, 5.6, 40)); dome = far_box(sh.p(11), (8, 8, 8)); pds = [sh.p(i) for i in sh.idx('pd')]
-    skip = any_of(lambda c: any((c - t).length < 8.2 for t in tur), lambda c: any((c - p_).length < 2.6 for p_ in pds), cit, launch, collar, dome)
-    PK = fed_pick()
-    plating(pl, rg, 7, range(1, 8), 7.5, 13, 0.6, 0.35, PK['deck'], skip=skip)
-    for k in (0, 6): plating(pl, rg, k, range(1, 8), 7.0, 13, 0.6, 0.35, PK['chine'], skip=skip)
-    for k in (1, 5):
-        plating(pl, rg, k, [4], 5.0, 11.5, 0.5, 0.95, chooser(F['armor'], ((F['armor_m'], 0.35),), 30 + k), skip=skip, sides=4, hvar=0.1)     # the belt: plates a metre thick
-        plating(pl, rg, k, [1, 2, 3, 5, 6, 7], 6.0, 12, 0.5, 0.3, PK['side'], skip=skip)
-    for k in (2, 4): plating(pl, rg, k, range(1, 8), 10, 18, 0.6, 0.3, PK['low'], skip=skip)
-    plating(pl, rg, 3, range(2, 7), 12, 20, 0.6, 0.25, PK['low'], skip=lambda c: (c - tur[3]).length < 8.4)
-    # the missile cells
-    q = sh.p(5); obox(sb, (0, q.y, q.z - 2.9), (16, 16, 5.8), F['armor'], mtop=F['armor_d'])
+    # the tallest tower: the armoured bow, the forward block with its guns round it (two heavy turrets on the upper corners, one under
+    # the belly, the missile cells on top, point defence out on arms), the spine (tanks, the reactor's housing, the gun block with the
+    # after turret on top, radiators above and below), the crew block with the shield generator and the after point defence, the bell.
+    sh = Ship('fed_cruiser'); sb, pl, dt, lt = sh.sb, sh.pl, sh.dt, sh.lt; H_ = 0.34; LIFT = H_ * 1.3 + 0.05
+    tw_bow(sh, -150, -116, 19.5, 20.5, 6.0, tip=0.5, ph=0.95, seed=31)
+    st_f, rg = tw_block(sh, 'fore', -116, 0, 19.5, 20.5, 6.0)
+    tur = [sh.p(i) for i in (1, 2, 4)]; cells = far_box((0, -8, 22), (8.6, 8.6, 3)); pdf = [sh.p(6), sh.p(7)]
+    keep = lambda c: any((c - t).length < 8.4 for t in tur) or cells(c) or any((c - p_).length < 2.6 for p_ in pdf)
+    tw_plates(pl, rg, [0], 9.45, 14, H_, seed=32, skip=keep)
+    tw_decks(sh, st_f, -113, -2, 3.4, LIFT, every=3.0, w=1.0, ht=0.6, skip=keep, frame=4, faces=(1, 5, 0, 6), rows=2)
+    for i in (1, 2, 4): tw_mount(sh, i, st_f)
+    for i in (6, 7): tw_mount(sh, i, st_f)
+    q = sh.p(5); obox(sb, (0, q.y, q.z - 1.65), (16, 15, 3.3), F['armor'], mtop=F['armor_d'])
     for c_ in range(4):
         for r_ in range(4):
-            cc = V((c_ - 1.5) * 3.6, q.y + (r_ - 1.5) * 3.6, q.z)
-            decal(dt, cc, (0, 0, 1), (0, 1, 0), 1.6, 1.6, F['plate'], 0.02); decal(dt, cc, (0, 0, 1), (0, 1, 0), 1.32, 1.32, F['black'], 0.05)
-    for sx in (-1, 1): stripes(dt, (sx * 8.02, q.y, q.z - 1.2), (sx, 0, 0), (0, 1, 0), 7.5, 0.6, 14, [F['hazard'], F['black']], 0.02)
+            cc = V((c_ - 1.5) * 3.5, q.y + (r_ - 1.5) * 3.4, q.z)
+            decal(dt, cc, (0, 0, 1), (0, 1, 0), 1.6, 1.5, F['plate'], 0.02); decal(dt, cc, (0, 0, 1), (0, 1, 0), 1.32, 1.22, F['black'], 0.05)
+    for sx in (-1, 1): stripes(dt, (sx * 8.02, q.y, q.z - 1.2), (sx, 0, 0), (0, 1, 0), 7.0, 0.6, 14, [F['hazard'], F['black']], 0.02)
     sh.put(5, q)
-    # the citadel and the bridge
-    cst = [(4, 8.0, 19.8, 10.5, 19.4, 17.5, 10.7, 17.0), (9, 10.5, 21.6, 12.5, 21.2, 17.5, 12.7, 17.0), (50, 10.5, 21.6, 12.5, 21.2, 17.5, 12.7, 17.0), (55, 8.0, 20.6, 10.5, 20.2, 17.5, 10.7, 17.0)]
-    crg = fed_hull('citadel', cst)
-    plating(pl, crg, 7, [1], 5.0, 6.5, 0.4, 0.2, PK['pale'], skip=far_box((0, 27, 22), (8.6, 15, 2)))
-    for k in (0, 6): plating(pl, crg, k, [1], 4.0, 6.5, 0.4, 0.2, PK['chine'])
-    bst = [(12, 4.0, 23.0, 6.5, 22.6, 21.0, 6.7, 20.8), (16, 6.0, 24.2, 8.0, 23.8, 21.0, 8.2, 20.8), (38, 6.0, 24.2, 8.0, 23.8, 21.0, 8.2, 20.8), (42, 4.5, 23.5, 6.5, 23.1, 21.0, 6.7, 20.8)]
-    brg = fed_hull('bridge', bst)
-    plating(pl, brg, 7, [1], 4.0, 5.5, 0.35, 0.15, PK['pale'])
-    A, B_, C, D_, n = quad_of(brg, 0, 7); decal(lt, (A + B_ + C + D_) / 4, n, (1, 0, 0), 3.6, 0.55, F['win'], 0.03)
-    for k in (0, 6):
-        A, B_, C, D_, n = quad_of(brg, 0, k); decal(lt, (A + B_ + C + D_) / 4, n, (0, 1, 0), 2.0, 0.3, F['win'], 0.03)
-    for sx in (1, -1):
-        edge_windows(lt, bst, 1 if sx > 0 else 5, 0.5, 16, 38, 1.4, 0.55, 0.32, F['win'], 0.04)
-        edge_windows(lt, cst, 1 if sx > 0 else 5, 0.35, 9, 50, 1.8, 0.6, 0.35, F['win'], 0.04)
-        edge_windows(lt, cst, 1 if sx > 0 else 5, 0.75, 9, 50, 2.6, 0.6, 0.35, F['win'], 0.04)
-        edge_strip(lt, cst, 0 if sx > 0 else 6, 0.04, 9, 50, 0.2, 0.15, F['glow'])
-    for x, y, h in ((0, 30, 25.0), (3.6, 21, 24.9), (-3.6, 21, 24.9)):
-        bar(dt, (x, y, 24.0), (x, y, h), 0.35, 0.35, F['steel'], up=V(1, 0, 0)); octa(lt, (x, y, h - 0.2), 0.18, F['lamp'] if x == 0 else (F['red'] if x > 0 else F['green']))
-    obox(dt, (0, 30, 24.62), (5.2, 0.5, 0.36), F['armor_m']); ocyl(dt, (4.0, 33, 24.2), (4.0, 33, 24.7), 1.3, F['armor_d'], sides=10)
-    obox(dt, (-4.4, 34, 24.45), (2.6, 3.4, 0.5), F['armor_m'])
-    fed_barbettes(sh, st, r_heavy=7.6)
-    fed_reactor(sh, st, 10, half=4.0, grow=0.75)
-    fed_dome(sh, 11, 17.5, 6.0)
-    # windows down the hull, running and docking lights, hazard marks
-    for sx in (1, -1):
-        e = 1 if sx > 0 else 5; ch = 0 if sx > 0 else 6
-        for u in (0.28, 0.68): edge_windows(lt, st, e, u, -60, 58, 3.0, 0.7, 0.4, F['win'], 0.99, skip=lambda c: abs(c.y - 37.5) < 5)
-        for u in (0.35, 0.65): edge_windows(lt, st, ch, u, -60, 58, 3.6, 0.7, 0.4, F['win'], 0.4, skip=lambda c: abs(c.y - 37.5) < 5 or (c.z > 15 and abs(c.y - 29.5) < 27))
-        edge_windows(lt, st, e, 0.5, -128, -95, 3.2, 0.7, 0.4, F['win'], 0.35, skip=lambda c: abs(c.y + 105) < 4)
-        edge_windows(lt, st, e, 0.5, 88, 124, 3.2, 0.7, 0.4, F['win'], 0.35, skip=lambda c: abs(c.y - 90) < 4)
-        edge_strip(lt, st, ch, 0.03, -128, -66, 0.3, 0.2, F['glow']); edge_strip(lt, st, ch, 0.03, 64, 126, 0.3, 0.2, F['glow'])
-        edge_strip(lt, st, e, 0.97, -60, 58, 0.3, 0.2, F['glow'], lift=0.38)
-        for y in (-140, -75, 75, 120):
-            p_, n_ = on_edge(st, e, 0.15, y); octa(lt, p_ + n_ * 0.4, 0.45, F['lamp'])
-        stripes(dt, *on_edge(st, ch, 0.5, -125), (0, 1, 0), 4.5, 1.0, 9, [F['hazard'], F['black']], 0.4)
-        # a docking port on each side under the citadel
-        p_, n_ = on_edge(st, e, 0.5, 18); decal(dt, p_, n_, (0, 1, 0), 3.2, 2.2, F['armor_d'], 0.97); decal(dt, p_, n_, (0, 1, 0), 2.6, 1.6, F['black'], 0.99)
-        stripes(dt, p_ + V(0, 0, -2.5), n_, (0, 1, 0), 3.2, 0.3, 8, [F['hazard'], F['black']], 0.98)
-    prism(sb, [V(-0.6, 72, -16.6), V(-0.6, 120, -14.4), V(-0.6, 126, -25.0), V(-0.6, 92, -25.0)], (1, 0, 0), 1.2, F['armor_d'], bottom=True)
-    octa(lt, (0, 124.5, -24.4), 0.5, F['red']); bar(lt, (0.62, 93, -24.4), (0.62, 123, -24.4), 0.2, 0.25, F['glow'], up=V(1, 0, 0))
-    fed_engines(sh, 145.0, [(0, 1.0, 5.4, 6.0, 5.0), (-10.2, 6.4, 3.9, 4.4, 4.6), (10.2, 6.4, 3.9, 4.4, 4.6), (-10.2, -5.6, 3.9, 4.4, 4.6), (10.2, -5.6, 3.9, 4.4, 4.6)],
-                ((0, 136.5, 0.5), (34.0, 17.0, 26.0)))
+    # the spine
+    spine(sh, 0, 84, 7.5, 1.4)
+    for sx in (-1, 1):
+        for sz in (-1, 1): tank(sh, (sx * 11.2, 2.5, sz * 11.2), (sx * 11.2, 26.5, sz * 11.2), 4.8, 16)
+    reactor_ring(sh, 10, 15.0, 15.0, 4.5, 9.5, LIFT)
+    st_g, rg = tw_block(sh, 'gunblock', 57, 79, 14.0, 20.5, 4.5)
+    tw_plates(pl, rg, [0], 8.1, 11.2, H_, seed=33, skip=lambda c: (c - sh.p(3)).length < 8.4)
+    tw_mount(sh, 3, st_g)
+    for sx in (-1, 1): tank(sh, (sx * 11.2, 81, -11.2), (sx * 11.2, 83.6, -11.2), 4.0, 12)
+    tw_radiator(sh, (0, 14.5, 8.2 + 8.0), (1, 0, 0), (0, 1, 0), 11.5, 8.0, 0.6); tw_radiator(sh, (0, 14.5, -8.2 - 8.0), (1, 0, 0), (0, 1, 0), 11.5, 8.0, 0.6)
+    tw_radiator(sh, (0, 52.5, 15.5 + 4.2), (1, 0, 0), (0, 1, 0), 3.8, 4.2, 0.5); tw_radiator(sh, (0, 52.5, -15.5 - 4.2), (1, 0, 0), (0, 1, 0), 3.8, 4.2, 0.5)
+    for y, k in ((1.5, 8.6), (82.0, 8.6)):
+        for sx in (-1, 1): rcs(sh, (sx * k, y, k), 2.2, [(sx, 0, 0), (0, 0, 1)]); rcs(sh, (sx * k, y, -k), 2.2, [(sx, 0, 0), (0, 0, -1)])
+    rcs_on(sh, st_f, -112.5, 2.4, True)
+    # the crew block
+    st_a, rg = tw_block(sh, 'aft', 84, 136, 21.0, 22.0, 6.5)
+    aft_keep = lambda c: abs(c.y - 86.5) < 1.8 or (c - sh.p(11)).length < 7.5 or any((c - sh.p(i)).length < 2.6 for i in (8, 9))
+    tw_plates(pl, rg, [0], 9.45, 12.6, H_, seed=34, skip=aft_keep)
+    tw_decks(sh, st_a, 89, 135, 3.4, LIFT, every=3.0, w=1.0, ht=0.6, skip=lambda c: (c - sh.p(11)).length < 7.5, frame=3)
+    tw_sleeve(sb, st_a, 86.5, 3.2, LIFT * 0.6, F['livery'])
+    for i in (8, 9): tw_mount(sh, i, st_a)
+    obox(sb, (0, sh.p(11).y, 21.0), (13, 13, 2.6), F['armor_d'], mtop=F['armor']); fed_dome(sh, 11, 22.3, 5.0)
+    for sx in (-1, 1):
+        hull_number(dt, '07', (sx * 21.0, 116, 4.0), (sx, 0, 0), 6.0, F['stencil'], LIFT + 0.02)
+        emblem(dt, (sx * 19.5, -86, 3.0), (sx, 0, 0), 5.0, LIFT + 0.02)
+        stencil(dt, (sx * 19.5, -96, -9.0), (sx, 0, 0), 8.0, 2.6, 4, LIFT + 0.02)
+        for y in (-30, 104):
+            p_, n_ = on_edge(st_f if y < 0 else st_a, 1 if sx > 0 else 5, 0.5, y); decal(dt, p_, n_, (0, 1, 0), 3.4, 2.4, F['armor_d'], LIFT); decal(dt, p_, n_, (0, 1, 0), 2.8, 1.8, F['black'], LIFT + 0.02)
+            stripes(dt, p_ + V(0, 0, -2.9), n_, (0, 1, 0), 3.4, 0.35, 8, [F['hazard'], F['black']], LIFT + 0.02)
+    rcs_on(sh, st_a, 132.5, 2.4, False)
+    nav(sh, 132, 21.4, r=0.5); chine_strip(sh, st_a, 89, 134, LIFT); chine_strip(sh, st_f, -112, -4, LIFT)
+    octa(lt, (0, -150.5, 9.0), 0.5, F['lamp']); octa(lt, (0, 136, 22.5), 0.5, F['lamp']); octa(lt, (0, 136, -22.5), 0.5, F['lamp'])
+    tw_drive(sh, 136, 15.0, (7.5, 12.5, 11.2))
     return sh.done()
 
 def fed_carrier():
-    # the carrier: a broad arrowhead hull, its middle flanked by two long hangar wings whose open bays face out to port and starboard
-    # (lit inside, guide lights on their decks, hazard-striped lips, bulkheads between the launch bays); a light turret on the bow,
-    # the island amidships, the reactor's collar, the shield dome aft, point defence at the four corners, a keel fin, six engines.
-    sh = Ship('fed_carrier'); sb, pl, dt, lt = sh.sb, sh.pl, sh.dt, sh.lt
-    st = [(-170, 2.0, 5.0, 3.0, 2.0, -2.0, 2.0, -4.0), (-150, 10.0, 12.0, 20.0, 7.0, 1.0, 10.0, -7.0), (-127, 16.0, 16.0, 34.3, 9.6, 2.2, 15.0, -10.0),
-          (-100, 18.0, 19.0, 34.0, 10.0, 0.0, 17.0, -14.0), (-60, 18.0, 19.0, 34.0, 10.0, 0.0, 16.0, -21.0), (80, 18.0, 19.0, 34.0, 10.0, 0.0, 16.0, -21.0),
-          (101, 17.0, 19.0, 36.6, 9.6, 2.0, 15.0, -16.0), (128, 15.0, 18.0, 33.0, 9.0, 1.0, 14.0, -13.0), (150, 13.0, 17.0, 27.0, 8.0, 0.0, 12.0, -12.0)]
-    rg = fed_hull('hull', st)
-    hy0, hy1 = -100.0, 66.0     # the hangar wings, centred on the hangars' y
-    tur = sh.p(1); isl = far_box((0, 35, 21), (11.5, 27.5, 3)); dome = far_box(sh.p(9), (8, 8, 8)); collar = far_box((0, 51, 0), (40, 5.6, 40)); pds = [sh.p(i) for i in sh.idx('pd')]
-    wings = lambda c: abs(c.x) > 29.5 and hy0 - 1 < c.y < hy1 + 1 and abs(c.z) < 13
-    skip = any_of(lambda c: (c - tur).length < 5.2, lambda c: any((c - p_).length < 2.6 for p_ in pds), isl, dome, collar, wings)
-    PK = fed_pick()
-    plating(pl, rg, 7, range(1, 8), 8.0, 14, 0.6, 0.35, PK['deck'], skip=skip)
-    for k in (0, 6): plating(pl, rg, k, range(1, 8), 6.5, 14, 0.6, 0.35, PK['chine'], skip=skip)
-    for k in (1, 5): plating(pl, rg, k, [1, 2, 3, 5, 6, 7], 5.0, 13, 0.5, 0.35, PK['side'], skip=skip)
-    for k in (2, 4): plating(pl, rg, k, range(1, 8), 9, 18, 0.6, 0.3, PK['low'], skip=skip)
-    plating(pl, rg, 3, range(2, 7), 11, 20, 0.6, 0.25, PK['low'])
-    # the hangar wings: a roof slab, a floor slab, the back wall, solid ends; the bay between, open to the side
+    # broad: the armoured bow, a wide forward block with a light turret on a raised gun deck and point defence on arms, the hangar
+    # section (a core between two long hangar modules whose bays open to port and starboard: wings leave them), the spine (the
+    # reactor's housing, tanks, radiators in a cross), the crew block with the shield generator and the after point defence, the bell.
+    sh = Ship('fed_carrier'); sb, pl, dt, lt = sh.sb, sh.pl, sh.dt, sh.lt; H_ = 0.34; LIFT = H_ * 1.3 + 0.05
+    tw_bow(sh, -170, -140, 30.0, 19.0, 6.0, tip=0.5, ph=0.95, seed=41)
+    st_f, rg = tw_block(sh, 'fore', -140, -82, 30.0, 19.0, 6.0)
+    tq = sh.p(1); keep_f = lambda c: far_box((0, tq.y, 20), (7.5, 7.5, 3))(c) or any((c - sh.p(i)).length < 2.6 for i in (4, 5))
+    tw_plates(pl, rg, [0], 9.45, 14, H_, seed=42, skip=keep_f)
+    tw_decks(sh, st_f, -138, -84, 3.4, LIFT, every=3.0, w=1.0, ht=0.6, skip=keep_f, frame=4, faces=(1, 5, 0, 6), rows=2)
+    obox(sb, (0, tq.y, 20.0), (12, 12, 2.2), F['armor_d'], mtop=F['armor']); tw_mount(sh, 1, depth=2.0)
+    for i in (4, 5): tw_mount(sh, i, st_f)
+    # the hangar section: the core, and a hangar module on each flank
+    hy0, hy1 = -82.0, 48.0
+    st_h, rg = tw_block(sh, 'core', hy0, hy1, 20.0, 21.0, 6.0)
+    tw_plates(pl, rg, [0], 9.45, 14, H_, seed=43, faces=(0, 6, 7, 2, 3, 4))
+    tw_decks(sh, st_h, hy0 + 3, hy1 - 3, 3.4, LIFT, every=3.0, w=1.0, ht=0.6, faces=(0, 6, 2, 4), frame=5, rows=2)
     for sx in (-1, 1):
         X = lambda x: sx * x
-        roof = [(X(29.5), 12.0), (X(45.0), 12.0), (X(45.0), 7.0), (X(33.0), 7.0), (X(29.5), 9.5)]
-        floor_ = [(X(45.0), -7.0), (X(45.0), -12.0), (X(36.0), -14.0), (X(27.0), -10.5), (X(27.0), -7.0)]
-        full = [(X(29.5), 12.0), (X(45.0), 12.0), (X(45.0), -12.0), (X(36.0), -14.0), (X(27.0), -10.5), (X(27.0), 9.5)]
-        if sx < 0: roof, floor_, full = roof[::-1], floor_[::-1], full[::-1]
-        ext_xz(sb, roof, hy0 + 8, hy1 - 8, F['armor'], mcap=F['armor_d']); ext_xz(sb, floor_, hy0 + 8, hy1 - 8, F['armor'], mcap=F['armor_d'])
-        ext_xz(sb, [(X(33.0), 7.0), (X(36.5), 7.0), (X(36.5), -7.0), (X(33.0), -7.0)][::sx], hy0 + 8, hy1 - 8, F['bay'])
-        ext_xz(sb, full, hy0, hy0 + 8, F['armor'], mcap=F['armor_d']); ext_xz(sb, full, hy1 - 8, hy1, F['armor'], mcap=F['armor_d'])
-        # plates on the roof and the floor's underside, the bay's lights and bulkheads
-        wr = [ringY(hy0, [(X(30.5), 12.0), (X(44.5), 12.0)]), ringY(hy1, [(X(30.5), 12.0), (X(44.5), 12.0)])]
-        plating(pl, wr, 0, [0], 7.0, 11, 0.5, 0.3, band_pick(F['pale'], F['armor_m'], ((F['plate'], 0.08),), 41), out=(0, 0, 1))
-        wf = [ringY(hy0, [(X(44.5), -12.0), (X(36.5), -13.8)]), ringY(hy1, [(X(44.5), -12.0), (X(36.5), -13.8)])]
-        plating(pl, wf, 0, [0], 8.0, 12, 0.5, 0.25, PK['low'], out=(0, 0, -1))
-        nb = 5; by0, by1 = hy0 + 8, hy1 - 8; bw = (by1 - by0) / nb
-        for j in range(nb + 1):
-            y = by0 + bw * j
-            if 0 < j < nb: obox(sb, (X(41.0), y, 0), (8.0, 1.6, 14.2), F['armor_d'])
+        roof = [(X(20.0), 16.0), (X(45.0), 16.0), (X(45.0), 11.0), (X(20.0), 11.0)]
+        floor_ = [(X(45.0), -11.0), (X(45.0), -16.0), (X(20.0), -16.0), (X(20.0), -11.0)]
+        if sx < 0: roof, floor_ = roof[::-1], floor_[::-1]
+        ext_xz(sb, roof, hy0, hy1, F['armor'], mcap=F['armor_d']); ext_xz(sb, floor_, hy0, hy1, F['armor'], mcap=F['armor_d'])
+        ext_xz(sb, [(X(20.0), 11.0), (X(25.0), 11.0), (X(25.0), -11.0), (X(20.0), -11.0)][::sx], hy0, hy1, F['bay'])
+        for y0_, y1_ in ((hy0, hy0 + 6), (hy1 - 6, hy1)): ext_xz(sb, [(X(25.0), 11.0), (X(45.0), 11.0), (X(45.0), -11.0), (X(25.0), -11.0)][::sx], y0_, y1_, F['armor'], mcap=F['armor_d'])
+        wr = [ringY(hy0, [(X(20.5), 16.0), (X(44.5), 16.0)]), ringY(hy1, [(X(20.5), 16.0), (X(44.5), 16.0)])]
+        plating(pl, wr, 0, [0], 7.0, 10, 0.5, H_, tw_pick(44 + sx), out=(0, 0, 1))
+        wf = [ringY(hy0, [(X(44.5), -16.0), (X(20.5), -16.0)]), ringY(hy1, [(X(44.5), -16.0), (X(20.5), -16.0)])]
+        plating(pl, wf, 0, [0], 7.0, 10, 0.5, H_, tw_pick(46 + sx), out=(0, 0, -1))
+        nb = 5; by0, by1 = hy0 + 6, hy1 - 6; bw = (by1 - by0) / nb
+        for j in range(1, nb): obox(sb, (X(35.0), by0 + bw * j, 0), (20.0, 1.6, 22.0), F['armor_d'])
         for j in range(nb):
             yc = by0 + bw * (j + 0.5)
-            decal(sb, (X(36.5), yc, 4.0), (sx, 0, 0), (0, 1, 0), bw * 0.4, 0.3, F['baylit'], 0.02)     # (in the structure: the far copy keeps its bays lit)
-            decal(sb, (X(36.5), yc, -2.5), (sx, 0, 0), (0, 1, 0), bw * 0.4, 0.2, F['baylit'], 0.02)
-            decal(dt, (X(36.5), yc, 1.0), (sx, 0, 0), (0, 1, 0), bw * 0.3, 1.6, F['black'], 0.02)
-            decal(lt, (X(40.5), yc, 6.95), (0, 0, -1), (0, 1, 0), bw * 0.38, 0.25, F['baylit'], 0.02)
+            decal(sb, (X(25.0), yc, 6.0), (sx, 0, 0), (0, 1, 0), bw * 0.4, 0.3, F['baylit'], 0.02); decal(sb, (X(25.0), yc, -5.0), (sx, 0, 0), (0, 1, 0), bw * 0.4, 0.25, F['baylit'], 0.02)
+            decal(dt, (X(25.0), yc, 0.5), (sx, 0, 0), (0, 1, 0), bw * 0.3, 2.4, F['black'], 0.02)
+            decal(lt, (X(34.0), yc, 10.95), (0, 0, -1), (0, 1, 0), bw * 0.38, 0.3, F['baylit'], 0.02)
             for lane in (-1, 1):
-                for m_ in range(5):
-                    decal(lt, (X(37.3 + m_ * 1.75), yc + lane * bw * 0.22, -6.98), (0, 0, 1), (1, 0, 0), 0.35, 0.22, F['glow'] if m_ < 4 else F['hazard'], 0.02)
-            stripes(dt, (X(44.97), yc, -7.6), (sx, 0, 0), (0, 1, 0), bw * 0.46, 0.45, 12, [F['hazard'], F['black']], 0.02)
-            stripes(dt, (X(44.97), yc, 7.6), (sx, 0, 0), (0, 1, 0), bw * 0.46, 0.45, 12, [F['hazard'], F['black']], 0.02)
-        bar(lt, (X(44.8), by0 + 1, -7.1), (X(44.8), by1 - 1, -7.1), 0.25, 0.2, F['glow']); bar(lt, (X(44.8), by0 + 1, 7.1), (X(44.8), by1 - 1, 7.1), 0.25, 0.2, F['glow'], up=V(0, 0, -1))
-        for y in (hy0 + 2, hy1 - 2): octa(lt, (X(44.5), y, 11.4), 0.45, F['red'] if sx > 0 else F['green'])
-        for y in (hy0 + 4, hy1 - 4): windows(lt, (X(44.97), y - 2.5, 2.0), (X(44.97), y + 2.5, 2.0), (sx, 0, 0), 3, 0.7, 0.4, F['win'], 0.02)
-        windows(lt, (X(44.97), hy0 + 1, -3.0), (X(44.97), hy0 + 7, -3.0), (sx, 0, 0), 3, 0.7, 0.4, F['win'], 0.02)
-    for i in sh.idx('hangar'): q = sh.p(i); sh.put(i, V(q.x, q.y, q.z))
-    # the island
-    ist = [(8, 6.0, 22.6, 9.0, 22.1, 18.5, 9.2, 18.2), (14, 8.5, 24.3, 11.0, 23.8, 18.5, 11.2, 18.2), (56, 8.5, 24.3, 11.0, 23.8, 18.5, 11.2, 18.2), (62, 6.0, 23.4, 9.0, 23.0, 18.5, 9.2, 18.2)]
-    irg = fed_hull('island', ist)
-    plating(pl, irg, 7, [1], 4.5, 6.0, 0.35, 0.15, PK['pale'], skip=far_box((0, 36, 24), (3, 7, 2)))
-    A, B_, C, D_, n = quad_of(irg, 0, 7); decal(lt, (A + B_ + C + D_) / 4, n, (1, 0, 0), 5.0, 0.6, F['win'], 0.03)
-    for k in (0, 6):
-        A, B_, C, D_, n = quad_of(irg, 0, k); decal(lt, (A + B_ + C + D_) / 4, n, (0, 1, 0), 2.0, 0.3, F['win'], 0.03)
-    for sx in (1, -1):
-        edge_windows(lt, ist, 1 if sx > 0 else 5, 0.4, 14, 56, 1.6, 0.6, 0.35, F['win'], 0.04)
-        edge_windows(lt, ist, 1 if sx > 0 else 5, 0.8, 14, 56, 2.4, 0.6, 0.35, F['win'], 0.04)
-        edge_strip(lt, ist, 0 if sx > 0 else 6, 0.04, 14, 56, 0.2, 0.15, F['glow'])
-    for x, y in ((0, 36), (4.0, 24), (-4.0, 24)):
-        bar(dt, (x, y, 24.2), (x, y, 25.0), 0.35, 0.35, F['steel'], up=V(1, 0, 0)); octa(lt, (x, y, 24.8), 0.18, F['lamp'] if x == 0 else (F['red'] if x > 0 else F['green']))
-    obox(dt, (0, 36, 24.65), (6.0, 0.5, 0.3), F['armor_m']); ocyl(dt, (5.2, 46, 24.2), (5.2, 46, 24.75), 1.6, F['armor_d'], sides=10)
-    fed_barbettes(sh, st, r_light=4.6)
-    fed_reactor(sh, st, 8, half=4.0, grow=0.75)
-    fed_dome(sh, 9, 18.3, 5.8)
-    # the bow: the deck's landing lights, hull windows, running and docking lights
-    for sx in (1, -1):
-        e = 1 if sx > 0 else 5; ch = 0 if sx > 0 else 6
-        edge_windows(lt, st, e, 0.5, -146, -104, 3.2, 0.7, 0.4, F['win'], 0.4, skip=lambda c: abs(c.y + 127.5) < 4)
-        edge_windows(lt, st, e, 0.5, 70, 146, 3.2, 0.7, 0.4, F['win'], 0.4, skip=lambda c: abs(c.y - 102) < 4)
-        for u in (0.3, 0.6): edge_windows(lt, st, ch, u, -140, 146, 4.0, 0.7, 0.4, F['win'], 0.4, skip=lambda c: (hy0 - 2 < c.y < hy1 + 2 and abs(c.x) > 28) or abs(c.y - 51) < 5)
-        edge_strip(lt, st, ch, 0.03, -165, -102, 0.3, 0.2, F['glow']); edge_strip(lt, st, ch, 0.03, 70, 148, 0.3, 0.2, F['glow'])
-        for y in (-150, 120, 140):
-            p_, n_ = on_edge(st, e, 0.2, y); octa(lt, p_ + n_ * 0.4, 0.45, F['lamp'])
-        stripes(dt, *on_edge(st, ch, 0.5, -140), (0, 1, 0), 5.0, 1.0, 10, [F['hazard'], F['black']], 0.4)
-    for j in range(9): decal(lt, (0, -160 + j * 5.5, interp_st(st, -160 + j * 5.5)[1]), (0, 0, 1), (1, 0, 0), 0.6, 0.6, F['glow'] if j % 3 else F['hazard'], 0.4)
-    prism(sb, [V(-0.6, 84, -19.5), V(-0.6, 140, -12.6), V(-0.6, 146, -25.0), V(-0.6, 108, -25.0)], (1, 0, 0), 1.2, F['armor_d'], bottom=True)
-    octa(lt, (0, 144.5, -24.4), 0.5, F['red']); bar(lt, (0.62, 109, -24.4), (0.62, 143, -24.4), 0.2, 0.25, F['glow'], up=V(1, 0, 0))
-    fed_engines(sh, 166.0, [(x, z, 4.4, 5.0, 4.0) for x in (-13.0, 0.0, 13.0) for z in (6.6, -5.4)], ((0, 158.0, 0.6), (44.0, 16.0, 26.0)))
+                for m_ in range(6): decal(lt, (X(26.5 + m_ * 3.0), yc + lane * bw * 0.22, -10.95), (0, 0, 1), (1, 0, 0), 0.45, 0.28, F['glow'] if m_ < 5 else F['hazard'], 0.02)
+            stripes(dt, (X(44.97), yc, -11.6), (sx, 0, 0), (0, 1, 0), bw * 0.46, 0.45, 12, [F['hazard'], F['black']], 0.02)
+            stripes(dt, (X(44.97), yc, 11.6), (sx, 0, 0), (0, 1, 0), bw * 0.46, 0.45, 12, [F['hazard'], F['black']], 0.02)
+            hull_number(dt, str(j + 1), (X(45.0), yc, 13.5), (sx, 0, 0), 2.6, F['stencil'], 0.04)
+        bar(lt, (X(44.8), by0 + 1, -11.1), (X(44.8), by1 - 1, -11.1), 0.25, 0.2, F['glow']); bar(lt, (X(44.8), by0 + 1, 11.1), (X(44.8), by1 - 1, 11.1), 0.25, 0.2, F['glow'], up=V(0, 0, -1))
+        for y in (hy0 + 2, hy1 - 2): octa(lt, (X(45.2), y, 15.0), 0.55, F['red'] if sx > 0 else F['green'])
+        emblem(dt, (X(45.0), hy0 + 3.0, 0.0), (sx, 0, 0), 2.4, 0.04)
+    for i in sh.idx('hangar'): sh.put(i, sh.p(i))
+    # the spine
+    spine(sh, hy1, 98, 8.0, 1.5)
+    reactor_ring(sh, 8, 16.0, 16.0, 4.8, 6.5, LIFT)
+    for sx in (-1, 1):
+        for sz in (-1, 1): tank(sh, (sx * 12.0, 61, sz * 12.0), (sx * 12.0, 96, sz * 12.0), 4.4, 16)
+    tw_radiator(sh, (0, 78, 8.6 + 8.0), (1, 0, 0), (0, 1, 0), 15.0, 8.0, 0.6); tw_radiator(sh, (0, 78, -8.6 - 8.0), (1, 0, 0), (0, 1, 0), 15.0, 8.0, 0.6)
+    for sx in (-1, 1): tw_radiator(sh, (sx * (8.6 + 17.5), 78, 0), (0, 0, 1), (0, 1, 0), 15.0, 17.5, 0.6)
+    for sx in (-1, 1):
+        for sz in (-1, 1): rcs(sh, (sx * 9.2, 96.5, sz * 9.2), 2.2, [(sx, 0, 0), (0, 0, sz)])
+    rcs_on(sh, st_f, -137.0, 2.4, True)
+    # the crew block
+    st_a, rg = tw_block(sh, 'aft', 98, 150.6, 30.0, 21.0, 6.5)
+    keep_a = lambda c: abs(c.y - 100.5) < 1.8 or (c - sh.p(9)).length < 7.5 or any((c - sh.p(i)).length < 2.6 for i in (6, 7))
+    tw_plates(pl, rg, [0], 9.45, 12.6, H_, seed=47, skip=keep_a)
+    tw_decks(sh, st_a, 103, 150, 3.4, LIFT, every=3.0, w=1.0, ht=0.6, skip=lambda c: (c - sh.p(9)).length < 7.5, frame=3)
+    tw_sleeve(sb, st_a, 100.5, 3.2, LIFT * 0.6, F['livery'])
+    for i in (6, 7): tw_mount(sh, i, st_a)
+    obox(sb, (0, sh.p(9).y, 19.6), (13, 13, 2.6), F['armor_d'], mtop=F['armor']); fed_dome(sh, 9, 20.9, 5.0)
+    for sx in (-1, 1):
+        hull_number(dt, '02', (sx * 30.0, 128, 4.0), (sx, 0, 0), 6.0, F['stencil'], LIFT + 0.02)
+        emblem(dt, (sx * 30.0, -112, 2.5), (sx, 0, 0), 5.0, LIFT + 0.02)
+    nav(sh, 146, 30.4, r=0.5); chine_strip(sh, st_a, 103, 149, LIFT); chine_strip(sh, st_f, -138, -84, LIFT)
+    octa(lt, (0, -170.5, 7.0), 0.5, F['lamp']); octa(lt, (0, 150.6, 21.5), 0.5, F['lamp'])
+    tw_drive(sh, 150.6, 16.0, (8.0, 13.0, 16.4))
     return sh.done()
 
 def fed_transport():
-    # the troop transport: bulky. A blunt armoured command section at the bow, a spine carrying three great troop modules, each
-    # ribbed, hatched and marked, the point defence on the middle one, the engine section at the stern with four big bells.
-    sh = Ship('fed_transport'); sb, pl, dt, lt = sh.sb, sh.pl, sh.dt, sh.lt
-    cst = [(-80, 2.0, 4.0, 3.0, 2.0, -3.0, 2.0, -5.0), (-72, 6.5, 9.0, 10.0, 5.0, -6.0, 7.0, -9.0), (-58, 8.5, 11.5, 13.0, 6.0, -8.0, 9.0, -11.5), (-46, 8.5, 11.5, 13.0, 6.0, -8.0, 9.0, -11.5)]
-    crg = fed_hull('command', cst); PK = fed_pick()
-    fed_plate_all(pl, crg, [1, 2], (5.0, 7.0), 0.2)
-    A, B_, C, D_, n = quad_of(crg, 0, 7); decal(lt, bil(A, B_, C, D_, 0.5, 0.7), n, (1, 0, 0), 4.0, 0.5, F['win'], 0.25)
-    for sx in (1, -1):
-        edge_windows(lt, cst, 1 if sx > 0 else 5, 0.3, -70, -48, 1.6, 0.6, 0.35, F['win'], 0.25)
-        edge_windows(lt, cst, 0 if sx > 0 else 6, 0.5, -68, -48, 2.0, 0.6, 0.35, F['win'], 0.25)
-        p_, n_ = on_edge(cst, 1 if sx > 0 else 5, 0.5, -76); octa(lt, p_ + n_ * 0.2, 0.3, F['lamp'])
-    bar(dt, (0, -52, 11.5), (0, -52, 17.0), 0.3, 0.3, F['steel'], up=V(1, 0, 0)); obox(dt, (0, -52, 15.6), (4.0, 0.4, 0.3), F['armor_m']); octa(lt, (0, -52, 16.75), 0.2, F['red'])
-    obox(sb, (0, 0, -1.0), (10, 104, 10), F['armor_d'], mtop=F['armor'])
-    mods = [(-48.0, -21.0), (-19.0, 8.0), (10.0, 37.0)]
-    for j, (y0, y1) in enumerate(mods):
-        mst = [(y0, 15.45, 14.0, 18.55, 11.0, -11.6, 15.45, -14.8), (y0 + 1.5, 16.45, 15.0, 19.55, 12.0, -12.6, 16.45, -15.8), (y1 - 1.5, 16.45, 15.0, 19.55, 12.0, -12.6, 16.45, -15.8), (y1, 15.45, 14.0, 18.55, 11.0, -11.6, 15.45, -14.8)]
-        mrg = fed_hull('module%d' % j, mst, em=[F['armor'], F['armor_d'], F['armor_d'], F['armor_d'], F['armor_d'], F['armor_d'], F['armor'], F['seam']])
-        pdq = sh.p(1)
-        plating(pl, mrg, 7, [1], 7.0, 8.0, 0.4, 0.25, PK['deck'], skip=lambda c: (c - pdq).length < 2.6)
-        for k in (0, 6): plating(pl, mrg, k, [1], 4.0, 8.0, 0.4, 0.25, PK['chine'])
-        for k in (1, 5): plating(pl, mrg, k, [1], 8.0, 7.5, 0.4, 0.4, PK['side'], hvar=0.1, skip=lambda c: abs(c.y - (y0 + y1) / 2) < 3.4 and c.z < 6)
-        for k in (2, 4): plating(pl, mrg, k, [1], 5.0, 9.0, 0.4, 0.25, PK['low'])
-        plating(pl, mrg, 3, [1], 11.0, 9.0, 0.4, 0.25, PK['low'])
-        for sx in (1, -1):
-            yc = (y0 + y1) / 2; x = sx * 19.55
-            decal(dt, (x, yc, -1.5), (sx, 0, 0), (0, 1, 0), 3.2, 5.0, F['armor_d'], 0.0); decal(dt, (x, yc, -1.5), (sx, 0, 0), (0, 1, 0), 2.6, 4.4, F['black'], 0.03)
-            stripes(dt, (x, yc, 3.9), (sx, 0, 0), (0, 1, 0), 3.2, 0.35, 8, [F['hazard'], F['black']], 0.03)
-            octa(lt, (sx * 19.75, yc - 3.6, 4.4), 0.22, F['lamp']); octa(lt, (sx * 19.75, yc + 3.6, 4.4), 0.22, F['lamp'])
-            windows(lt, (sx * 19.55, y0 + 2.5, 8.6), (sx * 19.55, y1 - 2.5, 8.6), (sx, 0, 0), 10, 0.55, 0.32, F['win'], 0.44)
-            decal(lt, (sx * 19.0, yc, 13.8), V(sx, 0, 1), (0, 1, 0), (y1 - y0) * 0.38, 0.12, F['glow'], 0.3)
-        for sx in (-1, 1):
-            obox(sb, (sx * 12.0, (y0 + y1) / 2, -16.4), (3.0, 6.0, 1.2), F['armor_d'])
-    fed_barbettes(sh, [(-19.0, 16.3, 15.0, 19.4, 12.0, -12.6, 16.3, -15.8), (8.0, 16.3, 15.0, 19.4, 12.0, -12.6, 16.3, -15.8)])
-    est = [(39, 8.0, 10.0, 12.0, 6.0, -6.0, 8.0, -10.0), (48, 10.0, 12.0, 15.0, 7.0, -8.0, 10.0, -12.0), (66, 10.0, 12.0, 15.0, 7.0, -8.0, 10.0, -12.0), (70, 9.0, 11.0, 14.0, 6.0, -7.0, 9.0, -11.0)]
-    erg = fed_hull('engines', est)
-    fed_plate_all(pl, erg, [1, 2], (5.0, 7.0), 0.22)
-    for sx in (1, -1):
-        edge_strip(lt, est, 0 if sx > 0 else 6, 0.03, 48, 66, 0.2, 0.15, F['glow'])
-        p_, n_ = on_edge(est, 1 if sx > 0 else 5, 0.5, 57); octa(lt, p_ + n_ * 0.3, 0.32, F['red'] if sx > 0 else F['green'])
-        edge_strip(lt, cst, 0 if sx > 0 else 6, 0.03, -72, -47, 0.2, 0.15, F['glow'])
-    fed_engines(sh, 77.6, [(x, z, 3.0, 3.4, 2.4) for x in (-5.0, 5.0) for z in (4.2, -4.2)], ((0, 73.8, 0.0), (22.0, 7.6, 18.0)))
+    # a stack of modules on a spine: the command module at the bow (armoured nose, decks of windows), three rings of troop and cargo
+    # modules round the girder (the after ring carries two landers, the dropships it lands, clamped to its flanks), the point
+    # defence on the middle ring's top module, the drive block, the bell.
+    sh = Ship('fed_transport'); sb, pl, dt, lt = sh.sb, sh.pl, sh.dt, sh.lt; H_ = 0.2; LIFT = H_ * 1.3 + 0.05
+    tw_bow(sh, -80, -68, 9.0, 9.5, 3.0, tip=0.55, ph=0.5, seed=51)
+    st_c, rg = tw_block(sh, 'command', -68, -50, 9.0, 9.5, 3.0)
+    tw_plates(pl, rg, [0], 5.4, 7, H_, seed=52)
+    tw_decks(sh, st_c, -66, -51, 2.8, LIFT, every=2.2, w=0.8, ht=0.5, frame=0)
+    spine(sh, -50, 38, 4.0, 1.0)
+    pq = sh.p(1)
+    for j, (y0, y1) in enumerate(((-48, -22), (-20, 6), (8, 34))):
+        for name, (cx, cz) in (('top', (0, 10.6 if j != 1 else 9.9)), ('bot', (0, -10.6)), ('port', (13.6, 0)), ('stbd', (-13.6, 0))):
+            if j == 2 and name in ('port', 'stbd'): continue
+            mst = [(y0, 6.2 - 2.0, cz + 6.2, 6.2, cz + 4.2, cz - 4.2, 6.2 - 2.0, cz - 6.2), (y1, 6.2 - 2.0, cz + 6.2, 6.2, cz + 4.2, cz - 4.2, 6.2 - 2.0, cz - 6.2)]
+            rg_ = hull_rings(mst, cx, 0.0); a = MB('mod%d%s' % (j, name), only='full'); hull(a, rg_, TOW_EM, caps=(F['armor_d'], F['armor_d'])); a.done()
+            b = MB('mod%d%s_far' % (j, name), only='lod'); hull(b, rg_, TOW_EM_LOD, caps=(F['armor_d'], F['armor_d'])); b.done()
+            tw_plates(pl, rg_, [0], 4.86, 7, H_, seed=53 + j * 4 + len(name), skip=lambda c: (c - pq).length < 2.6)
+            # each module's hatch, a ring of windows (troops) or none (cargo), clamps to the girder
+            out = V(1 if cx > 0 else -1 if cx < 0 else 0, 0, 1 if cz > 3 else -1 if cz < -3 else 0)
+            hc = V(cx, (y0 + y1) / 2, cz) + out * 6.2
+            decal(dt, hc, out, (0, 1, 0), 2.6, 2.0, F['armor_d'], LIFT); decal(dt, hc, out, (0, 1, 0), 2.1, 1.5, F['black'], LIFT + 0.02)
+            stripes(dt, hc + (V(0, 0, -2.4) if abs(out.z) < 0.5 else V(-2.4, 0, 0)), out, (0, 1, 0), 2.6, 0.3, 8, [F['hazard'], F['black']], LIFT + 0.02)
+            if (j + len(name)) % 2 == 0:
+                for yy in (y0 + 3.5, y1 - 3.5): windows(lt, V(cx, yy, cz) + out * 6.25 + (V(0, 0, 3) if abs(out.z) < 0.5 else V(3, 0, 0)), V(cx, yy, cz) + out * 6.25 - (V(0, 0, 3) if abs(out.z) < 0.5 else V(3, 0, 0)), out, 4, 0.8, 0.5, F['win'], LIFT)
+            else: stencil(dt, hc + V(0, 6.5, 0), out, 4.0, 1.6, 3, LIFT + 0.02)
+            for yy in (y0 + 2, y1 - 2): bar(dt, V(0, yy, 0) + (out * 3.2), V(cx, yy, cz) - out * 5.8, 1.0, 1.0, F['truss'], up=V(0, 1, 0))
+    # the landers on the after ring: lifting bodies with a canopy strip and their own thrusters, clamped by the belly
+    for sx in (-1, 1):
+        x = sx * 13.6; lst = [(9.0, 1.2, 1.2, 2.2, 0.4, -0.8, 1.6, -1.6), (13.0, 3.0, 2.8, 4.8, 1.6, -1.8, 4.0, -3.0), (28.0, 3.4, 3.0, 5.0, 1.8, -2.0, 4.4, -3.2), (33.0, 3.0, 2.6, 4.4, 1.4, -1.6, 3.8, -2.8)]
+        rg_ = hull_rings(lst, x, 0.0); a = MB('lander%d' % sx, only='full'); hull(a, rg_, [F['armor'], F['armor_m'], F['armor_m'], F['armor_d'], F['armor_m'], F['armor_m'], F['armor'], F['plate']], caps=(F['armor_d'], F['armor_d'])); a.done()
+        b = MB('lander%d_far' % sx, only='lod'); hull(b, rg_, [F['armor_m']] * 8, caps=(F['armor_d'], F['armor_d'])); b.done()
+        decal(lt, (x, 13.5, 2.95), V(0, -0.35, 1), (1, 0, 0), 1.8, 0.35, F['win'], 0.05)
+        for xx in (-1.8, 1.8): nozzle(sb, (x + xx, 33.0, -0.5), (0, 1, 0), 0.9, 1.1, 1.2, F['steel'], F['armor_d'], F['eng'], sides=8)
+        bar(dt, (sx * 4.2, 20, 0), (x - sx * 4.4, 20, 0), 1.2, 1.2, F['truss'], up=V(0, 1, 0)); bar(dt, (sx * 4.2, 28, 0), (x - sx * 4.4, 28, 0), 1.2, 1.2, F['truss'], up=V(0, 1, 0))
+        hull_number(dt, '1' if sx > 0 else '2', (x + sx * 5.0, 20.5, 0.0), (sx, 0, 0), 1.8, F['stencil'], 0.05)
+    tw_mount(sh, 1, depth=1.2)
+    for sx in (-1, 1):
+        for sz in (-1, 1): rcs(sh, (sx * 5.0, -49, sz * 5.0), 1.6, [(sx, 0, 0), (0, 0, sz)]); rcs(sh, (sx * 5.0, 37, sz * 5.0), 1.6, [(sx, 0, 0), (0, 0, sz)])
+    st_a, rg = tw_block(sh, 'aft', 38, 70.6, 9.5, 10.0, 3.0)
+    tw_plates(pl, rg, [0], 5.4, 7, H_, seed=59, skip=lambda c: abs(c.y - 39.4) < 1.2)
+    tw_decks(sh, st_a, 41, 70, 2.8, LIFT, every=2.2, w=0.8, ht=0.5, frame=3)
+    tw_sleeve(sb, st_a, 39.4, 2.0, LIFT * 0.6, F['livery'])
+    for sx in (-1, 1):
+        hull_number(dt, '48', (sx * 9.5, 55, 2.5), (sx, 0, 0), 3.0, F['stencil'], LIFT + 0.02)
+        emblem(dt, (sx * 9.0, -59, 1.0), (sx, 0, 0), 2.4, LIFT + 0.02)
+    nav(sh, 68, 9.75); chine_strip(sh, st_a, 41, 69, LIFT)
+    octa(lt, (0, -80.5, 3.0), 0.35, F['lamp']); octa(lt, (0, 70.6, 10.3), 0.35, F['lamp'])
+    tw_drive(sh, 70.6, 7.0, (4.0, 6.6, 8.1))
     return sh.done()
 
 # ================================================================ THE FOUNDRY: SPINE AND BLOCKS (direction E, chosen 30 November 2026)
@@ -1311,7 +1457,7 @@ def fd_cruiser():
 
 def fd_carrier():
     # the Drone Tender: the girder spine with six great hive blocks hung along its flanks, their outer faces grids of drone launch
-    # tubes glowing furnace orange between heavy ribs; a heavy bow cluster, the turret on the deck plate behind it, point defence on
+    # tubes (round dark mouths, a dull glow deep in some) between heavy ribs; a heavy bow cluster, the turret on the deck plate behind it, point defence on
     # a starboard bow plate and the after flanks (a sensor block on the port bow); the reactor bare amidships; the bare drive.
     sh = Ship('foundry_carrier'); sb, dt, lt = sh.sb, sh.dt, sh.lt
     truss(sb, dt, 10, 10, -114, 112, 22.6, 1.5, D['girder'])
@@ -1340,10 +1486,11 @@ def fd_carrier():
             for c_ in range(4):
                 yc = y0 + 3 + (y1 - y0 - 6) * (c_ + 0.5) / 4
                 if abs(yc - (y0 + y1) / 2) < 3: continue
-                for r_ in range(3):
-                    zc = (r_ - 1) * 11.0
-                    decal(dt, (sx * 38, yc, zc), (sx, 0, 0), (0, 1, 0), 4.2, 4.0, D['slab'], 0.03)
-                    decal(sb, (sx * 38, yc, zc), (sx, 0, 0), (0, 1, 0), 2.8, 2.7, D['vent'] if (c_ + r_) % 3 else D['hot'], 0.06)
+                for r_ in range(3):     # (GC 0.99.3) round launch tubes, dark mouths in raised collars, a dull glow deep in some: not a grid of lit windows
+                    p_ = V(sx * 38, yc, (r_ - 1) * 11.0 + (2.0 if c_ % 2 else -2.0)); ax = V(sx, 0, 0)
+                    band(dt, p_, ax, 3.6, 0.7, 12, [D['iron_d']]); annulus(dt, p_ + ax * 0.7, ax, 3.0, 3.6, 12, [D['slab']], 0.0)
+                    disc(sb, p_, ax, 3.1, 12, D['grille'], 0.05)
+                    if (c_ + r_) % 3 == 0: annulus(sb, p_, ax, 1.0, 1.35, 12, [D['vent']], 0.08)
             rband(dt, (sx * 38, y0 + 1, 17.2), (sx * 38, y1 - 1, 17.2), (sx, 0, 0), 3.0, 0.28)
             lamp(lt, (sx * 38.2, y0 + 2.5, -17), 0.5)
     for i in sh.idx('hangar'): sh.put(i, sh.p(i))
