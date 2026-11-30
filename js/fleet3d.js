@@ -14,8 +14,8 @@ const PATH = 'assets/models/', GEOS = new Map(), UP = new THREE.Vector3(0, 1, 0)
 const mountFor = (key, kind) => (kind === 'pd' ? 'sp_pd' : kind === 'artillery' ? 'sp_foundry_artillery' : key.startsWith('foundry') ? 'sp_foundry_turret' : 'sp_fed_turret');
 
 // a model file to a geometry with aGlow (1 on the triangles whose material gives light)
-function lit(d) {
-  const g = staticGeo(d), glow = new Float32Array(d.nt * 3);
+function lit(d, remap = null) {
+  const g = staticGeo(d, remap), glow = new Float32Array(d.nt * 3);
   if (d.pal && d.mi) { const b = atob(d.mi), on = d.pal.map((n) => GLOW_RE.test(n)); for (let t = 0; t < d.nt; t++) if (on[b.charCodeAt(t)]) glow[t * 3] = glow[t * 3 + 1] = glow[t * 3 + 2] = 1; }
   g.setAttribute('aGlow', new THREE.BufferAttribute(glow, 1));
   return g;
@@ -34,21 +34,23 @@ function merge(list) {
 
 // key: a class as js/space/config.js names it ('fed_cruiser', 'foundry_destroyer'). A promise of the geometry, or null if the
 // model is not there. The geometry is shared: clone it before changing it.
-export function fleetGeo(key, path = PATH) {
-  let p = GEOS.get(path + key); if (p) return p;
+// remap (GC 0.99, the menu's fleet): colours by material name, as staticGeo takes them (the player's livery on our hulls:
+// sp_fed_livery, sp_fed_livery_accent, sp_fed_glow, as the space battle sets them); each remap is a geometry of its own.
+export function fleetGeo(key, path = PATH, remap = null) {
+  const id = path + key + (remap ? JSON.stringify(remap) : ''); let p = GEOS.get(id); if (p) return p;
   p = Promise.all([modelJSON(`${path}sp_${key}.json`), modelJSON(`${path}sp_parts.json`)]).then(async ([d, parts]) => {
     if (!d || !d.frames) return null;
-    const list = [lit(d)], at = (parts && parts[key]) || [], info = (parts && parts._parts && parts._parts[key]) || [];
+    const list = [lit(d, remap)], at = (parts && parts[key]) || [], info = (parts && parts._parts && parts._parts[key]) || [];
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1);
     for (let i = 0; i < info.length; i++) {
       const it = info[i] || {}; if (!/^(turret|artillery|pd)$/.test(it.kind) || !at[i]) continue;
       const m = await modelJSON(`${path}${it.mount || mountFor(key, it.kind)}.json`); if (!m || !m.frames) continue;
-      const g = lit(m), up = it.up ? V.set(it.up[0], it.up[1], it.up[2]).normalize() : V.copy(UP);
+      const g = lit(m, remap), up = it.up ? V.set(it.up[0], it.up[1], it.up[2]).normalize() : V.copy(UP);
       Q.setFromUnitVectors(UP, up); M.compose(V.set(at[i][0], at[i][1], at[i][2]), Q, S); g.applyMatrix4(M); list.push(g);
     }
     return merge(list);
   }).catch(() => null);
-  GEOS.set(path + key, p); return p;
+  GEOS.set(id, p); return p;
 }
 
 // A hull's material: the model's own colours, satin metal, and what gives light lit (glow: how bright).

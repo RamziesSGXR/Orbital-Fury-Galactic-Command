@@ -243,7 +243,7 @@ button small { display: block; font: 9.5px var(--mono); letter-spacing: 0.5px; o
 /* ---------- title ---------- */
 /* (0.46.1) the menu starts at the top and centres itself with its own margins, so when it is taller than the screen (a phone) the top is not pushed out of reach; it scrolls by touch, clear of the notch and the home bar */
 #s-title { align-items: center; justify-content: flex-start; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
-#tbg { position: fixed; inset: 0; width: 100%; height: 100%; display: block; background: #050706 url(../assets/menu/warroom.jpg) 62% 50% / cover; pointer-events: none; }   /* (0.72) the live war room (js/core/warroom.js); the still shows until it draws, or if it cannot */
+#tbg { position: fixed; inset: 0; width: 100%; height: 100%; display: block; background: #020306 url(../assets/menu/fleet.jpg) 50% 50% / cover; pointer-events: none; }   /* (0.99) the fleet in orbit, live (js/core/fleetbg.js); the still shows until it draws, or if it cannot */
 /* the left of the picture is darkened under the menu, and the edges a little all round */
 #tscrim { position: fixed; inset: 0; pointer-events: none; background: linear-gradient(90deg, rgba(5, 7, 6, 0.86) 0, rgba(5, 7, 6, 0.7) 40%, rgba(5, 7, 6, 0.1) 66%, rgba(5, 7, 6, 0) 78%), linear-gradient(180deg, rgba(5, 7, 6, 0.75) 0, rgba(5, 7, 6, 0) 22%), radial-gradient(120% 90% at 60% 50%, rgba(0, 0, 0, 0) 55%, rgba(0, 0, 0, 0.5) 100%); }
 /* (0.60) the main menu: a bar of tabs along the top, the tab's page under it on the left, the war room showing on the
@@ -285,14 +285,6 @@ button small { display: block; font: 9.5px var(--mono); letter-spacing: 0.5px; o
 .tile b::after { content: ''; display: block; width: 26px; border-bottom: 2px solid currentColor; margin: 5px 0 4px; }
 .tile span { font: 12px/1.35 var(--mono); color: var(--dim); }
 .tile.hot b { color: var(--amber); }
-.hgrid { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: clamp(120px, 26vh, 250px) clamp(96px, 20vh, 190px); gap: 0; width: clamp(420px, 44vw, 580px); }
-.hgrid .tile:first-child { grid-column: 1 / 3; }
-.hcamp { width: clamp(300px, 27vw, 400px); display: flex; flex-direction: column; gap: 6px; }
-.hcamp .msave { font: 11.5px/1.4 var(--mono); color: var(--cyan); min-height: 32px; } .hcamp .msave b { display: block; color: var(--text); font-weight: 600; } .hcamp .msave.none { color: var(--dim); }
-.hcamp p { font: 12.5px/1.4 var(--mono); color: var(--dim); }
-.hcamp .btn { width: 100%; min-height: clamp(38px, 6vh, 46px); font-size: 14px; }
-.chal { display: flex; flex-direction: column; } .chal div { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: clamp(6px, 1.3vh, 11px) 10px; border: 1px solid rgba(230, 234, 220, 0.25); border-top: 0; font: 600 12.5px var(--head); letter-spacing: 1px; color: var(--dim); }
-.chal div:first-child { border-top: 1px solid rgba(230, 234, 220, 0.25); } .chal small { font: 10.5px var(--mono); letter-spacing: 0; display: block; margin-top: 2px; } .chal i { font: 600 10px var(--head); letter-spacing: 2px; font-style: normal; border: 1px solid var(--dim); padding: 2px 6px; }
 /* PLAY: a picture card for each game, side by side; its saves (when it has any) on a page of their own */
 .ggrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; border: 2px solid rgba(230, 234, 220, 0.6); height: clamp(430px, 76vh, 760px); }
 .gcard { position: relative; display: flex; flex-direction: column; padding: clamp(12px, 2vh, 22px) clamp(12px, 1.3vw, 22px); background: rgba(5, 7, 6, 0.9); border-right: 2px solid rgba(230, 234, 220, 0.45); color: var(--text); cursor: pointer; min-width: 0; outline: 2px solid transparent; outline-offset: -2px; text-align: left; }
@@ -601,11 +593,6 @@ button small { display: block; font: 9.5px var(--mono); letter-spacing: 0.5px; o
 .fold > summary::before { content: '+'; display: inline-block; width: 14px; color: var(--amber); } .fold[open] > summary::before { content: '\2212'; }
 .fold > summary:hover { color: var(--text); }
 
-/* (0.61) panels over the film: a picture behind the words, darkened where the words are, so they read */
-.tpan.pic { background: linear-gradient(180deg, rgba(5, 7, 6, 0.3) 0, rgba(5, 7, 6, 0.6) 40%, rgba(5, 7, 6, 0.94) 70%), url(../assets/menu/table.jpg) 50% 30% / cover; }
-.tpan.pic.cons { background: linear-gradient(180deg, rgba(5, 7, 6, 0.8), rgba(5, 7, 6, 0.95)), url(../assets/menu/consoles.jpg) 50% 50% / cover; }
-.tpan.pic > p { text-shadow: 0 1px 4px #000; }
-.chal div { background: rgba(5, 7, 6, 0.55); }
 .tile { background: linear-gradient(180deg, rgba(20, 26, 24, 0.82), rgba(8, 10, 9, 0.97)); }
 #t-tabs button { background: rgba(5, 7, 6, 0.9); }
 
@@ -676,22 +663,21 @@ button small { display: block; font: 9.5px var(--mono); letter-spacing: 0.5px; o
    no smaller than 12.5 px, labels with less spacing, the dim text brighter, solid backing behind words that sit on a
    picture, and a shadow under text over the war room. */
 #s-title { --dim: rgba(230, 234, 220, 0.8); --read: 'Barlow', 'Segoe UI', system-ui, sans-serif; }
-#s-title .tile span, #s-title .gcard > span, #s-title .hcamp p, #s-title .pcard > p, #s-title .soon, #s-title .cdet > p,
-#s-title .cside > i span, #s-title .osub, #s-title .chal small, #s-title .tpan p, #s-title .tpan small, #s-title label small {
+#s-title .tile span, #s-title .gcard > span, #s-title .pcard > p, #s-title .soon, #s-title .cdet > p,
+#s-title .cside > i span, #s-title .osub, #s-title .tpan p, #s-title .tpan small, #s-title label small {
   font-family: var(--read); font-weight: 500; letter-spacing: 0.1px; }
 #s-title .tile span { font-size: 15px; line-height: 1.35; }
 #s-title .gcard > span { font-size: clamp(14px, 1.9vh, 16.5px); line-height: 1.45; color: rgba(230, 234, 220, 0.86); }
-#s-title .hcamp p, #s-title .pcard > p, #s-title .soon, #s-title .cdet > p { font-size: 14.5px; line-height: 1.45; }
-#s-title .chal small, #s-title .cside > i span, #s-title label small { font-size: 13.5px; }
-#s-title .slot div, #s-title .ctab, #s-title .cdet dl, #s-title .hcamp .msave { font-size: 13.5px; }
+#s-title .pcard > p, #s-title .soon, #s-title .cdet > p { font-size: 14.5px; line-height: 1.45; }
+#s-title .cside > i span, #s-title label small { font-size: 13.5px; }
+#s-title .slot div, #s-title .ctab, #s-title .cdet dl { font-size: 13.5px; }
 /* labels: a step bigger, spaced less (wide spacing at 9 or 10 px is what made them hard to read) */
 #s-title .tile em, #s-title .gcard em, #s-title .cdet > em, #s-title .cdet dt, #s-title .cstat i, #s-title .stbal i, #s-title .slot i { font-size: 11.5px; letter-spacing: 1.6px; }
-#s-title .chal i, #s-title .gcard .gfoot i, #s-title .cside > i { font-size: 12px; letter-spacing: 1.2px; }
-#s-title .chal div { font-size: 14px; } #s-title .chip b { font-size: 12.5px; } #s-title .chip small, #s-title .cstat small { font-size: 12px; }
+#s-title .gcard .gfoot i, #s-title .cside > i { font-size: 12px; letter-spacing: 1.2px; }
+#s-title .chip b { font-size: 12.5px; } #s-title .chip small, #s-title .cstat small { font-size: 12px; }
 #s-title .ttabs button { color: rgba(230, 234, 220, 0.78); } #s-title .tname span { font-size: 11px; letter-spacing: 3.5px; }
 #s-title #t-page > h2 { color: var(--amber); }
-/* words never sit on a busy picture: the campaign panel's picture fades out before the words, a tile's art stays faint behind them */
-#s-title .tpan.pic { background: linear-gradient(180deg, rgba(5, 7, 6, 0.55) 0, rgba(5, 7, 6, 0.92) 26%, rgba(5, 7, 6, 0.97) 100%), url(../assets/menu/table.jpg) 50% 30% / cover; }
+/* words never sit on a busy picture: a tile's art stays faint behind them */
 #s-title .tpan, #s-title .tpan > h3 { background-color: rgba(5, 7, 6, 0.95); }
 #s-title .tile .tart { opacity: 0.42; width: 34%; }
 #s-title .tile:has(.tart) > em, #s-title .tile:has(.tart) > span { max-width: 70%; }
@@ -750,6 +736,90 @@ button.twho:hover .twn small, button.twho.on .twn small { color: var(--amber); }
 .opan .oset .seg .btn { min-height: 30px; padding: 0 12px; }
 .ovol { display: flex; align-items: center; gap: 12px; } .ovol input { flex: 1; min-width: 0; accent-color: var(--amber); } .ovol b { width: 44px; text-align: right; font: 600 12px var(--mono); color: var(--amber); }
 .ovol.soon input { opacity: 0.35; } .ovol.soon b { color: var(--dim); letter-spacing: 1px; }
+
+/* ---------- (GC 0.99) THE MENU'S NEW LOOK: "the contractor's terminal" (Ramzies chose mock A; docs/DIRECTION.md, gritty and
+   sardonic, not a cartoon). Glass panels over the fleet in orbit (js/core/fleetbg.js): thin cyan lines, bracketed corners,
+   faint scan lines; the tabs as words with a lit underline; amber only on what starts a game. HOME carries the war as it is
+   sold: the campaign as a contract, a Federation advert and the FRONT ticker (js/core/front.js). The menu inside a game
+   shares the bar, the tabs and the panels. (No blur behind the glass: over a live 3D view it costs whole frames.) */
+#s-title, #menu { --glass: rgba(5, 13, 15, 0.86); --hair: rgba(127, 233, 224, 0.28); --hair-l: rgba(127, 233, 224, 0.55); --tbarh: calc(clamp(10px, 2.2vh, 26px) + clamp(44px, 7.4vh, 62px) + 10px); }
+/* the screen: the left darkened under the menu, the corners a little, a strip behind the bar with a hairline under it, scan lines over all */
+#tscrim { background: linear-gradient(180deg, rgba(0, 0, 0, 0.86) 0, rgba(0, 0, 0, 0.42) calc(var(--tbarh) - 1px), rgba(127, 233, 224, 0.3) calc(var(--tbarh) - 1px), rgba(127, 233, 224, 0.3) var(--tbarh), transparent var(--tbarh)),
+  radial-gradient(ellipse at 70% 40%, transparent 30%, rgba(0, 0, 0, 0.7) 90%), linear-gradient(90deg, rgba(2, 8, 10, 0.9) 0, rgba(2, 8, 10, 0.55) 38%, rgba(2, 8, 10, 0) 60%); }
+#tscrim::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgba(127, 233, 224, 0.035) 0 1px, transparent 1px 3px); mix-blend-mode: screen; }
+#s-title .tmain { z-index: 1; }
+/* the bar: the name in white under its cyan line; the tabs as words, the open one lit and underlined */
+#s-title .tname b, #menu .tname b { color: var(--text); }
+#s-title .ttabs, #menu .ttabs { border: 0; gap: 4px; justify-content: space-between; }
+#s-title .ttabs button, #menu .ttabs button { background: none; border: 0; border-bottom: 2px solid transparent; color: rgba(230, 234, 220, 0.62); letter-spacing: clamp(1px, 0.17vw, 2.5px); flex: 0 1 auto; padding: 0 clamp(8px, 1.1vw, 18px); }
+#s-title .ttabs button:hover, #menu .ttabs button:hover { color: var(--text); }
+#s-title .ttabs button.on, #menu .ttabs button.on { background: none; color: var(--text); border-bottom-color: var(--cyan); text-shadow: 0 0 12px rgba(127, 233, 224, 0.7); }
+#s-title .ttabs button.on::after, #menu .ttabs button.on::after { display: none; }
+#s-title .ttabs kbd, #menu .ttabs kbd { color: var(--cyan); border-color: var(--hair-l); }
+#s-title #t-page > h2 { color: var(--cyan); font-family: var(--mono); font-weight: 400; letter-spacing: 3px; }
+/* a panel: glass with a hairline and a bright bracket at two corners; its name a small cyan readout inside it, at the top */
+#s-title .tpan, #menu .tpan { margin-top: 0; background: var(--glass); border: 1px solid var(--hair); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55), inset 0 0 40px rgba(127, 233, 224, 0.05); }
+#s-title .tpan::before, #s-title .tpan::after, #menu .tpan::before, #menu .tpan::after { content: ''; position: absolute; width: 14px; height: 14px; border: 2px solid var(--cyan); filter: drop-shadow(0 0 4px var(--cyan)); pointer-events: none; }
+#s-title .tpan::before, #menu .tpan::before { left: -2px; top: -2px; border-right: 0; border-bottom: 0; }
+#s-title .tpan::after, #menu .tpan::after { right: -2px; bottom: -2px; border-left: 0; border-top: 0; }
+#s-title .tpan > h3, #menu .tpan > h3 { position: static; height: auto; padding: 0; margin: 0 0 clamp(6px, 1.2vh, 10px); background: none; border: 0; clip-path: none; font: 400 12px var(--mono); letter-spacing: 2px; color: var(--cyan); }
+#s-title .tpan > h3::after, #menu .tpan > h3::after { display: none; }
+#s-title .pcard.main { border-color: rgba(245, 213, 71, 0.6); } #s-title .pcard.main > h3 { color: var(--amber); }
+#s-title .gcard.still { margin-top: 0; }
+/* a tile and a game card: glass too, lit cyan at the edge under the pointer */
+#s-title .tile { background: var(--glass); border: 1px solid rgba(127, 233, 224, 0.22); }
+#s-title .tile:hover, #s-title .tile:focus-visible { border-color: var(--hair-l); box-shadow: inset 0 0 0 1px var(--hair-l), 0 0 18px rgba(127, 233, 224, 0.16); }
+#s-title .tile em, #s-title .gcard em { font: 400 12px var(--mono); letter-spacing: 2px; color: var(--cyan); }
+#s-title .ggrid { border: 1px solid var(--hair); }
+#s-title .gcard { background: var(--glass); border-right: 1px solid rgba(127, 233, 224, 0.18); }
+#s-title .gcard:hover, #s-title .gcard:focus-visible { outline-color: var(--hair-l); box-shadow: 0 0 22px rgba(127, 233, 224, 0.14); }
+#s-title .gcard:hover::before, #s-title .gcard:focus-visible::before { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+#s-title .gcard .gart { border-color: rgba(127, 233, 224, 0.22); }
+/* buttons: a cut plate with a cyan line; the one that starts a game amber */
+#s-title .plate.btn, #menu .plate.btn { background-color: rgba(0, 0, 0, 0.38); border: 1px solid rgba(127, 233, 224, 0.5);
+  background-image: linear-gradient(135deg, transparent 5.8px, rgba(127, 233, 224, 0.5) 5.8px 7px, transparent 7px), linear-gradient(315deg, transparent 5.8px, rgba(127, 233, 224, 0.5) 5.8px 7px, transparent 7px); letter-spacing: 2px; clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px); }
+#s-title .plate.btn:hover, #menu .plate.btn:hover { background-color: rgba(127, 233, 224, 0.12); }
+#s-title .plate.btn.go, #menu .plate.btn.go { background-color: var(--amber); background-image: none; color: #111; border-color: var(--amber); }
+#s-title .plate.btn.go:hover, #menu .plate.btn.go:hover { background-color: #ffe27a; }
+/* HOME: the contract, three tiles under it */
+#s-title .tp-home > h2 { display: none; }
+.hlay { display: flex; flex-direction: column; gap: clamp(10px, 1.6vh, 14px); width: clamp(440px, 40vw, 600px); }
+.hcon { padding: clamp(16px, 2.8vh, 26px) clamp(18px, 2vw, 28px) clamp(16px, 2.6vh, 24px); }
+.hcon .hhead { display: block; font: 700 clamp(32px, 5.8vh, 46px)/1 var(--head); letter-spacing: 1px; margin: 4px 0 clamp(8px, 1.6vh, 14px); color: var(--text); text-shadow: 0 0 18px rgba(127, 233, 224, 0.25); }
+#s-title .hcon > p { font: 500 clamp(14px, 2vh, 15.5px)/1.45 var(--read); color: #c9d6d4; max-width: 46ch; }
+#s-title .hcon .msave { margin: clamp(12px, 2.2vh, 18px) 0 clamp(8px, 1.6vh, 14px); padding: 9px 12px; border-left: 3px solid var(--cyan); background: rgba(127, 233, 224, 0.06); font: 400 13.5px/1.4 var(--mono); color: var(--text); max-width: none; }
+#s-title .hcon .msave i { font-style: normal; color: var(--cyan); margin: 0 8px; }
+#s-title .hcon .msave.none { color: rgba(230, 234, 220, 0.7); border-left-color: rgba(127, 233, 224, 0.35); }
+#s-title .hcon .btn { display: block; width: 100%; min-height: clamp(40px, 6vh, 48px); font-size: 14.5px; letter-spacing: 3px; margin-top: 8px; }
+.htiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(8px, 0.9vw, 12px); }
+#s-title .htiles .tile { justify-content: flex-start; min-height: clamp(96px, 16vh, 140px); padding: 12px 14px; }
+#s-title .htiles .tile b { font-size: clamp(17px, 2.6vh, 21px); margin: 6px 0 4px; } #s-title .htiles .tile b::after { display: none; }
+#s-title .htiles .tile span { font-size: 13.5px; color: #aebdbb; } #s-title .htiles .tile em { font-size: 11px; letter-spacing: 1.4px; }
+/* the advert: a holo sign at the lower right, turned a little toward the menu, flickering; its four adverts in turn */
+.hadv { position: fixed; z-index: 1; right: max(16px, calc((100vw - min(1560px, 95vw)) / 2)); bottom: 58px; width: clamp(230px, 20vw, 290px); padding: 16px 18px; pointer-events: none;
+  border: 1px solid rgba(220, 255, 252, 0.55); background: linear-gradient(180deg, rgba(127, 233, 224, 0.13), rgba(127, 233, 224, 0.03));
+  box-shadow: 0 0 30px rgba(127, 233, 224, 0.25), inset 0 0 30px rgba(127, 233, 224, 0.12); transform: perspective(700px) rotateY(-9deg); overflow: hidden; animation: hadvflick 7s infinite; }
+.hads { display: grid; } .hads .ad { grid-area: 1 / 1; display: flex; flex-direction: column; justify-content: center; opacity: 0; animation: hadturn 52s infinite; animation-delay: calc(var(--i) * 13s); }
+.hadv i { display: block; font: 400 11px var(--mono); letter-spacing: 3px; color: #dffdfa; opacity: 0.85; font-style: normal; }
+.hadv b { display: block; font: 700 clamp(22px, 3.6vh, 29px)/1.04 var(--head); color: #effffd; text-shadow: 0 0 10px #7fe9e0, 0 0 26px rgba(127, 233, 224, 0.7); margin: 10px 0; letter-spacing: 1px; }
+.hadv p { font: 500 13px/1.4 var(--read); color: #cfeeea; }
+.hadv small { display: block; margin-top: 10px; font: 400 10px/1.35 var(--mono); color: rgba(207, 238, 234, 0.62); }
+.hglitch { position: absolute; left: 0; right: 0; top: -10%; height: 3px; background: rgba(223, 255, 252, 0.3); animation: hglitch 5.5s linear infinite; }
+@keyframes hadturn { 0% { opacity: 0; } 1.5% { opacity: 1; } 23.5% { opacity: 1; } 25%, 100% { opacity: 0; } }
+@keyframes hadvflick { 0%, 90%, 100% { opacity: 1; } 91% { opacity: 0.6; } 92% { opacity: 1; } 94% { opacity: 0.82; } 95% { opacity: 1; } }
+@keyframes hglitch { 0% { top: -10%; } 100% { top: 110%; } }
+/* the ticker: the front's news running along the foot of the screen */
+.htick { position: fixed; z-index: 1; left: 0; right: 0; bottom: 0; height: 34px; display: flex; align-items: center; background: rgba(0, 0, 0, 0.82); border-top: 1px solid rgba(127, 233, 224, 0.3); font: 400 13px var(--mono); color: #cfe6e3; white-space: nowrap; }
+.htick > b { flex: none; height: 100%; display: flex; align-items: center; padding: 0 14px; background: var(--cyan); color: #021012; font: 700 12px var(--head); letter-spacing: 2px; }
+.htick .hview { flex: 1; min-width: 0; overflow: hidden; }
+.htick .hline { display: flex; width: max-content; animation: htick var(--dur, 90s) linear infinite; }
+.htick .hrun { display: flex; padding-left: 18px; } .htick .hrun i { font-style: normal; color: var(--cyan); margin: 0 14px; }
+@keyframes htick { to { transform: translateX(-50%); } }
+#s-title:has(.htick) .tmain { padding-bottom: 46px; }
+/* little room (under the 1280 the menu is laid out for): the advert gives way to the page; the name and the Q and E give the tabs their room */
+@media (max-width: 1100px), (max-height: 640px) { .hadv { display: none; } }
+@media (max-width: 1180px) { #s-title .tname, #s-title .ttabs kbd { display: none; } }
+@media (prefers-reduced-motion: reduce) { .hadv, .hglitch, .htick .hline, .hads .ad { animation: none; } .hads .ad:first-child { opacity: 1; } .hglitch { display: none; } }
 
 /* ---------- (0.76) the station's panels (js/modes/orbit-panels.js): the standalone station game's, in this game's look ---------- */
 #op { position: absolute; inset: 0; pointer-events: none; z-index: 2; } #op[hidden] { display: none; }
