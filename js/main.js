@@ -115,13 +115,13 @@ export const app = {
 };
 window.gc = { app, get state() { return state; }, get mode() { return mode; } };     // for the browser checks
 // (step 6) the browser checks' way into a game on its own (the old war room was theirs): the ground fight as a landing of the
-// war map's on a test world, or a base or a station on one. o: { name, seed, side, foe, biome, level, tier }
+// war map's on a test world, or a base or a station on one. o: { name, seed, side, foe, biome, level, tier, team (CAMPAIGN.md step 4) }
 window.gc.openGame = async (kind, o = {}) => {
   const me = identity() || draft; solo = kind; tutorial = false;
   soloCamp = { v: 2, faction: me, war: null, kit: newKit(), wallet: newWallet(), sites: {}, stats: {}, solo: true, soloSeed: o.seed || 7 };
   await ensureLogo(app.faction.logo);
   const name = o.name || 'Testbed';
-  if (kind === 'ground') return enterTheatre('ground', { system: { id: 9005, name: `LANDING AT ${name.toUpperCase()}` }, warmap: { side: o.side || 'atk', faction: o.foe || 'foundry', biome: o.biome || 'grass', place: name, seed: o.seed || 7, level: o.level || 3, support: null, tier: o.tier || 0 } }, true);
+  if (kind === 'ground') return enterTheatre('ground', { system: { id: 9005, name: `LANDING AT ${name.toUpperCase()}` }, warmap: { side: o.side || 'atk', faction: o.foe || 'foundry', biome: o.biome || 'grass', place: name, seed: o.seed || 7, level: o.level || 3, support: null, tier: o.tier || 0, team: o.team || null } }, true);
   return enterTheatre(kind, { system: { id: o.id || 1, name, worlds: [{ name, type: 'capital' }], key: 0, kind: 'capital' } }, true);
 };
 
