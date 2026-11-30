@@ -39,12 +39,12 @@ with sync_playwright() as pw:
     pg.click('[data-st=buy][data-kind=persona][data-id=prepper]'); pg.wait_for_timeout(200)
     left = bal(); assert left == 2660 - 500 - 700 - 500 - 350, f'two personalities bought: {left}'
     pg.screenshot(path=f'{out}/roster-1-shelf.png')
-    # an upgrade, a level at a time: the War chest (piece 4: the ground has none left; no lives to add to)
+    # an upgrade, a level at a time: Seed money (piece 4: the ground has none left, no lives to add to; step 6: the War chest is retired)
     st('upgrades'); assert fits(), 'UPGRADES fits'
-    assert not pg.evaluate("document.querySelector('[data-st=up][data-id=reserve], [data-st=up][data-id=policy], [data-st=up][data-id=network]')"), 'no upgrades for lives, insurance or viewers'
-    pg.click('[data-st=up][data-id=chest]'); pg.wait_for_timeout(200)
-    left = bal(); assert left == 310 and pg.evaluate("JSON.parse(localStorage.getItem('ofgc.roster')).up.chest") == 1, f'a level of the War chest: {left}'
-    assert pg.evaluate("document.querySelector('[data-st=up][data-id=chest]').disabled") and pg.evaluate("JSON.parse(localStorage.getItem('ofgc.roster')).spent") == 2350, 'the next level costs more; what was spent is kept'
+    assert not pg.evaluate("document.querySelector('[data-st=up][data-id=reserve], [data-st=up][data-id=policy], [data-st=up][data-id=network], [data-st=up][data-id=chest]')"), 'no upgrades for lives, insurance, viewers or the old campaign'
+    pg.click('[data-st=up][data-id=seed]'); pg.wait_for_timeout(200)
+    left = bal(); assert left == 310 and pg.evaluate("JSON.parse(localStorage.getItem('ofgc.roster')).up.seed") == 1, f'a level of Seed money: {left}'
+    assert pg.evaluate("document.querySelector('[data-st=up][data-id=seed]').disabled") and pg.evaluate("JSON.parse(localStorage.getItem('ofgc.roster')).spent") == 2350, 'the next level costs more; what was spent is kept'
     st('persona'); assert pg.evaluate("document.querySelector('[data-st=buy][data-id=comedian]').disabled"), f'what cannot be paid for cannot be bought ({left} left)'
     # give them out: A a Marksman and a True Believer called HAWK, B a Medic and a Prepper
     st('roster')
@@ -94,13 +94,12 @@ with sync_playwright() as pw:
     dn = f.evaluate("(async () => { const K = await import('./js/ground/sim/combat.js'), m = __game.mission, a = m.vgAlive.find((x) => x.vr === 'marksman'); K.hurtAlly(m, a, 1e6, 'enemy', true); return [!!a.down, a.dead, m.ins === undefined]; })()")
     assert dn == [True, False, True], f'the marksman is down, not dead, and nobody is insured: {dn}'
     pg.screenshot(path=f'{out}/roster-3-ground.png')
-    # the upgrades that carry into the other games: the war chest (a new campaign), seed money (a new base), a docking grant (a new station)
+    # the upgrades that carry into the other games: seed money (a new base), a docking grant (a new station); the war chest, retired, is paid back
     pg = br.new_page(viewport={'width': 1280, 'height': 800})
     pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
     pg.goto(BASE + '/?seed=7'); pg.wait_for_timeout(400); pg.evaluate('localStorage.clear()')
-    pg.evaluate("localStorage.setItem('ofgc.roster', JSON.stringify({ v: 1, up: { chest: 2, seed: 1, grant: 2 }, spent: 0 }))")
+    pg.evaluate("localStorage.setItem('ofgc.roster', JSON.stringify({ v: 1, up: { chest: 2, seed: 1, grant: 2 }, spent: 1000 }))")
     pg.reload(); pg.wait_for_function("gc.state === 'title'", timeout=20000); pg.wait_for_timeout(300)
-    # (step 6: the war chest was the old campaign's; the war map spends the war's own credits, hub call 3)
     pid = 1     # (step 6: a test world of its own)
     # (a new base has spent some of its supplies on the ground it stands on: 4800 of 5100, where it would have 4200 of 4500)
     for which, checks in [('base', [('gc.mode.sim.credits', 600 + 200), ('gc.mode.sim.supplies', 4800)]), ('orbit', [('gc.mode.station.credits', 2500 + 1200)])]:
@@ -109,6 +108,10 @@ with sync_playwright() as pw:
         for got, want in checks:
             v = pg.evaluate(got); print(which, got, v); assert abs(v - want) < 100, f'{got}: {v}, not about {want}'     # (a moment of the post has run)
         pg.click('#th-leave'); pg.wait_for_timeout(700); pg.wait_for_function("gc.state === 'title'", timeout=20000)
+    # (step 6: the war chest was the old campaign's; the war map spends the war's own credits, hub call 3): the first time the
+    # roster is read (here, by the base's seed money), its 300 + 600 come back, once, and its level is gone
+    r = pg.evaluate("JSON.parse(localStorage.getItem('ofgc.roster'))"); print('roster after the war chest:', r.get('up'), r.get('spent'))
+    assert 'chest' not in r['up'] and r['spent'] == 100, f'the War chest was not paid back: {r}'
     br.close()
 assert not errs, errs
 print('no page errors · roster ok')
