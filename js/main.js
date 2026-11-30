@@ -11,17 +11,13 @@ import * as WarRoom from './core/warroom.js';
 import './core/debug.js';     // (GC 0.92) F3: the debug readout, over every mode
 import './surface.js';     // (GC 0.70) surface detail on every 3D model: extends three.js's shaders before anything is drawn
 import { MSG_TIMES, msgKey, setMsg, timeMessage } from './core/msgtime.js';
-import { VERSION, C as GC } from './galaxy/config.js';
-import * as War from './galaxy/screen.js';
+import { VERSION, COLOR, NAMES } from './core/game.js';     // (step 6) what the old war room's config held for everyone
 import { drawLogo, ensureLogo } from './core/logo.js';
 import { livery, setLivery, hasLivery, fromCrest, asFaction, PRESETS } from './core/livery.js';
 import { pageLivery, bindLivery, liveryKey, styleCards, drawCards, fromPreset, isOwn } from './core/livery-ui.js';
 import { pageStore, bindStore } from './core/store-ui.js';
-import { upgrade } from './core/roster.js';
-import { SEED } from './galaxy/tutorial.js';
-import { shopItems, buy, equip, unequip, shownAt, TIER_MAX } from './ground/data/kit.js';
 import { Audio } from './ground/audio.js';
-import { newKit, newWallet, fixKit } from './ground/data/kit.js';
+import { newKit, newWallet } from './ground/data/kit.js';
 import { words } from './core/words.js';
 import { career } from './core/career.js';
 import { catalogue, KINDS, FACTION_ABOUT } from './core/collection.js';
@@ -73,12 +69,12 @@ function drop(key) { try { localStorage.removeItem(key); } catch { /* no storage
 // (0.66) Its look (name, motto, emblem, colours, how the troopers dress) is the livery, kept once above every game
 // (core/livery.js) and edited from your crest, on every screen (GC 0.75; it was the LIVERY tab). What a campaign keeps of its own is its capital and its opening.
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
-const baseDraft = () => ({ capital: pick(GC.names.capitals), open: { fleets: 'standard', posts: 'none', level: 'normal' } });
+const baseDraft = () => ({ capital: pick(NAMES.capitals) });
 
 // ---------------------------------------------------------------- the campaign: everything that is saved
 // { v, faction, war (the galaxy's own save), kit + wallet (the ship's armoury, carried from battle to battle),
 //   sites: { [systemId]: { station: {...}, base: {...} } } (summaries; each theatre keeps its full state under its own key) }
-let camp = null;
+// (step 6) the campaign is the war map (js/modes/warmap.js), which keeps its own save; the old turn-based campaign is retired
 let state = 'title';       // title | found | war | ground | orbit | base
 let mode = null;           // the theatre on screen, if any
 let solo = null, soloHome = '';           // (0.39) 'base' or 'orbit' while one post is played on its own, with no war round it
@@ -89,23 +85,21 @@ let door = null;           // (war map) a game opened from the war map: where it
 const modes = {};          // loaded theatres, by name
 
 export const app = {
-  get faction() { return asFaction(livery(), camp ? camp.faction : soloCamp ? soloCamp.faction : draft); },     // (0.66) the livery over the campaign's own
-  get camp() { return solo ? soloCamp : camp || soloCamp; },     // (GC 0.98.1) a post alone answers to no war, even with a campaign loaded this session
+  get faction() { return asFaction(livery(), soloCamp ? soloCamp.faction : draft); },     // (0.66) the livery over the campaign's own
+  get camp() { return soloCamp; },     // (GC 0.98.1) a post alone answers to no war, even with a campaign loaded this session
   audio, settings, version: VERSION,
   crest(canvas) { if (!canvas) return; const g = canvas.getContext('2d'); g.clearRect(0, 0, canvas.width, canvas.height); drawLogo(g, app.faction.logo, 2, 2, canvas.width - 4); },
   // (GC 0.98.2) only while the campaign is the game: a post alone, a tutorial or the title never write it (a campaign left in
   // memory was saved again by every quick game, "saved just now" with CONTINUE lit, even after it was deleted); and only
   // with its war, so a save in the middle of a battle cannot keep a round's income and rewind the round that paid it
-  keep() { if (!camp || solo || tutorial || state === 'title' || state === 'found') return; const g = War.war(); if (g && !g.over && g.phase !== 'plan') return; if (g && !g.over) camp.war = g.save(); for (const pid of War.lostSites()) { app.siteDrop('orbit', pid); app.siteDrop('base', pid); if (camp.sites[pid]) delete camp.sites[pid]; }     /* (GC 0.98.2) a lost post's layout went on being loaded */ camp.at = Date.now(); if (!write(KEY, camp)) full(); },
+  keep() { /* (step 6) the war map keeps its own save; the posts theirs */ },
   toast(text, ms = 2200) { const t = $('toast'); t.textContent = text; t.classList.add('show'); clearTimeout(app._tt); app._tt = setTimeout(() => t.classList.remove('show'), ms); },
   menu: () => openMenu(),
   confirm: (title, text, yes, go) => confirmBox(title, text, yes, go),     // (GC 0.99) for the fleet battle's pull back and leave
   livery: () => openMenu('livery'),     // (GC 0.75) your crest, in a game: the livery, on the menu
-  newWar(seed, tutorial) { camp.war = null; camp.sites = {}; try { for (const k of Object.keys(localStorage)) if (k.startsWith('ofgc.site.')) drop(k); } catch { /* no storage */ } War.open(app, { seed: seed || (Date.now() % 100000), tutorial }); app.keep(); },
   saveSettings() { write(SET_KEY, settings); },
-  // the coach's hints, on or off (the war room is told, if it is open)
-  setHints(on) { settings.hints = !!on; if (on) settings.hintsDone = false; write(SET_KEY, settings); if (state === 'war') War.hints(!!on); },
-  endCampaign() { drop(KEY); for (const k of Object.keys(localStorage)) if (k.startsWith('ofgc.site.')) drop(k); camp = null; toTitle(); },
+  // the coach's hints, on or off
+  setHints(on) { settings.hints = !!on; if (on) settings.hintsDone = false; write(SET_KEY, settings); },
   theatre: (kind, args) => enterTheatre(kind, args),
   // a theatre's own saved state, kept apart from the campaign so one big base cannot crowd out the rest
   siteLoad: (kind, pid) => tutorial ? null : read(siteKey(kind, pid), null),
@@ -119,7 +113,17 @@ export const app = {
   // result (out), the map still paused (docs/vision/README.md, call 5)
   door(kind, args) { if (!mode || state !== 'warmap') return; door = { from: state }; try { mode.leave(); } catch (err) { console.error(err); } mode = null; enterTheatre(kind, args, true); },
 };
-window.gc = { app, War, get state() { return state; }, get mode() { return mode; } };     // for the browser checks
+window.gc = { app, get state() { return state; }, get mode() { return mode; } };     // for the browser checks
+// (step 6) the browser checks' way into a game on its own (the old war room was theirs): the ground fight as a landing of the
+// war map's on a test world, or a base or a station on one. o: { name, seed, side, foe, biome, level, tier }
+window.gc.openGame = async (kind, o = {}) => {
+  const me = identity() || draft; solo = kind; tutorial = false;
+  soloCamp = { v: 2, faction: me, war: null, kit: newKit(), wallet: newWallet(), sites: {}, stats: {}, solo: true, soloSeed: o.seed || 7 };
+  await ensureLogo(app.faction.logo);
+  const name = o.name || 'Testbed';
+  if (kind === 'ground') return enterTheatre('ground', { system: { id: 9005, name: `LANDING AT ${name.toUpperCase()}` }, warmap: { side: o.side || 'atk', faction: o.foe || 'foundry', biome: o.biome || 'grass', place: name, seed: o.seed || 7, level: o.level || 3, support: null, tier: o.tier || 0 } }, true);
+  return enterTheatre(kind, { system: { id: o.id || 1, name, worlds: [{ name, type: 'capital' }], key: 0, kind: 'capital' } }, true);
+};
 
 function show(id) { for (const s of document.querySelectorAll('.scr')) s.classList.toggle('on', s.id === id); if (id === 's-title' && !WarRoom.running()) { if (WarRoom.start($('tbg'))) WarRoom.play(true); } else if (id !== 's-title') WarRoom.play(false); }   // (0.72) the live war room draws only while the menu shows
 
@@ -190,9 +194,6 @@ function playSlot(g, n) {
 }
 // (step 6) a new campaign: the war map's setup (a command is founded first if there is none yet)
 function campaignNew() { if (!identity()) return toFound('war'); warmapSetup(); }
-async function warContinue() { camp = read(KEY, null); if (!camp) return toTitle(); camp.kit = fixKit(camp.kit);     // (0.77: call-ins renamed)
-  write(LAST, { g: 'war', n: slots().cur.war }); await ensureLogo(app.faction.logo); toWar({ saved: camp.war, tutorial: settings.hints && !settings.hintsDone && !qs.has('seed') }); }
-function warNew() { if (read(KEY, null)) return confirmBox('Start a new campaign?', 'The campaign in this save, with its stations and bases, will be lost. (To keep it, start the new one in another save on the PLAY tab.)', 'START A NEW CAMPAIGN', () => toFound('war')); toFound('war'); }
 
 // ---- the pictures: line art for each game, drawn here so the menu needs no image files for them
 // (0.61) each game's picture: its own models drawn as glowing line art (tools/lineart.html, test/lineart.py)
@@ -214,7 +215,7 @@ let tab = 'home', optTab = 'play', playGame = null;     // playGame: the game wh
 const NEWS = { title: 'Fleet battle', lines: ['A fourth game on the PLAY tab: FLEET BATTLE, a battle in orbit in full 3D, the Federation against the Foundry.', 'Pick a fleet or build your own within the budget, then fight it: move with the disc, attack, aim at a ship engines or turrets, stances, formations, one ability a class.', 'Shells you can see, missiles and torpedoes that point defence shoots down, armour thickest at the bow, and fighter, bomber and drone wings.', 'Five new ships a side, made for it. The Molt, the Talon and the campaign map come later.', 'In 0.98.3: turrets in FOB Commander fire on ammunition: a dry turret is silent in a wave, and one that fires spends its stock until the trucks bring more.', 'The Offices count the troopers the next transport really takes, and give the times transports leave.', 'At the station, a freighter nobody can unload gives up the berth, and a matter of people comes first on the desk.', 'On the ground, a base garrison on a fortress assault holds the landing zone, and the Enemy setting kicks in from the next mission.', 'In 0.98.2: a quick game no longer shows up on the main menu as your Galactic Campaign, ready to continue, and a campaign you deleted stays deleted.', 'Losing a ground fight in the campaign no longer deletes the Orbital Fury operation you are playing on its own.', 'Closing the browser in the middle of a battle can no longer pay you a round of income twice.', 'In the war: a station or base lost with its system no longer comes back whole when you retake it, a new war starts without the last war posts, the war ends when the board sacks you, and a ground fight lost no longer takes the system.', 'At the base: demolishing a Motor Pool mid-delivery no longer starves a building for good, Head Office calls take from the stores only, the Missile Silo meets a wave with a warhead, a Shield Generator switched off mid-wave drops its dome, and the HQ can be repaired.', 'At the station: demolishing a part with someone in it no longer leaves a freighter docked or a fault unmended for good, and a full fire-support platform reaches full readiness.', 'On the ground: the last payment toward a Classified item buys it, a retried mission keeps its objective, and leaving a campaign fight after the drop counts as retiring it.', 'In 0.98.1: a ground fight won beats the cards, and the jungle and the city come up in the campaign.', 'In 0.98, base shields: dropships, artillery and Leapers come from above, and a Shield Generator throws a dome that turns them away.', 'In 0.97, defensive waves: a raid comes as a wave in 3D, and your troopers and turrets fight it at the wall.', 'In 0.96, walls finished: taller and stronger on a foundation, walkways, lamps, banners, searchlights, and towers and turrets mounted on the wall.', 'In 0.95: contact shadows in the base, as in the ground fight, and its Blender pieces and people lit by what they are made of.', 'In 0.94.1: the jungle trees have their leaves: a full, deep green crown made from the leaves of the photoscan itself, where before the scan stood bare as a dead tree.', 'Through the infrared sights the crowns are cool, so the enemy shows hot through the gaps. Same frame rate.', 'In 0.94, water in the ground fight: rivers and lakes are real water: see-through in the shallows, darker as they deepen, rippling, with the sky in them.', 'A frozen river in the snow is ice, not a dark band: pale by the bank, bluer where it is thick.', 'The fog of war and the night lie on the water as on the land; through the infrared sights water is cold.', 'In 0.93: contact shadows in the ground fight, and troopers, vehicles and props lit by the real sky, each surface as what it is made of.', 'Fixed in 0.93.1: the scanned rocks that drew black show their own stone again.', 'Contact shadows in the ground fight: the ground darkens under the boots of a trooper, round the foot of a rock or a building, under a vehicle and in the folds of a plant, where the light of the sky cannot get in.', 'Troopers, the enemy, vehicles and everything that stands on the land are now lit by the real sky, as the photoscans already were.', 'Each surface takes the light as what it is made of: cloth stays dull, paint has a satin sheen with bare metal where it is chipped, chitin is glossy, glass is smooth.', 'Night still darkens them all, lamps and torches still light them, and the infrared sights still show bodies white-hot.', 'Still 30 to 144 frames a second; on the low setting the contact shadows are off. ?ao=0 turns them off to compare.', 'Before that: clean fog with one smooth land, scanned ground without repeats, photoscanned trees, rocks and ground cover, light from a real sky.'] };
 // (GC 0.73) what is done with the mouse and Esc (fixed); every key below them can be changed (js/core/keys-ui.js)
 const KEYS = {
-  war: [['Click a system', 'Select it; click another to send a fleet'], ['Drag, mouse wheel', 'Move and zoom the map'], ['END ROUND', 'Play out the round'], ['Esc', 'The menu']],
+  war: [['Click a world', 'Its panel'], ['Click your fleet, then SEND (or M) and a world', 'Send it'], ['Right click a world', 'Send the fleet you picked there'], ['Drag, right drag, mouse wheel', 'Slide, turn and zoom the board'], ['Space · 1 2 3', 'Pause · 1x 2x 4x'], ['C', 'Clearance'], ['Esc', 'The menu']],
   fury: [['Mouse wheel', 'Zoom'], ['Click / drag a box', 'Pick troopers'], ['Right-click', 'Order the troopers you picked'], ['Middle-drag', 'Turn and tilt the view'], ['Shift+1-9', 'Pick a squad'], ['Esc', 'Pause']],
   base: [['Drag', 'Move the view'], ['Right-drag', 'Turn the view'], ['Mouse wheel', 'Zoom'], ['Drag with a road tool', 'Draw a road on the tiles (hold Shift to draw free)'], ['Click a building', 'Its status card'], ['Esc', 'The menu']],
   orbit: [['Drag', 'Turn the view'], ['Mouse wheel', 'Zoom'], ['Click a part, then a green ring', 'Build it there'], ['Click a part', 'What it is and does'], ['Esc', 'The menu']],
@@ -256,7 +257,7 @@ function pageCollection() {
   const tabs = KINDS.map(([k, n]) => { const m = metOf(k), got = cat[k].filter((e) => m[e.id]).length; return `<button class="${colKind === k ? 'on' : ''}" data-act="c-kind" data-k="${k}">${n} <small>${got}/${cat[k].length}</small></button>`; }).join('');
   const chip = (e) => met[e.id] ? `<button class="chip${e.id === colSel ? ' on' : ''}" data-act="c-sel" data-id="${e.id}">${e.tag ? `<i>${e.tag}</i>` : ''}<b>${esc(e.name)}</b><small>${met[e.id].n || ''}</small></button>` : `<span class="chip lock">${e.tag ? `<i>${e.tag}</i>` : ''}<b>???</b></span>`;
   let grid;
-  if (colKind === 'foe') grid = ['bugs', 'bots', 'lizards'].map((f) => `<div class="cside"><i style="color:${GC.color[{ bugs: 'molt', bots: 'foundry', lizards: 'talon' }[f]]}">${FACTION_ABOUT[f].name.toUpperCase()}${all.some((e) => e.side === f && met[e.id]) ? `<span>${FACTION_ABOUT[f].about}</span>` : ''}</i><div class="chips six">${all.filter((e) => e.side === f).map(chip).join('')}</div></div>`).join('');
+  if (colKind === 'foe') grid = ['bugs', 'bots', 'lizards'].map((f) => `<div class="cside"><i style="color:${COLOR[{ bugs: 'molt', bots: 'foundry', lizards: 'talon' }[f]]}">${FACTION_ABOUT[f].name.toUpperCase()}${all.some((e) => e.side === f && met[e.id]) ? `<span>${FACTION_ABOUT[f].about}</span>` : ''}</i><div class="chips six">${all.filter((e) => e.side === f).map(chip).join('')}</div></div>`).join('');
   else grid = `<div class="chips${all.length > 24 ? ' many' : ''}">${all.map(chip).join('')}</div>`;
   const e = all.find((x) => x.id === colSel), m = e && met[e.id], about = KINDS.find((x) => x[0] === colKind)[2];
   const card = e ? `<div class="cart" id="c-art"></div><em>${esc(e.what)}</em><b>${esc(e.name)}</b><p>${esc(e.about)}</p><dl><dt>FIRST MET</dt><dd>${new Date(m.at).toLocaleDateString()}</dd><dt>COUNT</dt><dd>${m.n}</dd></dl>`
@@ -287,7 +288,7 @@ function pageCareer() {
 // of its own. The same pages are on the menu inside a game (CONTROLS there is a tab of the menu, for the game being played).
 // Every setting here does something: one that only one game has says which.
 const OSECT = [['play', 'GAMEPLAY'], ['display', 'DISPLAY'], ['audio', 'AUDIO'], ['controls', 'CONTROLS']];
-const CTL = [['war', 'WAR ROOM'], ['fury', 'GROUND'], ['base', 'BASE'], ['orbit', 'STATION']];
+const CTL = [['war', 'CAMPAIGN'], ['fury', 'GROUND'], ['base', 'BASE'], ['orbit', 'STATION']];
 let ctlTab = 'war', mOpt = 'play';     // the game whose keys CONTROLS shows; the page of OPTIONS on the menu inside a game
 const curOf = (key) => (key === 'msg' ? msgKey() : settings[key]);
 const seg = (key, opts) => `<div class="seg">${opts.map(([v, n]) => `<button class="plate btn${String(curOf(key)) === String(v) ? ' on' : ''}" data-act="o-set" data-k="${key}" data-v="${v}">${n}</button>`).join('')}</div>`;
@@ -383,8 +384,7 @@ function liveryChanged() {
   const mc = $('m-crest'); if (mc) { const id = identity(); if (id) paintCrest(mc, id.logo); }
 }
 function toTitle() {
-  state = 'title'; mode = null; solo = null; soloCamp = null; tutorial = false; playGame = null; War.show(false); show('s-title');
-  camp = null;     // (GC 0.98.2) it was kept in memory for good, and written back over whatever was in that save
+  state = 'title'; mode = null; solo = null; soloCamp = null; tutorial = false; playGame = null; show('s-title');
   barCrest();
   $('t-ver').textContent = `PROTOTYPE ${VERSION} · AN ORIGINAL SETTING · NOT AFFILIATED WITH ANY STUDIO`;
   drawTitle();
@@ -404,7 +404,7 @@ $('t-page').onclick = (e) => {
   if (d.act === 'back') { playGame = null; return drawTitle(); }
   if (d.act === 'war-continue') { if (read(CAMP, null)) enterWarmap({ mode: 'continue' }); else campaignNew(); }
   else if (d.act === 'war-new') campaignNew();
-  else if (d.act === 'news') { War.modal(`<h2>Update ${VERSION}</h2><p>${esc(NEWS.title)}.</p><ul class="nws">${NEWS.lines.map((x) => `<li>${esc(x)}</li>`).join('')}</ul><button class="plate btn go" data-x="close">CLOSE</button>`); $('modal').querySelector('[data-x=close]').onclick = () => { $('modal').hidden = true; audio.click(); }; }
+  else if (d.act === 'news') { modal(`<h2>Update ${VERSION}</h2><p>${esc(NEWS.title)}.</p><ul class="nws">${NEWS.lines.map((x) => `<li>${esc(x)}</li>`).join('')}</ul><button class="plate btn go" data-x="close">CLOSE</button>`); $('modal').querySelector('[data-x=close]').onclick = () => { $('modal').hidden = true; audio.click(); }; }
   else if (d.act === 'jump') { const l = read(LAST, null); if (l && GAMES[l.g] && slotInfo(l.g, l.n)) playSlot(l.g, l.n); else { setTab('play'); if (l && GAMES[l.g]) { playGame = l.g; drawTitle(); } } }     // (GC 0.98.2)
   else if (d.act === 'credits') credits();
   else if (d.act === 'tut') { if (g === 'war') how(); else if (g === 'fury') enterFury(true); else soloGo(g, false, true); }
@@ -429,7 +429,7 @@ async function enterSpace(setup) {
   enterTheatre('space', { system: { id: 9003, name: setup.title || 'FLEET BATTLE' }, skirmish: setup }, true);
 }
 // (war map) the new campaign's preview: carry on or start a war (js/warmap/setup.js), then the map, as a post alone
-function warmapSetup() { import('./warmap/setup.js').then((m) => m.openSetup({ audio, modal: $('modal') }, enterWarmap, (identity() || draft).capital || GC.names.capital)).catch((err) => { console.error(err); app.toast('The war map could not be opened. ' + (err && err.message ? err.message : ''), 5000); }); }
+function warmapSetup() { import('./warmap/setup.js').then((m) => m.openSetup({ audio, modal: $('modal') }, enterWarmap, (identity() || draft).capital || NAMES.capital)).catch((err) => { console.error(err); app.toast('The war map could not be opened. ' + (err && err.message ? err.message : ''), 5000); }); }
 async function enterWarmap(setup) {
   const me = identity() || draft; solo = 'warmap'; tutorial = false;
   if (setup && setup.mode !== 'back') write(LAST, { g: 'war', n: slots().cur.war });     // (step 6) the campaign: JUMP IN comes back to it
@@ -449,7 +449,7 @@ async function enterSolo(kind, me) {
   // founding a new war renamed it (Fort Longwatch became Fort Kestrel Station)
   const meta = (read(SOLO_META, {}) || {})[kind], had = read(SOLO[kind], null) && meta;
   const kept = had ? meta.home || String(meta.name || '').replace(/^Fort\s+/i, '').replace(/\s+Station$/i, '').trim() : '';
-  const home = kept || me.capital || GC.names.capital || 'Aurelia';
+  const home = kept || me.capital || NAMES.capital || 'Aurelia';
   soloHome = home;
   enterTheatre(kind, { system: { id: kind === 'base' ? 9001 : 9002, name: home, kind: 'capital', worlds: [{ name: home, type: 'capital' }], key: 0 } }, true);
 }
@@ -467,7 +467,7 @@ function enterFury(training = false) {
 function leaveFury() { if (fury) { fury.remove(); fury = null; } window.gcFury = null; toTitle(); }
 
 function how(then) {
-  War.modal(`<h2>One war, five fronts</h2><p>You run the Federation's war under contract. The Foundry is coming for your worlds. Take its capital before it takes yours; the invoices can wait.</p>
+  modal(`<h2>One war, five fronts</h2><p>You run the Federation's war under contract. The Foundry is coming for your worlds. Take its capital before it takes yours; the invoices can wait.</p>
     <div class="how">
       <div><b>THE WAR MAP</b>The campaign: worlds on lanes, in real time. Build, send fleets, take worlds. Every battle stops the map.</div>
       <div><b>THE FLEET BATTLE</b>Every fight in orbit, fought in 3D or resolved on the odds.</div>
@@ -480,8 +480,10 @@ function how(then) {
     <button class="plate btn go" data-x="close">${then ? 'TO THE WAR ROOM' : 'CLOSE'}</button>`);
   $('modal').querySelector('[data-x=close]').onclick = () => { $('modal').hidden = true; audio.click(); if (then) then(); };
 }
+// a box over everything (it was the old war room's; step 6)
+function modal(html) { $('modal').innerHTML = `<div class="plate amber box">${words(html)}</div>`; $('modal').hidden = false; }
 function credits() {
-  War.modal(`<h2>Credits</h2><p>Design and direction: Ramzies. Built with Claude (Anthropic) as a coding assistant.</p>
+  modal(`<h2>Credits</h2><p>Design and direction: Ramzies. Built with Claude (Anthropic) as a coding assistant.</p>
     <p>Galactic Command is one war in four parts: the war room, where you give the fronts their orders; the ground fight, from a fire-support ship's gun; the orbital station; and FOB Commander, the bases. Art is drawn in code and sound is synthesised in the browser.</p>
     <p>The setting: a war fought by private fleets for the cameras. Its Vanguards are influencers in armour, insured like film stars and signed like athletes; the bases grade themselves on morale and publicity; every victory is a broadcast.</p>
     <p>3D is drawn with three.js (MIT licence, js/vendor/THREE-LICENSE).</p>
@@ -491,7 +493,7 @@ function credits() {
   $('modal').querySelector('[data-x=close]').onclick = () => { $('modal').hidden = true; audio.click(); };
 }
 function confirmBox(title, text, yes, go) {
-  War.modal(`<h2>${esc(title)}</h2><p>${esc(text)}</p><button class="plate btn go" data-x="yes">${esc(yes)}</button><button class="plate btn" style="width:100%;margin-top:8px" data-x="no">CANCEL</button>`);
+  modal(`<h2>${esc(title)}</h2><p>${esc(text)}</p><button class="plate btn go" data-x="yes">${esc(yes)}</button><button class="plate btn" style="width:100%;margin-top:8px" data-x="no">CANCEL</button>`);
   $('modal').querySelector('[data-x=yes]').onclick = () => { $('modal').hidden = true; audio.click(); go(); };
   $('modal').querySelector('[data-x=no]').onclick = () => { $('modal').hidden = true; audio.click(); };
 }
@@ -504,7 +506,7 @@ let draft = baseDraft();
 let fl = null;            // the livery the command is being founded in, kept only when it is
 let foundFor = 'war';     // what the founding is for: the war, or a single post ('base', 'orbit')
 function toFound(what = 'war') {
-  foundFor = what; state = 'found'; show('s-found'); $('f-open').classList.toggle('hidden', what !== 'war');
+  foundFor = what; state = 'found'; show('s-found'); $('f-open').classList.add('hidden');     // (step 6: the old campaign's opening choices; the war map's setup has its own)
   draft = baseDraft(); fl = JSON.parse(JSON.stringify(livery()));
   $('f-capital').value = draft.capital || ''; openDraw(); foundFill();
 }
@@ -535,19 +537,12 @@ $('f-roll').onclick = () => { const i = PRESETS.findIndex((p) => p.preset === fl
 $('f-back').onclick = () => { audio.click(); toTitle(); };
 $('f-go').onclick = () => {
   audio.ready();
-  fl.name = (fl.name || '').trim() || 'The Command'; fl.motto = (fl.motto || '').trim(); draft.capital = (draft.capital || '').replace(/[<>&]/g, '').trim() || GC.names.capital;
+  fl.name = (fl.name || '').trim() || 'The Command'; fl.motto = (fl.motto || '').trim(); draft.capital = (draft.capital || '').replace(/[<>&]/g, '').trim() || NAMES.capital;
   setLivery(JSON.parse(JSON.stringify(fl)));
   const me = asFaction(livery(), draft);
   write(PROFILE, JSON.parse(JSON.stringify(me)));
   if (foundFor !== 'war') return enterSolo(foundFor, JSON.parse(JSON.stringify(me)));
   if (foundFor === 'war') { toTitle(); return warmapSetup(); }     // (step 6) the campaign is the war map: its setup next
-  app.endCampaignQuiet();
-  camp = { v: 2, faction: JSON.parse(JSON.stringify(me)), war: null, kit: newKit(), wallet: newWallet(), sites: {}, stats: { ground: 0, groundWon: 0 }, at: Date.now() };
-  write(LAST, { g: 'war', n: slots().cur.war });
-  camp.wallet.bal += upgrade('chest');     // (0.69) the STORE's war chest
-  // (0.39) no asking whether to play a tutorial: the coach's hints are on or off (Settings), and a first war with them on is
-  // the opening they were written for
-  how(() => { const hints = settings.hints && !settings.hintsDone && !qs.has('seed'); toWar({ seed: qs.has('seed') ? Number(qs.get('seed')) : hints ? SEED : Date.now() % 100000, tutorial: hints }); });
 };
 app.endCampaignQuiet = () => { drop(CAMP); try { for (const k of Object.keys(localStorage)) if (k.startsWith(CAMP_SITES)) drop(k); } catch { /* no storage */ } };
 // (step 6) the old turn-based campaign is retired (Ramzies: its saves deleted): its save in hand, its posts, and any parked
@@ -563,26 +558,11 @@ app.endCampaignQuiet = () => { drop(CAMP); try { for (const k of Object.keys(loc
   } catch { /* no storage */ }
 })();
 
-// ---------------------------------------------------------------- the war room
-function toWar(o = {}) {
-  state = 'war'; mode = null; show('s-war');
-  War.open(app, o);
-  // a system that fell while we were away took its station and base with it
-  for (const pid of War.lostSites()) { app.siteDrop('orbit', pid); app.siteDrop('base', pid); if (camp.sites[pid]) delete camp.sites[pid]; }
-  app.keep();
-}
-
 // ---------------------------------------------------------------- between places
 const LOAD = { ground: () => import('./modes/ground.js'), orbit: () => import('./modes/orbit.js'), base: () => import('./modes/base.js'), space: () => import('./modes/space.js'), warmap: () => import('./modes/warmap.js') };
-const PASS = {
-  ground: (a) => ['DROP', a.battle.kind === 'atk' ? `ASSAULT ON ${a.system.name}` : `DEFENCE OF ${a.system.name}`, 'Gunnery crew to stations. The landing goes in under your guns.'],
-  orbit: (a) => ['ORBIT', `STATION OVER ${a.system.name}`, 'Shuttle on approach. The station is yours to lay out; its people will do the rest.'],
-  base: (a) => ['SURFACE', `BASE ON ${a.system.worlds[a.system.key].name}`, 'Lander on final. Roads first, then let the base grow along them.'],
-};
 async function enterTheatre(kind, args, alone = false) {
-  if (state !== 'war' && !alone) return;
-  app.keep(); audio.strikeCall();
-  const [over, title, sub] = alone && kind === 'warmap' ? ['WAR ROOM', 'THE WAR MAP', 'The table is lit. The Foundry is already moving.'] : alone && kind === 'ground' ? ['DROP', args.system.name, 'Gunnery crew to stations. The landing goes in under your guns.'] : alone ? [kind === 'base' ? 'SURFACE' : 'ORBIT', SOLO_NAME[kind] + (tutorial ? ': TUTORIAL' : ''), tutorial ? 'A practice post. Nothing here is saved.' : kind === 'base' ? 'One base, yours to grow. Roads first, then let it grow along them.' : kind === 'space' ? 'Jump complete. Enemy fleet on the scopes. All ships to battle stations.' : 'One station, yours to lay out. Its people will do the rest.'] : PASS[kind](args);
+  audio.strikeCall();
+  const [over, title, sub] = alone && kind === 'warmap' ? ['WAR ROOM', 'THE WAR MAP', 'The table is lit. The Foundry is already moving.'] : alone && kind === 'ground' ? ['DROP', args.system.name, 'Gunnery crew to stations. The landing goes in under your guns.'] : alone ? [kind === 'base' ? 'SURFACE' : 'ORBIT', SOLO_NAME[kind] + (tutorial ? ': TUTORIAL' : ''), tutorial ? 'A practice post. Nothing here is saved.' : kind === 'base' ? 'One base, yours to grow. Roads first, then let it grow along them.' : kind === 'space' ? 'Jump complete. Enemy fleet on the scopes. All ships to battle stations.' : 'One station, yours to lay out. Its people will do the rest.'] : ['', SOLO_NAME[kind] || '', ''];
   $('tr-over').textContent = over; $('tr-title').textContent = title; $('tr-sub').textContent = sub; $('tr-bar').style.width = '8%';
   app.crest($('tr-crest')); $('trans').hidden = false;
   const t0 = performance.now();
@@ -591,19 +571,19 @@ async function enterTheatre(kind, args, alone = false) {
     if (!modes[kind]) { modes[kind] = (await LOAD[kind]()).default; modes[kind].init(app, frameUi); }
     $('tr-bar').style.width = '80%';
     await new Promise((r) => setTimeout(r, 30));
-    War.show(false); state = kind; mode = modes[kind];
+    state = kind; mode = modes[kind];
     for (const c of document.querySelectorAll('.tv')) c.classList.toggle('on', c.id === 'v-' + kind);
     frameUi.reset(kind, args); show('s-theatre');
     await mode.enter(args);
     $('tr-bar').style.width = '100%';
     await new Promise((r) => setTimeout(r, Math.max(250, 900 - (performance.now() - t0))));
   } catch (err) {
-    console.error(err); mode = null; if (alone) toTitle(); else { state = 'war'; show('s-war'); War.show(true); }
+    console.error(err); mode = null; toTitle();
     app.toast('That post could not be reached. ' + (err && err.message ? err.message : ''), 5000);
   }
   $('trans').hidden = true;
 }
-// Back to the war room. `out` is what the theatre reports: { win, left } from the ground; { level } from a station or a base.
+// Leaving a game: back to the main menu, or (through the war map's door) back to the war map with what the game reports.
 function leaveTheatre(out = {}) {
   const kind = state, args = frameUi.args; if (!mode) return;
   if (door) { const d = door; door = null; try { mode.leave(); } catch (err) { console.error(err); } mode = null; frameUi.war(null);
@@ -611,25 +591,12 @@ function leaveTheatre(out = {}) {
   if (solo) soloNote(out);
   try { mode.leave(); } catch (err) { console.error(err); }
   mode = null; clearInterval(frameUi._wt); frameUi.war(null);
-  if (solo) return toTitle();     // (0.39) a post on its own answers to no war: back to the main menu
-  if (kind === 'ground') { if (!out.abandon) { camp.stats.ground++; if (out.win) camp.stats.groundWon++; War.groundResult(!!out.win, out.left ?? 0.5, out.res || null); } }     // (GC 0.98.1) a landing called off is not a fight
-  else if (out.level != null) {
-    const key = kind === 'orbit' ? 'station' : 'base', g = War.war(), p = args.system, rec = (camp.sites[p.id] ||= {}), cur = p[key] || 1;
-    let level = Math.min(out.level, cur);
-    if (out.level > cur) { if (rec[key + 'Up'] !== g.round) { level = cur + 1; rec[key + 'Up'] = g.round; app.toast(`${p.name}: ${key} raised to ${level} on the map.`); } else app.toast(`${p.name}: the map takes one new ${key === 'station' ? 'tier' : 'charter'} a round. The rest is waiting for next round.`, 4000); }
-    else if (out.level < cur) level = out.level;
-    // (GC 0.98.1) a post that has not run long enough to say (profit null) keeps what the map had: a starting post opened and
-    // left at once no longer stops paying the war
-    const profit = out.profit == null ? !!p[key === 'station' ? 'sp' : 'bp'] : !!out.profit;
-    War.setSite(p.id, key, Math.max(1, level), profit, out.air || 0); rec[kind] = out;
-  }
-  state = 'war'; show('s-war'); War.show(true); app.keep();
-  if (kind === 'ground' && out.abandon) app.toast('The landing is called off. The fleets still face each other.');
+  toTitle();     // a post, a battle or the campaign: back to the main menu
 }
 
 // (0.39) a line about the post played on its own, for its card on the main menu
 function soloNote(out) {
-  if (!solo || !mode || tutorial || solo === 'space' || solo === 'warmap') return; /* (GC 0.99) a battle keeps no post */ let r = out; try { if (r == null || r.level == null) r = mode.report ? mode.report() : {}; } catch { r = {}; }
+  if (!solo || !mode || tutorial || solo === 'space' || solo === 'warmap' || solo === 'ground') return; /* (GC 0.99) a battle keeps no post */ let r = out; try { if (r == null || r.level == null) r = mode.report ? mode.report() : {}; } catch { r = {}; }
   const m = read(SOLO_META, {}) || {}; m[solo] = { name: $('th-where').textContent || '', home: soloHome || '', charter: r.charter || '', tier: r.tier || '', troops: r.troops || 0, profit: !!r.profit, at: Date.now() }; write(SOLO_META, m);
 }
 // ---------------------------------------------------------------- the frame every theatre shares
@@ -639,7 +606,6 @@ export const frameUi = {
   reset(kind, args) {
     this.args = args; this.paused = false; this.speed = 1;
     $('th-kind').textContent = solo ? SOLO_NAME[kind] : { ground: 'FIRE SUPPORT', orbit: 'STATION COMMAND', base: 'BASE COMMAND' }[kind]; this.war(null); clearInterval(this._wt);
-    if (kind !== 'ground' && !solo) this._wt = setInterval(() => { /* (GC 0.98.1) a post alone gives no war */ try { const g = War.war(); if (!mode || !mode.report || !g || (state !== 'orbit' && state !== 'base')) return; const r = mode.report(), key = state === 'orbit' ? 'station' : 'base'; this.war(g.postGives(args.system.id, key, Math.max(1, Math.min(r.level || 1, (args.system[key] || 0) + 1)), !!r.profit, r.air || 0)); } catch (err) { /* the post is still opening */ } }, 700);
     $('th-where').textContent = args.system.name; $('th-stats').innerHTML = ''; this._sig = ''; $('th-bar').innerHTML = ''; $('th-tabs').innerHTML = '';     // (0.78: the numbers are drawn afresh, or a post reopened just as it was left showed none)
     $('th-feed').innerHTML = ''; $('th-desk').innerHTML = ''; $('th-msg').classList.remove('show'); $('th-side').classList.add('hidden'); $('th-sel').classList.add('hidden'); $('th-tip').classList.add('hidden');
     $('th-pause').textContent = 'II'; $('th-speed').textContent = '1×'; $('th-leave').textContent = kind === 'ground' ? 'ABORT' : solo && !door ? 'MAIN MENU' : 'TO THE MAP';     // (war map: a post opened from it goes back to it)
@@ -668,56 +634,6 @@ $('th-pause').onclick = () => { frameUi.paused = !frameUi.paused; $('th-pause').
 $('th-speed').onclick = () => { const s = frameUi.speeds; frameUi.speed = s[(s.indexOf(frameUi.speed) + 1) % s.length]; $('th-speed').textContent = frameUi.speed + '×'; audio.click(); };
 $('th-leave').onclick = () => { audio.click(); if (mode && mode.askLeave) mode.askLeave(); else if (mode) leaveTheatre(mode.report ? mode.report() : {}); };
 
-// ---------------------------------------------------------------- the armoury: one shop for the whole war
-// Everything is bought from the war chest. Four shelves: the ground (the ship's weapons, Orbital Fury's own list), the
-// stations, the bases and the fleet. What a shelf will sell is set by the armoury rank: one for every station tier and
-// base charter that is linked to the capital and running in profit. What you own, you keep.
-const SECTIONS = { orbitals: 'ORBITALS', strikers: 'STRIKERS', defense: 'DEFENCES', utilities: 'UTILITIES', hangar: 'HANGAR', gun: 'SHIP GUN', uav: 'UAV', infantry: 'TROOPS', build: 'BUILDING', support: 'SUPPORT', classified: 'CLASSIFIED' };
-const SHELVES = { ground: 'GROUND', station: 'STATIONS', base: 'BASES', fleet: 'FLEET' };
-app.armouryTier = () => { const g = War.war(); return g ? Math.min(TIER_MAX, g.rank()) : 0; };
-// (GC 0.98.1) the armoury's founding grants are the campaign's: a post played alone, or the tutorial, gets none (the war room
-// keeps the last campaign's game after you leave it, so this asked it even then)
-app.grant = (id) => { if (solo || tutorial) return 0; const g = War.war(), it = g && g.shelfItem(id); return it ? g.lv(id) * it.per : 0; };
-let armTab = 'ground';
-app.armoury = (then, done = 'DONE') => {
-  const kit = camp.kit, wal = camp.wallet, g = War.war();
-  const draw = (note = '') => {
-    const tier = app.armouryTier(), pay = g.postsPay();
-    const mats = GC.fronts.map((fr) => `<span style="color:${GC.color[fr.f]}">${g.loot[fr.f]} ${fr.lootShort}${pay.mat[fr.f] ? ` <i class="dim">+${pay.mat[fr.f]}</i>` : ''}</span>`).join(' · ');
-    let h = `<h2>Armoury</h2><p><b class="am">${Math.floor(wal.bal)} CR</b>${pay.cr ? ` <span class="dim">+${pay.cr} a round</span>` : ''} · ${mats}</p>
-      <p class="sm2">RANK ${tier} OF ${TIER_MAX} <span class="dim">· one for every station tier and base charter in profit</span></p>
-      <div class="row" style="margin-bottom:10px">${Object.keys(SHELVES).map((k) => `<button class="plate btn sm grow${armTab === k ? ' on' : ''}" data-tab="${k}">${SHELVES[k]}</button>`).join('')}</div>${note ? `<p class="am">${esc(note)}</p>` : ''}`;
-    if (armTab === 'ground') {
-      const items = shopItems(kit), secs = [...new Set(items.map((i) => i.section))];
-      const slots = Array.from({ length: kit.slots }, (_, i) => { const id = kit.loadout[i], it = id && items.find((x) => x.orb === id); return `<button class="plate btn sm${id ? ' on' : ''}" data-un="${i}" ${id ? '' : 'disabled'}>${id ? esc((it && it.name) || id) + ' ×' : 'EMPTY'}</button>`; }).join('');
-      h += `<h3>${words('Loadout · tap to take one out')}</h3><div class="row" style="margin-bottom:10px">${slots}</div>`;
-      for (const sec of secs) {
-        h += `<h3>${SECTIONS[sec] || sec.toUpperCase()}</h3>`;
-        for (const it of items.filter((i) => i.section === sec)) {
-          const open = shownAt(it, tier), maxed = it.cost == null, can = open && !maxed && wal.bal >= it.cost, inLoad = it.orb && kit.loadout.includes(it.orb);
-          h += `<div class="mis"><div><b class="${open ? '' : 'dim'}">${esc(it.name || it.id)}</b> <span class="sm2 dim">${it.max > 1 ? `level ${it.level}/${it.max}` : it.level ? 'owned' : ''}${it.blurb ? ' · ' + esc(it.blurb) : ''}</span></div>
-            <span class="row" style="flex-wrap:nowrap">${it.orb && it.owned && !inLoad ? `<button class="plate btn sm" data-eq="${it.orb}">EQUIP</button>` : ''}<button class="plate amber btn sm" data-buy="${it.id}" ${can ? '' : 'disabled'}>${!open ? 'LOCKED' : maxed ? 'MAX' : it.cost + ' CR'}</button></span></div>`;
-        }
-      }
-    } else {
-      for (const it of GC.shelf[armTab]) {
-        const lv = g.lv(it.id), n = g.nextLevel(it.id), fr = GC.fronts[GC.factions.indexOf(it.mat)], open = n && tier >= n.rank;
-        h += `<div class="mis"><div><b class="${!n || open ? '' : 'dim'}">${it.name}</b> <span class="sm2 dim">level ${lv}/${it.lv.length} · ${esc(it.text)}</span></div>
-          <button class="plate amber btn sm" data-up="${it.id}" ${n && g.canBuy(it.id, wal.bal) ? '' : 'disabled'}>${!n ? 'MAX' : !open ? 'RANK ' + n.rank : `${n.cr} CR · ${n.n} ${fr.lootShort}`}</button></div>`;
-      }
-    }
-    War.modal(h + '<button class="plate btn go" data-x="close" style="margin-top:10px;position:sticky;bottom:0">' + done + '</button>');
-    const box = $('modal');
-    box.querySelector('[data-x=close]').onclick = () => { box.hidden = true; audio.click(); app.keep(); War.redraw(); if (then) then(); };
-    for (const b of box.querySelectorAll('[data-tab]')) b.onclick = () => { armTab = b.dataset.tab; audio.click(); draw(); };
-    for (const b of box.querySelectorAll('[data-buy]')) b.onclick = () => { const r = buy(kit, wal, b.dataset.buy, false, tier); if (r.ok) { audio.coin(); draw(); } else { audio.deny(); draw('That cannot be bought yet.'); } };
-    for (const b of box.querySelectorAll('[data-up]')) b.onclick = () => { if (g.buy(b.dataset.up, wal)) { audio.coin(); draw(); } else { audio.deny(); draw('That cannot be bought yet.'); } };
-    for (const b of box.querySelectorAll('[data-eq]')) b.onclick = () => { if (equip(kit, b.dataset.eq)) { audio.click(); draw(); } else { audio.deny(); draw('Every slot is full. Take one out first.'); } };
-    for (const b of box.querySelectorAll('[data-un]')) b.onclick = () => { unequip(kit, +b.dataset.un); audio.click(); draw(); };
-  };
-  draw();
-};
-
 // ---------------------------------------------------------------- the menu (the same one everywhere)
 // (0.61) The menu inside a game is the main menu's own style: the bar with its tabs (GAME, OPTIONS, CONTROLS) and a panel.
 // (GC 0.75) Your crest is at the right of its bar too, as on the main menu: it opens your livery, here on the menu.
@@ -726,8 +642,8 @@ function closeMenu() { const m = $('menu'); if (m.hidden) return; m.hidden = tru
 function openMenu(page = 'game') {
   const m = $('menu');
   if (m.hidden) { menuWas = frameUi.paused; if (mode) frameUi.paused = true; }
-  const g = War.war(), key = solo || (state === 'ground' ? 'fury' : KEYS[state] ? state : 'war'), me = app.faction;
-  const where = solo ? SOLO_NAME[solo][0] + SOLO_NAME[solo].slice(1).toLowerCase() : state === 'war' ? `The war room · round ${g ? g.round : 1}` : state === 'ground' ? 'Fire support' : state === 'orbit' ? 'Station command' : 'Base command';
+  const key = solo === 'warmap' ? 'war' : solo || (state === 'ground' ? 'fury' : KEYS[state] ? state : 'war'), me = app.faction;
+  const where = solo ? SOLO_NAME[solo][0] + SOLO_NAME[solo].slice(1).toLowerCase() : state === 'ground' ? 'Fire support' : state === 'orbit' ? 'Station command' : 'Base command';
   const body = page === 'livery' ? pageLivery() : page === 'options' ? panel('Options', optBody(true), 'opan') : page === 'controls' ? panel('Controls', optKeys(key))
     : panel(esc(me.name), `<p class="soon">${esc(me.motto || '')}</p><p class="soon">${esc(where)} · saved on this device</p>
       <div class="gbtns"><button class="plate btn go" id="m-resume" data-act="resume">RESUME</button><button class="plate btn" id="m-how" data-act="how">HOW THE WAR FITS TOGETHER</button><button class="plate btn" id="m-title" data-act="title">SAVE AND GO TO THE MAIN MENU</button></div>`);
@@ -771,11 +687,9 @@ function loop(ms) {
   const now = ms / 1000, dt = Math.min(0.1, Math.max(0, (ms - last) / 1000)); last = ms;
   try {
     // (0.72: the title's backdrop is the live war room, js/core/warroom.js, on its own clock while the menu shows)
-    if (state === 'war') War.frame(ms);
-    else if (mode) mode.frame(frameUi.paused ? 0 : dt * frameUi.speed, now, dt);
+    if (mode) mode.frame(frameUi.paused ? 0 : dt * frameUi.speed, now, dt);
   } catch (err) { const n = Date.now(); if (n - (loop.at || 0) > 1000) console.error(err); if (n - (loop.said || 0) > 30000) { loop.said = n; app.toast('Something went wrong on this screen: ' + err.message, 6000); } loop.at = n; }     // (GC 0.98.2)
 }
-void GC;
 toTitle();
 requestAnimationFrame(loop);
 

@@ -3,7 +3,7 @@
 // are, frames a second and how long a frame takes, what the graphics card drew (calls, triangles, textures), the card itself,
 // and the screen: its size, the window's, the page's and the pixel ratio, and whether it is full screen (to see why a
 // screen's interface does not fit). COPY REPORT puts it all on the clipboard. Off until asked for; it costs nothing then.
-import { VERSION } from '../galaxy/config.js';
+import { VERSION } from './game.js';
 
 let box = null, on = false, last = null, gpu = '', frames = 0, t0 = performance.now(), fps = 0, ms = 0, worst = 0, prev = performance.now();
 // the renderer on show: the biggest visible canvas among the renderers the game's objects hold (three.js's renderer keeps its

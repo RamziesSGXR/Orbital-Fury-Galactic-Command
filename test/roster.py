@@ -63,14 +63,7 @@ with sync_playwright() as pw:
     # the fight: a new campaign, the first battle taken to the ground
     pg.evaluate("(() => { let v = null; Object.defineProperty(window, 'gcGround', { configurable: true, get: () => v, set: (x) => { if (x) { x.biome = 'grass'; x.faction = 'bugs'; x.sight = 'day'; x.orbit = 0; } v = x; } }); })()")
     pg.click('#t-tabs [data-tab=home]'); pg.wait_for_timeout(200)
-    pg.click('#b-new'); pg.wait_for_timeout(200); pg.click('#f-go'); pg.wait_for_timeout(200); pg.click('#modal [data-x=close]'); pg.wait_for_timeout(900)
-    for i in range(90):
-        if pg.evaluate('!!sgs.g.battle'): break
-        pg.wait_for_function('!sgs.ui.show && !sgs.ui.anims.length', timeout=30000)
-        if pg.is_visible('#commit'): pg.click('#commit')
-        pg.wait_for_timeout(250)
-    pg.wait_for_function('!sgs.ui.show && !sgs.ui.anims.length', timeout=30000); pg.wait_for_timeout(300)
-    pg.click('[data-a=ground]'); pg.wait_for_function("gc.state === 'ground' && document.getElementById('trans').hidden", timeout=60000)
+    pg.evaluate("gc.openGame('ground')"); pg.wait_for_function("gc.state === 'ground' && document.getElementById('trans').hidden", timeout=90000)     # (step 6: the old war room was the way in)
     f = [x for x in pg.frames if 'ground.html' in x.url][0]
     f.wait_for_function("window.__game && __game.state === 'shop'", timeout=30000); pg.wait_for_timeout(500)
     f.click('#shop-go'); f.wait_for_function("__game.state === 'brief'", timeout=20000); pg.wait_for_timeout(1200)
@@ -107,16 +100,15 @@ with sync_playwright() as pw:
     pg.goto(BASE + '/?seed=7'); pg.wait_for_timeout(400); pg.evaluate('localStorage.clear()')
     pg.evaluate("localStorage.setItem('ofgc.roster', JSON.stringify({ v: 1, up: { chest: 2, seed: 1, grant: 2 }, spent: 0 }))")
     pg.reload(); pg.wait_for_function("gc.state === 'title'", timeout=20000); pg.wait_for_timeout(300)
-    pg.click('#b-new'); pg.click('#f-go'); pg.click('#modal [data-x=close]'); pg.wait_for_timeout(700)
-    assert pg.evaluate('gc.app.camp.wallet.bal') == 1200 + 300, f"the war chest: {pg.evaluate('gc.app.camp.wallet.bal')}"
-    pid = pg.evaluate('sgs.g.P.find(p => p.owner === "fed" && p.ring === 1).id')
+    # (step 6: the war chest was the old campaign's; the war map spends the war's own credits, hub call 3)
+    pid = 1     # (step 6: a test world of its own)
     # (a new base has spent some of its supplies on the ground it stands on: 4800 of 5100, where it would have 4200 of 4500)
     for which, checks in [('base', [('gc.mode.sim.credits', 600 + 200), ('gc.mode.sim.supplies', 4800)]), ('orbit', [('gc.mode.station.credits', 2500 + 1200)])]:
-        pg.evaluate(f'gc.app.theatre("{which}", {{ system: sgs.g.P[{pid}] }})')
+        pg.evaluate(f'gc.openGame("{which}")')
         pg.wait_for_function(f"gc.state === '{which}' && document.getElementById('trans').hidden", timeout=120000)
         for got, want in checks:
             v = pg.evaluate(got); print(which, got, v); assert abs(v - want) < 100, f'{got}: {v}, not about {want}'     # (a moment of the post has run)
-        pg.click('#th-leave'); pg.wait_for_timeout(700); pg.wait_for_function("gc.state === 'war'", timeout=20000)
+        pg.click('#th-leave'); pg.wait_for_timeout(700); pg.wait_for_function("gc.state === 'title'", timeout=20000)
     br.close()
 assert not errs, errs
 print('no page errors · roster ok')

@@ -1,5 +1,6 @@
 # Browser check of the station and the base: python3 test/sites.py [orbit|base]  (needs `npm start` running)
-import sys
+import sys, os
+BASE = os.environ.get('BASE', 'http://localhost:8080').rstrip('/')
 from playwright.sync_api import sync_playwright
 which = sys.argv[1] if len(sys.argv) > 1 else 'orbit'
 out = '/tmp/shots'; errs = []
@@ -9,11 +10,10 @@ with sync_playwright() as pw:
         pg = br.new_page(viewport={'width': w, 'height': h})
         pg.on('pageerror', lambda e: errs.append(name + ' pageerror: ' + str(e)))
         pg.on('console', lambda m: errs.append(name + ' console: ' + m.text) if m.type == 'error' and 'fonts.g' not in m.text and 'ERR_' not in m.text else None)
-        pg.goto('http://localhost:8080/?seed=7'); pg.wait_for_timeout(400)
+        pg.goto(BASE + '/?seed=7'); pg.wait_for_timeout(400)
         pg.evaluate('localStorage.clear()'); pg.reload(); pg.wait_for_timeout(400)
-        pg.click('#b-new'); pg.click('#f-go'); pg.click('#modal [data-x=close]'); pg.wait_for_timeout(700)
-        pid = pg.evaluate('sgs.g.P.find(p => p.owner === "fed" && p.ring === 1).id')
-        pg.evaluate(f'gc.app.theatre("{which}", {{ system: sgs.g.P[{pid}] }})')
+        pid = 1     # (step 6: a test world of its own)
+        pg.evaluate(f'gc.openGame("{which}")')
         pg.wait_for_function(f"gc.state === '{which}' && document.getElementById('trans').hidden", timeout=120000)
         pg.wait_for_timeout(2500)
         pg.screenshot(path=f'{out}/{name}-{which}-1.png')
@@ -27,10 +27,10 @@ with sync_playwright() as pw:
         pg.wait_for_timeout(2500); pg.screenshot(path=f'{out}/{name}-{which}-3.png')
         print(name, which, 'report', pg.evaluate('gc.mode.report()'))
         pg.click('#th-leave'); pg.wait_for_timeout(700)
-        assert pg.evaluate('gc.state') == 'war', 'did not come back to the war room'
-        print(name, 'site on the map', pg.evaluate(f'[sgs.g.P[{pid}].station, sgs.g.P[{pid}].base]'), 'saved', pg.evaluate(f'!!localStorage.getItem("ofgc.site.{which}.{pid}")'), pg.evaluate(f'(localStorage.getItem("ofgc.site.{which}.{pid}")||"").length'))
+        assert pg.evaluate('gc.state') == 'title', 'did not come back to the menu'
+        print(name, 'saved', pg.evaluate(f'!!localStorage.getItem("ofgc.solo.{which}")'))     # (step 6: opened on its own, its save is the post alone's)
         # and back in: the same place is there
-        pg.evaluate(f'gc.app.theatre("{which}", {{ system: sgs.g.P[{pid}] }})')
+        pg.evaluate(f'gc.openGame("{which}")')
         pg.wait_for_function(f"gc.state === '{which}' && document.getElementById('trans').hidden", timeout=120000); pg.wait_for_timeout(1500)
         pg.screenshot(path=f'{out}/{name}-{which}-4-again.png')
         pg.close()
