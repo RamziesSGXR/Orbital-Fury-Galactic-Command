@@ -151,7 +151,21 @@ stand-ins) is not a model: it shows only until the model's file has loaded, or w
 | `sp_foundry_drone` | space.py | space battle |
 | `sp_foundry_frigate` | space.py | space battle, war map (small, the fleet's biggest ship) |
 | `sp_foundry_turret` | space.py | space battle |
+| `sp_molt_carrier` | space.py (space_enemies.py) | space battle: models first, not in the fight yet (0.99.7; renders to Ramzies first) |
+| `sp_molt_corvette` | space.py (space_enemies.py) | space battle: models first, not in the fight yet (0.99.7; renders to Ramzies first) |
+| `sp_molt_cruiser` | space.py (space_enemies.py) | space battle: models first, not in the fight yet (0.99.7; renders to Ramzies first) |
+| `sp_molt_destroyer` | space.py (space_enemies.py) | space battle: models first, not in the fight yet (0.99.7; renders to Ramzies first) |
+| `sp_molt_frigate` | space.py (space_enemies.py) | space battle: models first, not in the fight yet (0.99.7; renders to Ramzies first) |
+| `sp_molt_tick` | space.py (space_enemies.py) | space battle: models first, not in the fight yet (0.99.7; renders to Ramzies first) |
 | `sp_pd` | space.py | space battle |
+| `sp_talon_carrier` | space.py (space_enemies.py) | space battle: models first, not in the fight yet (0.99.7; renders to Ramzies first) |
+| `sp_talon_corvette` | space.py (space_enemies.py) | space battle: models first, not in the fight yet (0.99.7; renders to Ramzies first) |
+| `sp_talon_cruiser` | space.py (space_enemies.py) | space battle: models first, not in the fight yet (0.99.7; renders to Ramzies first) |
+| `sp_talon_destroyer` | space.py (space_enemies.py) | space battle: models first, not in the fight yet (0.99.7; renders to Ramzies first) |
+| `sp_talon_frigate` | space.py (space_enemies.py) | space battle: models first, not in the fight yet (0.99.7; renders to Ramzies first) |
+| `sp_talon_pd` | space.py (space_enemies.py) | space battle: models first, not in the fight yet (0.99.7; renders to Ramzies first) |
+| `sp_talon_raider` | space.py (space_enemies.py) | space battle: models first, not in the fight yet (0.99.7; renders to Ramzies first) |
+| `sp_talon_turret` | space.py (space_enemies.py) | space battle: models first, not in the fight yet (0.99.7; renders to Ramzies first) |
 
 ### Vehicles and craft
 

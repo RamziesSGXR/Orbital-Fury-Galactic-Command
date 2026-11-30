@@ -26,6 +26,10 @@ export const WEAPONS = {
   // the small craft's own guns
   gunCraft: { name: 'Cannon',            kind: 'craft',   range: 650,  rof: 3,      dmg: 1.6,  pen: 0.08 },
   torpCraft:{ name: 'Light torpedo',     kind: 'torpedo', range: 1800, speed: 260,  reload: 0,   dmg: 120, pen: 0.85, salvo: 1, hp: 2, turn: 0.8, arc: 25 },
+  // (GC 0.99.7) the Talon's and the Molt's (not fired yet: the beam comes with their wiring into the fight)
+  beam:     { name: 'Relic beam',        kind: 'beam',    range: 3400, reload: 3.6, dmg: 58,  pen: 0.8,  arc: 160 },
+  lance:    { name: 'Beam lance',        kind: 'beam',    range: 4600, reload: 7,   dmg: 150, pen: 0.95, arc: 12 },
+  spines:   { name: 'Spine launcher',    kind: 'shell',   range: 2200, speed: 700,  reload: 1.1, dmg: 16,  pen: 0.35, spread: 0.01, arc: 150 },
 };
 
 // ---------------------------------------------------------------- protection
@@ -94,6 +98,52 @@ export const SHIPS = {
                        guns: [['mdHeavy', 1], ['pd', 4], ['pd', 5], ['pd', 6]],
                        parts: [P('engine', 840, -0.93, 0, 0), P('turret', 480, 0.6, 0, 0.95), P('hangar', 640, 0, 0.95, 0), P('hangar', 640, 0, -0.95, 0), P('pd', 160, 0.7, 0.8, 0.3), P('pd', 160, -0.6, 0.85, 0.3), P('pd', 160, -0.6, -0.85, 0.3), P('reactor', 1120, -0.3, 0, 0)],
                        wings: [['foundry_drone', 4]], cost: 2000, ability: 'swarm', role: 'Puts out drone swarms that hunt fighters, missiles and anything soft.' },
+  // ---- (GC 0.99.7) the Talon: relic raiders in the crescent (Ramzies' pick from the design board, direction C). Fast, strong
+  // shields over thin armour, a beam lance forward; they hit and run. Models and numbers first: not in the fight yet (their beams,
+  // abilities and AI come when they are wired in; FACTIONS has no talon yet).
+  talon_corvette:  { faction: 'talon', cls: 'corvette', name: 'Shard', L: 61, W: 50, H: 12, speed: 190, accel: 48, turn: 50, hull: 600, armour: { rating: 0.12, wear: 260 }, shield: 320,
+                     guns: [['beam', -1], ['pd', 2]], parts: [P('engine', 160, -0.91, 0, -0.26), P('shieldgen', 140, -0.05, 0, 0.41), P('pd', 90, -0.46, 0, 0.41)],
+                     cost: 340, ability: null, role: 'A fast raider: a beam forward and a shield that soaks a great deal.' },
+  talon_frigate:   { faction: 'talon', cls: 'frigate', name: 'Sickle', L: 110, W: 88, H: 16, speed: 150, accel: 34, turn: 36, hull: 1300, armour: { rating: 0.15, wear: 420 }, shield: 640,
+                     guns: [['lance', -1], ['beam', 2], ['pd', 3], ['pd', 4]], parts: [P('engine', 260, -0.93, 0, -0.21), P('shieldgen', 220, -0.38, 0, 0.57), P('turret', 200, 0.12, 0, 0.49), P('pd', 100, 0.16, 0.85, -0.05), P('pd', 100, 0.16, -0.85, -0.05)],
+                     cost: 520, ability: null, role: 'The beam lance down its hull, a beam turret, two point-defence nodes on the blade.' },
+  talon_destroyer: { faction: 'talon', cls: 'destroyer', name: 'Scythe', L: 176, W: 134, H: 30, speed: 125, accel: 26, turn: 26, hull: 2500, armour: { rating: 0.2, wear: 620 }, shield: 1100,
+                     guns: [['lance', -1], ['beam', 3], ['beam', 4], ['pd', 5], ['pd', 6]],
+                     parts: [P('engine', 420, -0.94, 0, -0.14), P('shieldgen', 320, -0.32, 0, 0.69), P('reactor', 420, -0.46, 0, -0.14), P('turret', 300, 0.11, 0, 0.62), P('turret', 300, 0.11, 0, -0.9), P('pd', 120, 0.27, 0.86, 0.51), P('pd', 120, 0.16, -0.74, -0.78)],
+                     cost: 880, ability: null, role: 'Two crescents, one over the other, round a heavy lance; beam turrets top and belly.' },
+  talon_cruiser:   { faction: 'talon', cls: 'cruiser', name: 'Glaive', L: 204, W: 186, H: 31, speed: 92, accel: 18, turn: 17, hull: 5600, armour: { rating: 0.25, wear: 1100 }, shield: 2200,
+                     guns: [['lance', -1], ['beam', 3], ['beam', 4], ['beam', 5], ['beam', 6], ['pd', 7], ['pd', 8], ['pd', 9], ['pd', 10]],
+                     parts: [P('engine', 700, -0.92, 0, -0.14), P('shieldgen', 520, -0.19, 0, 0.64), P('reactor', 760, -0.53, 0, -0.14), P('turret', 420, 0.15, 0, 0.55), P('turret', 420, 0.15, 0, -0.83), P('turret', 420, -0.08, 0.66, 0.12), P('turret', 420, -0.08, -0.66, 0.12),
+                             P('pd', 140, 0.57, 0.84, -0.07), P('pd', 140, 0.57, -0.84, -0.07), P('pd', 140, -0.23, 0.48, -0.7), P('pd', 140, -0.23, -0.48, -0.7)],
+                     cost: 1800, ability: null, role: 'The great crescent: the heaviest lance, beam turrets all round, a shield that takes a fleet to break.' },
+  talon_carrier:   { faction: 'talon', cls: 'carrier', name: 'Eyrie', L: 200, W: 192, H: 33, speed: 84, accel: 16, turn: 15, hull: 5000, armour: { rating: 0.2, wear: 1000 }, shield: 2000,
+                     guns: [['beam', 5], ['pd', 6], ['pd', 7], ['pd', 8]],
+                     parts: [P('engine', 640, -0.94, -0.25, -0.01), P('shieldgen', 480, -0.21, 0, 0.54), P('reactor', 700, -0.31, 0, 0.29), P('hangar', 520, -0.11, -0.35, -0.01), P('hangar', 520, -0.11, 0.35, -0.01), P('turret', 380, 0.07, 0, 0.54),
+                             P('pd', 140, 0.55, 0.87, 0), P('pd', 140, 0.55, -0.87, 0), P('pd', 140, -0.39, 0, -0.62)],
+                     wings: [['talon_raider', 3]], cost: 1900, ability: null, role: 'Twin hulls on a crescent, raider wings from their hangars.' },
+  // ---- (GC 0.99.7) the Molt: grown, not built, in the thorn (Ramzies' pick, direction E). No armour, no shields: they hide in
+  // spore smoke and board. Their guns grow from the hull (spine launchers, no turrets); they move by jet, a siphon astern. Models
+  // and numbers first: not in the fight yet (smoke, boarding and their AI come when they are wired in).
+  molt_corvette:   { faction: 'molt', cls: 'corvette', name: 'Burr', L: 57, W: 22, H: 20, speed: 170, accel: 44, turn: 46, hull: 820, armour: { rating: 0, wear: 1 }, shield: 0,
+                     guns: [['spines', -1], ['pd', 1]], parts: [P('engine', 200, -1.05, 0.03, -0.15), P('pd', 90, -0.08, -0.01, 0.89)],
+                     cost: 260, ability: null, role: 'A ball of thorns that runs at what it hunts.' },
+  molt_frigate:    { faction: 'molt', cls: 'frigate', name: 'Thorn', L: 146, W: 25, H: 22, speed: 120, accel: 28, turn: 28, hull: 1900, armour: { rating: 0, wear: 1 }, shield: 0,
+                     guns: [['spines', 1], ['spines', 2], ['pd', 3]], parts: [P('engine', 320, -1, -0.05, -0.1), P('launcher', 180, 0.1, 0.82, -0.03), P('launcher', 180, 0.07, -0.92, -0.02), P('pd', 100, -0.3, 0.03, 0.75)],
+                     cost: 420, ability: null, role: 'A twisted spindle of thorns, spine launchers on its flanks.' },
+  molt_destroyer:  { faction: 'molt', cls: 'destroyer', name: 'Bramble', L: 221, W: 46, H: 46, speed: 100, accel: 22, turn: 21, hull: 3600, armour: { rating: 0, wear: 1 }, shield: 0,
+                     guns: [['spines', 2], ['spines', 3], ['pd', 4], ['pd', 5]],
+                     parts: [P('engine', 480, -1.01, -0.02, -0.01), P('reactor', 520, -0.07, -0.02, -0.01), P('launcher', 260, 0.04, 0.89, 0.02), P('launcher', 260, 0.05, -0.99, -0.02), P('pd', 120, -0.37, 0.18, -0.18), P('pd', 120, -0.37, -0.19, 0.21)],
+                     cost: 760, ability: null, role: 'Two thorny stalks grown round each other behind one great ram.' },
+  molt_cruiser:    { faction: 'molt', cls: 'cruiser', name: 'Briar', L: 337, W: 60, H: 50, speed: 64, accel: 13, turn: 11, hull: 9000, armour: { rating: 0, wear: 1 }, shield: 0,
+                     guns: [['spines', 2], ['spines', 3], ['spines', 4], ['spines', 5], ['pd', 6], ['pd', 7], ['pd', 8]],
+                     parts: [P('engine', 820, -1, -0.04, -0.09), P('reactor', 1000, -0.11, -0.04, -0.09), P('launcher', 360, 0.2, -0.07, 0.81), P('launcher', 360, 0.21, -0.08, -0.66), P('launcher', 360, 0.01, 0.91, -0.04), P('launcher', 360, 0.19, -0.77, 0.02),
+                             P('pd', 140, 0.36, 0.26, 0.42), P('pd', 140, -0.48, 0.49, -0.75), P('pd', 140, -0.47, -0.59, 0.37), P('hangar', 520, -0.21, -0.86, -0.1)],
+                     wings: [['molt_tick', 2]], cost: 1700, ability: null, role: 'The great thorn: launchers all round, boarders from the growth on its flank.' },
+  molt_carrier:    { faction: 'molt', cls: 'carrier', name: 'Brood Mother', L: 319, W: 111, H: 92, speed: 52, accel: 10, turn: 9, hull: 9800, armour: { rating: 0, wear: 1 }, shield: 0,
+                     guns: [['spines', 4], ['pd', 5], ['pd', 6], ['pd', 7]],
+                     parts: [P('engine', 820, -1, -0.01, -0.08), P('hangar', 560, 0.16, -0.01, -0.77), P('hangar', 560, -0.25, -0.72, -0.49), P('hangar', 560, -0.25, 0.7, -0.49), P('launcher', 360, 0.43, -0.01, 0.6),
+                             P('pd', 140, 0.32, 0.54, 0.34), P('pd', 140, -0.27, -0.43, 0.68), P('pd', 140, -0.27, 0.4, 0.66), P('reactor', 1100, -0.05, -0.01, -0.08)],
+                     wings: [['molt_tick', 5]], cost: 2000, ability: null, role: 'Swollen with brood sacs; boarding swarms pour out of them.' },
 };
 
 // ---------------------------------------------------------------- the small craft
@@ -103,6 +153,9 @@ export const CRAFT = {
   fed_fighter:   { faction: 'fed', name: 'Fighter wing', n: 6, L: 14, speed: 310, turn: 130, hp: 22, gun: 'gunCraft', hunts: ['craft', 'missile', 'torpedo'], role: 'Hunts bombers, drones and missiles.' },
   fed_bomber:    { faction: 'fed', name: 'Bomber wing', n: 6, L: 20, speed: 230, turn: 85, hp: 34, gun: 'gunCraft', torps: 1, torp: 'torpCraft', hunts: ['ship'], role: 'Carries torpedoes to big ships.' },
   foundry_drone: { faction: 'foundry', name: 'Drone swarm', n: 8, L: 8, speed: 290, turn: 150, hp: 14, gun: 'gunCraft', hunts: ['craft', 'missile', 'ship'], role: 'Cheap and many; they go for what is softest.' },
+  // (GC 0.99.7) models first, not in the fight yet
+  talon_raider:  { faction: 'talon', name: 'Raider wing', n: 4, L: 16, speed: 340, turn: 140, hp: 20, gun: 'gunCraft', hunts: ['craft', 'ship'], role: 'Little crescents that strike and are gone.' },
+  molt_tick:     { faction: 'molt', name: 'Boarding swarm', n: 8, L: 10, speed: 260, turn: 120, hp: 12, gun: 'gunCraft', hunts: ['ship'], board: true, role: 'They latch on and eat their way in.' },
 };
 
 // ---------------------------------------------------------------- abilities: one a class, on a cooldown
