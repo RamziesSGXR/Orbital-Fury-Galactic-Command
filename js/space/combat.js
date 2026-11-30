@@ -2,7 +2,7 @@
 // missiles and torpedoes, point defence, and what a hit does (shields, armour by facing, parts, the hull).
 import { WEAPONS, SHIPS, FACING, BATTLE } from './config.js';
 import { rand, gauss, sub, madd, dot, len, norm, perp, cross, turnToward, intercept, dist2, copy } from './util.js';
-import { K, info, rightOf, partWorld, gunWorld, gunLive, shieldDef, shieldUp, COSARC, isBomber } from './ships.js';
+import { K, info, rightOf, partWorld, gunWorld, gunLive, shieldDef, shieldUp, COSARC, isBomber, powerOf } from './ships.js';
 
 // ---------------------------------------------------------------- can a gun bear on a target
 // in range of the gun's place, inside its arc off the bow, and (for a mount on a deck or a flank) not through the hull
@@ -25,8 +25,8 @@ const TH = [];
 export function gunsStep(b, dt) {
   for (const s of b.ships) if (!s.dead && !s.gone) shipGuns(b, s, dt);
 }
-function shipGuns(b, s, dt) {
-  const ab = s.ability, boost = ab.key === 'pdBoost' && ab.on > 0 ? 2 : 1;
+function shipGuns(b, s, dt0) {
+  const ab = s.ability, boost = ab.key === 'pdBoost' && ab.on > 0 ? 2 : 1, dt = dt0 * powerOf(s, 'guns');     // (a station's power to its guns)
   let threats = null;
   for (let gi = 0; gi < s.guns.length; gi++) {
     const g = s.guns[gi], W = WEAPONS[g.w];

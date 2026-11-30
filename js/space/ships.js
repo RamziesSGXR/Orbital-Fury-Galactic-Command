@@ -29,6 +29,7 @@ export const K = {
 };
 
 const INFO = {};
+export function forget(key) { delete INFO[key]; }     // (GC 0.99.5) a station's definition is made for each battle
 // per class: the hit ellipsoid's semi-axes (along fwd, right, up), its radius, its gun ranges and damage a second
 export function info(key) {
   let I = INFO[key]; if (I) return I;
@@ -64,8 +65,17 @@ export function hangars(s) { const out = []; s.parts.forEach((p, i) => { if (p.k
 export const shieldDef = (s) => SHIELDS[FACTIONS[s.faction]?.shields] || null;
 export function shieldUp(s) {
   if (!(s.shieldMax > 0) || !shieldDef(s)) return false;
+  if (s.cls === 'station') return s.parts.some((p) => p.kind === 'shieldgen' && p.alive);     // (a station's emitters: up while any one is)
   for (const p of s.parts) if (p.kind === 'shieldgen' && !p.alive) return false;
   return true;
+}
+// (GC 0.99.5) a station's power between its guns and its shields (s.power 0..1, the share to the guns; 0.5 even), less as its
+// reactors and arrays are knocked out: how fast its guns reload, how fast its shield comes back. Every other ship: 1.
+export function powerOf(s, use) {
+  if (s.cls !== 'station') return 1;
+  let n = 0, left = 0; for (const p of s.parts) if (p.kind === 'power') { n++; left += p.alive ? p.hp / p.hpMax : 0; }
+  const pw = n ? left / n : 1, share = use === 'guns' ? s.power : 1 - s.power;
+  return (0.4 + 1.2 * share) * (0.3 + 0.7 * pw);
 }
 // the longest working gun (not point defence), and the distance a stance keeps from a target
 export function longestLive(s) {
