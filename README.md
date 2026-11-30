@@ -22,6 +22,11 @@ double-click **PLAY.bat** in the unzipped folder to play without installing. Eit
 Microsoft Edge window, served from your own computer only (nothing goes online); closing the window stops it. Touch screens
 work: tap, drag and pinch. `INSTALL.bat -Remove` takes it away again.
 
+**To play the latest version as it is being made**: run `tools\app\latest\build.ps1` once. It builds
+`dist\GalacticCommandLatest.exe` (with the C# compiler that comes with Windows) and puts **Galactic Command (latest)** on
+the desktop. That plays whatever is in this folder when you open it, with nothing cached, so every change is there the
+next time; it keeps its own saves (port 8775), apart from the installed game's.
+
 ## What's new in 0.99: the fleet battle
 
 The first step of the new campaign (docs/CAMPAIGN.md): a fourth game, **FLEET BATTLE**, on the PLAY tab. A battle in orbit,
