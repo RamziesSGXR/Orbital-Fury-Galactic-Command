@@ -82,10 +82,10 @@ export const SHIPS = {
                    guns: [['torpedo', 1], ['mdHeavy', 2], ['pd', 3], ['pd', 4]], parts: [P('engine', 440, -0.92, 0, 0), P('tube', 320, 0.95, 0, 0), P('turret', 360, 0.25, 0, 0.95), P('pd', 120, -0.3, 0.9, 0.3), P('pd', 120, -0.3, -0.9, 0.3), P('reactor', 520, -0.35, 0, 0), P('shieldgen', 240, -0.55, 0, 0.9)],
                    cost: 800, ability: 'torpSpread', role: 'The ship-killer. Torpedoes and a heavy gun; fast enough to reach the flank.' },
   fed_cruiser:   { faction: 'fed', cls: 'cruiser', name: 'Cruiser', L: 300, W: 60, H: 50, speed: 62, accel: 12, turn: 10, hull: 8100, armour: { rating: 0.6, wear: 1950 }, shield: 220,
-                   guns: [['mdHeavy', 1], ['mdHeavy', 2], ['mdHeavy', 3], ['mdHeavy', 4], ['missile', 5], ['pd', 6], ['pd', 7], ['pd', 8], ['pd', 9]],
-                   parts: [P('engine', 760, -0.93, 0, 0), P('turret', 520, 0.4, 0.6, 0.85), P('turret', 520, 0.4, -0.6, 0.85), P('turret', 520, -0.45, 0, 0.95), P('turret', 520, 0.35, 0, -0.95), P('launcher', 300, 0.05, 0, 0.95),     /* (GC 0.99.3) not in a row: two on the upper corners, one aft, one under the belly */
+                   guns: [['mdHeavy', 1], ['mdHeavy', 2], ['mdHeavy', 3], ['spinal', 4], ['missile', 5], ['pd', 6], ['pd', 7], ['pd', 8], ['pd', 9]],
+                   parts: [P('engine', 760, -0.93, 0, 0), P('turret', 520, 0.4, 0.6, 0.85), P('turret', 520, 0.4, -0.6, 0.85), P('turret', 520, -0.45, 0, 0.95), P('spinal', 600, 1.0, 0, -0.82), P('launcher', 300, 0.05, 0, 0.95),     /* (GC 0.99.3) not in a row: two on the upper corners, one aft. (GC 0.99.8, Ramzies: yes to D's keel gun) the belly turret is now the keel gun, fixed under the fore block, its muzzle at the bow: it fires where the bow points */
                            P('pd', 140, 0.7, 0.8, 0.3), P('pd', 140, 0.7, -0.8, 0.3), P('pd', 140, -0.6, 0.85, 0.2), P('pd', 140, -0.6, -0.85, 0.2), P('reactor', 1040, -0.25, 0, 0), P('shieldgen', 400, -0.65, 0, 0.9)],
-                   cost: 1800, ability: 'flank', role: 'The backbone. Heavy guns and thick armour; build the fleet round it.' },
+                   cost: 1800, ability: 'flank', role: 'The backbone. Heavy turrets, a keel gun that fires where the bow points, thick armour; build the fleet round it.' },
   fed_carrier:   { faction: 'fed', cls: 'carrier', name: 'Carrier', L: 340, W: 90, H: 50, speed: 52, accel: 10, turn: 8, hull: 7500, armour: { rating: 0.45, wear: 1560 }, shield: 200,
                    guns: [['mdLight', 1], ['pd', 4], ['pd', 5], ['pd', 6], ['pd', 7]],
                    parts: [P('engine', 720, -0.93, 0, 0), P('turret', 320, 0.6, 0, 0.95), P('hangar', 600, 0.1, 0.95, 0), P('hangar', 600, 0.1, -0.95, 0),

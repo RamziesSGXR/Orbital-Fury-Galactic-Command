@@ -1,8 +1,8 @@
 # THE FEDERATION: KEEL AND FRAME (GC 0.99.8). Ramzies, 30 November 2026, from the redesign board: "Number d and number e look best.
 # Remember to keep in the expanse style mechanics when rebuilding." One family made from the two directions:
 #   D, the keel gun: a lean armoured gunship forward. An armoured bow cap, then a plated block of decks banded by armour rings, and
-#      under it the keel: the keel gun where the ship has one (the light mass driver of the corvette and the frigate, fixed, so it
-#      fires only where the bow points), the torpedo magazine on the destroyer, the shell magazine on the cruiser.
+#      under it the keel: the keel gun where the ship has one (the corvette's and the frigate's light mass driver; the cruiser's
+#      spinal driver, fixed, so it fires only where the bow points: Ramzies, 30 November 2026), the torpedo magazine on the destroyer.
 #   E, the module frame: behind that an open girder carrying the reaction-mass tanks, the reactor and a cross of radiators; the crew
 #      in a round pale drum aft, banded in the livery; on the carrier and the transport the hangars and the troop and cargo modules
 #      hung on the frame.
@@ -234,7 +234,7 @@ def fed_destroyer():
 
 def fed_cruiser():
     # the backbone: the bow cap, the fore block (armour rings; two heavy turrets on its upper corners, the missile cells over its aft
-    # end, point defence out on arms) over the keel shell magazine with the belly turret on it, the frame (tanks, the radiators, the
+    # end, point defence out on arms) over the keel gun (the spinal driver, from past the bow to the frame), the frame (tanks, the radiators, the
     # reactor's housing, the capacitor banks that feed the mass drivers), the crew drum (the after turret, the shield generator and
     # the after point defence on it), the bell.
     sh = Ship('fed_cruiser'); H_ = 0.34; LIFT = H_ * 1.3 + 0.05
@@ -245,8 +245,7 @@ def fed_cruiser():
     st_f = kf_fore(sh, -120, 0, hw, hh, ch, H_, LIFT, 32, ((-112.0, 3.2), (-94.0, 3.2), (-38.0, 3.2), (-20.0, 3.2)), skip=keep, deck=3.4, every=3.0, w=1.0, ht=0.6)
     for i in (1, 2, 6, 7): kf_mount(sh, i)
     kf_cells(sh, 5, hh - 1.0)
-    kf_keel(sh, -128, -8, -20.6, 9.0, 5.2, gun=False, ribs=9, seed=31)
-    kf_mount(sh, 4)
+    kf_keel(sh, -151.6, -8, -20.6, 9.0, 5.2, gun=True, ribs=16, seed=31)     # (the spinal driver: part 4, at its muzzle)
     kf_frame(sh, 0, 60, 8.5, 1.4)
     for sx in (-1, 1):
         for sz in (-1, 1): tank(sh, (sx * 12.5, 3, sz * 12.5), (sx * 12.5, 27, sz * 12.5), 5.0, 16)
