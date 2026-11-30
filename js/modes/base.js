@@ -37,8 +37,38 @@ const TUT_KEY = 'ofgc.guide.base';
 const baseFaction = (sys) => ({ ...structuredClone(app.faction), base: `Fort ${sys.worlds[sys.key].name}`, diff: 'recruit' });
 // (the war map) the map's world types as FOB Commander's ground (hub call 11: one list of world types)
 const BIOME_FOR = { highlands: 'steppe', desert: 'desert', jungle: 'jungle', ice: 'ice', moon: 'ash', city: 'steppe' };
+// (the war map) the map's ground slots and the base's buildings are one (Ramzies): a slot building is one of these, standing
+// on a site; the map's slot kind for each
+const SLOT_OF = { barracks: 'barracks', mine: 'mine', extractor: 'mine', turret: 'defences', shield: 'defences', vbay: 'factory' };
+const siteHolds = (q) => sim.b.find((b) => SLOT_OF[b.type] && Math.hypot(b.x + b.w / 2 - q.x - 0.5, b.z + b.d / 2 - q.z - 0.5) <= 5) || null;
+// what stands on each site, as the map's slot kinds (null: nothing)
+const siteSlots = () => (sim.sites || []).map((q) => { const b = siteHolds(q); return b ? SLOT_OF[b.type] : null; });
 // the sites as the view marks them: where, what kind, and what stands on each (js/base/sites.js)
-const siteMarks = () => (sim.sites || []).map((q) => ({ ...q, col: SITE_KINDS[q.kind].col, label: SITE_KINDS[q.kind].name.toUpperCase(), built: null }));
+const siteMarks = () => (sim.sites || []).map((q) => { const b = siteHolds(q); return { ...q, col: SITE_KINDS[q.kind].col, label: SITE_KINDS[q.kind].name.toUpperCase(), built: b ? `${B[b.type].name}${b.done ? '' : ' · being built'}` : null }; });
+// a slot built on the map and not yet in the base arrives as a blueprint on the best free site for it (paid already: the
+// base's crews build it; Ramzies). A mine goes on a deposit (an ore field takes an Ore Mine, a seep a Biofuel Extractor),
+// defences on high ground, the rest on open flats.
+const PREFER = { mine: ['ore', 'seep', 'flat', 'ridge'], defences: ['ridge', 'flat', 'ore', 'seep'], barracks: ['flat', 'ridge', 'ore', 'seep'], factory: ['flat', 'ridge', 'ore', 'seep'] };
+function deliverSlots(want) {
+  const have = {}; for (const k of siteSlots()) if (k) have[k] = (have[k] || 0) + 1;
+  const owed = []; for (const k of want) { if (have[k] > 0) have[k]--; else owed.push(k); }
+  let n = 0;
+  for (const k of owed) {
+    const free = (sim.sites || []).filter((q) => !siteHolds(q)), q = (PREFER[k] || ['flat']).map((kind) => free.find((x) => x.kind === kind)).find(Boolean); if (!q) continue;
+    const type = k === 'mine' ? (q.kind === 'seep' ? 'extractor' : 'mine') : k === 'defences' ? 'turret' : k === 'factory' ? 'vbay' : 'barracks';
+    // the nearest spot round the site's middle that the building fits (on the deposit, for a mine)
+    let best = null;
+    for (let r = 0; r <= 4 && !best; r++) for (let dz = -r; dz <= r && !best; dz++) for (let dx = -r; dx <= r; dx++) {
+      const x = q.x + dx, z = q.z + dz; if (!sim.fits(type, x, z, 0).ok) continue;
+      if (B[type].deposit) { let on = 0; for (let j = 0; j < B[type].d; j++) for (let i = 0; i < B[type].w; i++) if (sim.terr?.[(z + j) * sim.N + x + i] === B[type].deposit) on++; if (on < 2) continue; }
+      best = [x, z]; break;
+    }
+    if (!best) continue;
+    const b = sim.place(type, best[0], best[1], 0, true); if (!b) continue;
+    b.done = false; b.prog = 0; b.paid = true; sim.events.push({ t: 'placed', id: b.id }); n++;
+  }
+  return n;
+}
 
 // ---------------------------------------------------------------- the shared frame: the readouts, the build bar, the desk and the
 // building card are FOB Commander's own now (base-hud.js); the frame keeps the top bar's name, MENU and TO THE MAP
@@ -245,6 +275,8 @@ const mode = {
       sim.campaign = true; sim.loans = []; sim.marketInit?.(); if (sim.market) { sim.market.offers = []; sim.market.shocks = []; }
       // the world's ground slots are sites on the land, one for each point of its size, placed once (js/base/sites.js)
       if (!sim.sites || !sim.sites.length) sim.sites = makeSites(sim, Math.max(1, W0.size || 2)); }
+    // what the map built while the base was shut comes in as blueprints on its sites
+    let delivered = 0; if (a.warmap && Array.isArray(a.warmap.slots)) delivered = deliverSlots(a.warmap.slots);
     // (the war map) a base you have played kept working while you were away, at its slower pace: those days run now
     let away = 0; if (a.warmap && loaded && a.warmap.catchUp > 0) { const T = a.warmap.catchUp * C.WEEK; for (let t = 0; t < T; t += 1) { sim.step(1); sim.drain(); } away = a.warmap.catchUp; }
     // (the war map) the Foundry is landing here: its wave, from the side the map names, after a short countdown to make ready
@@ -256,6 +288,7 @@ const mode = {
     if (!view) { view = new View(canvas); bind(); watchView(); }
     view.setQuality(app.settings.quality || 'auto');     // (GC 0.75) GRAPHICS, in OPTIONS
     life = new Life(sim); view.attach(sim, life); view.showSites(sim.campaign ? siteMarks() : null);
+    if (delivered) ui.message(`${delivered} BUILDING${delivered > 1 ? 'S' : ''} FROM THE MAP`, 3000);
     const hq = sim.b.find((b) => b.type === 'hq');
     view.lookAt(hq ? hq.x + hq.w / 2 : sim.N / 2, hq ? hq.z + hq.d / 2 : sim.N / 2);
     view.zoomT = view.zoom = 16;
@@ -271,7 +304,7 @@ const mode = {
     else ui.feed(`BASE: Welcome back, Commander. Day ${(sim.time && sim.time.cday) || 1}.${away >= 0.5 ? ` The base kept working while you were away: ${Math.round(away)} day${Math.round(away) === 1 ? '' : 's'} of it, at half pace.` : ''}`, 'radio');     // (GC 0.79: the day the top bar shows)
   },
   store() { if (sim && args) { try { app.siteSave('base', args.system.id, sim.save()); } catch (err) { console.error(err); } } },
-  report() { const s = sim.stage || 0, r = sim.rates(), net = r.crNet + r.supNet; return { ...(args && args.warmap ? { credits: sim.credits, def: sim.raidStrength(), troops: sim.troops.length, wave: mapWave ? mapWave.out || 'unfinished' : null } : {}), air: Math.min(5, sim.b.filter((b) => b.done && !b.off && SHOWS.has(b.type)).length), profit: sim.flow.days.length > 0 ? net > 0 : null, net,     /* (GC 0.98.1) null: no day closed yet, too soon to say */ level: Math.min(4, s + 1), charter: C.STAGES[s].name, troops: sim.troops.length }; },
+  report() { const s = sim.stage || 0, r = sim.rates(), net = r.crNet + r.supNet; return { ...(args && args.warmap ? { credits: sim.credits, def: sim.raidStrength(), troops: sim.troops.length, wave: mapWave ? mapWave.out || 'unfinished' : null, slots: siteSlots() } : {}), air: Math.min(5, sim.b.filter((b) => b.done && !b.off && SHOWS.has(b.type)).length), profit: sim.flow.days.length > 0 ? net > 0 : null, net,     /* (GC 0.98.1) null: no day closed yet, too soon to say */ level: Math.min(4, s + 1), charter: C.STAGES[s].name, troops: sim.troops.length }; },
   leave() { mode.store(); mode.off = true; held.clear(); if ($('wavebar')) $('wavebar').hidden = true; if (hud) hud.show(false); if (tut) tut.hide(); tut = null; if (view) { view.setGhost(null); view.showLine(null); view.showPlots(null); view.setSlabGhost(null); } },
   frame(dt, now, real) {
     if (!sim) return;
@@ -285,7 +318,7 @@ const mode = {
       for (const ev of sim.drain()) {
         life.event(ev);
         if (ev.t === 'say') ui.feed(`${CH[ev.ch] || String(ev.ch || 'base').toUpperCase()}: ${ev.text}`, 'radio');
-        else if (ev.t === 'built') { audio.ready(); hud.buildBar(); const b = sim.b.find((o) => o.id === ev.id); if (b && !ev.refit) note(app.tutorial ? {} : { built: 1 }, [['building', b.type]]); }
+        else if (ev.t === 'built') { if (sim.campaign) view.showSites(siteMarks()); audio.ready(); hud.buildBar(); const b = sim.b.find((o) => o.id === ev.id); if (b && !ev.refit) note(app.tutorial ? {} : { built: 1 }, [['building', b.type]]); }
         else if (ev.t === 'week') { audio.objective(); hud.buildBar(); if (!app.tutorial) note({ baseDays: 1, baseFirst: ev.rank === 0 ? 1 : 0, baseReview: ev.review || 0 }); }
         else if (ev.t === 'desk') audio.chirp();
         else if (ev.t === 'cash') hud.cash(ev);     // (GC 0.85) money made, rising off where it was made
