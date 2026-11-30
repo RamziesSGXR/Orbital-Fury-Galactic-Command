@@ -80,7 +80,7 @@ def PP(S, i): p = S['parts'][i]; return P(S, p['f'], p['r'], p['u'])
 wipe()
 F = dict(     # the Federation (GC 0.99.3: realistic light and mid greys over dark seams, as docs/vision/space-battle.md section 4 has it)
     armor=mat('sp_fed_armor', '#8f979e', rough=0.55, metal=0.45), armor_m=mat('sp_fed_armor_m', '#a9b0b5', rough=0.55, metal=0.4),
-    armor_d=mat('sp_fed_armor_d', '#6c747b', rough=0.6, metal=0.45), seam=mat('sp_fed_seam', '#2a2f34', rough=0.75, metal=0.3),
+    armor_d=mat('sp_fed_armor_d', '#6c747b', rough=0.6, metal=0.45), seam=mat('sp_fed_seam', '#1a1e22', rough=0.8, metal=0.3),
     plate=mat('sp_fed_plate', '#bcc2c6', rough=0.55, metal=0.35), pale=mat('sp_fed_pale', '#c9ced1', rough=0.6, metal=0.2),
     black=mat('sp_fed_black', '#15181b', rough=0.7, metal=0.2), steel=mat('sp_fed_steel', '#7d858c', rough=0.4, metal=0.7),
     hazard=mat('sp_fed_hazard', '#e8b72a', rough=0.6), bay=mat('sp_fed_bay', '#1c2125', rough=0.8, metal=0.2),
@@ -92,7 +92,12 @@ F = dict(     # the Federation (GC 0.99.3: realistic light and mid greys over da
     livery=mat('sp_fed_livery', '#7fe9e0', rough=0.6, metal=0.2), livery2=mat('sp_fed_livery_accent', '#e8eef0', rough=0.6, metal=0.2),
     stencil=mat('sp_fed_stencil', '#e6e9eb', rough=0.6, metal=0.1), radiator=mat('sp_fed_radiator', '#3a3f44', rough=0.6, metal=0.5),
     rad=mat('sp_fed_radiator_glow', '#5e2216', emit=1.2), tank=mat('sp_fed_tank', '#cfd1cc', rough=0.65, metal=0.15),
-    truss=mat('sp_fed_truss', '#4b5258', rough=0.55, metal=0.6))
+    truss=mat('sp_fed_truss', '#4b5258', rough=0.55, metal=0.6),
+    # (wear, Ramzies 30 November 2026: "Yes, with more wear") weathered plates, paint worn to the metal, grime
+    plate_w=mat('sp_fed_plate_w', '#a2a8ac', rough=0.65, metal=0.35), scuff=mat('sp_fed_scuff', '#62696f', rough=0.45, metal=0.75),
+    grime=mat('sp_fed_grime', '#50555a', rough=0.85, metal=0.2),
+    # (Cyberpunk on the hardware, Ramzies 30 November 2026: lit livery, signage and screens, not neon all over)
+    sign=mat('sp_fed_sign_glow', '#e4eef1', emit=2.2), warn=mat('sp_fed_warn_glow', '#ffb03a', emit=2.6), screen=mat('sp_fed_screen_glow', '#8fe4ff', emit=2.4))
 D = dict(     # the Foundry: direction E, "spine and blocks" (chosen 30 November 2026): red iron #6e2a1e to #a53a26, black slabs, furnace orange
     iron_d=mat('sp_fd_iron_d', '#6e2a1e', rough=0.62, metal=0.3), iron=mat('sp_fd_iron', '#86321f', rough=0.6, metal=0.3),
     iron_hi=mat('sp_fd_iron_hi', '#a53a26', rough=0.58, metal=0.3), slab=mat('sp_fd_slab', '#19140f', rough=0.7, metal=0.25),
@@ -754,11 +759,13 @@ def OCT(y, hw, hh, ch, cz=None):
 TOW_EM = [F['seam']] * 8     # the hull under its plates: the seams between them
 TOW_EM_LOD = [F['armor_m'], F['armor'], F['armor_m'], F['armor_d'], F['armor_m'], F['armor'], F['armor_m'], F['armor']]
 def tw_hull(name, st, caps=(True, True)): return fed_hull(name, st, caps, em=TOW_EM, em_lod=TOW_EM_LOD)
-def tw_pick(seed): return chooser(F['plate'], ((F['armor_m'], 0.24), (F['pale'], 0.1), (F['armor'], 0.07)), seed)
+def tw_pick(seed): return chooser(F['plate'], ((F['armor_m'], 0.2), (F['plate_w'], 0.17), (F['pale'], 0.07), (F['armor'], 0.1), (F['grime'], 0.03)), seed)
 def tw_plates(pl, rg, spans, pw, plen, h, skip=None, seed=0, sides=2, hvar=0.5, faces=range(8)):
     """Plates on every face of a tower's hull (the corners' narrower), pw across and plen along, h proud."""
-    g = max(0.2, min(pw, plen) * 0.06)
-    for k in faces: plating(pl, rg, k, spans, pw * (0.75 if k % 2 == 0 else 1.0), plen, g, h, tw_pick(seed * 8 + k), skip=skip, sides=sides, hvar=hvar)
+    g = max(0.25, min(pw, plen) * 0.085)     # (wide dark seams)
+    for k in faces:     # each face its own plate sizes, the rows staggered, now and then a plate missing (the seam-dark hull under it)
+        f, f2 = 0.7 + 0.75 * hsh(seed, k, 5), 0.75 + 0.6 * hsh(seed, k, 6)
+        plating(pl, rg, k, spans, pw * f * (0.75 if k % 2 == 0 else 1.0), plen * f2, g, h, tw_pick(seed * 8 + k), skip=skip, sides=sides, hvar=hvar, jitter=0.75, holes=0.06)
 def grow8(s, g): return (s[0] + g * 0.6, s[1] + g, s[2] + g, s[3] + g * 0.4, s[4] - g * 0.4, s[5] + g * 0.6, s[6] - g)
 def tw_sleeve(mb, st, y, w, g, m):
     """A sleeve round the hull at y, w long and g proud of it: a frame between decks, or a band of the livery."""
@@ -819,6 +826,7 @@ def tw_radiator(sh, c, n, t, a, b, th=0.5):
         decal(sh.dt, c + n * sg * th / 2 + s * (b * 0.9), n * sg, t, a * 0.97, max(0.08, b * 0.04), F['steel'], 0.03)
     root = c - s * b
     ocyl(sh.dt, root - t * a, root + t * a, max(0.3, th * 0.9), F['steel'], sides=8)
+    for sg in (1, -1): decal(sh.dt, root + s * (b * 0.14) + n * sg * th / 2, n * sg, t, a * 0.97, b * 0.13, F['grime'], 0.06)
 def tank(sh, a, b, r, sides=14):
     """A long tank from a to b with domed ends and two bands (a coarse twin in the far copy)."""
     a, b = Vector(a), Vector(b); ax = (b - a).normalized(); d = min(r * 0.5, (b - a).length * 0.2)
@@ -832,11 +840,42 @@ def rcs(sh, c, s_, outs):
     c = Vector(c); obox(sh.sb, c, (s_, s_, s_), F['armor_d'], mtop=F['armor'])
     for o in outs:
         o = Vector(o).normalized(); tt = V(0, 0, 1) if abs(o.z) < 0.9 else V(1, 0, 0)
+        decal(sh.dt, c + o * s_ / 2, o, tt, s_ * 0.46, s_ * 0.46, F['grime'], 0.008)
         decal(sh.dt, c + o * s_ / 2, o, tt, s_ * 0.32, s_ * 0.32, F['steel'], 0.015); decal(sh.dt, c + o * s_ / 2, o, tt, s_ * 0.2, s_ * 0.2, F['black'], 0.03)
 def rcs_on(sh, st, y, s_, fore):
     """Thruster blocks on the four corners of a block at y, firing out of the corner and along the ship."""
     for k in (0, 2, 4, 6):
         p, n = on_edge(st, k, 0.5, y); rcs(sh, p + n * (s_ * 0.45), s_, [n, V(0, -1 if fore else 1, 0)])
+        decal(sh.dt, p + V(0, (1 if fore else -1) * s_ * 2.2, 0), n, (0, 1, 0), s_ * 1.8, s_ * 0.55, F['grime'], 0.5)     # soot down the hull from it
+def tw_finish(sh, lift):
+    """Wear on every block of a tower: paint worn to the metal along its corners here and there, and grime streaking along it."""
+    for bi, (st, y0, y1) in enumerate(getattr(sh, 'tw_blocks', [])):
+        n = max(1, int((y1 - y0) / 3.5))
+        for k in range(8):
+            for j in range(n):
+                hv = hsh(bi, k, j, 71)
+                if hv > 0.42: continue
+                y = y0 + (j + 0.5) * (y1 - y0) / n; u = 0.04 if hsh(bi, k, j, 73) < 0.5 else 0.96
+                p, nn = on_edge(st, k, u, y); L_ = 0.6 + 2.6 * hsh(bi, k, j, 74)
+                decal(sh.dt, p, nn, (0, 1, 0), L_, 0.1 + 0.16 * hsh(bi, k, j, 75), F['scuff'], lift + 0.02)
+                if hv < 0.07: p2, n2 = on_edge(st, k, 0.3 + 0.4 * hsh(bi, k, j, 76), y); decal(sh.dt, p2, n2, (0, 1, 0), 1.5 + 3.0 * hsh(bi, k, j, 77), 0.25 + 0.4 * hsh(bi, k, j, 78), F['grime'], lift + 0.015)
+def lit_band(sh, st, y, w, lift):
+    """The livery band edged in light: a thin lit strip in the livery's glow round each of its edges."""
+    for yy in (y - w / 2 - 0.12, y + w / 2 + 0.12): tw_sleeve(sh.lt, st, yy, 0.14, lift + 0.03, F['glow'])
+def warn_sign(sh, c, n, w, h, lift):
+    """A lit warning sign: an amber frame round a dark panel, a few lit lines of text on it."""
+    n_, t, s_ = face_axes(n); c = Vector(c)
+    decal(sh.dt, c, n_, t, w / 2, h / 2, F['black'], lift)
+    for sg in (1, -1): decal(sh.lt, c + s_ * sg * (h / 2 - h * 0.06), n_, t, w / 2, h * 0.05, F['warn'], lift + 0.02); decal(sh.lt, c + t * sg * (w / 2 - h * 0.06), n_, s_, h / 2, h * 0.05, F['warn'], lift + 0.02)
+    for i in range(3):
+        ln = w * (0.45 + 0.35 * hsh(int(c.y), i, 43))
+        decal(sh.lt, c + s_ * (h * 0.22 - h * 0.22 * i) + t * (ln - w * 0.8) / 2, n_, t, ln / 2, h * 0.045, F['warn'] if i == 0 else F['sign'], lift + 0.02)
+def screen_hatch(sh, c, n, w, h, lift):
+    """A hatch with a lit screen beside it (the door's panel), hazard-striped below."""
+    n_, t, s_ = face_axes(n); c = Vector(c)
+    decal(sh.dt, c, n_, t, w / 2, h / 2, F['armor_d'], lift); decal(sh.dt, c, n_, t, w * 0.4, h * 0.42, F['black'], lift + 0.02)
+    stripes(sh.dt, c - s_ * (h / 2 + h * 0.08), n_, t, w / 2, h * 0.06, 8, [F['hazard'], F['black']], lift + 0.02)
+    decal(sh.lt, c + t * (w / 2 + w * 0.22), n_, t, w * 0.12, h * 0.16, F['screen'], lift + 0.03)
 def tw_up(p, q):
     """The way a mount faces: out of a corner (both r and u large), off the top or the belly, or out of a flank."""
     sx = 1 if q.x > 0 else -1; sz = 1 if q.z > 0 else -1
@@ -873,19 +912,24 @@ def tw_bow(sh, y0, y1, hw, hh, ch, tip=0.5, ph=0.6, seed=0):
     ym = y0 + (y1 - y0) * 0.4
     st = [OCT(y0, hw * tip, hh * tip, ch * tip), OCT(ym, hw * 0.9, hh * 0.9, ch * 0.95), OCT(y1, hw, hh, ch)]
     rg = tw_hull('bow', st)
-    tw_plates(sh.pl, rg, [0, 1], max(2.0, hw * 0.55), max(3.0, (y1 - y0) * 0.32), ph, sides=4, hvar=0.25, seed=seed)
+    tw_plates(sh.pl, rg, [0, 1], max(2.0, hw * 0.55), max(3.0, (y1 - y0) * 0.32), ph * 1.5, sides=4, hvar=0.25, seed=seed)
+    for k in (0, 2, 4, 6): plating(sh.pl, rg, k, [0, 1], max(1.6, hw * 0.42), max(2.6, (y1 - y0) * 0.26), max(0.3, ph * 0.5), ph * 2.6, chooser(F['armor_m'], ((F['plate_w'], 0.3), (F['armor'], 0.2)), seed + 90), sides=4, hvar=0.2, inset=(0.1, 0.1, 0.05, 0.05), holes=0)
+    tw_sleeve(sh.sb, st, y1 - (y1 - y0) * 0.06, (y1 - y0) * 0.1, ph * 3.0, F['armor_d'])
     s0 = sec(st, y0); c0 = sum(s0, Vector()) / 8
-    prism(sh.sb, [c0 + (v - c0) * 0.86 for v in s0], (0, -1, 0), ph * 1.6, F['armor_m'], F['armor_d'])
+    prism(sh.sb, [c0 + (v - c0) * 0.86 for v in s0], (0, -1, 0), ph * 2.6, F['armor_m'], F['armor_d'])
+    sh.__dict__.setdefault('tw_blocks', []).append((st, y0, y1))
     return st
 def tw_block(sh, name, y0, y1, hw, hh, ch, taper=1.0, caps=(True, True)):
     """A block of the tower from y0 to y1 (narrowing by taper toward y0)."""
     st = [OCT(y0, hw * taper, hh * taper, ch * taper), OCT(y1, hw, hh, ch)]
+    sh.__dict__.setdefault('tw_blocks', []).append((st, y0, y1))
     return st, tw_hull(name, st, caps)
 def tw_drive(sh, y_face, r_plate, bell, verniers=()):
     """The drive on the after block's stern face: the thrust plate, one great bell (r0, r1, length) and any verniers (x, z, r, length)."""
     yb = y_face + r_plate * 0.18
     ocyl(sh.sb, (0, y_face - 0.5, 0), (0, yb, 0), r_plate, F['armor_d'], sides=24, caps=(False, True), mcap=F['steel'])
     annulus(sh.dt, (0, yb, 0), (0, 1, 0), r_plate * 0.86, r_plate * 0.92, 24, [F['hazard'], F['black']], 0.02)
+    annulus(sh.dt, (0, yb, 0), (0, 1, 0), bell[0] * 1.02, r_plate * 0.8, 24, [F['grime']], 0.012)
     r0, r1, L = bell
     nozzle(sh.sb, (0, yb, 0), (0, 1, 0), r0, r1, L, F['steel'], F['armor_d'], F['eng'], sides=20)
     band(sh.dt, (0, yb + L * 0.25, 0), (0, 1, 0), r0 + (r1 - r0) * 0.25 + 0.08, max(0.3, L * 0.05), 20, [F['armor_d']], r2=r0 + (r1 - r0) * 0.3 + 0.08)
@@ -934,14 +978,16 @@ def fed_corvette():
     st_a, rg = tw_block(sh, 'aft', 17, 30.4, 5.6, 6.0, 2.0)
     tw_plates(pl, rg, [0], 4.05, 5.6, H_, seed=4, skip=lambda c: abs(c.y - 18.0) < 0.9)
     tw_decks(sh, st_a, 19, 30, 2.6, LIFT, every=1.9, w=0.6, ht=0.4, frame=2)
-    tw_sleeve(sb, st_a, 18.0, 1.2, LIFT * 0.6, F['livery'])
+    tw_sleeve(sb, st_a, 18.0, 1.2, LIFT * 0.6, F['livery']); lit_band(sh, st_a, 18.0, 1.2, LIFT)
     for sx in (-1, 1):
-        hull_number(dt, '14', (sx * 5.6, 24.5, 1.4), (sx, 0, 0), 1.5, F['stencil'], LIFT + 0.02)
+        hull_number(lt, '14', (sx * 5.6, 24.5, 1.4), (sx, 0, 0), 1.5, F['sign'], LIFT + 0.02)
         emblem(dt, (sx * 5.2, -17, 0.6), (sx, 0, 0), 1.3, LIFT + 0.02)
         stencil(dt, (sx * 5.2, -21.5, -2.6), (sx, 0, 0), 2.2, 0.8, 3, LIFT + 0.02)
     nav(sh, 28.5, 5.85); chine_strip(sh, st_a, 19, 29, LIFT)
     octa(lt, (0, -35.3, 2.4), 0.22, F['lamp']); octa(lt, (0, 30.0, 6.2), 0.22, F['lamp'])
     tw_drive(sh, 30.4, 4.2, (2.2, 3.8, 3.8))
+    for sx in (-1, 1): warn_sign(sh, (sx * 5.6, 21.5, -2.6), (sx, 0, 0), 2.0, 0.9, LIFT + 0.02); screen_hatch(sh, (sx * 5.2, -12, -2.0), (sx, 0, 0), 1.3, 1.8, LIFT + 0.02)
+    tw_finish(sh, LIFT)
     return sh.done()
 
 def fed_frigate():
@@ -983,13 +1029,15 @@ def fed_frigate():
     st_a, rg = tw_block(sh, 'aft', 32, 50.4, 8.0, 9.2, 2.8)
     tw_plates(pl, rg, [0], 4.86, 6.44, H_, seed=15, skip=lambda c: abs(c.y - 33.2) < 1.0)
     tw_decks(sh, st_a, 34.5, 50, 2.6, LIFT, every=2.0, w=0.7, ht=0.45, frame=2)
-    tw_sleeve(sb, st_a, 33.2, 1.6, LIFT * 0.6, F['livery'])
+    tw_sleeve(sb, st_a, 33.2, 1.6, LIFT * 0.6, F['livery']); lit_band(sh, st_a, 33.2, 1.6, LIFT)
     for sx in (-1, 1):
-        hull_number(dt, '22', (sx * 8.0, 42, 2.0), (sx, 0, 0), 2.2, F['stencil'], LIFT + 0.02)
+        hull_number(lt, '22', (sx * 8.0, 42, 2.0), (sx, 0, 0), 2.2, F['sign'], LIFT + 0.02)
         emblem(dt, (sx * 7.5, -39, 1.0), (sx, 0, 0), 1.9, LIFT + 0.02)
     nav(sh, 48.5, 8.25); chine_strip(sh, st_a, 35, 49, LIFT)
     octa(lt, (0, -60.3, 3.6), 0.3, F['lamp']); octa(lt, (0, 50.4, 9.6), 0.3, F['lamp'])
     tw_drive(sh, 50.4, 6.0, (3.2, 5.6, 8.5))
+    for sx in (-1, 1): warn_sign(sh, (sx * 8.0, 38, -4.8), (sx, 0, 0), 3.0, 1.2, LIFT + 0.02); screen_hatch(sh, (sx * 7.5, -40, -3.2), (sx, 0, 0), 1.8, 2.2, LIFT + 0.02)
+    tw_finish(sh, LIFT)
     return sh.done()
 
 def fed_destroyer():
@@ -1018,9 +1066,9 @@ def fed_destroyer():
     st_a, rg = tw_block(sh, 'aft', 62, 80, 11.5, 12.5, 3.5)
     tw_plates(pl, rg, [0], 5.94, 7, H_, seed=23, skip=lambda c: abs(c.y - 63.4) < 1.2)
     tw_decks(sh, st_a, 65, 80, 2.8, LIFT, every=2.2, w=0.8, ht=0.5, frame=2)
-    tw_sleeve(sb, st_a, 63.4, 2.0, LIFT * 0.6, F['livery'])
+    tw_sleeve(sb, st_a, 63.4, 2.0, LIFT * 0.6, F['livery']); lit_band(sh, st_a, 63.4, 2.0, LIFT)
     for sx in (-1, 1):
-        hull_number(dt, '31', (sx * 11.5, 71.5, 3.0), (sx, 0, 0), 3.0, F['stencil'], LIFT + 0.02)
+        hull_number(lt, '31', (sx * 11.5, 71.5, 3.0), (sx, 0, 0), 3.0, F['sign'], LIFT + 0.02)
         emblem(dt, (sx * 10.5, -44, 1.5), (sx, 0, 0), 2.6, LIFT + 0.02)
         stencil(dt, (sx * 10.5, -50, -5.5), (sx, 0, 0), 4.5, 1.6, 4, LIFT + 0.02)
         p_, n_ = on_edge(st_f, 1 if sx > 0 else 5, 0.5, -30); decal(dt, p_, n_, (0, 1, 0), 2.6, 2.0, F['armor_d'], LIFT); decal(dt, p_, n_, (0, 1, 0), 2.1, 1.5, F['black'], LIFT + 0.02)
@@ -1028,6 +1076,8 @@ def fed_destroyer():
     nav(sh, 77, 11.75); chine_strip(sh, st_a, 65, 79, LIFT)
     octa(lt, (0, -90.5, 6.5), 0.35, F['lamp']); octa(lt, (0, 80, 12.8), 0.35, F['lamp'])
     tw_drive(sh, 80, 8.0, (4.4, 7.6, 8.4))
+    for sx in (-1, 1): warn_sign(sh, (sx * 11.5, 66, -7.0), (sx, 0, 0), 4.0, 1.6, LIFT + 0.02); screen_hatch(sh, (sx * 11.5, 77, -4.0), (sx, 0, 0), 2.2, 2.8, LIFT + 0.02)
+    tw_finish(sh, LIFT)
     return sh.done()
 
 def fed_cruiser():
@@ -1069,11 +1119,11 @@ def fed_cruiser():
     aft_keep = lambda c: abs(c.y - 86.5) < 1.8 or (c - sh.p(11)).length < 7.5 or any((c - sh.p(i)).length < 2.6 for i in (8, 9))
     tw_plates(pl, rg, [0], 9.45, 12.6, H_, seed=34, skip=aft_keep)
     tw_decks(sh, st_a, 89, 135, 3.4, LIFT, every=3.0, w=1.0, ht=0.6, skip=lambda c: (c - sh.p(11)).length < 7.5, frame=3)
-    tw_sleeve(sb, st_a, 86.5, 3.2, LIFT * 0.6, F['livery'])
+    tw_sleeve(sb, st_a, 86.5, 3.2, LIFT * 0.6, F['livery']); lit_band(sh, st_a, 86.5, 3.2, LIFT)
     for i in (8, 9): tw_mount(sh, i, st_a)
     obox(sb, (0, sh.p(11).y, 21.0), (13, 13, 2.6), F['armor_d'], mtop=F['armor']); fed_dome(sh, 11, 22.3, 5.0)
     for sx in (-1, 1):
-        hull_number(dt, '07', (sx * 21.0, 116, 4.0), (sx, 0, 0), 6.0, F['stencil'], LIFT + 0.02)
+        hull_number(lt, '07', (sx * 21.0, 116, 4.0), (sx, 0, 0), 6.0, F['sign'], LIFT + 0.02)
         emblem(dt, (sx * 19.5, -86, 3.0), (sx, 0, 0), 5.0, LIFT + 0.02)
         stencil(dt, (sx * 19.5, -96, -9.0), (sx, 0, 0), 8.0, 2.6, 4, LIFT + 0.02)
         for y in (-30, 104):
@@ -1083,6 +1133,8 @@ def fed_cruiser():
     nav(sh, 132, 21.4, r=0.5); chine_strip(sh, st_a, 89, 134, LIFT); chine_strip(sh, st_f, -112, -4, LIFT)
     octa(lt, (0, -150.5, 9.0), 0.5, F['lamp']); octa(lt, (0, 136, 22.5), 0.5, F['lamp']); octa(lt, (0, 136, -22.5), 0.5, F['lamp'])
     tw_drive(sh, 136, 15.0, (7.5, 12.5, 11.2))
+    for sx in (-1, 1): warn_sign(sh, (sx * 21.0, 100, -10.0), (sx, 0, 0), 6.0, 2.4, LIFT + 0.02); screen_hatch(sh, (sx * 19.5, -20, -9.0), (sx, 0, 0), 3.0, 4.0, LIFT + 0.02)
+    tw_finish(sh, LIFT)
     return sh.done()
 
 def fed_carrier():
@@ -1125,7 +1177,7 @@ def fed_carrier():
                 for m_ in range(6): decal(lt, (X(26.5 + m_ * 3.0), yc + lane * bw * 0.22, -10.95), (0, 0, 1), (1, 0, 0), 0.45, 0.28, F['glow'] if m_ < 5 else F['hazard'], 0.02)
             stripes(dt, (X(44.97), yc, -11.6), (sx, 0, 0), (0, 1, 0), bw * 0.46, 0.45, 12, [F['hazard'], F['black']], 0.02)
             stripes(dt, (X(44.97), yc, 11.6), (sx, 0, 0), (0, 1, 0), bw * 0.46, 0.45, 12, [F['hazard'], F['black']], 0.02)
-            hull_number(dt, str(j + 1), (X(45.0), yc, 13.5), (sx, 0, 0), 2.6, F['stencil'], 0.04)
+            hull_number(lt, str(j + 1), (X(45.0), yc, 13.5), (sx, 0, 0), 2.6, F['stencil'], 0.04)
         bar(lt, (X(44.8), by0 + 1, -11.1), (X(44.8), by1 - 1, -11.1), 0.25, 0.2, F['glow']); bar(lt, (X(44.8), by0 + 1, 11.1), (X(44.8), by1 - 1, 11.1), 0.25, 0.2, F['glow'], up=V(0, 0, -1))
         for y in (hy0 + 2, hy1 - 2): octa(lt, (X(45.2), y, 15.0), 0.55, F['red'] if sx > 0 else F['green'])
         emblem(dt, (X(45.0), hy0 + 3.0, 0.0), (sx, 0, 0), 2.4, 0.04)
@@ -1145,15 +1197,17 @@ def fed_carrier():
     keep_a = lambda c: abs(c.y - 100.5) < 1.8 or (c - sh.p(9)).length < 7.5 or any((c - sh.p(i)).length < 2.6 for i in (6, 7))
     tw_plates(pl, rg, [0], 9.45, 12.6, H_, seed=47, skip=keep_a)
     tw_decks(sh, st_a, 103, 150, 3.4, LIFT, every=3.0, w=1.0, ht=0.6, skip=lambda c: (c - sh.p(9)).length < 7.5, frame=3)
-    tw_sleeve(sb, st_a, 100.5, 3.2, LIFT * 0.6, F['livery'])
+    tw_sleeve(sb, st_a, 100.5, 3.2, LIFT * 0.6, F['livery']); lit_band(sh, st_a, 100.5, 3.2, LIFT)
     for i in (6, 7): tw_mount(sh, i, st_a)
     obox(sb, (0, sh.p(9).y, 19.6), (13, 13, 2.6), F['armor_d'], mtop=F['armor']); fed_dome(sh, 9, 20.9, 5.0)
     for sx in (-1, 1):
-        hull_number(dt, '02', (sx * 30.0, 128, 4.0), (sx, 0, 0), 6.0, F['stencil'], LIFT + 0.02)
+        hull_number(lt, '02', (sx * 30.0, 128, 4.0), (sx, 0, 0), 6.0, F['sign'], LIFT + 0.02)
         emblem(dt, (sx * 30.0, -112, 2.5), (sx, 0, 0), 5.0, LIFT + 0.02)
     nav(sh, 146, 30.4, r=0.5); chine_strip(sh, st_a, 103, 149, LIFT); chine_strip(sh, st_f, -138, -84, LIFT)
     octa(lt, (0, -170.5, 7.0), 0.5, F['lamp']); octa(lt, (0, 150.6, 21.5), 0.5, F['lamp'])
     tw_drive(sh, 150.6, 16.0, (8.0, 13.0, 16.4))
+    for sx in (-1, 1): warn_sign(sh, (sx * 30.0, 112, -9.0), (sx, 0, 0), 6.0, 2.4, LIFT + 0.02); screen_hatch(sh, (sx * 30.0, -100, -6.0), (sx, 0, 0), 3.0, 4.0, LIFT + 0.02)
+    tw_finish(sh, LIFT)
     return sh.done()
 
 def fed_transport():
@@ -1191,20 +1245,22 @@ def fed_transport():
         decal(lt, (x, 13.5, 2.95), V(0, -0.35, 1), (1, 0, 0), 1.8, 0.35, F['win'], 0.05)
         for xx in (-1.8, 1.8): nozzle(sb, (x + xx, 33.0, -0.5), (0, 1, 0), 0.9, 1.1, 1.2, F['steel'], F['armor_d'], F['eng'], sides=8)
         bar(dt, (sx * 4.2, 20, 0), (x - sx * 4.4, 20, 0), 1.2, 1.2, F['truss'], up=V(0, 1, 0)); bar(dt, (sx * 4.2, 28, 0), (x - sx * 4.4, 28, 0), 1.2, 1.2, F['truss'], up=V(0, 1, 0))
-        hull_number(dt, '1' if sx > 0 else '2', (x + sx * 5.0, 20.5, 0.0), (sx, 0, 0), 1.8, F['stencil'], 0.05)
+        hull_number(lt, '1' if sx > 0 else '2', (x + sx * 5.0, 20.5, 0.0), (sx, 0, 0), 1.8, F['stencil'], 0.05)
     tw_mount(sh, 1, depth=1.2)
     for sx in (-1, 1):
         for sz in (-1, 1): rcs(sh, (sx * 5.0, -49, sz * 5.0), 1.6, [(sx, 0, 0), (0, 0, sz)]); rcs(sh, (sx * 5.0, 37, sz * 5.0), 1.6, [(sx, 0, 0), (0, 0, sz)])
     st_a, rg = tw_block(sh, 'aft', 38, 70.6, 9.5, 10.0, 3.0)
     tw_plates(pl, rg, [0], 5.4, 7, H_, seed=59, skip=lambda c: abs(c.y - 39.4) < 1.2)
     tw_decks(sh, st_a, 41, 70, 2.8, LIFT, every=2.2, w=0.8, ht=0.5, frame=3)
-    tw_sleeve(sb, st_a, 39.4, 2.0, LIFT * 0.6, F['livery'])
+    tw_sleeve(sb, st_a, 39.4, 2.0, LIFT * 0.6, F['livery']); lit_band(sh, st_a, 39.4, 2.0, LIFT)
     for sx in (-1, 1):
-        hull_number(dt, '48', (sx * 9.5, 55, 2.5), (sx, 0, 0), 3.0, F['stencil'], LIFT + 0.02)
+        hull_number(lt, '48', (sx * 9.5, 55, 2.5), (sx, 0, 0), 3.0, F['sign'], LIFT + 0.02)
         emblem(dt, (sx * 9.0, -59, 1.0), (sx, 0, 0), 2.4, LIFT + 0.02)
     nav(sh, 68, 9.75); chine_strip(sh, st_a, 41, 69, LIFT)
     octa(lt, (0, -80.5, 3.0), 0.35, F['lamp']); octa(lt, (0, 70.6, 10.3), 0.35, F['lamp'])
     tw_drive(sh, 70.6, 7.0, (4.0, 6.6, 8.1))
+    for sx in (-1, 1): warn_sign(sh, (sx * 9.5, 47, -5.0), (sx, 0, 0), 3.5, 1.4, LIFT + 0.02); screen_hatch(sh, (sx * 9.0, -58, -4.5), (sx, 0, 0), 2.0, 2.6, LIFT + 0.02)
+    tw_finish(sh, LIFT)
     return sh.done()
 
 # ================================================================ THE FOUNDRY: SPINE AND BLOCKS (direction E, chosen 30 November 2026)
