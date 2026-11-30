@@ -8,6 +8,7 @@
 //
 //   import { Battle, resolve, partWorld } from './js/space/sim.js';
 //   const b = new Battle({ seed, a: { faction: 'fed', ships: ['fed_cruiser', 'fed_frigate', ...] }, b: { faction: 'foundry', ships: [...] }, ai: { a: false, b: true } });
+//   (GC 0.99.8) raid: true in the options: a raid on side a's station (its guard round it): the battle is lost when the station falls
 //   b.step(dt)          // advance; internally fixed steps of BATTLE.dt (accumulated). Deterministic for a seed and the same orders.
 //                       // (every step owed is run: the view should clamp a long frame's dt itself)
 //   b.t                 // seconds of battle
@@ -71,7 +72,7 @@ export class Battle {
       for (const k of f.ships) { const key = typeof k === 'string' ? k : k && k.key; if (!SHIPS[key]) throw new Error('space: no such ship ' + key); }     // (the war map) a ship may come damaged: { key, hull: 0..1 }
     }
     this.v = SPACE_VERSION; this.seed = (opt.seed ?? 1) >>> 0; this.rs = (this.seed ^ 0x2545f491) | 0;
-    this.t = 0; this.acc = 0; this.nid = 1; this.n = 0; this.over = null;
+    this.t = 0; this.acc = 0; this.nid = 1; this.n = 0; this.over = null; this.raid = !!opt.raid;
     const ai = opt.ai || { a: false, b: true };
     this.sides = {};
     for (const k of ['a', 'b']) this.sides[k] = { faction: opt[k].faction, ai: !!ai[k], jump: null, jumped: false, lost: [], left: [], value0: 0, aiT: k === 'a' ? 0.3 : 0.9, retreatAt: FACTIONS[opt[k].faction].retreatAt || 0 };
@@ -148,7 +149,7 @@ export class Battle {
   }
   save() {
     const st = { v: this.v, seed: this.seed, rs: this.rs, t: this.t, acc: this.acc, nid: this.nid, n: this.n, over: this.over, sides: this.sides,
-      ships: this.ships, craft: this.craft, shots: this.shots, wings: this.wings, stats: this.stats, clouds: this.clouds };
+      ships: this.ships, craft: this.craft, shots: this.shots, wings: this.wings, stats: this.stats, clouds: this.clouds, raid: !!this.raid };
     return JSON.parse(JSON.stringify(st, (k, v) => (k[0] === '_' || k === 'sel' ? undefined : v)));
   }
 
@@ -485,6 +486,8 @@ export class Battle {
   }
   checkOver() {
     if (this.over) return;
+    // (GC 0.99.8) a raid is lost with the station, whatever of its guard is left
+    if (this.raid && !this.ships.some((s) => s.side === 'a' && s.cls === 'station' && !s.dead)) { this.end('b', 'destroyed'); return; }
     let na = 0, nb = 0;
     for (const s of this.ships) if (!s.dead && !s.gone) { if (s.side === 'a') na++; else nb++; }
     if (na && nb) { if (this.t >= K.limit) this.end(null, 'time'); return; }

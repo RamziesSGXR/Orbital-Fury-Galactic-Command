@@ -677,7 +677,7 @@ export class SpaceView {
       if (s.jump != null && s.side === this.own) v.thr += (1 - v.thr) * Math.min(1, real * 3);     // pulling back: burning hard while the jump drives spin up
       // (GC 0.99.4) the arrival: every ship comes in flipped on a hard burn, its drive pointed at the enemy, slowing into its place,
       // and swings round to face it in the last second and a half (drawn only: the battle has not begun)
-      if (A && D.speed) {     // (a station does not arrive: it is there)
+      if (A && D.speed && !(b.raid && s.side === this.own)) {     // (a station does not arrive: it is there; GC 0.99.8, nor does its guard in a raid)
         const left = Math.max(0, A.T - A.t), off = 0.5 * (2 * ARRIVE_M / (A.T * A.T)) * left * left;
         v.g.position.addScaledVector(TMP.set(s.fwd[0], s.fwd[1], s.fwd[2]), -off * K);
         const e = Math.max(0, Math.min(1, (A.T - 0.3 - A.t) / 1.4)), q = e * e * (3 - 2 * e);
