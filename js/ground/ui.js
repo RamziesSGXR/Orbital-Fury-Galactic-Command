@@ -6,6 +6,8 @@ import { fmtTime, fmtNum, sessionTotals, MAX_NAME, carriesOn, levelReached } fro
 import { CALLINS, CAT_COLOR } from './data/callin.js';
 import { LETTERS, TEAM_COLOR } from './data/names.js';
 import { SLOTKEY } from './keys.js';
+import { vanguardFace } from './render/faces.js';
+import { ORDER as FLEET_ORDER, CLASSES as FLEET_CLASSES } from './data/fleet.js';
 import { perkN, perkPct, perksTotal } from './data/perks.js';
 import { siteGain } from './sim/sites.js';
 import { GROUPS as KEY_GROUPS, label as keyLabelOf, keyOf as keyOfAction, defaultOf as defaultKeyOf } from './keys.js';
@@ -928,12 +930,22 @@ export class Hud {
     $('btn-follow').classList.toggle('free', !cam.follow);   // phones: the button only shows once the camera has been moved off the squad
   }
 
-  // (piece 5) the fleet overhead, under the objective: each group's fire-support ship and how many of its call-ins are ready
+  // (piece 5; item 3) the fleet overhead, under the objective: the ships by class, what each gives, and whether it is ready
+  // (a dot each for the strike classes' reload, the transports' cargo drops)
   _fleet(m) {
-    const box = $('fleet'); if (!box || !m.teams || !m.callin) return;
-    const G = Object.values(m.callin.groups), rows = m.teams.map((tm) => { const g = G.filter((q) => q.team === tm.i), up = g.filter((q) => m.t >= q.readyAt).length; return [tm.letter, tm.ship, up, g.length]; });
+    const box = $('fleet'); if (!box || !m.fleet) return;
+    const n = m.fleet.n, p = m.player, rows = [];
+    for (const c of FLEET_CLASSES) {
+      if (!n[c]) continue;
+      let what = '', dots = '';
+      if (c === 'flagship') what = t('hud.fl.gun');
+      else if (c === 'corvette') what = t('hud.fl.pd');
+      else if (c === 'transport') { const w = m.fleet.works; what = t('hud.fl.lift'); dots = '●'.repeat(w.n) + '○'.repeat(Math.max(0, w.max - w.n)); }
+      else { const i = FLEET_ORDER.indexOf(c) + 1, s = p && p.slots[i]; what = `${SLOTKEY[i] + 1} · ${t('fleet.fire.' + c)}`; dots = s && s.type === 'orb' ? (m.t >= s.readyAt ? '●' : '○') : ''; }
+      rows.push([`${n[c]}×`, t('fleet.' + c), what, dots]);
+    }
     const key = rows.map((r) => r.join(':')).join('|'); if (this.last.fleet === key) return; this.last.fleet = key;
-    box.innerHTML = `<div class="fl-h">${esc(t('hud.overhead'))}</div>` + rows.map(([l, s, up, n]) => `<div class="fl-r"><b>${esc(l)}</b><span>${esc(s)}</span><i>${'●'.repeat(up)}${'○'.repeat(Math.max(0, n - up))}</i></div>`).join('');
+    box.innerHTML = `<div class="fl-h">${esc(t('hud.overhead'))}</div>` + rows.map(([k, c, w, d]) => `<div class="fl-r"><b>${esc(k)}</b><span>${esc(c)} <small>${esc(w)}</small></span><i>${d}</i></div>`).join('');
   }
   // One row per group: letter, who is on the ground, health, and what is coming when nobody is.
   _roster(m) {
@@ -1402,6 +1414,7 @@ export class Hud {
         } else if (s.type === 'orb') {
           const st = orbStats(s.id, s.level);
           name = touch ? shortName(s.id) : t('hud.w.lvl', { name: shortName(s.id), n: s.level });   // phones: no room for the level
+          { const cls = s.id && this.m && this.m.kit && this.m.kit.fleet ? FLEET_ORDER[i - 1] : null; if (cls && !touch) name = `${t('fleet.' + cls)}${s.level > 1 ? ' ×' + s.level : ''} · ${t('fire.' + s.id)}`; }     // (item 3: the class that fires it, and how many)
           // (0.23) a Striker: its runs left, or rearming. (0.53.2) Each Striker its own runs (s.eu); one out of them says how to rearm early.
           const eg = st.cat === 'STRIKER' ? p.striker : null, H = eg ? hangarStats(m.kit) : null;
           if (s.uses <= 0) { sub = t('hud.w.spent'); frac = 0; cls = 'cd'; }
@@ -2047,6 +2060,22 @@ function deathList(res) {
   if (d.length > 140) rows.push(`<div class="d-none">${esc(t('deb.more', { n: d.length - 140 }))}</div>`);
   return rows.join('');
 }
+// (item 5) the debrief's top: each Vanguard by name and face (their figure, close: render/faces.js), how they came out of it;
+// the troops lost and the enemy's posts destroyed; and one news line spinning it as a triumph whatever happened
+let debLivery = null;
+export const setDebriefLivery = (l) => { debLivery = l || null; };
+function debriefTop(info, res) {
+  const face = vanguardFace(debLivery), col = { back: '#9dffb8', wounded: '#ffd24a', gone: '#ff8a6a' }, s = res.stats || {};
+  $('d-team').innerHTML = (res.team || []).map((q) => `<div class="dt ${q.state}"><img alt="" src="${face}"><b>${esc(q.name || q.code)}</b><span style="color:${col[q.state]}">${esc(t('deb.x.' + q.state))}</span>${q.state === 'gone' && q.cause ? `<i>${esc(q.cause)}</i>` : q.downs ? `<i>${esc(t('deb.downs', { n: q.downs }))}</i>` : ''}</div>`).join('');
+  $('d-facts').innerHTML = [
+    t(res.objDone ? 'deb.f.objDone' : 'deb.f.objNot'),
+    t('deb.f.troops', { n: s.lostS || 0 }),
+    t('deb.f.posts', { n: res.bases || 0, of: res.baseTotal || 0 }),
+  ].map((x) => `<span>${esc(x)}</span>`).join('');
+  const lines = tl('news.' + (WON_OUT.has(res.outcome) ? 'won' : 'lost')), where = String(info.place || (BIOMES[info.biome] ? BIOMES[info.biome].name : '')).toUpperCase();
+  $('d-news').textContent = lines.length ? lines[(res.kills || 0) % lines.length].replace('{where}', where) : '';
+}
+const WON_OUT = new Set(['victory', 'complete']);
 // (piece 4) the team, each by name: back, wounded (went down and came back) or gone (and how); before it, (0.53.12) the
 // Fire-Support Ship each group flew from
 function shipLine(res) {
@@ -2106,6 +2135,7 @@ export function fillDebrief(info, res, session, block = '', startCr = null) {
     + esc(t('deb.x.share', { a: pct(res.share.player), b: pct(res.share.squad), c: pct(res.share.callin) }))
     + (s.callinCalls ? `<br>${esc(t('deb.x.calls', { n: s.callinCalls, top: top ? ` (${top})` : '', u: s.uavs, o: s.orbCalls }))}` : '')
     + shipLine(res);
+  debriefTop(info, res);     // (item 5) the team by name and face, the facts, the news line
   // (0.51) the score is the credits earned: the mission's, and the operation's so far
   $('d-mscore').textContent = fmtNum(c.total);
   $('d-sscore').textContent = fmtNum(session.score);
@@ -2238,6 +2268,17 @@ export function buildSettings(settings, onChange) {
 }
 // The enemy picker on the title screen (0.18): random (the default) or one faction for every mission.
 export const ENEMIES = ['random', 'bugs', 'bots', 'lizards'];
+// (item 3) the fleet overhead at the set-up: small, medium or large; what each brings is written under it
+export function buildFleet(cur, onPick) {
+  const box = $('fleet-row'); if (!box) return;
+  box.innerHTML = '';
+  for (const k of ['small', 'medium', 'large']) {
+    const b = el('button', 'btn el' + (k === cur ? ' on' : ''), esc(t('fleet.size.' + k)));
+    b.type = 'button'; b.dataset.fleet = k; b.setAttribute('aria-pressed', String(k === cur)); b.onclick = () => onPick(k);
+    box.appendChild(b);
+  }
+  $('fleet-note').textContent = t('fleet.note.' + cur);
+}
 export function buildEnemy(cur, onPick) {
   const box = $('enemy-row'); if (!box) return;
   box.innerHTML = '';

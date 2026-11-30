@@ -129,7 +129,7 @@ export const uavBuff = (kit) => {
 export function infantryStats(kit) {
   const s = kit.infantry, K = C.kit;
   return {
-    max: C.infantry.max + K.infantryCap * s.cap,
+    max: kit.lift === 0 ? 0 : C.infantry.max + K.infantryCap * s.cap,     // (item 3: no transport overhead, no troop drops)
     drop: C.infantry.dropSize + Math.ceil(s.drop / K.infantryDropEvery),
     cool: (C.infantry.dropCooldownSec - 3 * s.drop) * hangarStats(kit).infantryCool,     // (0.23: the Hangar turns dropships round faster)
     hpMul: (1 + K.infantryHp * s.hp) * infantryMul(kit), dmgMul: (1 + K.infantryDmg * s.hp) * infantryMul(kit),     // (0.51: and the Veterans commendation)

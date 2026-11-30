@@ -1,0 +1,13 @@
+<!doctype html><meta charset="utf-8"><title>The drop from orbit</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#drop{position:fixed;inset:0}#dropcv{width:100%;height:100%;display:block}
+#dropfade{position:absolute;inset:0;background:#e8ecef;opacity:0;pointer-events:none}#dropskip{position:absolute;right:18px;bottom:14px;color:#ccd;font:11px ui-monospace,monospace;letter-spacing:2px}</style>
+<div id="drop"></div>
+<script type="module">
+// A review page for the ground fight's drop from orbit (js/ground/render/drop.js): /test/drop.html?fleet=large&biome=ice&seed=4
+import { DropFilm } from '../js/ground/render/drop.js';
+import { SIZES } from '../js/ground/data/fleet.js';
+const q = new URLSearchParams(location.search);
+const film = new DropFilm(document.getElementById('drop'));
+window.dropDone = null;
+film.play({ models: '../assets/models/', fleet: SIZES[q.get('fleet') || 'medium'], biome: q.get('biome') || 'grass', seed: Number(q.get('seed') || 7) }).then((w) => { window.dropDone = w; });
+</script>
