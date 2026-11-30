@@ -3,7 +3,7 @@ import '../surface.js';     // (GC 0.70) surface detail on every 3D model
 import { preloadModels } from '../model3d.js';
 preloadModels();     // (0.72) every model fetched as the fight's page opens: in by the time the squad drops (model3d.js)
 import { CONFIG as C } from './config.js';
-import { COMMS } from './data/data.js';
+import { COMMS, typeOf } from './data/data.js';
 import { Mission } from './sim/mission.js';
 import { CALLIN_IDS } from './data/callin.js';
 import { buy, equip, unequip, loadoutIds, tierFor, tierItems, TIER_MAX, shopItems, payToward, mixOpen } from './data/kit.js';
@@ -11,7 +11,7 @@ import { makeBot, botStep, botShop } from './sim/bot.js';
 import { Renderer } from './render/renderer.js';
 import { buildTerrain } from './render/terrain.js';
 import { Input } from './input.js';
-import { setKey, resetKeys, isDefault, onKeysChange, label as keyLabel, canBind, keyLabel as codeLabel } from './keys.js';
+import { setKey, resetKeys, isDefault, onKeysChange, label as keyLabel, canBind, keyLabel as codeLabel, KEYSLOT, SLOTKEY } from './keys.js';
 import { Audio } from './audio.js';
 import { soundSources, resetScape } from './soundscape.js';
 import { Music } from './music.js';
@@ -24,8 +24,13 @@ import * as UI from './ui.js';
 import { sunAt, todName, todClock } from './render/sky.js';
 import { acceptSupply, declineSupply, fillSupply, launchSupply, supplyFilling } from './sim/supply.js';
 import { hbFilling, tapDemoCharge } from './sim/ops.js';
-import { note } from '../core/career.js';
-import { squad, upgrade } from '../core/roster.js';
+import { note, remember } from '../core/career.js';
+import { squad } from '../core/roster.js';
+import { setOwn, FOE_SIDE } from './data/side.js';
+import { shapeSvg } from '../core/sides.js';
+import { worldOf } from '../core/worlds.js';
+// any world id from the war (the six types, or an older one: highlands, steppe, ash, Mars) as the ground that draws it
+const groundOf = (id) => { if (BIOME_OK(id)) return id; const w = worldOf(id); return w.variant === 'red' ? 'mars' : w.type; };
 const handsBusy = (m) => !!m && (supplyFilling(m) || hbFilling(m));     // the supply loader or the Demolition Charge is open
 import { t, setLang, getLang, applyDom, startLang } from './i18n.js';
 import { clampLevel, LEVELS, levelName, levelAt, TOP } from './difficulty.js';
@@ -111,15 +116,17 @@ function lookStart(src) {
   // The pixel look stays a test: only when the game is opened with it (F6 turns it off and on there).
   if (!src.flat) { cam.pixel = src.pixel === true ? 300 : src.pixel || 0; VIEW.ts = src.scale === 0 ? 0 : 1; if (VIEW.ts) { C.world.viewWidth = 170; C.world.zoomMin = 40; }
     window.addEventListener('keydown', (e) => { if (e.repeat) return; if (e.code === 'F6' && src.pixel) { e.preventDefault(); cam.pixel = cam.pixel ? 0 : (src.pixel === true ? 300 : src.pixel); } }, true); }
-  cam.livery = src.livery || null; cam.orbit = src.orbit ?? 1; cam.g3d = src.flat ? false : true;     // the land in 3D under the circling view     // the circling view: slow, as from high up; a full turn takes about twenty-six minutes of mission time
+  cam.livery = src.livery || null; setOwn(src.livery && src.livery.livery && src.livery.livery.glow);
+  { const bm = $('brandmark'), nm = String((src.livery && src.livery.name) || '').replace(/[<>&"]/g, '').trim(); if (bm) bm.innerHTML = `${shapeSvg('fed')}<b>${nm || 'THE COMMAND'}</b>`; }     // (piece 5) the command's mark, in a corner of the console
+  cam.orbit = src.orbit ?? 1; cam.g3d = src.flat ? false : true;     // the land in 3D under the circling view     // the circling view: slow, as from high up; a full turn takes about twenty-six minutes of mission time
 }
 function gcStart() {
   lookStart(GCX);
-  // what the war sends down with you: reinforcements from a station and the ratings, a garrison from a base
-  if (GCX.support) { C.vanguards.bonus = GCX.support.lives | 0; if (GCX.support.garrison > 0) { C.infantry.defendChance = 1; C.infantry.defendN += GCX.support.garrison | 0; C.infantry.garrisonLz = true; } }
+  // what the war sends down with you: reinforcements from a station or the fleet, a garrison from a base
+  if (GCX.support) { if (GCX.support.garrison > 0) { C.infantry.defendChance = 1; C.infantry.defendN += GCX.support.garrison | 0; C.infantry.garrisonLz = true; } }
   session = S.newSession(GCX.callsign, GCX.level, GCX.op);
   session.kit = GCX.kit; session.wallet = GCX.wallet; session.noSave = true; session.feed = 3; session.difficulty = clampLevel(GCX.level);
-  session.next = { op: GCX.op, faction: GCX.faction, biome: GCX.biome, seed: GCX.seed, obj: GCX.obj, bump: 0, side: GCX.side || null, place: GCX.place || '' };
+  session.next = { op: GCX.op, faction: GCX.faction, biome: groundOf(GCX.biome), seed: GCX.seed, obj: GCX.obj, bump: 0, side: GCX.side || null, place: GCX.place || '' };
   lastRes = null;
   goShop();
 }
@@ -193,6 +200,8 @@ function pickLayout() {
 // you see by the minimap, orders along the bottom. Pause, speed, info and menu move up beside the clock (and back again for a
 // tablet, a phone or a small window, whose layouts place them by the minimap). The body gets hud2 for the stylesheet.
 function dockGame(on) {
+  document.body.classList.toggle('console', on);     // (the ground fight's guide, piece 5) the gunner's console: a desktop with room
+  { const nt = $('notices'), br = document.querySelector('#hud .hud-br'), mw = document.querySelector('#hud .mm-wrap'); if (nt && br && mw) { if (on && nt.parentNode !== $('hud')) $('hud').appendChild(nt); else if (!on && nt.parentNode !== br) br.insertBefore(nt, mw); } }     // (the radio as subtitles, low in the middle)
   const b = document.body, bar = $('gamebar'), box = document.querySelector('#hud .mm-btns'); if (!bar || !box) return;
   if (b.classList.contains('hud2') === on && (bar.childElementCount > 0) === on) return;
   b.classList.toggle('hud2', on);
@@ -302,7 +311,7 @@ document.body.classList.add('rts');     // (0.20: the HUD as an RTS, css)
   }
 }
 const input = new Input(canvas, $('minimap'), cam, {
-  weapon: (i) => { if (!act()) return; if (live() && hbFilling(mission)) { hbTap(i); return; } if (live() && supplyFilling(mission)) { supTap(i); return; } setDrawing(false); arm(i); },
+  weapon: (i) => { if (!act()) return; if (live() && hbFilling(mission)) { hbTap(i); return; } if (live() && supplyFilling(mission)) { supTap(i); return; } setDrawing(false); arm(KEYSLOT[i] ?? i); },     // (piece 5: the arsenal on 1 to 5)
   strikerRearm: () => strikerRearmNow(),
   cycle: (d) => {
     if (placeTurn(d * Math.PI / 12)) return;      // (0.39) placing a build: Q / E turn it
@@ -724,7 +733,7 @@ $('keys-reset').onclick = () => { audio.click(); resetKeys(); keysEditing(true, 
 function keyHints() {
   document.querySelectorAll('[data-k]').forEach((k) => { if (k.tagName === 'INPUT') return; k.textContent = k.dataset.k === 'pickup' ? '⇧' + keyLabel('infantry') : keyLabel(k.dataset.k); });
   document.querySelectorAll('#tactical .tco[data-o] .k').forEach((k) => { k.textContent = UI.orderKey(k.parentElement.dataset.o); });
-  document.querySelectorAll('#weapons .wbtn .k').forEach((k, i) => { k.textContent = keyLabel('w' + (i + 1)); });
+  document.querySelectorAll('#weapons .wbtn .k').forEach((k, i) => { k.textContent = keyLabel('w' + (SLOTKEY[i] + 1)); });
   const tw = document.querySelector('#tactical .tac-ship'); if (tw) tw._k = null;      // (the panel's weapon row is drawn again with them)
 }
 onKeysChange(keyHints);
@@ -1113,30 +1122,11 @@ function persist() {
 // milestone that makes. The tutorial has the whole armory.
 // (GC 0.69) the Vanguards' roles and personalities from the STORE (core/roster.js); the tutorials keep the standard four
 const rosterFor = () => (session && session.tutorial ? null : squad());
-const upsFor = () => (session && session.tutorial ? null : { lives: upgrade('reserve'), policy: upgrade('policy'), network: upgrade('network') });
+const upsFor = () => null;     // (piece 4: the STORE has no upgrades for the ground left; Reserve contracts and Better policy went with the lives)
 const doneN = (s) => (s && s.missions ? s.missions.filter((r) => S.carriesOn(r.outcome)).length : 0);
 // (0.26) the tutorial is one mission: its ranks come with kills
 const killsN = () => (mission && mission.stats ? mission.stats.kills.L + mission.stats.kills.M + mission.stats.kills.H : 0);
-// ---------------------------------------------------------------- (GC 0.47) THE VIEWERS
-// The fight goes out live. How many are watching moves with what is on the screen: kills in the last stretch, bases burning, a
-// squad in trouble that is still on its feet. It sinks when nothing happens. The share the fight held, with a weight for its
-// best moment, is what the war's ratings are given (res.aud); Orbital Fury mode shows it for its own sake.
-const AUD = { m: null, v: 0.3, peak: 0.3, sum: 0, n: 0, k0: 0, rate: 0, next: 0, max: 1, was: 0.3 };
-const audShare = () => (AUD.n ? Math.max(0, Math.min(1, 0.6 * AUD.sum / AUD.n + 0.4 * AUD.peak)) : 0.5);
-function audTick() {
-  const el = $('aud'); if (!el) return;
-  if (!LOOK3 || !mission || state !== 'play') { el.classList.add('hidden'); return; }
-  if (AUD.m !== mission) Object.assign(AUD, { m: mission, v: 0.3, peak: 0.3, sum: 0, n: 0, k0: killsN(), rate: 0, next: 0, max: 1, was: 0.3 });
-  const t = mission.t || 0; if (t < AUD.next) return; AUD.next = t + 1;     // (once for each second of the fight; a paused fight holds its crowd)
-  const k = killsN(), alive = mission.alive ? mission.alive.length : 0; AUD.max = Math.max(AUD.max, alive);
-  AUD.rate = AUD.rate * 0.9 + (k - AUD.k0) * 6; AUD.k0 = k;     // (kills a minute, eased over about ten seconds)
-  const bases = mission.baseTotal ? (mission.stats.bases || 0) / mission.baseTotal : 0, danger = alive > 0 ? 1 - alive / AUD.max : 0;
-  const fans = (mission.vgAlive || []).reduce((s, a) => s + (a.aud || 0), 0) + ((mission.ups && mission.ups.network) || 0);     // (GC 0.69) the Vanguards' acts (a Heartthrob pulls viewers in) and the network deal
-  const want = Math.max(0.05, Math.min(1, 0.2 + Math.min(0.4, AUD.rate / 40) + 0.2 * bases + 0.15 * danger + fans));
-  AUD.was = AUD.v; AUD.v += (want - AUD.v) * 0.08; AUD.sum += AUD.v; AUD.n++; AUD.peak = Math.max(AUD.peak, AUD.v);
-  el.classList.remove('hidden'); $('aud-n').textContent = (AUD.v * 12).toFixed(1) + 'M';     // (a full house is twelve million sets)
-  const d = AUD.v - AUD.was; el.classList.toggle('up', d > 0.002); el.classList.toggle('dn', d < -0.002); $('aud-d').textContent = d > 0.002 ? '\u25B2' : d < -0.002 ? '\u25BC' : '';
-}
+// (the viewers and their WATCHING meter, GC 0.47, went with publicity: the ground fight's guide, item 1. Nothing takes their place.)
 function tierNow() { if (GCX) return GCX.tier; if (!session) return TIER_MAX; return session.tutorial ? 0 : tierFor(doneN(session)); }     // (0.53: the tutorial's armory is the standard one, at the first rank)
 let armFocus = false;
 function msShow(focus) { goShop(focus); }     // (the tutorial's session is never kept)
@@ -1264,7 +1254,7 @@ function goHome() {
   toTitle();
 }
 const FACTION_OK = (f) => ['bugs', 'bots', 'lizards'].includes(f);
-const BIOME_OK = (b) => ['ice', 'grass', 'desert', 'jungle', 'moon', 'mars', 'city'].includes(b);
+const BIOME_OK = (b) => ['ice', 'grass', 'desert', 'jungle', 'moon', 'mars', 'city'].includes(b);     // (the six world types; mars is the desert's red variant)
 
 function deploy() {
   audio.unlock();
@@ -1444,7 +1434,7 @@ function finishLastStand() {
   if (training) return endTraining();     // (the training ground has no ending of its own)
   endHandled = true; setPlacing(null); setDrawing(false); setTac(false); disarm(); setHideUi(false); deselect();
   soft = false; hud.setSoft(false);
-  const res = lastRes = mission.result(); if (LOOK3) res.aud = audShare();
+  const res = lastRes = mission.result();
   if (tut) { tut.close(); tut = null; }
   S.save('tutDone', true);
   UI.fillGlass(res, aarStand(res, session && session.callsign));
@@ -1464,11 +1454,13 @@ function finishLastStand() {
 function noteCareer(res) {
   if (BOT || !info) return;
   const st = res.stats || {}, cr = res.credits || {}, f = info.faction, won = S.carriesOn(res.outcome), tut = !!(session && session.tutorial);
-  const met = [['world', info.biome], ...Object.entries(st.met || {}).map(([k, n]) => ['foe', f + '.' + k, n]), ...(res.objectives || []).map((o) => ['obj', o.type])];
+  const met = [['world', typeOf(info.biome)], ...Object.entries(st.met || {}).map(([k, n]) => ['foe', f + '.' + k, n]), ...(res.objectives || []).map((o) => ['obj', o.type])];
   if (st.bosses) met.push(['foe', f + '.boss', st.bossKills || 0]);
   if (!Object.keys(st.met || {}).length) met.push(['foe', f + '.L', 0]);      // (met, even with nothing killed)
   note(tut ? {} : { missions: 1, won: won ? 1 : 0, kills: res.kills || 0, objectives: (res.objectives || []).filter((o) => o.done).length, starsLost: st.lostH || 0, troopsLost: st.lostS || 0,
-    insurance: cr.insurance || 0, contracts: cr.contracts || 0, skill: cr.skill || 0, groundCr: cr.total || 0, groundSec: Math.round(res.t || 0) }, met);
+    downsH: st.downsH || 0, upsH: st.upsH || 0, skill: cr.skill || 0, groundCr: cr.total || 0, groundSec: Math.round(res.t || 0) }, met);
+  // (piece 4) the memorial wall: who is gone for good, by name, where and how
+  if (!tut) remember((res.team || []).filter((q) => q.state === 'gone').map((q) => ({ name: q.name || q.code, where: info.place || t('biome.' + info.biome), foe: f, cause: q.cause })));
 }
 
 function finishMission() {
@@ -1744,6 +1736,7 @@ function openMap() {
   mapFrom = soft ? 'soft' : paused ? 'pause' : 'play';
   paused = true; firePending = false; setPlacing(null); setDrawing(false); mission.setFiring(false);
   UI.overlay('s-pause', false); UI.overlay('s-map', true);
+  { const k = document.querySelectorAll('.map-key .k-sh'); if (k.length > 1) { k[0].innerHTML = shapeSvg('fed'); k[1].innerHTML = shapeSvg(FOE_SIDE[mission.faction.id]); } $('s-map').style.setProperty('--foe', mission.faction.color); }     // (piece 2) the key in the sides' shapes and colours
   renderer.drawBigMap($('bigmap'), mission, cam);
   audio.click();
 }
@@ -2348,7 +2341,7 @@ function frame(ts) {
   if (cap && ts - frameAt < 1000 / cap - 4) return;
   frameAt = ts; frame.n = (frame.n || 0) + 1;
   const now = ts / 1000;
-  const dt = Math.min(0.25, Math.max(0, now - lastT)); lastT = now; audTick();
+  const dt = Math.min(0.25, Math.max(0, now - lastT)); lastT = now;
   { const sc = musicScene(); music.update(dt, sc, musicHeat(dt), { run: state === 'play' ? mission : null, crowd: crowdV, mood: state === 'final' || state === 'glass' ? 'lose' : state === 'play' && mission && mission.over ? (mission.outcome === 'victory' || mission.outcome === 'complete' ? 'win' : 'lose') : endMood, faction: mission && mission.faction ? (gunFight() || hype() ? 'gun' : mission.faction.id) : null }); }
   if (!renderer.W) return;
 

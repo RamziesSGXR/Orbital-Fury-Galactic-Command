@@ -46,6 +46,41 @@ that is up, near-black with cyan; the remodel as thrust towers is next, renders 
 in direction E passes, except the Drone Tender's launch tubes, whose grid of lights reads as windows (2); the station is
 to be checked against 6.
 
+## Each side's design language, everywhere
+
+Ramzies, 30 November 2026: "we should make sure that buildings, space stations and ground troops match the new design
+language." A side's look is one look in every game: its ships, its stations, its buildings and posts, its ground troops,
+its vehicles and its props are built from the same shapes, materials, palette and lights, so a side reads the same on
+the map, in orbit, on the ground and at the base.
+
+- **The Federation (you):** the Expanse's hardware with Cyberpunk 2077's people (call 14). Hulls and hardware as the
+  thrust towers: realistic greys, worn plate, darker seams, your livery as lit bands, numbers and emblem; on the ground
+  and in the base, full Cyberpunk 2077 where people live (neon, holo-adverts, corporate branding, chrome cyberware on the
+  Vanguards). FOB Commander's buildings are "cyberpunk military prefab" (call 2).
+- **The Foundry:** direction E, "spine and blocks": exposed girder spines with red-iron and black slab blocks hung on
+  them, the heaviest at the front, bare reactors, furnace-orange radiators and vents, amber lamps, rust only as
+  weathering; no windows, no crew, sensor-heavy and precise.
+- **The Talon:** relic predators (call 4), the direction chosen from their board: bronze, verdigris and old patched plate,
+  worn stone and old leather on the ground; violet only for shields, beams and relic tech.
+- **The Molt:** grown, not built (call 10), the direction chosen from their board: wet chitin, bone, dark green-brown,
+  sickly green bioluminescence, sacs and spines, spore smoke; no two alike.
+
+**Where it doesn't match yet (30 November 2026):**
+- *The Foundry:* its ground troops (`foundry_L`, `foundry_M`, `foundry_H`, `foundry_foreman`, `foundry_rocketeer`,
+  `foundry_siege`) and buildings and posts (`prop_fab`, `prop_turret_bots`, the `*_bots` sites, `drop_foundry`) predate
+  direction E. Its ships and its station match.
+- *The Molt:* its ground troops and buildings are the old banded orange-and-brown shell (`molt_*`, `prop_hive`,
+  `prop_bughole`, the `*_bugs` sites, `poi_spore`); no ships or station yet (boards made; Ramzies' pick awaited).
+- *The Talon:* its ground troops and buildings are violet-skinned lizards with lime crystals and standing stones
+  (`talon_*`, the `*_lizards` sites, `drop_talon`); no ships or station yet (boards made; Ramzies' pick awaited).
+- *The Federation:* the station game's parts (`station`, station.py) are to be checked against the thrust-tower look and
+  checklist 6 (spin); the troops (`soldier`, `vanguard`) and FOB's buildings against call 14's Cyberpunk on the ground.
+
+**Who does it:** the enemies' ground troops, buildings and posts, the ground fight session (its guide's item 7, the
+three enemies worked for realism), starting with the Foundry; the Molt's and the Talon's ships and stations, the fleet
+battle session, once Ramzies has picked; the Federation's station, troops and buildings, after those. Before-and-after
+renders to Ramzies for every model before it lands.
+
 ## To merge (the duplicates found on 30 November 2026)
 
 - **Warships: done for the Federation where the old ship was drawn** (one-model branch, 30 November 2026). The fleet's

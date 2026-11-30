@@ -1,4 +1,6 @@
 // Squad AI. Vanguards head for the objective and never take orders. Infantry (see infantry.js) are stepped from here.
+// (piece 4) A Vanguard going to a downed teammate (a.helping, downed.js) goes straight to them; one carrying a teammate
+// (a.carrying) goes where the squad goes, slower.
 import { CONFIG as C } from '../config.js';
 import { COMMS } from '../data/data.js';
 import { compass } from './enemies.js';
@@ -243,8 +245,9 @@ export function updateSquad(m, dt) {
     const ex = m.extraction, run = C.squad.chaseSpeed * bm * 1.15 * dt;
     for (const a of hds) {
       if (a.mounted || a.dead) continue;
-      const w = steer(m.terrain, a, a.x, a.y, ex.x, ex.y, t), dx = w.x - a.x, dy = w.y - a.y, d = Math.hypot(dx, dy);
-      if (d > 0.3) { const s = Math.min(run * speedMul(m, a), d); a.x += (dx / d) * s; a.y += (dy / d) * s; }
+      const to = a.helping && !a.helping.dead ? a.helping : ex;     // (piece 4) a downed teammate first, then the ramp
+      const w = steer(m.terrain, a, a.x, a.y, to.x, to.y, t), dx = w.x - a.x, dy = w.y - a.y, d = Math.hypot(dx, dy);
+      if (d > 0.3) { const s = Math.min(run * speedMul(m, a) * (a.carrying ? C.downed.carry : 1), d); a.x += (dx / d) * s; a.y += (dy / d) * s; }
     }
     updateInfantry(m, dt, speed, bm);
     return;
@@ -263,6 +266,7 @@ export function updateSquad(m, dt) {
     const sites = m.phase !== 'clear' ? holdSites(m, sq.ax, sq.ay) : null;     // (0.26: an evacuation's two rings, split between them)
     for (const a of hds) {
       if (hb && !a.mounted && runClear(m, a, hb, clearR, C.squad.chaseSpeed * bm * C.objective.democharge.runMul * dt)) continue;
+      if (a.helping && !a.mounted && !a.helping.dead) { goTo(m, a, a.helping.x, a.helping.y, C.squad.chaseSpeed * bm * dt * 1.1 * speedMul(m, a), t); continue; }     // (piece 4) to a downed teammate, whatever is shooting
       if (a.mounted || (a.retreat && !gather)) continue;   // a Vanguard who is falling back is not drifting to his slot (0.53.7: unless the dropship is coming)
       const selfEngaged = eg.nearest(a.x, a.y, C.squad.engageRange);
       let tx = sq.ax + a.ox, ty = sq.ay + a.oy;
@@ -290,7 +294,7 @@ export function updateSquad(m, dt) {
       const dx = sw.x - a.x, dy = sw.y - a.y, d = Math.hypot(dx, dy);
       const keepUp = ((sq.fightOn || sq.fallback) && d > 4) || (gather && d > 2);      // fighting forward (or pulling back, or closing on the pad): keep with the anchor, shooting on the move
       if (d > 0.8 && (keepUp || (!selfEngaged && (!sq.engaged || d > 25))) && sq.state !== 'setup') {
-        const s = Math.min(chase * speedMul(m, a) * (keepUp && !sq.fallback ? 0.75 : 1), d), nx = a.x + (dx / d) * s, ny = a.y + (dy / d) * s;
+        const s = Math.min(chase * speedMul(m, a) * (keepUp && !sq.fallback ? 0.75 : 1) * (a.carrying ? C.downed.carry : 1), d), nx = a.x + (dx / d) * s, ny = a.y + (dy / d) * s;
         if (canStep(m, a, nx, ny)) { a.x = nx; a.y = ny; }
       }
     }
@@ -298,6 +302,14 @@ export function updateSquad(m, dt) {
 
   // ---------------- Infantry ----------------
   updateInfantry(m, dt, speed, bm);
+}
+
+// (piece 4) straight for a spot (a downed teammate), round the water, stopping just short of it
+function goTo(m, a, x, y, v, t) {
+  const w = steer(m.terrain, a, a.x, a.y, x, y, t), dx = w.x - a.x, dy = w.y - a.y, d = Math.hypot(dx, dy) - 1.2;
+  if (d <= 0) return;
+  const s = Math.min(v, d), nx = a.x + (dx / (d + 1.2)) * s, ny = a.y + (dy / (d + 1.2)) * s;
+  if (canStep(m, a, nx, ny)) { a.x = nx; a.y = ny; }
 }
 
 // (0.53.2) The point on the way from the anchor (ax, ay) out to a slot (tx, ty) farthest out that the anchor reaches in a straight

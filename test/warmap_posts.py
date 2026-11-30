@@ -25,27 +25,55 @@ with sync_playwright() as pw:
         G(f"document.querySelector('#wm-marks [data-world=\"{cap}\"]').dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, button: 0 }})); return 1;"); pg.wait_for_timeout(400)
     # the base
     pick_capital(); cr = G('return Math.floor(g.credits.fed);')
+    wd = G(f"const w = g.W({cap}); return {{ name: w.name, type: w.type, size: w.size }};")
     pg.click('#wm-world [data-act=post][data-kind=base]')
     pg.wait_for_function("gc.state === 'base' && document.getElementById('trans').hidden && gc.mode.sim", timeout=90000); pg.wait_for_timeout(2500)
     b = pg.evaluate("(() => { const s = gc.mode.sim; return { credits: Math.floor(s.credits), noRaids: !!s.noRaids, raid: !!s.raid, leave: document.getElementById('th-leave').innerText, where: document.getElementById('th-where').innerText }; })()")
     print('base:', b, 'war credits', cr)
     assert abs(b['credits'] - cr) <= 1 and b['noRaids'] and not b['raid'], 'the base did not open on the war\'s purse, or keeps its own raids'
     assert b['leave'] == 'TO THE MAP', 'the base does not lead back to the map'
+    # one purse: no loan, no OWED, no borrowing, nothing sold, no overdraft; supplies bought with the war's credits
+    p1 = pg.evaluate("(() => { const s = gc.mode.sim; return { campaign: !!s.campaign, loans: s.loans.length, owedShown: getComputedStyle(document.getElementById('fr-debt').parentElement).display !== 'none', borrow: s.canBorrow('dev'), sell: s.trade('rations', 10, false).ok, od: s.OD, rank: document.getElementById('fw-rank').innerText }; })()")
+    print('one purse:', p1)
+    assert p1['campaign'] and p1['loans'] == 0 and not p1['owedShown'] and not p1['borrow'] and not p1['sell'] and p1['od'] == 0, 'the base in a campaign still has a loan, OWED, borrowing, selling or an overdraft'
+    bought = pg.evaluate("(() => { const s = gc.mode.sim, c0 = s.credits, s0 = s.supplies; const ok = s.buySupplies(); return { ok, paid: Math.round(c0 - s.credits), got: Math.round(s.supplies - s0) }; })()")
+    print('buy supplies:', bought)
+    assert bought['ok'] and bought['got'] == 100 and bought['paid'] > 0, "supplies cannot be bought with the war's credits"
     pg.screenshot(path=f'{out}/warmap-base.png')
-    pg.evaluate("gc.mode.sim.credits -= 100")     # spent at the base
+    # the world's ground: the base stands on the map's world, its type as FOB Commander's ground, one site a point of its size
+    gr = pg.evaluate("(() => { const s = gc.mode.sim, v = gc.mode.view; return { planet: s.planet, biome: s.site && s.site.biome, sites: (s.sites || []).map(q => q.kind), drawn: !!v.siteG && v.siteG.children.length }; })()")
+    print('ground:', wd, '->', gr)
+    want = {'highlands': 'steppe', 'desert': 'desert', 'jungle': 'jungle', 'ice': 'ice', 'moon': 'ash', 'city': 'steppe'}[wd['type']]
+    assert gr['planet'] == wd['name'] and gr['biome'] == want and len(gr['sites']) == wd['size'] and gr['drawn'], "the base does not stand on the world's ground with its sites"
+    pg.evaluate("(() => { const v = gc.mode.view; v.zoomT = 46; })()"); pg.wait_for_timeout(2500)
+    pg.screenshot(path=f'{out}/warmap-sites.png'); pg.evaluate("(() => { gc.mode.view.zoomT = 16; })()")
+    # one thing, both ways: the map's slots (the capital starts with a barracks and a mine) came in as blueprints on sites;
+    # a turret raised on a free site in the base becomes a defences slot on the map
+    bp = pg.evaluate("(() => { const s = gc.mode.sim; return s.b.filter(b => ['barracks', 'mine', 'extractor'].includes(b.type) && !b.done && b.paid).map(b => b.type); })()")
+    print('blueprints from the map:', bp)
+    assert 'barracks' in bp and ('mine' in bp or 'extractor' in bp), "the map's slots did not come into the base as blueprints"
+    pg.evaluate("(() => { const s = gc.mode.sim, held = (q) => s.b.some(b => Math.hypot(b.x + b.w / 2 - q.x - 0.5, b.z + b.d / 2 - q.z - 0.5) <= 5 && ['barracks','mine','extractor','turret','shield','vbay'].includes(b.type)); const q = s.sites.find(x => !held(x)); s.place('turret', q.x, q.z, 0, true); })()")
+    spent = bought['paid'] + 100; pg.evaluate("gc.mode.sim.credits -= 100")     # spent at the base
     pg.click('#th-leave'); pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden", timeout=60000); pg.wait_for_timeout(1200)
     back = G(f"const w = g.W({cap}); return {{ post: w.post.base, credits: Math.floor(g.credits.fed), paused: document.getElementById('th-stage').classList.contains('paused'), garrison: g.garrison(w) }};")
     print('back from the base:', back)
-    assert back['post'] and back['paused'] and abs(back['credits'] - (b['credits'] - 100)) <= 1, 'the base\'s report and purse did not come back to the map'
+    sl = G(f"return g.W({cap}).slots;"); print('slots on the map:', sl)
+    assert 'defences' in sl and 'barracks' in sl and 'mine' in sl, "the base's buildings on its sites did not become the map's slots"
+    assert back['post'] and back['paused'] and abs(back['credits'] - (b['credits'] - spent)) <= 2, 'the base\'s report and purse did not come back to the map'
     pg.screenshot(path=f'{out}/warmap-base-back.png')
     # away twenty days on the map: opened again, the base first runs ten of its own (half pace)
     wk0 = pg.evaluate("(() => { const k = Object.keys(localStorage).find(k => k.startsWith('ofgc.warmap.site.base.')); return JSON.parse(localStorage.getItem(k)).week; })()")
     G(f"g.W({cap}).post.base.day -= 20; return 1;")
+    # and a slot built from the map's panel while the base is shut comes in as a blueprint when it is opened again
+    G(f"const w = g.W({cap}), i = w.slots.indexOf(null); g.credits.fed += 1000; g.clear.fed = Math.max(2, g.clear.fed); g.buildGround(w.id, i, 'defences'); w.gBuild.left = 0.01; g.tick(0.05); return w.slots;")
     pick_capital(); pg.click('#wm-world [data-act=post][data-kind=base]')
     pg.wait_for_function("gc.state === 'base' && document.getElementById('trans').hidden && gc.mode.sim", timeout=120000); pg.wait_for_timeout(1200)
     wk1 = pg.evaluate("gc.mode.sim.week"); feed = pg.evaluate("document.getElementById('th-feed').innerText")
     print('away: base day', wk0, '->', wk1, '|', feed.replace('\n', ' ')[:160])
     assert wk1 - wk0 >= 9, 'the base did not keep working while away'
+    tur = pg.evaluate("gc.mode.sim.b.filter(b => b.type === 'turret').map(b => b.done ? 'built' : 'blueprint')"); print('turrets in the base:', tur)
+    assert len(tur) >= 2, "a slot built from the map did not come into the base (as a blueprint, built by its crews in the days it ran)"
+    pg.screenshot(path=f'{out}/warmap-blueprint.png')
     pg.click('#th-leave'); pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden", timeout=60000); pg.wait_for_timeout(800)
     # the station
     pick_capital(); lv0 = G(f"return g.W({cap}).station;"); cr = G('return Math.floor(g.credits.fed);')
@@ -69,6 +97,27 @@ with sync_playwright() as pw:
     t1 = pg.evaluate("gc.mode.station.t"); print('away: station seconds', round(t0 or 0), '->', round(t1))
     assert t1 - (t0 or 0) >= 9 * 40, 'the station did not keep working while away'
     pg.click('#th-leave'); pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden", timeout=60000); pg.wait_for_timeout(800)
+    # a battle in orbit over the capital, its station played: FIGHT IT puts the station in the fleet battle, and what the
+    # fight did to its parts comes back into its save (each part's hp a share of its hit points)
+    G(f"g.mkFleet('foundry', {cap}, [{{ key: 'foundry_frigate', hull: 1, troops: 0 }}, {{ key: 'foundry_frigate', hull: 1, troops: 0 }}]); g.startBattle('space', {cap}, 'foundry'); return 1;")
+    if not pg.evaluate("document.getElementById('th-stage').classList.contains('paused')"): pg.click('#th-pause')
+    pg.wait_for_selector('#wm-battle:not(.hidden) [data-act=fight]', timeout=15000); pg.wait_for_timeout(800)
+    note = pg.inner_text('#wm-battle [data-act=fight]'); print('fight over our station:', note.replace('\n', ' '))
+    assert 'not in the fleet battle' not in note, 'the panel still says our station is not in the fleet battle'
+    pg.click('#wm-battle [data-act=fight]')
+    pg.wait_for_function("gc.state === 'space' && document.getElementById('trans').hidden && gc.mode.battle", timeout=90000); pg.wait_for_timeout(1500)
+    stn = pg.evaluate("(() => { const b = gc.mode.battle, s = b.ships.find(x => x.cls === 'station'); return s ? { side: s.side, parts: (s.parts || []).length } : null; })()")
+    print('station in the battle:', stn)
+    assert stn and stn['side'] == 'a', 'our station is not in the fleet battle'
+    pg.evaluate("(() => { const b = gc.mode.battle; for (let i = 0; i < 30 * 60 * 25 && !b.over; i++) b.step(1 / 30); })()")
+    pg.wait_for_selector('#modal [data-x=map]', timeout=20000); pg.click('#modal [data-x=map]')
+    pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden", timeout=60000); pg.wait_for_timeout(1200)
+    wb = pg.evaluate("(() => { const k = Object.keys(localStorage).find(k => k.startsWith('ofgc.warmap.site.orbit.')); const d = JSON.parse(localStorage.getItem(k)); const hp = d.parts.__m.map(e => e[1].hp).filter(v => v != null); return { withHp: hp.length, allShares: hp.every(v => v >= 0 && v <= 1) }; })()")
+    so = G(f"const w = g.W({cap}); return {{ station: w.station, hull: w.post.orbit && w.post.orbit.hull, last: g.log.slice(-2).map(l => l.text).join(' | ') }};")
+    print('the station after the fight:', wb, so)
+    assert so['station'] > 0 and (wb['withHp'] > 0 or so['hull'] is not None) and wb['allShares'], "the fight's damage to the station did not come back into its save"
+    pg.screenshot(path=f'{out}/warmap-station-fought.png')
+    while G('return !!g.waiting();'): pg.click('#wm-battle [data-act=resolve]'); pg.wait_for_timeout(1100)
     # a Foundry landing on the capital, where the base is: HOLD THE BASE opens FOB Commander with the map's wave coming
     G(f"""for (const f of g.fleetsAt('fed', {cap})) {{ f.at = g.neighbours({cap})[0]; }}
       g.mkFleet('foundry', {cap}, [{{ key: 'foundry_cruiser', hull: 1, troops: 1 }}, {{ key: 'foundry_cruiser', hull: 1, troops: 1 }}]);

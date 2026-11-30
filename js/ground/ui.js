@@ -5,6 +5,7 @@ import { FACTIONS, BIOMES } from './data/data.js';
 import { fmtTime, fmtNum, sessionTotals, MAX_NAME, carriesOn, levelReached } from './session.js';
 import { CALLINS, CAT_COLOR } from './data/callin.js';
 import { LETTERS, TEAM_COLOR } from './data/names.js';
+import { SLOTKEY } from './keys.js';
 import { perkN, perkPct, perksTotal } from './data/perks.js';
 import { siteGain } from './sim/sites.js';
 import { GROUPS as KEY_GROUPS, label as keyLabelOf, keyOf as keyOfAction, defaultOf as defaultKeyOf } from './keys.js';
@@ -16,13 +17,12 @@ import { builtCount, FORMS, fleet, infantryHeld, lzStatus } from './sim/infantry
 const noLvl = (what) => FLAT_BUILDS.has(what) || what === 'lz' || what === 'site';     // (0.52: nor the work site)      // (0.39) no levels: wire, foxholes, pickup points
 import { POSTS, INSIDE, crateSec, freeBuild } from './sim/posts.js';
 import { objectiveStatus, OBJ_NAME } from './sim/objectives.js';
-import { SQUAD_COLOR } from './sim/infantry.js';
 import { todAt, todName, todClock } from './render/sky.js';
 import { situation, tipsFor } from './data/tips.js';
 import { t, tl, getLang, LANGS } from './i18n.js';
 import { postIcon } from './render/posts.js';
 import { squadColor } from './render/squads.js';
-import { LEVELS, levelFactors, reward, levelName, livesAt } from './difficulty.js';
+import { LEVELS, levelFactors, reward, levelName } from './difficulty.js';
 
 const $ = (id) => document.getElementById(id);
 const SCREENS = ['s-title', 's-glass', 's-shop', 's-brief', 's-debrief', 's-final', 's-next'];
@@ -40,7 +40,6 @@ function fitEl(e, min = 8) {
 }
 const FIT = '#tactical .tct span, #tactical .tco .n, #tactical .tco .s, #fire-btn, #weapons .wbtn .n';
 const ROLE_GLYPH = { leader: '★', rifle: '•', spec: '/', medic: '+' };     // (0.26) the four roles
-const SQUAD_COL = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(squadColor);
 // The doors on a selected post (Age of Empires style): go in (garrison it) and come out (release the garrison).
 const DOOR = '<path d="M4 21V4.5L12 3v18M12 3h6v18h-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="9.6" cy="12.5" r="1" fill="currentColor"/>';
 const DOOR_IN = `<svg viewBox="0 0 24 24" aria-hidden="true">${DOOR}<path d="M23 12h-8.5m3-3-3 3 3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -150,7 +149,8 @@ export class Hud {
     const bar = $('weapons');
     bar.innerHTML = '';
     for (let i = 0; i < 9; i++) {
-      const b = el('button', 'wbtn', `<span class="k">${esc(keyLabelOf('w' + (i + 1)))}</span><span class="n">--</span><span class="sub">--</span><span class="bar"><i></i></span>`);
+      const b = el('button', 'wbtn', `<span class="k">${esc(keyLabelOf('w' + (SLOTKEY[i] + 1)))}</span><span class="n">--</span><span class="sub">--</span><span class="bar"><i></i></span>`);
+      b.style.order = String(SLOTKEY[i]); b.dataset.slot = String(i);     // (piece 5) in the order of their keys: the ship gun first
       b.addEventListener('pointerdown', (e) => { e.preventDefault(); this.onWeapon && this.onWeapon(i); });
       bar.appendChild(b); this.wb.push({ el: b, n: b.querySelector('.n'), sub: b.querySelector('.sub'), bar: b.querySelector('.bar i'), key: '' });
     }
@@ -163,7 +163,7 @@ export class Hud {
     const sqbs = document.querySelector('#squads .sqbs');
     for (let i = 0; i < C.infantry.squads; i++) {
       const e = el('button', 'sqb', `<span class="n">S${i + 1}</span><span class="s">--</span>`);
-      e.dataset.sq = String(i); e.style.setProperty('--sc', SQUAD_COLOR[i] || '#9dd8ff'); e.type = 'button';
+      e.dataset.sq = String(i); e.style.setProperty('--sc', squadColor(i)); e.type = 'button';
       sqbs.appendChild(e);
     }
     document.querySelectorAll('#squads .sqb').forEach((e) => {
@@ -242,6 +242,8 @@ export class Hud {
     // (0.19.1) one bottom sheet, five tabs: the troops (with the squad bar), the Vanguards (their rows and the supply), building,
     // the ship's weapons, and the armory (live: the war goes on while you shop)
     this.tcTab = 'units';
+    // (piece 5) the gunner's console: troops and field works open from the team panel, and fold away again
+    for (const [id, tab] of [['btn-troops', 'units'], ['btn-works', 'build']]) $(id).addEventListener('click', (e) => { e.stopPropagation(); this.tacOpen(!($('hud').classList.contains('tac-open') && this.tcTab === tab), tab); });
     document.querySelector('#tactical .tc-sqs').appendChild($('squads'));
     document.querySelector('#tactical .tc-u').appendChild(document.querySelector('#tactical .tac-form'));     // (0.20: formations with the troops)
     document.querySelectorAll('#tactical .tct').forEach((b) => b.addEventListener('pointerdown', (ev) => {
@@ -265,7 +267,7 @@ export class Hud {
     }
     const sqBox = document.querySelector('#tactical .tac-sq');
     for (let i = 0; i < C.infantry.squads; i++) {
-      const e = el('button', 'tcq', `S${i + 1}`); e.type = 'button'; e.style.setProperty('--sc', SQUAD_COLOR[i] || '#9dd8ff');
+      const e = el('button', 'tcq', `S${i + 1}`); e.type = 'button'; e.style.setProperty('--sc', squadColor(i));
       e.addEventListener('pointerdown', (ev) => { ev.preventDefault(); ev.stopPropagation(); this.onToSquad && this.onToSquad(i); });
       sqBox.appendChild(e);
     }
@@ -887,13 +889,13 @@ export class Hud {
       if (m.ls.stage !== 'lessons') this.hot($('mbox'), 2500);
     }
     $('hud').classList.toggle('ls', !!m.ls);
-    // (0.19.5) the Vanguards' lives beside the credits: the mission is lost when they are gone (red with a quarter or less left)
-    const lv = Math.max(0, m.vg.lives), lmax = m.vg.max || lv || 1;
+    // (piece 4) where the lives were: the Vanguards on their feet, out of the team (the mission is lost when none are)
+    const lv = m.vgAlive.length, lmax = m.teams.length || 4;
     if (this.last.lives !== lv) {
       const d = this.last.lives === undefined ? 0 : lv - this.last.lives;
-      this.last.lives = lv; $('lives-v').textContent = String(lv);
-      $('lives').classList.toggle('low', lv <= Math.max(2, Math.ceil(lmax * 0.25)));
-      $('lives').classList.toggle('out', lv <= 0);
+      this.last.lives = lv; $('lives-v').innerHTML = `${lv}<small>/${lmax}</small>`;
+      $('lives').classList.toggle('low', lv <= Math.max(1, Math.floor(lmax / 2)) && m.t > (m.dropAt || 0) + 5);
+      $('lives').classList.toggle('out', lv <= 0 && m.t > (m.dropAt || 0) + 5);
       if (d) { const e = $('lives-d'); e.textContent = (d > 0 ? '+' : '−') + Math.abs(d); e.className = d > 0 ? 'up' : 'down'; void e.offsetWidth; e.classList.add('go'); this.hot($('lives'), 3000); }
     }
     if (this.last.bigcr !== m.wallet.bal) {
@@ -904,7 +906,7 @@ export class Hud {
     const cb = m.combo.mult > 1.05 && m.t - m.combo.last < C.score.comboResetSec ? t('hud.combo', { n: m.combo.mult.toFixed(1) }) : '';
     this._set('combo', $('combo'), cb);
 
-    this._roster(m); this._supply(m); this._callins(m); this._orders(m); this._squads(m); this._weapons(m); this._callouts(m); this._supgame(m); this._hbgame(m);
+    this._fleet(m); this._roster(m); this._supply(m); this._callins(m); this._orders(m); this._squads(m); this._weapons(m); this._callouts(m); this._supgame(m); this._hbgame(m);
     this.placeCard();
     this.tipTick();
     // a squad picked: its tip over its button (when the button is on screen)
@@ -913,6 +915,7 @@ export class Hud {
         const b = this.sqb.find((q) => q.i === m.infantry.sel), at = b && b.el.offsetParent ? b.el : this.dkSq.offsetParent ? this.dkSq : null;
         if (at) this.tip(at, () => squadShort(m, m.infantry.sel), () => squadInfo(m, m.infantry.sel));
       }
+      if (m.infantry.sel >= 0 && document.body.classList.contains('console') && !$('hud').classList.contains('tac-open')) this.tacOpen(true, 'units');     // (piece 5: troops picked, their orders open)
       this.last.selS = m.infantry.sel;
     }
 
@@ -925,13 +928,26 @@ export class Hud {
     $('btn-follow').classList.toggle('free', !cam.follow);   // phones: the button only shows once the camera has been moved off the squad
   }
 
+  // (piece 5) the fleet overhead, under the objective: each group's fire-support ship and how many of its call-ins are ready
+  _fleet(m) {
+    const box = $('fleet'); if (!box || !m.teams || !m.callin) return;
+    const G = Object.values(m.callin.groups), rows = m.teams.map((tm) => { const g = G.filter((q) => q.team === tm.i), up = g.filter((q) => m.t >= q.readyAt).length; return [tm.letter, tm.ship, up, g.length]; });
+    const key = rows.map((r) => r.join(':')).join('|'); if (this.last.fleet === key) return; this.last.fleet = key;
+    box.innerHTML = `<div class="fl-h">${esc(t('hud.overhead'))}</div>` + rows.map(([l, s, up, n]) => `<div class="fl-r"><b>${esc(l)}</b><span>${esc(s)}</span><i>${'●'.repeat(up)}${'○'.repeat(Math.max(0, n - up))}</i></div>`).join('');
+  }
   // One row per group: letter, who is on the ground, health, and what is coming when nobody is.
   _roster(m) {
     m.teams.forEach((tm, i) => {
       const r = this.rr[i]; if (!r) return;
       const a = tm.vg && !tm.vg.dead ? tm.vg : null;
       let name, st = '', sts = '', f = 0, cls = '';
-      if (a) {
+      if (a && a.down) {     // (piece 4) down: how long they have, or who is getting them up, or carrying them
+        name = m.tag(a); f = Math.max(0, a.down.hp / Math.max(1, a.maxHp * C.downed.downHp)); cls = 'down';
+        const by = m.vgAlive.find((h) => h.helping === a || h.carrying === a), left = Math.max(0, Math.ceil(a.down.until - m.t));
+        if (a.carriedBy) { st = t('hud.r.carried', { by: m.tag(a.carriedBy) }); sts = '⇡'; }
+        else if (by && a.down.rev > 0) { st = t('hud.r.getting', { by: m.tag(by), p: Math.round(100 * a.down.rev / C.downed.reviveSec) }); sts = `✚ ${Math.round(100 * a.down.rev / C.downed.reviveSec)}%`; }
+        else { st = t(by ? 'hud.r.downComing' : 'hud.r.down', { s: left, by: by ? m.tag(by) : '' }); sts = `✚ ${left}S`; }
+      } else if (a) {
         name = m.tag(a);
         const mech = a.mech && a.mech.hp > 0 ? a.mech : null;
         f = mech ? mech.hp / mech.maxHp : a.hp / a.maxHp;
@@ -945,8 +961,8 @@ export class Hud {
         // (0.27.3) a phone held upright shows the chip short: an arrow and the time (minutes past a minute), the words in the open row
         const mmss = (n) => (n >= 60 ? `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}` : `${n}S`);
         if (pod) { const n = Math.ceil(Math.max(0, pod.landAt - m.t)); st = t('hud.r.drop', { n }); sts = `▼ ${mmss(n)}`; cls = 'drop'; }
-        else if (m.vg.lives <= 0) { st = sts = t('hud.r.lost'); cls = 'lost'; }
-        else { const n = Math.ceil(Math.max(0, tm.respawnAt - m.t)); st = t('hud.r.call', { n }); sts = `◷ ${mmss(n)}`; cls = 'wait'; }
+        else if (tm.boarded) { st = sts = t('hud.r.aboard'); cls = 'aboard'; }
+        else { st = sts = t('hud.r.lost'); cls = 'lost'; }     // (piece 4: gone for good; nobody comes in their place)
       }
       const ship = tm.ship, hc = this.hc && this.hc[i];
       if (hc) { const k = `${Math.round(f * 30)}|${cls}`; if (hc.key !== k) { hc.key = k; hc.u.style.width = `${Math.max(0, Math.min(1, f)) * 100}%`; hc.el.className = 'hc ' + cls; } }
@@ -982,13 +998,13 @@ export class Hud {
   }
   _supply(m) {
     this._alert(m);
-    const sf = m.countAlly('S'), pods = m.pendingPods('S'), st = infantryStats(m.kit), lives = m.vg.lives, up = m.infantry.reserve.length;
-    const key = `${lives}|${m.vg.max}|${sf}|${pods}|${st.max}|${up}|${getLang()}`;
+    const sf = m.countAlly('S'), pods = m.pendingPods('S'), st = infantryStats(m.kit), lives = m.vgAlive.length, up = m.infantry.reserve.length;
+    const key = `${lives}|${m.teams.length}|${sf}|${pods}|${st.max}|${up}|${getLang()}`;
     if (this.last.supply === key) return;
     this.last.supply = key;
     // (0.20) Infantry on the ground, out of the most there can be, on the resource bar (0.39: and ▲ those aboard the ship)
     $('infantryc-v').innerHTML = `${sf}<small>/${st.max}</small>${pods ? ` <i>+${pods}</i>` : ''}${up ? ` <i class="up">▲${up}</i>` : ''}`;
-    $('supply').innerHTML = `<span>${t('hud.lives')} <b class="lives${lives <= 4 ? ' low' : ''}">${lives}</b></span><span>Infantry <b>${sf}</b>/${st.max}${pods ? ` <i>+${pods}</i>` : ''}</span>`;
+    $('supply').innerHTML = `<span>${t('hud.lives')} <b class="lives${lives < m.teams.length ? ' low' : ''}">${lives}</b>/${m.teams.length}</span><span>Infantry <b>${sf}</b>/${st.max}${pods ? ` <i>+${pods}</i>` : ''}</span>`;
   }
 
   // Cooldown fill and state for each call-in, grouped by Vanguard.
@@ -1050,8 +1066,16 @@ export class Hud {
   }
   // The tactical build screen: what is selected, each build's picture, name, level and cost (or LOCKED), and the selected squad's
   // formation.
+  // (piece 5) the console's troop and field-works strip, folded away until wanted
+  tacOpen(on, tab) {
+    const h = $('hud'); if (tab && on) this.setTcTab(tab);
+    h.classList.toggle('tac-open', !!on);
+    $('btn-troops').classList.toggle('on', !!on && this.tcTab === 'units'); $('btn-works').classList.toggle('on', !!on && this.tcTab === 'build');
+    this.layout(true);
+  }
   setTcTab(tab) {
     if (!TC_TABS[tab]) return;
+    if (tab === 'build' && document.body.classList.contains('console') && !$('hud').classList.contains('tac-open')) { $('hud').classList.add('tac-open'); requestAnimationFrame(() => this.layout(true)); }     // (piece 5: B opens field works)
     const was = this.tcTab;
     this.tcTab = tab;
     const tc = $('tactical'); tc.dataset.tab = tab;
@@ -1199,7 +1223,7 @@ export class Hud {
     // (0.18) like Age of Empires II: a tile for each trooper selected (his role, his health); tap one to pick him alone
     const tiles = (list, max = 24) => `<div class="ts-tiles">${list.slice(0, max).map((a) => {
       const hp = Math.max(0, Math.min(1, a.hp / a.maxHp));
-      return `<button type="button" class="tt r-${a.role || 'rifle'}${a.down ? ' down' : ''}" data-pick="${a.id}" title="${esc(m.tag(a))}" style="--sc:${a.sq >= 0 ? (SQUAD_COL[a.sq] || '#9dd8ff') : '#c8d2cc'}"><b>${ROLE_GLYPH[a.role || 'rifle'] || '•'}</b><u style="width:${Math.round(hp * 100)}%"></u></button>`;
+      return `<button type="button" class="tt r-${a.role || 'rifle'}${a.down ? ' down' : ''}" data-pick="${a.id}" title="${esc(m.tag(a))}" style="--sc:${a.sq >= 0 ? (squadColor(a.sq) || '#9dd8ff') : '#c8d2cc'}"><b>${ROLE_GLYPH[a.role || 'rifle'] || '•'}</b><u style="width:${Math.round(hp * 100)}%"></u></button>`;
     }).join('')}${list.length > max ? `<span class="tt-more">+${list.length - max}</span>` : ''}</div>`;
     let h;
     if (sel && !sel.dead && sel.what === 'lz') {
@@ -1229,10 +1253,10 @@ export class Hud {
       h = `<div class="ts-h">${esc(t('tac.picked'))} <i>${esc(t('tac.troopers', { n: list.length }))}</i></div>${tiles(list)}<div class="ts-b">${esc(t('tac.pickHint'))}</div>`;
     } else if (sf.multi && sf.multi.length) {     // (0.22) several squads: each gets the orders, as itself
       const list = m.infantryAlive.filter((a) => sf.multi.includes(a.sq));
-      h = `<div class="ts-h">${sf.multi.map((i) => `<span style="color:${SQUAD_COL[i] || '#fff'}">S${i + 1}</span>`).join(' + ')} <i>${esc(t('tac.troopers', { n: list.length }))}</i></div>${tiles(list)}<div class="ts-r">${esc(t('tac.multi'))}</div>`;
+      h = `<div class="ts-h">${sf.multi.map((i) => `<span style="color:${squadColor(i) || '#fff'}">S${i + 1}</span>`).join(' + ')} <i>${esc(t('tac.troopers', { n: list.length }))}</i></div>${tiles(list)}<div class="ts-r">${esc(t('tac.multi'))}</div>`;
     } else if (q && q.n) {
       const list = m.infantryAlive.filter((a) => a.sq === q.i);
-      h = `<div class="ts-h" style="color:${SQUAD_COL[q.i] || '#fff'}">S${q.i + 1} <i>${esc(t('tac.troopers', { n: q.n }))}</i></div>${tiles(list)}`
+      h = `<div class="ts-h" style="color:${squadColor(q.i) || '#fff'}">S${q.i + 1} <i>${esc(t('tac.troopers', { n: q.n }))}</i></div>${tiles(list)}`
         + `<div class="ts-r">${esc(t('card.ord.' + (q.order.kind === 'post' ? 'post' : q.order.kind === 'build' ? 'build' : q.order.kind)) || q.order.kind)} · ${esc(t('form.' + (q.form || 'loose')))}</div>`;
     } else {
       const n = m.countAlly('S'), loose = m.infantryAlive.filter((a) => a.sq === -3).length;
@@ -1310,8 +1334,8 @@ export class Hud {
       } else {
         const pod = m.pods.find((p) => p.type === 'H' && p.team === i);
         if (pod) { sub = t('hud.r.drop', { n: Math.ceil(Math.max(0, pod.landAt - m.t)) }); cls = ' wait'; }
-        else if (m.vg.lives <= 0) { sub = t('hud.r.lost'); cls = ' empty'; }
-        else { sub = t('hud.r.call', { n: Math.ceil(Math.max(0, tm.respawnAt - m.t)) }); cls = ' wait'; }
+        else if (tm.boarded) { sub = t('hud.r.aboard'); cls = ' wait'; }
+        else { sub = t('hud.r.lost'); cls = ' empty'; }
       }
       const key = `${name}|${sub}|${cls}`;
       if (b.key === key) return;
@@ -1481,7 +1505,7 @@ export function runBriefing({ info, mission, touch, onContinue, onEnd, onCancel,
     + (pre.defenders ? `<br><b class="r-def">${esc(t('brief.defenders', { n: pre.defenders.n, place: t('place.' + (pre.defenders.type === 'nuke' ? 'launch' : pre.defenders.type === 'vip' ? 'pickup' : pre.defenders.type)) }))}</b>` : '');   // (0.18) Infantry already holding the site
   const dl = pre.difficulty || LEVELS, st = pre.start || dl;      // (0.19) the level climbs each mission from where the session started
   $('r-diff').innerHTML = `<span class="r-k">${t('brief.diff')}</span> <b>${dl} · ${esc(t(...levelName(dl)).toUpperCase())}</b> <span class="r-long" style="color:var(--g-dim)">· ${esc(t('brief.pay', { x: reward(dl).toFixed(2) }))}</span><span class="r-short" style="color:var(--g-dim)">· ${esc(t('nx.pay', { x: reward(dl).toFixed(2) }))}</span>${pre.opBonus > 1 ? ` <span class="r-opb">· ${esc(t('brief.opBonus', { n: pre.opDone, x: pre.opBonus.toFixed(1) }))}</span>` : ''} <span class="lockchip">${esc(t(dl > st ? 'brief.climbed' : 'brief.climbs', { n: st }))}</span>`;
-  $('r-fail').innerHTML = `<span class="r-k">${esc(t('brief.fail'))}</span> <b class="r-long">${esc(t('brief.failIf', { n: pre.lives || C.vanguards.lives }))}</b><b class="r-short">${esc(t('brief.failShort', { n: pre.lives || C.vanguards.lives }))}</b>`;
+  $('r-fail').innerHTML = `<span class="r-k">${esc(t('brief.fail'))}</span> <b class="r-long">${esc(t('brief.failIf'))}</b><b class="r-short">${esc(t('brief.failShort'))}</b>`;
 
   // The squad's twelve call-ins appear group by group while the mission loads.
   const box = $('b-callins'), chips = [];
@@ -2023,9 +2047,14 @@ function deathList(res) {
   if (d.length > 140) rows.push(`<div class="d-none">${esc(t('deb.more', { n: d.length - 140 }))}</div>`);
   return rows.join('');
 }
-// (0.53.12) the Fire-Support Ship each group flew from, and how many of its Vanguards were lost
+// (piece 4) the team, each by name: back, wounded (went down and came back) or gone (and how); before it, (0.53.12) the
+// Fire-Support Ship each group flew from
 function shipLine(res) {
   const tms = (res.teams || []).filter((tm) => tm.ship);
+  if (res.team && res.team.length) {
+    const col = { back: '#9dffb8', wounded: '#ffd24a', gone: '#ff8a6a' };
+    return `<br><span class="d-ships d-team">${esc(t('deb.x.team'))} ` + res.team.map((q) => `<b>${esc(q.name ? `${q.letter} ${q.name}` : q.code)}</b> <span style="color:${col[q.state]}">${esc(t('deb.x.' + q.state))}${q.state === 'gone' && q.cause ? ` <small>(${esc(q.cause)})</small>` : ''}</span>`).join(' · ') + '</span>';
+  }
   if (!tms.length) return '';
   return `<br><span class="d-ships">${esc(t('deb.x.ships'))} ` + tms.map((tm, i) => `<b style="color:${TEAM_COLOR[i] || '#fff'}">${esc(tm.letter)}</b> ${esc(tm.ship)}`
     + (tm.deaths ? ` <small>(${esc(t('deb.x.shipLost', { n: tm.deaths }))})</small>` : '')).join(' · ') + '</span>';
@@ -2069,7 +2098,7 @@ export function fillDebrief(info, res, session, block = '', startCr = null) {
   $('d-credits').innerHTML = tbl([
     [t('deb.c.kills'), c.kills], [t('deb.c.bases'), c.bases], [t('deb.c.pois'), c.pois], [t('deb.c.sides'), c.sides || 0], [t('deb.r.clear'), c.clear || 0], [t('deb.c.breaches'), c.breaches],
     [t('deb.c.drops'), c.drops || 0], [t('deb.c.civ'), c.civ || 0], [t('deb.c.boss'), c.boss || 0], [t('deb.c.site'), c.site || 0], [t('deb.c.objective'), c.objective], [t('deb.c.extraction'), c.extraction], [t('deb.c.skill'), c.skill || 0],
-    [res.opBonus > 1 ? t('deb.c.earnedB', { x: res.opBonus.toFixed(1) }) : t('deb.c.earned'), c.total, 'sum'], [t('deb.c.spent'), -c.spent], [t(res.leftS ? 'deb.c.infantryLivesLeft' : 'deb.c.infantryLives', { n: c.infantryLost || 0, k: res.leftS || 0 }), -(c.infantryLives || 0)], [t('deb.c.insurance', { n: c.starsLost || 0 }), c.insurance || 0], [t('deb.c.contracts', { n: c.starsLost || 0 }), -(c.contracts || 0)], [t('deb.c.balance'), c.balance, 'sum', true],
+    [res.opBonus > 1 ? t('deb.c.earnedB', { x: res.opBonus.toFixed(1) }) : t('deb.c.earned'), c.total, 'sum'], [t('deb.c.spent'), -c.spent], [t(res.leftS ? 'deb.c.infantryLivesLeft' : 'deb.c.infantryLives', { n: c.infantryLost || 0, k: res.leftS || 0 }), -(c.infantryLives || 0)], [t('deb.c.balance'), c.balance, 'sum', true],
   ].filter(([, v, , keep]) => v !== 0 || keep));
   $('d-deaths').innerHTML = deathList(res);
   const top = Object.entries(s.callinBy).sort((a, q) => q[1] - a[1]).slice(0, 3).map(([id, n]) => `${CALLINS[id].name} x${n}`).join(', ');
@@ -2274,7 +2303,7 @@ export function buildDiff(cur, saved, onPick) {
 // (0.37) NEW OPERATION: what QUICK PLAY asks before it starts (callsign, squad names, the starting level, the enemy, and how an
 // operation works); the tutorial only asks the callsign. mode: 'quick' or 'tut'; o: { level, replaces (a saved run goes) }
 export function fillLock(mode, o = {}) {
-  const tut = mode === 'tut', level = o.level || 3, lives = tut ? C.vanguards.lives : livesAt(level);     // (GC 0.62) the lives the level gives
+  const tut = mode === 'tut', level = o.level || 3, lives = C.downed.bleedSec;     // (piece 4: no lives; how long a downed Vanguard lasts)
   $('lock-eyebrow').textContent = t(tut ? 'lock.eyebrowTut' : 'lock.eyebrowQuick');
   $('lock-h').textContent = t(tut ? 'title.tutName' : 'lock.title');
   let sub = '';

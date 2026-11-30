@@ -13,12 +13,13 @@
 import { WarView } from '../warmap/view.js';
 import { War } from '../warmap/sim.js';
 import * as P from '../warmap/panels.js';
-import { TIME, SAVE_KEY, SIDE, TYPES, POSTS } from '../warmap/config.js';
+import { TIME, SAVE_KEY, SIDE, TYPES, POSTS, CLEARANCE } from '../warmap/config.js';
 import { livery } from '../core/livery.js';
 
 let app, ui, audio, canvas, view = null, g = null, hud = null;
 let sel = null, fleet = null, tool = null, pick = new Set(), slot = null, battleOpen = null, odds = null, overShown = false;
 let pending = null;     // a battle being fought in another game: { id, est }
+let clearOpen = false;     // (step 5) the clearance panel
 let hudT = 0, tickT = 0, tickN = 0, saveT = 0, sigL = '', sigW = '', now = 0, lastTap = { w: null, t: 0 }, seenBattles = new Set(), told = false;
 const $ = (id) => document.getElementById(id);
 const els = new Map();     // the marks over the board, one element a key
@@ -49,7 +50,9 @@ function buildHud() {
 function tip(t) { const el = $('wm-tip'); if (!el) return; el.textContent = t || ''; el.classList.toggle('hidden', !t); }
 
 // ---------------------------------------------------------------- choosing things
+function openClearance() { clearOpen = true; audio.click(); drawPanels(true); }
 function selectWorld(id, slide = true) {
+  clearOpen = false;
   if (id == null) { sel = null; slot = null; drawPanels(true); return; }
   if (sel !== id) slot = null; sel = id;
   const f = fleet != null ? g.F(fleet) : null; if (f && f.at !== id && !tool) { fleet = null; pick = new Set(); }
@@ -90,7 +93,8 @@ function drawPanels(force = false) {
   const lh = P.listHtml(g, sel); if (force || lh !== sigL) { sigL = lh; $('wm-list').innerHTML = lh; }
   const uiS = { fleet, tool, pick, slot };
   let wh = '';
-  if (sel != null) wh = P.worldHtml(g, sel, uiS);
+  if (clearOpen) wh = P.clearanceHtml(g);
+  else if (sel != null) wh = P.worldHtml(g, sel, uiS);
   else if (fleet != null && g.F(fleet)) wh = P.fleetHtml(g, fleet, uiS);
   if (force || wh !== sigW) { sigW = wh; $('wm-world').innerHTML = wh; $('wm-world').classList.toggle('hidden', !wh); }
   ui.stats(P.stats(g));
@@ -130,8 +134,8 @@ function openBattle(id) {
   if (!ui.paused) $('th-pause').click();
   swoop(b.world); selectWorld(b.world, false);
   const w0 = g.W(b.world), hold = b.kind === 'land' && b.attacker === 'foundry' && w0.post && w0.post.base;
-  const stn = b.kind === 'space' && w0.owner && w0.station > 0;     // (until the fleet battle has the station, only the resolve counts it)
-  $('wm-battle').innerHTML = P.battleHtml(g, b, odds, { fight: { ...fightOk(b), label: hold ? 'HOLD THE BASE' : null, note: stn ? 'the station is not in the fleet battle yet' : null } }); $('wm-battle').classList.remove('hidden'); hud.classList.add('dim');
+  // (both sides' stations fight in the fleet battle)
+  $('wm-battle').innerHTML = P.battleHtml(g, b, odds, { fight: { ...fightOk(b), label: hold ? 'HOLD THE BASE' : null } }); $('wm-battle').classList.remove('hidden'); hud.classList.add('dim');
   tip('');
 }
 function closeBattle() { battleOpen = null; odds = null; $('wm-battle').classList.add('hidden'); $('wm-battle').innerHTML = ''; hud.classList.remove('dim'); }
@@ -162,7 +166,7 @@ function onClick(e) {
   if (d.land != null) { const b = g.land(+d.land); if (b) { audio.click(); openBattle(b.id); } return; }
   if (d.act) return act(d.act, d, e);
   if (d.fleet != null && !e.target.closest('input,label')) return selectFleet(+d.fleet);
-  if (d.world != null) { const id = +d.world; selectWorld(id); swoop(id); }
+  if (d.world != null) { const id = +d.world; clearOpen = false; selectWorld(id); swoop(id); }
 }
 function act(a, d) {
   const f = fleet != null ? g.F(fleet) : null;
@@ -181,6 +185,9 @@ function act(a, d) {
     case 'ground': if (g.buildGround(sel, slot, d.kind)) { audio.coin(); slot = null; } else audio.deny(); return drawPanels(true);
     case 'unground': g.cancelGround(sel); audio.click(); return drawPanels(true);
     case 'post': return openPost(d.kind);
+    case 'research': if (g.startResearch()) audio.coin(); else audio.deny(); return drawPanels(true);
+    case 'unresearch': g.cancelResearch(); audio.click(); return drawPanels(true);
+    case 'close-clear': clearOpen = false; audio.click(); return drawPanels(true);
   }
 }
 
@@ -228,6 +235,8 @@ function onKey(e) {
   if (k === 'tab') { e.preventDefault(); const l = g.fleets.filter((f) => f.side === 'fed'); if (!l.length) return; const i = l.findIndex((f) => f.id === fleet); const n = l[(i + (e.shiftKey ? -1 : 1) + l.length) % l.length]; selectFleet(n.id); const p = view.fleetPos(g, n); view.focus(p.x, p.z, Math.max(view.zoom, 2)); return; }
   if (k === 'f' && sel != null) return swoop(sel);
   if (k === 'home') return view.home();
+  if (k === 'c') { clearOpen = !clearOpen; audio.click(); return drawPanels(true); }
+  if (clearOpen && k === 'r') return act('research', {});
   if (sel == null) return;
   if (k === 'o') return openPost('orbit');
   if (k === 'b') return openPost('base');
@@ -244,7 +253,7 @@ function showOver() {
     <p class="dim">Day ${Math.floor(g.day) + 1}. You held ${g.holds('fed').length} of ${g.worlds.length} worlds.</p>
     <div class="row"><button class="plate btn go" data-x="again">NEW WAR</button><button class="plate btn" data-x="menu">MAIN MENU</button></div></div>`;
   $('modal').hidden = false;
-  $('modal').querySelector('[data-x=again]').onclick = () => { $('modal').hidden = true; audio.click(); start({ mode: 'new', level: g.level, capital: g.capitalOf('fed').name }); };
+  $('modal').querySelector('[data-x=again]').onclick = () => { $('modal').hidden = true; audio.click(); start({ mode: 'new', level: g.level, size: g.size, capital: g.capitalOf('fed').name }); };
   $('modal').querySelector('[data-x=menu]').onclick = () => { $('modal').hidden = true; audio.click(); g = null; app.leavePost(); };
   audio[won ? 'win' : 'lose']();
 }
@@ -257,7 +266,7 @@ function start(a) {
   if (a.mode === 'continue') { try { g = War.load(localStorage.getItem(SAVE_KEY)); } catch (err) { console.error(err); app.toast('The saved war could not be read. A new one begins.', 5000); } }
   if (!g) {
     try { for (const k of Object.keys(localStorage)) if (k.startsWith('ofgc.warmap.site.')) localStorage.removeItem(k); } catch { /* no storage */ }     // the last war's posts
-    g = new War({ seed: a.seed || 1 + Math.floor(Math.random() * 99991), level: a.level || 'normal', capital: a.capital || 'Solace' });
+    g = new War({ seed: a.seed || 1 + Math.floor(Math.random() * 99991), level: a.level || 'normal', capital: a.capital || 'Solace', size: a.size || 'small' });
   }
   for (const el of els.values()) el.remove(); els.clear();
   view.setWar(g); view.setColours(ownColour()); hud.style.setProperty('--wm-own', ownColour());
@@ -278,20 +287,19 @@ function openPost(kind) {
   const w = sel != null ? g.W(sel) : null; if (!w || w.owner !== 'fed' || battleOpen != null) return audio.deny();
   if (kind === 'orbit' && w.station < 1) { app.toast('Build a station here first.'); return audio.deny(); }
   audio.click(); pending = { post: kind, world: w.id }; store();
-  app.door(kind, { system: { id: postId(w), name: w.name, worlds: [{ name: w.name, type: w.type }], key: 0, kind: w.capital ? 'capital' : 'colony' }, warmap: { credits: Math.floor(g.credits.fed), world: w.id, level: w.station, catchUp: catchUp(w, kind) } });
+  app.door(kind, { system: { id: postId(w), name: w.name, worlds: [{ name: w.name, type: w.type, size: w.size }], key: 0, kind: w.capital ? 'capital' : 'colony' }, warmap: { credits: Math.floor(g.credits.fed), world: w.id, level: w.station, catchUp: catchUp(w, kind), slots: w.slots.filter(Boolean) } });
 }
 // (step 3, agreed with the fleet battle through the hub) what the fight did to a station of ours goes back into its save:
 // result.station = { hull, parts: [{ id, hp }], lost: [part ids], destroyed }. A destroyed station falls off the world.
 function stationBack(w, R) {
-  if (!R || !w || w.owner !== 'fed' || !(w.station > 0)) return;
-  if (R.destroyed) {
-    if (w.post && w.post.orbit) app.siteDrop('orbit', postId(w));
-    w.station = 0; if (w.post) w.post.orbit = null; g.note(`The station at ${w.name} is destroyed.`, { world: w.id, tone: 'bad', kind: 'battle' }); return;
-  }
-  if (!(w.post && w.post.orbit)) return;     // a station on paper keeps only its level (the battle's rule on the map)
+  if (!R || !w || !w.owner || !(w.station > 0)) return;
+  if (R.destroyed && w.post && w.post.orbit) app.siteDrop('orbit', postId(w));
+  if (R.destroyed || w.owner !== 'fed') { g.stationResult(w.id, R); return; }     // (the Foundry's: its level on paper, from its hull)
+  if (!(w.post && w.post.orbit)) return;     // a station of ours on paper keeps its level
   const data = app.siteLoad('orbit', postId(w)), M = data && data.parts && data.parts.__m; if (!M) return;
   const hp = new Map((R.parts || []).map((q) => [q.id, q.hp])), gone = new Set(R.lost || []);
-  for (const [id, part] of M) { if (hp.has(id)) part.hp = hp.get(id); if (gone.has(id)) { part.hp = 0; part.lost = true; } }
+  // (hp: a share, 0..1, of each targetable part's hit points, as the fleet battle gives it; the station game opens on it)
+  for (const [id, part] of M) { if (hp.has(id)) part.hp = Math.max(0, Math.min(1, hp.get(id))); if (gone.has(id)) { part.hp = 0; part.lost = true; } }
   app.siteSave('orbit', postId(w), data); w.post.orbit.hurt = (w.post.orbit.hurt || 0) + (gone.size ? 1 : 0); w.post.orbit.hull = R.hull;
 }
 // a landing, fought: the ground fight (Orbital Fury), attacking with our troops under the fleet's guns, or defending the
@@ -305,7 +313,8 @@ function fightGround(b, w) {
   // one purse (hub call 3): the ground fight's armoury spends the war's credits, and its kit is kept with the war
   const camp = app.camp; if (g.kit) camp.kit = g.kit; else g.kit = camp.kit; camp.wallet.bal = Math.floor(g.credits.fed);
   pending = { id: b.id, est, land: true }; store(); closeBattle();
-  app.door('ground', { system: { id: 9005, name: `LANDING AT ${w.name.toUpperCase()}` }, warmap: { side: atk ? 'atk' : 'def', faction: 'foundry', biome: GROUND_OF[w.type] || 'grass', place: w.name, seed: b.seed, level, support } });
+  const tier = CLEARANCE.armoury[g.clear.fed] || 0;     // (step 5) the armoury's gear opens with clearance
+  app.door('ground', { system: { id: 9005, name: `LANDING AT ${w.name.toUpperCase()}` }, warmap: { side: atk ? 'atk' : 'def', faction: 'foundry', biome: GROUND_OF[w.type] || 'grass', place: w.name, seed: b.seed, level, support, tier } });
 }
 // (step 3) the Foundry landing on a world with a base of ours: FOB Commander's wave (docs/vision/fob-commander.md section 6):
 // the base opens with the wave coming from a side after a short countdown, its size the landing's; HELD throws the landing
@@ -314,8 +323,8 @@ const WAVE_PER = 7, WAVE_COUNTDOWN = 75;
 function fightBase(b, w, L, est) {
   const size = Math.max(1, Math.min(6, Math.round(L.A / WAVE_PER)));
   pending = { post: 'base', world: w.id, wave: true, id: b.id, est }; store(); closeBattle();
-  app.door('base', { system: { id: postId(w), name: w.name, worlds: [{ name: w.name, type: w.type }], key: 0, kind: w.capital ? 'capital' : 'colony' },
-    warmap: { credits: Math.floor(g.credits.fed), world: w.id, level: w.station, catchUp: catchUp(w, 'base'), wave: { size, dir: b.seed % 4, countdown: WAVE_COUNTDOWN } } });
+  app.door('base', { system: { id: postId(w), name: w.name, worlds: [{ name: w.name, type: w.type, size: w.size }], key: 0, kind: w.capital ? 'capital' : 'colony' },
+    warmap: { credits: Math.floor(g.credits.fed), world: w.id, level: w.station, catchUp: catchUp(w, 'base'), slots: w.slots.filter(Boolean), wave: { size, dir: b.seed % 4, countdown: WAVE_COUNTDOWN } } });
 }
 // back from a fight in another game: its debrief has been read; the map, still paused, shows what changed and says it plainly
 function back(out) {
@@ -325,7 +334,10 @@ function back(out) {
   if (p && p.post) {
     const w = g.W(p.world);
     if (w.owner === 'fed') {
-      if (out.credits != null && Number.isFinite(out.credits)) g.credits.fed = Math.max(0, out.credits);
+      if (out.credits != null && Number.isFinite(out.credits)) g.credits.fed = out.credits;     // one purse: what the post spent, upkeep and wages too, even past nothing
+      // the map's ground slots are what stands on the base's sites now (one thing, both ways; a slot being built on the map keeps its place)
+      // (a lab stays where it is: the base has no lab building yet)
+      if (p.post === 'base' && Array.isArray(out.slots)) { const keep = w.gBuild ? w.gBuild.slot : -1, list = out.slots.filter(Boolean); w.slots = w.slots.map((k, i) => (k === 'lab' ? 'lab' : i === keep ? null : list.length ? list.shift() : null)); }
       if (p.post === 'base') { w.post.base = { level: out.level || 1, charter: out.charter || '', def: out.def || 0, troops: out.troops || 0, day: g.day }; if (!p.wave) ui.message(`FORT ${w.name.toUpperCase()}: DEFENCE ${Math.round(out.def || 0)}`, 3600); }
       else { if (w.sBuild) g.cancelStation(w.id); w.station = Math.max(1, out.level || 1); w.post.orbit = { level: w.station, tier: out.tier || '', day: g.day }; ui.message(`${w.name.toUpperCase()} STATION: ${String(out.tier || '').toUpperCase()}`, 3600); }
     }
@@ -350,7 +362,8 @@ function back(out) {
 
 const mode = {
   off: true,
-  init(a, frame) { app = a; ui = frame; audio = a.audio; canvas = $('v-warmap'); buildHud(); view = new WarView(canvas); bindInput(); },
+  init(a, frame) { app = a; ui = frame; audio = a.audio; canvas = $('v-warmap'); buildHud(); view = new WarView(canvas); bindInput();
+    $('th-stats').addEventListener('click', (e) => { if (mode.off) return; const el = e.target.closest('[data-act=clearance]'); if (el) openClearance(); }); },
   settings() {},
   enter(a) {
     mode.off = false; hud.classList.remove('hidden'); ui.speeds = TIME.speeds; $('th-stage').classList.add('wm');

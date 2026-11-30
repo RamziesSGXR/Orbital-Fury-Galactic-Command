@@ -20,6 +20,11 @@ export const GROUPS = [
 const DEF = {}, ALT = {};
 for (const [, list] of GROUPS) for (const [a, k, alt] of list) { DEF[a] = k; ALT[a] = alt; }
 export const ACTIONS = Object.keys(DEF);
+// (the ground fight's guide, piece 5: the gunner's console) the arsenal on keys 1 to 5: weapon key n arms slot KEYSLOT[n - 1].
+// Key 1 the ship gun, 2 to 5 the first four strikes, 6 the UAV scan, 7 the nuke (when it is armed), 8 a fifth strike, 9 the
+// field cannon. The slots themselves are as they were (sim/player.js); SLOTKEY is the other way round, for the bar's labels.
+export const KEYSLOT = [7, 1, 2, 3, 4, 0, 6, 5, 8];
+export const SLOTKEY = KEYSLOT.reduce((o, s, k) => { o[s] = k; return o; }, []);
 // keys that can't be given to anything
 const FIXED = new Set(['Escape', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight', 'CapsLock', 'ContextMenu', 'OSLeft', 'OSRight']);
 export const canBind = (code) => !!code && !FIXED.has(code);

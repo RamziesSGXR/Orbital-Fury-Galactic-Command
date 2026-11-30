@@ -16,6 +16,7 @@ import { CONFIG as C } from '../config.js';
 import { COMMS } from '../data/data.js';
 import { callReinforcements, reinfCount } from './reinforce.js';
 import { bark } from './chatter.js';
+import { leaveDowned } from './downed.js';
 import { dshipGun } from './infantry.js';
 
 const X = C.extract;
@@ -29,6 +30,7 @@ export function openExtract(m) {
 
 function board(m, a) {
   const ex = m.extraction;
+  if (a.carrying) { const c = a.carrying; a.carrying = null; c.carriedBy = null; c.wounded = true; c.down = null; board(m, c); }     // (piece 4) carried aboard with them
   a.dead = true; a.boarded = true; m.dirtyA = true;
   if (a.type === 'H') {
     ex.boardedH++;
@@ -102,9 +104,9 @@ export function updateExtract(m, dt) {
     for (const a of m.vgAlive) if (!a.mounted && !a.dead && (a.x - ex.x) ** 2 + (a.y - ex.y) ** 2 <= X.boardR * X.boardR) board(m, a);
     const waiting = m.vgAlive.filter((a) => !a.dead).length + m.pendingPods('H');
     // (0.53.7) nobody aboard yet but Vanguards still on their way (or coming down): it holds a little longer (holdMore)
-    const coming = m.vg.lives > 0 ? m.teams.filter((q) => !q.vg && !q.boarded).length : 0;     // (and those about to drop back in)
-    const hold = ex.boardedH === 0 && waiting + coming > 0 && t < ex.leaveBy + X.holdMore;
-    if ((waiting === 0 && ex.boardedH > 0) || (t >= ex.leaveBy && !hold) || (waiting === 0 && m.vg.lives <= 0)) {
+    const hold = ex.boardedH === 0 && waiting > 0 && t < ex.leaveBy + X.holdMore;
+    if ((waiting === 0 && ex.boardedH > 0) || (t >= ex.leaveBy && !hold) || waiting === 0) {
+      leaveDowned(m);     // (piece 4) whoever is still down on the ground is left behind, and gone
       ex.state = 'away'; ex.awayAt = t; ex.leaveAt = t + X.orbitSec;
       m.radio(ex.boardedH ? COMMS.victory : COMMS.extractEmpty, 'exaway', 0);
       m.emit('extract_away', { x: ex.x, y: ex.y, n: ex.boardedH });

@@ -1,14 +1,15 @@
 # Browser check of a whole ground mission, to its debrief and back to the war: python3 test/mission.py [victory|defeat] [out]
-import sys
+# (BASE: the server, http://localhost:8080 by default)
+import os, sys
 from playwright.sync_api import sync_playwright
 how = sys.argv[1] if len(sys.argv) > 1 else 'victory'; out = sys.argv[2] if len(sys.argv) > 2 else '/tmp/shots'
-errs = []
+BASE = os.environ.get('BASE', 'http://localhost:8080'); errs = []
 with sync_playwright() as pw:
     br = pw.chromium.launch(executable_path=__import__('os').environ.get('CHROME', '/usr/bin/google-chrome'), args=['--mute-audio', '--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader'])
     pg = br.new_page(viewport={'width': 1280, 'height': 800})
     pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
     pg.on('console', lambda m: errs.append('console: ' + m.text) if m.type == 'error' and 'fonts.g' not in m.text and 'ERR_' not in m.text else None)
-    pg.goto('http://localhost:8080/?seed=7'); pg.wait_for_timeout(500); pg.evaluate('localStorage.clear()'); pg.reload(); pg.wait_for_timeout(500)
+    pg.goto(BASE + '/?seed=7'); pg.wait_for_timeout(500); pg.evaluate('localStorage.clear()'); pg.reload(); pg.wait_for_timeout(500)
     pg.click('#b-new'); pg.wait_for_timeout(200); pg.click('#f-go'); pg.wait_for_timeout(200); pg.click('#modal [data-x=close]'); pg.wait_for_timeout(900)
     for i in range(90):
         if pg.evaluate('!!sgs.g.battle'): break
@@ -29,9 +30,11 @@ with sync_playwright() as pw:
     assert f.evaluate("__game.state") == 'play', 'the mission did not start'
     pg.keyboard.press('Enter'); pg.wait_for_timeout(12000)     # the squad lands and fights a while
     print('fought:', f.evaluate("({ t: Math.round(__game.mission.t), alive: __game.mission.alive.length, kills: __game.mission.kills || 0, obj: __game.mission.objectives.map(o => o.type) })"))
-    aud = f.evaluate("(() => { const e = document.getElementById('aud'); return [e.textContent.trim(), e.classList.contains('hidden'), Math.round(e.getBoundingClientRect().width)]; })()"); print('viewers:', aud)
-    assert not aud[1] and aud[2] > 40 and 'M' in aud[0], 'the viewers readout is not showing'
-    pg.screenshot(path=f'{out}/mission-viewers-{how}.png')
+    # (publicity went: the ground fight's guide, item 1) no WATCHING meter, no viewers, no TV names on the ships
+    assert f.evaluate("!document.getElementById('aud') && !/WATCHING/.test(document.getElementById('hud').innerText)"), 'the viewers meter is still there'
+    ships = f.evaluate("__game.mission.teams.map(t => t.ship)"); print('ships:', ships)
+    assert all(s and not any(w in s for w in ('Time', 'News', 'Report', 'Week', 'Edition', 'Live')) for s in ships), f'a ship still has a TV name: {ships}'
+    pg.screenshot(path=f'{out}/mission-play-{how}.png')
     f.evaluate("__game.mission.finish('%s')" % how)
     for i in range(80):
         if f.evaluate("__game.state") == 'debrief': break

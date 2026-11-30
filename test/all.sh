@@ -13,6 +13,6 @@ case "${1:-all}" in
   station) run python3 test/sites.py orbit; run python3 test/people.py orbit; run python3 test/joins.py ;;
   whole)   T=560 run node test/sim.mjs; T=560 run node test/games.mjs; T=560 run node test/space.mjs ;;
   space)   T=420 run python3 test/space_ui.py ;;     # (GC 0.99) the fleet battle from the menu; its rules are test/space.mjs, in whole
-  warmap)  run node test/warmap.mjs; T=420 run python3 test/warmap_ui.py; T=420 run python3 test/warmap_posts.py ;;     # (the war map, CAMPAIGN.md step 2) its rules headless, then from the menu
+  warmap)  run node test/warmap.mjs; T=420 run python3 test/warmap_ui.py; T=420 run python3 test/warmap_posts.py; T=420 run python3 test/warmap_maps.py ;;     # (the war map, CAMPAIGN.md step 2) its rules headless, then from the menu
   all)     for g in war ground base station space warmap whole; do echo "== $g"; bash "$0" $g; done ;;
 esac

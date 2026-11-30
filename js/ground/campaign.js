@@ -61,7 +61,7 @@ export function aarMission(s, info, res) {
     `**Result:** ${out}`,
     `**Objective:** ${objs || '-'}` + (res.sideTotal ? ` · Side ${res.sides}/${res.sideTotal}` : '') + (res.baseTotal ? ` · Bases ${res.bases}/${res.baseTotal}` : ''),
     `**Kills:** ${fmtNum(res.kills)} (gunner ${fmtNum(st.killsPlayer)} · allies ${fmtNum(st.killsAlly)})${boss}`,
-    `**Vanguards:** ${fmtNum(st.lostH)} lost · ${res.livesLeft}/${res.livesMax ?? '?'} lives left`,
+    `**Vanguards:** ${res.livesLeft}/${res.livesMax ?? '?'} came back · ${fmtNum(st.lostH)} gone` + (st.downsH ? ` · ${fmtNum(st.downsH)} downed, ${fmtNum(st.upsH || 0)} got up` : ''),
     shipsLine(res.teams),
     `**Infantry:** ${fmtNum(st.lostS)} lost` + (res.civSaved ? ` · ${fmtNum(res.civSaved)} civilians saved` : ''),
     res.share && res.share.player + res.share.squad + res.share.callin > 0 ? `**Damage:** gunner ${pct(res.share.player)} · Vanguards ${pct(res.share.squad)} · call-ins ${pct(res.share.callin)}` : '',
