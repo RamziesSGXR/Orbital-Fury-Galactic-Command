@@ -300,7 +300,7 @@ const mode = {
   askLeave() { store(); app.leavePost(); },
   report() { return { warmap: true }; },
   store,
-  leave() { store(); mode.off = true; hud.classList.add('hidden'); $('th-stage').classList.remove('wm', 'paused'); closeBattle(); $('modal').hidden = true; tool = null; },
+  leave() { store(); mode.off = true; hud.classList.add('hidden'); $('th-stage').classList.remove('wm', 'paused', 'alert'); closeBattle(); $('modal').hidden = true; tool = null; },
   frame(dt, t, real) {
     if (!g) return; now += real;
     if (dt > 0 && !g.over) { g.step(dt / TIME.daySec); if (!told && g.day > 6) { told = true; tip(''); } }
@@ -313,7 +313,10 @@ const mode = {
     // a battle waiting: the map stops, the camera goes to it, the panel opens
     const b = g.waiting(); if (b && battleOpen == null && !g.over) openBattle(b.id);
     const thr = new Set(g.threats().filter((x) => x.mine).map((x) => x.to));
-    view.sync(g, { sel, fleet, threatened: thr, now }, real); view.render(); drawMarks();
+    // red alert: a world of ours with the Foundry in its orbit (docs/vision/war-map.md, agreed 30 November)
+    const alert = g.worlds.some((w) => w.owner === 'fed' && g.shipsAt('foundry', w.id).length);
+    $('th-stage').classList.toggle('alert', alert);
+    view.sync(g, { sel, fleet, threatened: thr, now, alert }, real); view.render(); drawMarks();
     $('th-stage').classList.toggle('paused', !!ui.paused);
     if ((hudT -= real) <= 0) { hudT = 0.25; if (fleet != null && !g.F(fleet)) { fleet = null; tool = null; } drawPanels(); }
     if ((tickT -= real) <= 0) { tickT = 9; $('wm-news').textContent = P.tickerLine(g, tickN++); }

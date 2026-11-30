@@ -30,6 +30,11 @@ with sync_playwright() as pw:
     d1 = G('return g.day;'); print('day after 3.5 s:', round(d1, 2))
     assert d1 > s0['day'] + 0.6, 'time does not run'
     pg.screenshot(path=f'{out}/warmap-start.png')
+    # zoomed all the way out: the war room's table, its lit rim and the dark room past it
+    G("v.zoom = 0.55; v.fly = null; v.place(); return 1;"); pg.wait_for_timeout(500)
+    rim = G("return +v.rim.material.opacity.toFixed(2);"); print('rim at the widest zoom:', rim)
+    assert rim > 0.8, "the table's rim does not show at the widest zoom"
+    pg.screenshot(path=f'{out}/warmap-table.png'); G("v.fit(v.left); return 1;")
     # a frigate at the capital, from its panel
     cap = G("return g.capitalOf('fed').id;")
     G(f"document.querySelector('#wm-marks [data-world=\"{cap}\"]').dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, button: 0 }})); return 1;"); pg.wait_for_timeout(400)
