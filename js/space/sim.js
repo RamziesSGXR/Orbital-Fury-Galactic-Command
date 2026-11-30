@@ -63,7 +63,7 @@ export class Battle {
     if (opt.__load) return;
     for (const k of ['a', 'b']) {
       const f = opt[k]; if (!f || !FACTIONS[f.faction] || !Array.isArray(f.ships)) throw new Error(`space: side ${k} needs { faction, ships }`);
-      for (const key of f.ships) if (!SHIPS[key]) throw new Error('space: no such ship ' + key);
+      for (const k of f.ships) { const key = typeof k === 'string' ? k : k && k.key; if (!SHIPS[key]) throw new Error('space: no such ship ' + key); }     // (the war map) a ship may come damaged: { key, hull: 0..1 }
     }
     this.v = SPACE_VERSION; this.seed = (opt.seed ?? 1) >>> 0; this.rs = (this.seed ^ 0x2545f491) | 0;
     this.t = 0; this.acc = 0; this.nid = 1; this.n = 0; this.over = null;
@@ -77,7 +77,8 @@ export class Battle {
   }
 
   // the fleets jump in BATTLE.start apart, facing each other, in rows by class: corvettes ahead, carriers at the back
-  deploy(side, keys) {
+  deploy(side, list) {
+    const keys = list.map((k) => (typeof k === 'string' ? k : k.key)), hull = list.map((k) => (typeof k === 'object' && k.hull > 0 ? Math.min(1, k.hull) : 1));
     const sg = side === 'a' ? 1 : -1, z0 = -sg * BATTLE.start / 2, groups = {};
     keys.forEach((key, i) => { const c = SHIPS[key].cls; (groups[c] = groups[c] || []).push(i); });
     const made = [];
@@ -88,11 +89,11 @@ export class Battle {
         const x = (col - (inRow - 1) / 2) * sp + (row % 2) * sp * 0.5 + (rand(this) - 0.5) * 60;
         const y = ((col % 3) - 1) * Math.min(160, sp * 0.4) + (rand(this) - 0.5) * 60;
         const z = z0 + sg * ((ROW[cls] ?? 0) - row * Math.max(220, L * 1.6)) + (rand(this) - 0.5) * 60;
-        made[ki] = this.mkShip(side, keys[ki], [x, y, z], [0, 0, sg]);
+        made[ki] = this.mkShip(side, keys[ki], [x, y, z], [0, 0, sg]); made[ki].hull = made[ki].hullMax * hull[ki];
       });
     }
     for (const s of made) {
-      this.ships.push(s); this.sides[side].value0 += SHIPS[s.key].cost;
+      this.ships.push(s); this.sides[side].value0 += SHIPS[s.key].cost * s.hull / s.hullMax;
       const d = SHIPS[s.key];
       if (d.wings) for (const [ck, nw] of d.wings) for (let i = 0; i < nw; i++) {
         const w = { id: 'w' + this.nid++, side, key: ck, carrier: s.id, n: CRAFT[ck].n, order: null, st: 'docked', tgt: null, anchor: null, cands: [], ctr: copy(s.pos), refill: 0, think: 0.2 + 0.05 * i };

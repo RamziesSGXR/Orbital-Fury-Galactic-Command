@@ -6,12 +6,14 @@
 // start(canvas) once; play(true/false) as the menu shows and hides (nothing is drawn while it is hidden); restyle() after the
 // livery changes. If the graphics card cannot be had, the canvas stays empty and the still picture behind it shows.
 import * as THREE from '../vendor/three.js';
-import { Crowd3D, staticGeo } from '../model3d.js';
+import { Crowd3D } from '../model3d.js';
+import { fleetGeo, fleetMaterial } from '../fleet3d.js';
 import { surfScale, noSurf } from '../surface.js';
 import { livery } from './livery.js';
 
 const FOES = ['#ff9a3c', '#ff5a4e', '#b98cff'];   // the Molt, the Foundry, the Talon: as on the galaxy map
 export const SHOT = { pos: [-2, 4.2, 15], at: [-4.5, 1.6, -3], fov: 38, sway: 2 };   // where the camera stands and looks (it drifts across by sway)
+const SHIP_LEN = 19.5;     // the ship outside: how long it is drawn, in metres of the room, whatever its class is long
 let glowLights = [], cap = 1 / 30, since = 1, R = null, scene, cam, crowd, clock, on = false, raf = 0, t0 = 0, glowMats = [], screens = null, galaxy, ship, walkers = [], cast = [], quality = 1, slow = 0;
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 
@@ -105,11 +107,13 @@ function build() {
     { k: 'van', at: [-3.4, 2.4], face: 0, act: ['stand', 'look', 'salute'] }, { k: 'troop', at: [-10.5, 4.5], face: 0.9, act: ['stand'] },
   ].map((c, i) => ({ ...c, t: 3 + i * 2.3, a: 0 }));
   walkers = [{ k: 'crew2', from: [-12, back + 4.4], to: [10, back + 4.4], speed: 1.2, x: 0 }];
-  // a ship of the fleet, going by outside
-  fetch('assets/models/ship_fed.json').then((r) => r.json()).then((d) => {
-    ship = new THREE.Mesh(staticGeo(d), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 }));
-    ship.scale.setScalar(5); ship.rotation.y = Math.PI / 2; ship.position.set(-60, 7, back - 32); scene.add(ship); surfScale(scene, 1);
-  }).catch(() => {});
+  // a ship of the fleet going by outside, bow first: the space battle's cruiser, read by its class name (GC 0.99.1,
+  // docs/ASSETS.md: one model for one thing), drawn small out there so it fills the glass as the old ship did
+  fleetGeo('fed_cruiser').then((g) => {
+    if (!g) return;
+    ship = new THREE.Mesh(g, fleetMaterial({ glow: 2.2, roughness: 0.55, metalness: 0.45 })); ship.userData.fleetShip = 'fed_cruiser';
+    ship.scale.setScalar(SHIP_LEN / (g.boundingBox.max.z - g.boundingBox.min.z)); ship.rotation.y = Math.PI / 2; ship.position.set(-60, 5.6, back - 32); scene.add(ship); surfScale(scene, 1);
+  });
 }
 function dress(L) {
   const u = new THREE.Color(L.uniform.uniform), dark = (c, f) => c.clone().multiplyScalar(f), trim = new THREE.Color(L.colours.secondary);
@@ -198,4 +202,4 @@ function watch(ms) {
   if (slow > 22 && quality > 0.6) { quality = Math.max(0.6, quality - 0.2); R.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5) * quality); slow = 0; }
   else if (slow > 22 && R.shadowMap.enabled) { R.shadowMap.enabled = false; scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); slow = 0; }
 }
-export const _debug = () => ({ cam, crowd, scene, THREE });   // for test/warroom.py
+export const _debug = () => ({ cam, crowd, scene, THREE, ship });   // for test/warroom.py

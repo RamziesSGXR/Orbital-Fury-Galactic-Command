@@ -66,10 +66,11 @@ function leak(W, pdLocal, conc) {
 
 function mkSide(f) {
   if (!f || !FACTIONS[f.faction] || !Array.isArray(f.ships)) throw new Error('space: resolve needs { faction, ships } for each side');
-  const ships = f.ships.map((key) => { const D = SHIPS[key]; if (!D) throw new Error('space: no such ship ' + key); return { key, hp: D.hull, max: D.hull, dead: false }; });
+  // (the war map) a ship may come damaged from the map: { key, hull: 0..1 } as well as a plain key
+  const ships = f.ships.map((k) => { const key = typeof k === 'string' ? k : k && k.key, D = SHIPS[key]; if (!D) throw new Error('space: no such ship ' + key); const h = typeof k === 'object' && k.hull > 0 ? Math.min(1, k.hull) : 1; return { key, hp: D.hull * h, max: D.hull, dead: false }; });
   const wings = [];
   ships.forEach((s, i) => { const D = SHIPS[s.key]; if (D.wings) for (const [ck, nw] of D.wings) for (let k = 0; k < nw; k++) wings.push({ key: ck, n: CRAFT[ck].n, max: CRAFT[ck].n, car: i, refill: 0 }); });
-  return { faction: f.faction, ships, wings, v0: ships.reduce((a, s) => a + SHIPS[s.key].cost, 0), retreatAt: FACTIONS[f.faction].retreatAt || 0, jump: null, gone: false, left: [], lost: [] };
+  return { faction: f.faction, ships, wings, v0: ships.reduce((a, s) => a + SHIPS[s.key].cost * s.hp / s.max, 0), retreatAt: FACTIONS[f.faction].retreatAt || 0, jump: null, gone: false, left: [], lost: [] };
 }
 const alive = (S) => S.ships.filter((s) => !s.dead);
 const value = (S) => S.gone ? 0 : S.ships.reduce((a, s) => a + (s.dead ? 0 : SHIPS[s.key].cost * s.hp / s.max), 0);

@@ -8,7 +8,7 @@ import * as THREE from './vendor/three.js';
 import { C } from './config.js';
 import { Crowd3D } from '../model3d.js';
 import { surfScale } from '../surface.js';
-import { loadHulls, loadCraft, modelCraft, buildPart, buildShip, buildRoom, buildSuit, buildFigure, buildRaider, buildStriker, FIGURES, SLOTS, WALK, partPath, wayPoint, onWalk, slotSpot, doorSide, sillY, liftR, FL, LIFT_R } from './parts.js';
+import { loadHulls, loadCraft, modelCraft, CRAFT, buildPart, buildShip, buildRoom, buildSuit, buildFigure, buildRaider, buildStriker, FIGURES, SLOTS, WALK, partPath, wayPoint, onWalk, slotSpot, doorSide, sillY, liftR, FL, LIFT_R } from './parts.js';
 import { paintWorld, WORLDS, WORLD_TYPES } from './planets.js';
 import { RNG } from './rng.js';
 import { drawLogo, ensureLogo } from './logo.js';
@@ -607,7 +607,7 @@ export class View {
   _rooms(p) {
     const lay = SLOTS[p.type];
     if (!lay || p.state === 'building') return;
-    const sig = `${p.rooms.join(',')}|${p.marks.join(',')}|${(p.fit || []).join(',')}|${C.scale.m}`;
+    const sig = `${p.rooms.join(',')}|${p.marks.join(',')}|${(p.fit || []).join(',')}|${C.scale.m}|${CRAFT.ready ? 1 : 0}`;     // (GC 0.99.1: built again when the pads' craft have come)
     let r = this.roomObjs.get(p.id);
     if (r && r.sig === sig) return;
     if (r) this.scene.remove(r.group);
@@ -800,7 +800,7 @@ export class View {
     const ease = (x) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); }, fly = [];
     for (const s of st.ships) {
       let o = this.shipObjs.get(s.id), fresh = false;
-      if (!o) { o = modelCraft(buildShip(s.kind), s.kind); o.scale.setScalar(C.shipScale[s.kind] || 1); this._dress(o, 'active', !!this.edit, false, true); this._shade(o); this.scene.add(o); this.shipObjs.set(s.id, o); o.userData.push = new THREE.Vector3(); o.userData.nom = new THREE.Vector3(); fresh = true; }
+      if (!o) { o = modelCraft(buildShip(s.kind), s.kind, s.seed); o.scale.setScalar(C.shipScale[s.kind] || 1); this._dress(o, 'active', !!this.edit, false, true); this._shade(o); this.scene.add(o); this.shipObjs.set(s.id, o); o.userData.push = new THREE.Vector3(); o.userData.nom = new THREE.Vector3(); fresh = true; }
       const u = o.userData, pos = u.nom, look = u.look ||= new THREE.Vector3();
       let free = 1;      // how free it is to step aside for another ship: not at all on the last of the way in to a berth
       if (s.state === 'hold') {
@@ -1136,7 +1136,7 @@ export class View {
     if (e.sys === 'gun') { for (let i = 0; i < 6; i++) beam(0.05, 6, 0xffd98a, 0.5, i * 0.12, 260); flash(0.35, 0xffd98a); }
     else if (e.sys === 'orbital') { beam(0.16, 14, 0xfff0c0, 0.9, 0, 200); flash(0.9, 0xffe0a0); }
     else if (e.sys === 'classified') { beam(0.5, 900, 0x9fe8ff, 1.8); beam(0.18, 900, 0xffffff, 1.8); flash(1.6, 0x9fe8ff); }
-    else if (e.sys === 'striker') craft(modelCraft(buildStriker(), 'striker'), 6);
+    else if (e.sys === 'striker') { const s = modelCraft(buildStriker(), 'striker'); s.scale.setScalar(C.shipScale.striker); craft(s, 6); }     // (GC 0.99.1: the carrier's bomber, at its size on the pad)
     else if (e.sys === 'infantry') { const s = modelCraft(buildShip('shuttle'), 'shuttle'); s.scale.setScalar(C.shipScale.shuttle); craft(s, 7); }
     else if (e.sys === 'uav') { const g = new THREE.Group(), c = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.7, 4).rotateZ(-Math.PI / 2)); c.userData.role = 'hull'; const w = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.02, 0.9)); w.userData.role = 'hull'; g.add(c, w); craft(g, 6); }
     else { const g = new THREE.Group(), c = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5)); c.userData.role = 'pod'; g.add(c); craft(g, 6); }
