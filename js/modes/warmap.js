@@ -13,11 +13,12 @@
 import { WarView } from '../warmap/view.js';
 import { War } from '../warmap/sim.js';
 import * as P from '../warmap/panels.js';
-import { TIME, SAVE_KEY, SIDE } from '../warmap/config.js';
+import { TIME, SAVE_KEY, SIDE, TYPES } from '../warmap/config.js';
 import { livery } from '../core/livery.js';
 
 let app, ui, audio, canvas, view = null, g = null, hud = null;
 let sel = null, fleet = null, tool = null, pick = new Set(), slot = null, battleOpen = null, odds = null, overShown = false;
+let pending = null;     // a battle being fought in another game: { id, est }
 let hudT = 0, tickT = 0, tickN = 0, saveT = 0, sigL = '', sigW = '', now = 0, lastTap = { w: null, t: 0 }, seenBattles = new Set(), told = false;
 const $ = (id) => document.getElementById(id);
 const els = new Map();     // the marks over the board, one element a key
@@ -108,7 +109,14 @@ function drawMarks() {
 }
 
 // ---------------------------------------------------------------- the battle panel
-function fightOk(b) { return { ok: false, why: b.kind === 'land' ? 'The ground fight joins the map in a later version' : 'The fleet battle joins the map in the next version' }; }
+function fightOk(b) { return b.kind === 'land' ? { ok: false, why: 'The ground fight joins the map in the next version' } : { ok: true }; }
+// FIGHT IT: the fleet battle, with the two fleets as they stand (their damage too), over this world; the map waits, saved
+function fight(b) {
+  const w = g.W(b.world), S = g.sides(b), est = odds ? odds.lostFed : null;
+  pending = { id: b.id, est }; store(); closeBattle();
+  app.door('space', { system: { id: 9003, name: `BATTLE AT ${w.name.toUpperCase()}` }, skirmish: { campaign: true, seed: b.seed, title: `BATTLE AT ${w.name.toUpperCase()}`, world: TYPES[w.type].paint, level: g.level,
+    a: { faction: 'fed', ships: S.fed.map((s) => ({ key: s.key, hull: s.hull })) }, b: { faction: 'foundry', ships: S.foundry.map((s) => ({ key: s.key, hull: s.hull })) } } });
+}
 function openBattle(id) {
   const b = g.B(id); if (!b) return;
   battleOpen = id; odds = g.odds(b);
@@ -133,7 +141,7 @@ function battleAct(a) {
   if (a === 'resolve') { audio.click(); return settled(g.resolveBattle(b.id)); }
   if (a === 'pull' && b.kind === 'space') { const c = g.pullBackCost(b.id); if (!c || c.to == null) return audio.deny(); audio.click(); return settled(g.pullBack(b.id)); }
   if (a === 'calloff' && b.kind === 'land' && b.attacker === 'fed') { audio.click(); g.callOff(b.id); closeBattle(); drawPanels(true); return; }
-  if (a === 'fight') { const f = fightOk(b); if (!f.ok) { audio.deny(); app.toast(f.why + '.'); } }
+  if (a === 'fight') { const f = fightOk(b); if (!f.ok) { audio.deny(); app.toast(f.why + '.'); } else { audio.click(); fight(b); } }
 }
 
 // ---------------------------------------------------------------- clicks on the panels
@@ -246,6 +254,17 @@ function start(a) {
   store();
 }
 
+// back from a fight in another game: its debrief has been read; the map, still paused, shows what changed and says it plainly
+function back(out) {
+  $('th-where').textContent = `${g.capitalOf('fed').name} · THE WAR MAP`;
+  if (!ui.paused) $('th-pause').click();
+  const p = pending; pending = null; let res = null;
+  if (p && g.B(p.id) && out.space && out.result) res = g.applySpace(p.id, out.result, 'played', p.est);
+  if (p) { const w = g.W(g.B(p.id) ? g.B(p.id).world : (res ? res.world : null) ?? 0); if (w) { swoop(w.id); selectWorld(w.id, false); } }
+  drawPanels(true); store();
+  if (res) settled(res); else if (g.waiting()) openBattle(g.waiting().id);
+}
+
 const mode = {
   off: true,
   init(a, frame) { app = a; ui = frame; audio = a.audio; canvas = $('v-warmap'); buildHud(); view = new WarView(canvas); bindInput(); },
@@ -253,7 +272,10 @@ const mode = {
   enter(a) {
     mode.off = false; hud.classList.remove('hidden'); ui.speeds = TIME.speeds; $('th-stage').classList.add('wm');
     $('th-kind').textContent = 'WAR MAP · PREVIEW';
-    view.resize(); start(a.warmap || { mode: 'new' });
+    view.resize();
+    const w = a.warmap || { mode: 'new' };
+    if (w.mode === 'back' && g) return back(w.out || {});
+    start(w);
   },
   askLeave() { store(); app.leavePost(); },
   report() { return { warmap: true }; },

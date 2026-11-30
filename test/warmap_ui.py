@@ -64,6 +64,25 @@ with sync_playwright() as pw:
     assert after['paused'] and after['logged'] > n0, 'the result was not written, or the map ran on'
     pg.screenshot(path=f'{out}/warmap-after.png')
     while G('return !!g.waiting();'): pg.click('#wm-battle [data-act=resolve]'); pg.wait_for_timeout(1100)
+    # FIGHT IT: on till a battle in orbit waits, then the fleet battle with those fleets, played out, and back to the map
+    G("for (let q = 0; q < 2400 && !g.over; q++) { const w = g.waiting(); if (w && w.kind === 'space') break; if (w) { g.resolveBattle(w.id); continue; } g.step(0.25); if (q % 2 === 0) window.__bot(g, 'fed'); } return 1;")
+    pg.wait_for_selector('#wm-battle:not(.hidden) [data-act=fight]:not([disabled])', timeout=15000); pg.wait_for_timeout(600)
+    want = G("const b = g.waiting(), S = g.sides(b); g.F(S.fed[0].fleet).ships[S.fed[0].i].hull = 0.6; S.fed[0].hull = 0.6; return { fed: S.fed.length, foundry: S.foundry.length, hull: +(S.fed.reduce((a, s) => a + s.hull, 0)).toFixed(3), world: g.W(b.world).name };")
+    pg.click('#wm-battle [data-act=fight]')
+    pg.wait_for_function("gc.state === 'space' && document.getElementById('trans').hidden && gc.mode.battle", timeout=90000); pg.wait_for_timeout(1500)
+    got = pg.evaluate("(() => { const b = gc.mode.battle; const a = b.ships.filter(s => s.side === 'a'); return { fed: a.length, foundry: b.ships.filter(s => s.side === 'b').length, hull: +(a.reduce((x, s) => x + s.hull / s.hullMax, 0)).toFixed(3), title: document.getElementById('th-where').innerText, leave: document.getElementById('th-leave').innerText }; })()")
+    print('fight:', want, '->', got)
+    assert got['fed'] == want['fed'] and got['foundry'] == want['foundry'], 'the fleet battle does not have the map\'s fleets'
+    assert abs(got['hull'] - want['hull']) < 0.01, 'the ships\' damage did not come into the fleet battle'
+    pg.keyboard.press(' '); pg.wait_for_timeout(2500); pg.screenshot(path=f'{out}/warmap-fight.png')
+    pg.evaluate("(() => { const b = gc.mode.battle; for (let i = 0; i < 30 * 60 * 25 && !b.over; i++) b.step(1 / 30); })()")
+    pg.wait_for_selector('#modal [data-x=map]', timeout=15000); pg.click('#modal [data-x=map]')
+    pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden", timeout=60000); pg.wait_for_timeout(1500)
+    back = G("return { paused: document.getElementById('th-stage').classList.contains('paused'), last: g.log[g.log.length - 1].text, waiting: !!g.waiting() };")
+    print('back:', back)
+    assert back['paused'] and '(fought)' in back['last'] and 'Resolved, it would have cost' in back['last'], 'the fought battle did not come back to the map'
+    pg.screenshot(path=f'{out}/warmap-fought.png')
+    while G('return !!g.waiting();'): pg.click('#wm-battle [data-act=resolve]'); pg.wait_for_timeout(1100)
     # out to the menu and back: CONTINUE brings the same war
     day = G('return g.day;')
     pg.click('#th-leave'); pg.wait_for_function("gc.state === 'title'", timeout=20000); pg.wait_for_timeout(300)

@@ -365,7 +365,7 @@ export class War {
   }
   // a space battle's result (the resolve's, or the fleet battle's own b.result()), side a ours: what is left of each
   // fleet goes back to the map; the loser's survivors pull back
-  applySpace(id, r, how = 'resolved') {
+  applySpace(id, r, how = 'resolved', est = null) {
     const b = this.B(id); if (!b) return null;
     const w = this.worlds[b.world], S = this.sides(b), lost = { fed: [], foundry: [] };
     for (const [side, k] of [['fed', 'a'], ['foundry', 'b']]) {
@@ -379,9 +379,11 @@ export class War {
     this.battles = this.battles.filter((x) => x !== b);
     const winner = r.winner === 'a' ? 'fed' : r.winner === 'b' ? 'foundry' : null, loser = winner ? FOE[winner] : b.attacker;
     if (this.shipsAt(loser, w.id).length) this.retreat(loser, w.id, false);
-    const out = { kind: 'space', world: w.id, winner, lost, how };
+    const out = { kind: 'space', world: w.id, winner, lost, how, est };
     this.events.push({ t: 'result', ...out });
-    this.note(`Battle at ${w.name}: ${winner === 'fed' ? 'won' : winner === 'foundry' ? 'lost' : 'no winner'}${how === 'resolved' ? ' (resolved)' : ''}. We lost ${countWords(lost.fed)}; the Foundry lost ${countWords(lost.foundry)}.`, { world: w.id, tone: winner === 'fed' ? 'good' : 'bad', kind: 'battle' });
+    // fought, it says how it went against the resolve (docs/vision/war-map.md section 5: feedback for good play)
+    const vs = how === 'played' && est != null ? ` Resolved, it would have cost about ${Math.round(est)} ship${Math.round(est) === 1 ? '' : 's'}; you lost ${lost.fed.length}.` : '';
+    this.note(`Battle at ${w.name}: ${winner === 'fed' ? 'won' : winner === 'foundry' ? 'lost' : 'no winner'}${how === 'resolved' ? ' (resolved)' : ' (fought)'}. We lost ${countWords(lost.fed)}; the Foundry lost ${countWords(lost.foundry)}.${vs}`, { world: w.id, tone: winner === 'fed' ? 'good' : 'bad', kind: 'battle' });
     return out;
   }
   applyLand(id, won, how = 'resolved') {

@@ -296,8 +296,10 @@ function showOver() {
   const line = won ? 'The enemy fleet is gone. The news will call it decisive, which for once it was.' : r.winner === 'b' ? (fled ? 'The fleet jumped out. The news will call it a repositioning.' : 'The fleet is lost. The news will call it a sacrifice, which is a word for it.') : 'Neither side could finish it.';
   $('modal').innerHTML = `<div class="plate mbox sp-end"><h2>${title}</h2><p>${esc(line)}</p><p class="dim">${esc(args.title || 'The battle')} · ${Math.floor(r.t / 60)} min ${Math.floor(r.t % 60)} s.</p>
     <table class="sp-res"><tr><td>YOU LOST</td><td>${esc(lost('a'))}</td></tr><tr><td>THEY LOST</td><td>${esc(lost('b'))}</td></tr></table>
-    <div class="row"><button class="plate btn go" data-x="again">FIGHT AGAIN</button><button class="plate btn" data-x="menu">MAIN MENU</button></div></div>`;
+    <div class="row">${args.campaign ? '<button class="plate btn go" data-x="map">BACK TO THE MAP</button>' : '<button class="plate btn go" data-x="again">FIGHT AGAIN</button><button class="plate btn" data-x="menu">MAIN MENU</button>'}</div></div>`;
   $('modal').hidden = false;
+  // (the war map) a battle fought from the map goes back to it, still paused, with what is left of each fleet
+  if (args.campaign) { $('modal').querySelector('[data-x=map]').onclick = () => { $('modal').hidden = true; audio.click(); app.leavePost(); }; audio[won ? 'win' : 'lose'] ? audio[won ? 'win' : 'lose']() : audio.click(); return; }
   $('modal').querySelector('[data-x=again]').onclick = () => { $('modal').hidden = true; audio.click(); start({ ...args, seed: (args.seed || 1) + 1 }); };
   $('modal').querySelector('[data-x=menu]').onclick = () => { $('modal').hidden = true; audio.click(); app.leavePost(); };
   audio[won ? 'win' : 'lose'] ? audio[won ? 'win' : 'lose']() : audio.click();
@@ -315,7 +317,7 @@ async function start(a) {
   a.title = a.title && a.title !== 'FLEET BATTLE' ? a.title : `BATTLE AT ${WORLD_NAMES[(a.seed || 1) % WORLD_NAMES.length].toUpperCase()}`;
   v0 = { a: Math.max(1, valueOf('a')), b: Math.max(1, valueOf('b')) };
   own = ownColour(); view.setColours(own, FOE_COL[a.b.faction] || '#ff6a4d'); hud.style.setProperty('--sp-own', own); hud.style.setProperty('--sp-foe', FOE_COL[a.b.faction] || '#ff6a4d');
-  await view.loadModels([...a.a.ships, ...a.b.ships, ...Object.keys(CRAFT)]);
+  await view.loadModels([...a.a.ships, ...a.b.ships].map((k) => (typeof k === 'string' ? k : k.key)).concat(Object.keys(CRAFT)));
   view.setBattle(b, { own: 'a', seed: a.seed || 1, world: a.world || null }); view.sel = sel;
   for (const m of marks.values()) m.remove(); marks.clear();
   $('th-where').textContent = a.title;
@@ -340,14 +342,17 @@ const mode = {
   async enter(a) {
     mode.off = false; hud.classList.remove('hidden'); $('th-stage').classList.add('sp'); ui.speeds = [1, 2, 4];
     $('th-kind').textContent = 'FLEET BATTLE';
+    if ((a.skirmish || a).campaign) { $('th-kind').textContent = 'FLEET BATTLE · THE WAR MAP'; $('th-leave').textContent = 'TO THE MAP'; }
     view.resize(); await start(a.skirmish || a);
   },
   askLeave() {
     if (!b || b.over) return app.leavePost();
+    if (args && args.campaign) return app.confirm('Pull back to the map?', 'The fleet jumps out now: the ships still alive go back to the map, and the battle counts as lost.', 'PULL BACK', () => app.leavePost());
     const go = () => app.leavePost();
     if (app.confirm) app.confirm('Leave the battle?', 'The battle ends here and counts as lost.', 'LEAVE', go); else go();
   },
-  report() { return { space: true, result: b ? b.result() : null }; },
+  // (the war map) left before the end: what is still alive got away, and the battle is lost
+  report() { const r = b ? b.result() : null; if (r && args && args.campaign && !b.over) r.winner = 'b'; return { space: true, campaign: !!(args && args.campaign), result: r }; },
   leave() { mode.off = true; if (sound) sound.stop(); hud.classList.add('hidden'); $('th-stage').classList.remove('sp', 'paused'); clearTimeout(overT); overT = null; endTool(); held.clear(); $('modal').hidden = true; b = null; },
   frame(dt, now, real) {
     if (!b) return;

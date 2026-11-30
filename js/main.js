@@ -79,6 +79,7 @@ let solo = null, soloHome = '';           // (0.39) 'base' or 'orbit' while one 
 let tutorial = false;      // a post opened as its TUTORIAL from the main menu: a practice post, nothing of it is saved
 let soloCamp = null;       // what stands in for the campaign then: the command's identity and nothing else
 let fury = null;           // the Orbital Fury mode's own page, while it is open
+let door = null;           // (war map) a game opened from the war map: where its result goes back to
 const modes = {};          // loaded theatres, by name
 
 export const app = {
@@ -108,6 +109,9 @@ export const app = {
   siteDrop: (kind, pid) => { if (!tutorial) drop(solo ? SOLO[kind] : `ofgc.site.${kind}.${pid}`); },
   get tutorial() { return tutorial; },
   leavePost() { if (mode) leaveTheatre(mode.report ? mode.report() : {}); },
+  // (the war map) a game entered from the war map: it is played as itself, and leaving it comes back to the map with its
+  // result (out), the map still paused (docs/vision/README.md, call 5)
+  door(kind, args) { if (!mode || state !== 'warmap') return; door = { from: state }; try { mode.leave(); } catch (err) { console.error(err); } mode = null; enterTheatre(kind, args, true); },
 };
 window.gc = { app, War, get state() { return state; }, get mode() { return mode; } };     // for the browser checks
 
@@ -580,6 +584,8 @@ async function enterTheatre(kind, args, alone = false) {
 // Back to the war room. `out` is what the theatre reports: { win, left } from the ground; { level } from a station or a base.
 function leaveTheatre(out = {}) {
   const kind = state, args = frameUi.args; if (!mode) return;
+  if (door) { const d = door; door = null; try { mode.leave(); } catch (err) { console.error(err); } mode = null; frameUi.war(null);
+    return enterTheatre(d.from, { system: { id: 9004, name: 'THE WAR MAP' }, warmap: { mode: 'back', out } }, true); }
   if (solo) soloNote(out);
   try { mode.leave(); } catch (err) { console.error(err); }
   mode = null; clearInterval(frameUi._wt); frameUi.war(null);
@@ -718,6 +724,7 @@ function openMenu(page = 'game') {
     else if (d.act === 'how') { m.hidden = true; how(); if (mode) frameUi.paused = menuWas; }
     else if (d.act === 'title') {
       m.hidden = true; audio.click();
+      door = null;     // (war map) a fight opened from the map and left to the menu: the battle still waits on the map's save
       if (mode) { const out = mode.report ? mode.report() : {}; leaveTheatre(state === 'ground' ? { abandon: true } : out); }
       app.keep(); toTitle();
     }
