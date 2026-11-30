@@ -22,7 +22,7 @@ import { FleetSound } from '../space/sound.js';
 
 let app, ui, audio, canvas, view = null, b = null, args = null, hud = null, sound = null;
 let sel = new Set(), focusEnemy = null, tool = null, disc = null, groups = {}, held = new Set(), hudT = 0, tactical = false, overShown = false, overT = null, lastTap = { id: null, t: 0 };
-let names = new Map(), v0 = { a: 1, b: 1 }, calls = [], shieldWas = new Map(), torpT = -99, own = '#7fe9e0', briefed = false;
+let briefPending = false, dbf = { crippled: new Set(), crippledKills: 0, partsOut: 0 }, names = new Map(), v0 = { a: 1, b: 1 }, calls = [], shieldWas = new Map(), torpT = -99, own = '#7fe9e0', briefed = false;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const pct = (v) => `${Math.round(Math.max(0, Math.min(1, v)) * 100)}%`;
@@ -258,11 +258,11 @@ function askPull() {
 // the captains' callouts: what happened that matters, from the battle's events
 function hear(events) {
   for (const e of events) {
-    if (e.t === 'partDown') { const s = ship(e.ship); if (!s) continue; const k = SHIPS[s.key].parts[e.part] && SHIPS[s.key].parts[e.part].kind, mineS = s.side === 'a';
+    if (e.t === 'partDown') { const s = ship(e.ship); if (!s) continue; const k = SHIPS[s.key].parts[e.part] && SHIPS[s.key].parts[e.part].kind, mineS = s.side === 'a'; if (!mineS) { dbf.partsOut++; dbf.crippled.add(s.id); }
       const what = { engine: 'Engines down', reactor: 'Reactor hit', shieldgen: 'Shield generator out', hangar: 'Hangar out', spinal: 'Spinal driver out', tube: 'Torpedo tube out' }[k];
       const theirs = { engine: 'Their engines are down', reactor: 'Their reactor is hit', shieldgen: 'Their shields are out', hangar: 'Their hangar is out', spinal: 'Their spinal gun is out', tube: 'Their torpedo tube is out' }[k];
       if (what) call(`${what} on the ${nameOf(s)}`, mineS ? 'bad' : 'good', mineS ? `${nameOf(s)}, ${what.toLowerCase()}` : theirs, mineS ? s.id : null, mineS ? 2 : 1); }
-    else if (e.t === 'kill') { const s = ship(e.ship); if (s) call(s.side === 'a' ? `The ${nameOf(s)} is lost` : `The ${nameOf(s)} is breaking up`, s.side === 'a' ? 'bad' : 'good', s.side === 'a' ? `We've lost the ${nameOf(s)}` : 'Target destroyed', null, s.side === 'a' ? 3 : 2); }
+    else if (e.t === 'kill') { const s = ship(e.ship); if (s && s.side !== 'a' && dbf.crippled.has(s.id)) dbf.crippledKills++; if (s) call(s.side === 'a' ? `The ${nameOf(s)} is lost` : `The ${nameOf(s)} is breaking up`, s.side === 'a' ? 'bad' : 'good', s.side === 'a' ? `We've lost the ${nameOf(s)}` : 'Target destroyed', null, s.side === 'a' ? 3 : 2); }
     else if (e.t === 'fire' && e.w === 'torpedo') { const s = ship(e.ship); if (s && s.side === 'a' && b.t - torpT > 8) { torpT = b.t; call('Torpedoes away', '', 'Torpedoes away', s.id); } }
     else if (e.t === 'jumpStart' && e.side === 'b') call('They are spinning up their jump drives', 'good', 'They are running', null, 2);
   }
@@ -275,6 +275,7 @@ const marks = new Map();
 function mark(id, cls, shape, glyph) { let m = marks.get(id); if (!m) { m = document.createElement('div'); m.className = 'sp-mk ' + cls; m.innerHTML = `<svg viewBox="0 0 22 22">${SHAPE_SVG[shape] || SHAPE_SVG.block}</svg><span>${glyph}</span><i><u></u></i>`; $('sp-marks').appendChild(m); marks.set(id, m); } return m; }
 function drawMarks() {
   if (!$('sp-marks')) return; const seen = new Set();
+  if (view.arriving) { for (const m of marks.values()) m.remove(); marks.clear(); return; }
   for (const s of b.ships) {
     if (s.dead || s.gone) continue; const D = SHIPS[s.key], p = view.project(s.pos); if (!p.in) continue;
     const px = view.pxSize(s.pos, D.L), key = s.id === focusEnemy || sel.has(s.id), a = tactical ? 1 : Math.max(key ? 0.75 : 0, Math.min(1, (70 - px) / 40));
@@ -293,9 +294,17 @@ function showOver() {
   overShown = true; const r = b.result(), won = r.winner === 'a', fled = b.over && b.over.why === 'jumped';
   const lost = (side) => { const c = {}; for (const k of r[side].lost) c[SHIPS[k].name] = (c[SHIPS[k].name] || 0) + 1; return Object.entries(c).map(([n, k]) => `${k} ${n}`).join(', ') || 'nothing'; };
   const title = won ? 'VICTORY' : r.winner === 'b' ? (fled ? 'WITHDRAWN' : 'DEFEAT') : 'NO WINNER';
+  // (GC 0.99.4) the debrief: our ships hurt and what is down on them; what you did well
+  const SHORTP = { engine: 'engines', turret: 'a gun', launcher: 'missile cells', tube: 'the torpedo tube', pd: 'point defence', hangar: 'a hangar', reactor: 'the reactor', shieldgen: 'the shield' };
+  const hurt = b.ships.filter((s) => s.side === 'a' && !s.dead && s.hull < s.hullMax * 0.97).map((s) => { const dn = [...new Set((s.parts || []).filter((p) => !p.alive).map((p) => SHORTP[p.kind] || p.kind))]; return `the ${nameOf(s)} ${Math.round(s.hull / s.hullMax * 100)}%${dn.length ? ` (${dn.join(', ')} down)` : ''}`; }).join('; ');
+  const well = [];
+  if (dbf.crippledKills) well.push(`You crippled ${dbf.crippledKills} ship${dbf.crippledKills > 1 ? 's' : ''} before killing ${dbf.crippledKills > 1 ? 'them' : 'it'}.`);
+  if (dbf.partsOut) well.push(`${dbf.partsOut} of their parts knocked out.`);
+  if (won && !r.a.lost.length) well.push('Not a ship lost.');
   const line = won ? 'The enemy fleet is gone. The news will call it decisive, which for once it was.' : r.winner === 'b' ? (fled ? 'The fleet jumped out. The news will call it a repositioning.' : 'The fleet is lost. The news will call it a sacrifice, which is a word for it.') : 'Neither side could finish it.';
   $('modal').innerHTML = `<div class="plate mbox sp-end"><h2>${title}</h2><p>${esc(line)}</p><p class="dim">${esc(args.title || 'The battle')} · ${Math.floor(r.t / 60)} min ${Math.floor(r.t % 60)} s.</p>
-    <table class="sp-res"><tr><td>YOU LOST</td><td>${esc(lost('a'))}</td></tr><tr><td>THEY LOST</td><td>${esc(lost('b'))}</td></tr></table>
+    <table class="sp-res"><tr><td>YOU LOST</td><td>${esc(lost('a'))}</td></tr><tr><td>THEY LOST</td><td>${esc(lost('b'))}</td></tr>${hurt ? `<tr><td>HURT</td><td>${esc(hurt)}</td></tr>` : ''}</table>
+    ${well.length ? `<p class="sp-well">${well.map(esc).join(' ')}</p>` : ''}
     <div class="row">${args.campaign ? '<button class="plate btn go" data-x="map">BACK TO THE MAP</button>' : '<button class="plate btn go" data-x="again">FIGHT AGAIN</button><button class="plate btn" data-x="menu">MAIN MENU</button>'}</div></div>`;
   $('modal').hidden = false;
   // (the war map) a battle fought from the map goes back to it, still paused, with what is left of each fleet
@@ -320,15 +329,17 @@ async function start(a) {
   // (GC 0.99.3) our hulls in your livery: its trim colour on the bands, its accent on the emblem, your glow on the running lights
   { let L = null; try { L = livery().colours; } catch { /* no livery yet */ } view.setLivery({ sp_fed_livery: (L && L.secondary) || '#7fe9e0', sp_fed_livery_accent: (L && L.accent) || '#e8eef0', sp_fed_glow: own }); }
   await view.loadModels([...a.a.ships, ...a.b.ships].map((k) => (typeof k === 'string' ? k : k.key)).concat(Object.keys(CRAFT)));
-  view.setBattle(b, { own: 'a', seed: a.seed || 1, world: a.world || null }); view.sel = sel;
+  view.setBattle(b, { own: 'a', seed: a.seed || 1, world: a.world || null, orbit: a.orbit || null }); view.sel = sel;
   for (const m of marks.values()) m.remove(); marks.clear();
   $('th-where').textContent = a.title;
   // it opens paused, on a one-line briefing
   const theirs = {}; for (const s of b.ships.filter((x) => x.side === 'b')) theirs[SHIPS[s.key].name] = (theirs[SHIPS[s.key].name] || 0) + 1;
   const foeName = FACTIONS[a.b.faction] ? FACTIONS[a.b.faction].name : 'The enemy';
   $('sp-brief').innerHTML = `<b>${esc(a.title)}</b><span>${esc(foeName)}: ${esc(Object.entries(theirs).map(([n, k]) => `${k} ${n}${k > 1 ? 's' : ''}`).join(', '))}. Give your orders, then begin.</span><button class="plate btn sm go2" data-sp="begin">BEGIN <kbd>SPACE</kbd></button>`;
-  $('sp-brief').classList.remove('hidden'); briefed = false;
+  briefed = false; briefPending = true; dbf = { crippled: new Set(), crippledKills: 0, partsOut: 0 };
   if (!ui.paused) $('th-pause').click();
+  // (GC 0.99.4) the fleets arrive on a hard burn (five seconds; a click or space ends it), then the paused briefing
+  $('sp-brief').classList.add('hidden'); view.arrive(5); sound.arrive && setTimeout(() => sound.arrive(5), 50);
   select(mine().map((s) => s.id)); drawHud(true);
   // (GC 0.99.2) the sound: the hull's hum, the score, the sensors; a torpedo locked on one of ours is called out
   sound.start(); sound.onTorp = (T) => call(`Torpedoes inbound on the ${nameOf(T)}`, 'warn', 'Torpedoes inbound', T.id, 2);
@@ -365,9 +376,11 @@ const mode = {
     drawMarks();
     // paused: the frame says so (tinted, the clock blinking); the briefing goes once the battle begins
     $('th-stage').classList.toggle('paused', !!ui.paused);
+    if (view.arriving && !ui.paused) view.arriving = null;      // (begun before the fleets were in: the arrival ends)
+    if (!view.arriving && briefPending) { briefPending = false; if (ui.paused && !briefed) $('sp-brief').classList.remove('hidden'); }
     if (!ui.paused && !briefed) { briefed = true; $('sp-brief').classList.add('hidden'); }
     if ((hudT -= real) <= 0) { hudT = 0.2; drawHud(); }
-    if (b.over && !overShown && !overT) overT = setTimeout(() => { overT = null; if (b && !overShown) showOver(); }, 1600);
+    if (b.over && !overShown && !overT) overT = setTimeout(() => { overT = null; if (b && !overShown) showOver(); }, 4200);     // (the camera holds on the field a few seconds first)
   },
   get battle() { return b; }, get view() { return view; }, get sound() { return sound; },
 };

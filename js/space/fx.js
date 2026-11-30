@@ -174,6 +174,12 @@ export function puffTex() {
   return new THREE.CanvasTexture(c);
 }
 
+// a thin bright ring, for the shock of a blast going out (a flash's sprite with this map)
+export function ringTex() {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 40, 64, 64, 64);
+  g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.7, 'rgba(255,255,255,0.9)'); g.addColorStop(0.82, 'rgba(255,255,255,0.35)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
 // small dark shards of plating (not boxes): a jagged wedge
 export function shardGeo() {
   const g = new THREE.BufferGeometry(), v = [0, 0, 0.9, 0.55, 0.1, -0.3, -0.5, 0.15, -0.45, 0.05, -0.12, -0.2, 0.1, 0.35, -0.6];
