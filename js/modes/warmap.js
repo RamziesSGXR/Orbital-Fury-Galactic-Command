@@ -240,7 +240,7 @@ function onKey(e) {
 function showOver() {
   overShown = true; const won = g.over.winner === 'fed', w = g.W(g.over.world);
   try { localStorage.removeItem(SAVE_KEY); } catch { /* no storage */ }
-  $('modal').innerHTML = `<div class="plate mbox wm-end"><h2>${won ? 'VICTORY' : 'DEFEAT'}</h2><p>${won ? `${P.esc(w.name)} is taken, and the Foundry's war with it. The news will call it inevitable.` : `${P.esc(w.name)} has fallen. The news will call it a strategic consolidation.`}</p>
+  $('modal').innerHTML = `<div class="plate mbox wm-end"><h2>${won ? 'VICTORY' : 'DEFEAT'}</h2><p>${won ? `${P.esc(w.name)} is taken. The Foundry's war is over; the invoices are not.` : `${P.esc(w.name)} has fallen. The board has already found someone to blame.`}</p>
     <p class="dim">Day ${Math.floor(g.day) + 1}. You held ${g.holds('fed').length} of ${g.worlds.length} worlds.</p>
     <div class="row"><button class="plate btn go" data-x="again">NEW WAR</button><button class="plate btn" data-x="menu">MAIN MENU</button></div></div>`;
   $('modal').hidden = false;
@@ -279,6 +279,20 @@ function openPost(kind) {
   if (kind === 'orbit' && w.station < 1) { app.toast('Build a station here first.'); return audio.deny(); }
   audio.click(); pending = { post: kind, world: w.id }; store();
   app.door(kind, { system: { id: postId(w), name: w.name, worlds: [{ name: w.name, type: w.type }], key: 0, kind: w.capital ? 'capital' : 'colony' }, warmap: { credits: Math.floor(g.credits.fed), world: w.id, level: w.station, catchUp: catchUp(w, kind) } });
+}
+// (step 3, agreed with the fleet battle through the hub) what the fight did to a station of ours goes back into its save:
+// result.station = { hull, parts: [{ id, hp }], lost: [part ids], destroyed }. A destroyed station falls off the world.
+function stationBack(w, R) {
+  if (!R || !w || w.owner !== 'fed' || !(w.station > 0)) return;
+  if (R.destroyed) {
+    if (w.post && w.post.orbit) app.siteDrop('orbit', postId(w));
+    w.station = 0; if (w.post) w.post.orbit = null; g.note(`The station at ${w.name} is destroyed.`, { world: w.id, tone: 'bad', kind: 'battle' }); return;
+  }
+  if (!(w.post && w.post.orbit)) return;     // a station on paper keeps only its level (the battle's rule on the map)
+  const data = app.siteLoad('orbit', postId(w)), M = data && data.parts && data.parts.__m; if (!M) return;
+  const hp = new Map((R.parts || []).map((q) => [q.id, q.hp])), gone = new Set(R.lost || []);
+  for (const [id, part] of M) { if (hp.has(id)) part.hp = hp.get(id); if (gone.has(id)) { part.hp = 0; part.lost = true; } }
+  app.siteSave('orbit', postId(w), data); w.post.orbit.hurt = (w.post.orbit.hurt || 0) + (gone.size ? 1 : 0); w.post.orbit.hull = R.hull;
 }
 // a landing, fought: the ground fight (Orbital Fury), attacking with our troops under the fleet's guns, or defending the
 // world against the Foundry's. How hard it is follows the garrison it has to beat (or that holds) and the war's difficulty;
@@ -325,7 +339,7 @@ function back(out) {
     if (res) settled(res); else if (g.waiting()) openBattle(g.waiting().id);
     return;
   }
-  if (p && g.B(p.id) && out.space && out.result) res = g.applySpace(p.id, out.result, 'played', p.est);
+  if (p && g.B(p.id) && out.space && out.result) { const wB = g.W(g.B(p.id).world); stationBack(wB, out.result.station); res = g.applySpace(p.id, out.result, 'played', p.est); }
   else if (p && g.B(p.id) && out.ground && !out.abandon) { const b = g.B(p.id); res = g.applyLand(p.id, b.attacker === 'fed' ? !!out.win : !out.win, 'played', p.est); }
   // what the ground fight spent comes off the war's credits; what it earned comes in at a quarter (GC.link.creditShare, as the old war room)
   if (p && p.land && out.ground && out.credits) g.credits.fed = Math.max(0, g.credits.fed + (out.credits > 0 ? out.credits * 0.25 : out.credits));

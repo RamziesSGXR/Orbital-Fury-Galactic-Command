@@ -114,10 +114,12 @@ export function fleetHtml(g, id, ui) {
 }
 
 // ---------------------------------------------------------------- the battle panel
+// High Command: the Federation's brass you report to (docs/vision/war-map.md, layered). The voice is a war run and sold like a
+// product by a corporation, dark and dry (Ramzies, call 14: "Cyberpunk 2077 meets the Expanse")
 const HC = {
-  space: ['"{w} will be ours by supper. Do not disappoint." High Command', '"The Foundry has parked iron over {w}. Remove it." High Command', '"History is watching {w}, Commander. So are the shareholders." High Command'],
-  landFed: ['"Put boots on {w}. I want our flag there by morning." High Command', '"Orbit is yours. Now earn the ground." High Command'],
-  landFoe: ['"{w} is not to fall. That is not a request." High Command', '"The Foundry is landing on {w}. Hold it, or explain why." High Command'],
+  space: ['"{w} is a quarterly target, Commander. Hit it." High Command', '"The Foundry is parked over {w}. That is unlicensed use of our orbit." High Command', '"Losses at {w} are pre-approved. Results are not." High Command'],
+  landFed: ['"Boots on {w}. The board wants a flag in the next report." High Command', '"Orbit is ours. The ground is a separate line item. Take it." High Command'],
+  landFoe: ['"{w} is a company asset. Assets do not fall." High Command', '"The Foundry is landing on {w}. Hold it, or file the loss yourself." High Command'],
 };
 const pickLine = (list, n) => list[n % list.length];
 function sideList(keys, side) {
@@ -152,13 +154,13 @@ export function battleHtml(g, b, odds, o = {}) {
 
 // ---------------------------------------------------------------- the ticker: the story (the plain fact is always in the list too)
 const SPIN = {
-  taken: ['{w} liberated in textbook operation. Locals "mostly pleased".', 'Federation flag over {w}. Analysts call it "inevitable".'],
-  lost: ['Strategic repositioning at {w} hailed as triumph of flexibility.', '{w} "temporarily entrusted" to the Foundry, says spokesman.'],
-  claim: ['Foundry "expansion" at {w} called desperate by experts.', 'Iron creeps to {w}. Nobody here is worried, sources say.'],
-  battleWon: ['Decisive victory at {w}. Foundry morale "at an all-time low".', 'Fleet sweeps the sky over {w}. Shareholders applaud.'],
-  battleLost: ['Fleet "regroups with purpose" after spirited action at {w}.', 'Brave stand at {w} buys "valuable time", says High Command.'],
-  built: ['Yards at {w} turn out another proud hull.', 'Production at {w} beats targets nobody set.'],
-  idle: ['Recruitment up four hundred percent, says the recruiting office.', 'The war is going well, High Command confirms.', 'Foundry machines "cannot feel fear", which experts call a weakness.', 'Contractors report record quarter. The front sends its regards.'],
+  taken: ['{w} acquired. Shareholders welcome a new market.', 'NOW UNDER FEDERATION MANAGEMENT: {w}. Terms and conditions apply.'],
+  lost: ['{w} "strategically divested", says a spokesperson.', 'Service at {w} temporarily discontinued. We apologise for any inconvenience.'],
+  claim: ['Foundry expansion to {w} "unsustainable", say analysts we pay.', 'Machines move on {w}. Your premium protection plan is unaffected.'],
+  battleWon: ['Decisive result over {w}. Enlistment bonuses extended through the quarter.', 'Fleet delivers over {w}. Defence stocks up four points.'],
+  battleLost: ['Action at {w} "within acceptable loss parameters".', 'Fleet repositions after {w}. Remember: every hull is insured.'],
+  built: ['Yards at {w} roll out another hull. Financing available.', 'New tonnage at {w}. On spec, on budget, mostly.'],
+  idle: ['Enlist today. Die tomorrow, fully covered.', 'The war is going well, confirms the department that sells it.', 'Foundry machines feel no fear. Ours are trained not to mention it.', 'Record quarter for defence contractors. The front sends its regards.', 'Reminder: desertion voids your pension.'],
 };
 export function tickerLine(g, n) {
   const ev = g.log.slice(-6).reverse().find((l) => l.kind && SPIN[l.kind === 'battle' ? (l.tone === 'good' ? 'battleWon' : 'battleLost') : l.kind]);
