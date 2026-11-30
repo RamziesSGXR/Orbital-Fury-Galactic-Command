@@ -12,7 +12,7 @@ import { ensureLogo } from '../orbit/logo.js';
 import { words } from '../core/words.js';
 import { note, best } from '../core/career.js';
 import { upgrade } from '../core/roster.js';
-import { C as GC } from '../galaxy/config.js';
+import { COLOR, NAMES, FACTIONS } from '../core/game.js';     // (step 6: the old war room's tables)
 import { makeGuide, guideSeen } from './guide.js';
 import { binds } from '../core/binds.js';
 import { makePanels, ROLE, ROLE_ONE, READOUT } from './orbit-panels.js';
@@ -47,10 +47,8 @@ const canEdit = (id) => { const p = st.parts.get(id); return !!p && !!SLOTS[p.ty
 // that front's enemy; the capital, by one of the three. An enemy the war has destroyed raids no more (another takes its place),
 // and once all three are gone the raiders are nameless again.
 function foeOf(sys) {
-  const F = (app.camp && app.camp.war && app.camp.war.F) || {}, alive = GC.factions.filter((f) => !(F[f] && F[f].state === 'dead'));
-  if (!alive.length) return null;
-  const own = sys.front >= 0 && GC.fronts[sys.front] ? GC.fronts[sys.front].f : null, f = own && alive.includes(own) ? own : alive[sys.id % alive.length];
-  return { id: f, name: GC.names.factions[f], color: GC.color[f] };
+  const f = FACTIONS[(sys.id >>> 0) % FACTIONS.length];     // (step 6) alone, one of the three by the station's world; from the war map, the Foundry
+  return { id: f, name: NAMES.factions[f], color: COLOR[f] };
 }
 const stationFaction = (sys) => ({ ...structuredClone(C.founding.def), ...structuredClone(app.faction), station: /\bstation$/i.test(sys.name) ? sys.name : `${sys.name} Station` });   // (0.76) not "Kestrel Station Station"
 // (0.66) the livery every game wears: the hull and trim, the accent, the finish and the lights (a soft wash of the glow colour)
@@ -406,7 +404,7 @@ const mode = {
     st.faction = stationFaction(sys); st._noAdvice = !app.settings.hints || app.tutorial; st.foe = foeOf(sys);     // (0.76) the divisions' advice, on the comms, follows HINTS
     // (the war map) opened from the new map: its credits are the war's (one purse), its enemy the Foundry, and its attacks come
     // from the map as space battles (hub call 12), not from its own raid timer
-    if (a.warmap) { st.credits = a.warmap.credits; st.foe = 'foundry'; st.noRaids = true; st.raid = null;
+    if (a.warmap) { st.credits = a.warmap.credits; st.foe = { id: 'foundry', name: NAMES.factions.foundry, color: COLOR.foundry }; st.noRaids = true; st.raid = null;
       // a station first opened from the map keeps the level it was raised to there (its permit; what was built is the station game's)
       if (!loaded && a.warmap.level > 1) { st.tier = Math.min(C.tiers.length - 1, a.warmap.level - 1); st.radius = C.tiers[st.tier].radius; }
       // a station you have played kept working while you were away, at its slower pace: those days run now
@@ -428,12 +426,11 @@ const mode = {
     $('th-where').textContent = st.faction.station;
     tabs(); bar(true); stats(); desk(); selBar();
     tut0 = st.parts.size; tut = app.tutorial || (!loaded && app.settings.hints && !guideSeen(TUT_KEY)) ? makeGuide(TUT, { key: TUT_KEY, tutorial: app.tutorial, words, audio, exit: () => app.leavePost() }) : null; if (tut) tut.tick(); else { const co = $('th-coach'); if (co) co.hidden = true; }
-    if (!loaded) { const gr = app.grant('s_grant'); if (gr) st.credits += gr; }
     if (!loaded) { ui.message('A NEW STATION', 2600); P.radio('office', `Welcome aboard, Commander. ${st.faction.station} is yours, with an Outpost permit and ${Math.round(st.credits).toLocaleString('en-US')} CR. Start with a gun from FIRE SUPPORT, a Docking Port, and somewhere to put the cargo.`); P.radio('office', 'Lay the station out, then let your people at it. They will change it to suit themselves, and only trouble will reach your desk. The accounts are under COMMANDER.', { dim: true }); }
     else P.radio('office', `Welcome back, Commander. Week ${st.week()}, day ${st.dow()}.${st._away >= 0.5 ? ` The station kept working while you were away: ${Math.round(st._away)} day${Math.round(st._away) === 1 ? '' : 's'} of it, at half pace.` : ''}`); st._away = 0;
   },
   store() { if (st && args) app.siteSave('orbit', args.system.id, st.save()); },
-  report() { let net = 0; try { net = st.ledger().credits.net; } catch { /* no accounts yet */ } return { ...(args && args.warmap ? { credits: st.credits } : {}), air: Math.min(5, [...st.parts.values()].filter((p) => p.state !== 'building' && C.parts[p.type] && C.parts[p.type].group === 'comms').length), profit: (st.t || 0) >= 60 ? net > 0.05 : null, net, level: Math.min(4, st.tier + 1), tier: C.tiers[st.tier].name, cap: st.capability() }; },
+  report() { let net = 0; try { net = st.ledger().credits.net; } catch { /* no accounts yet */ } return { ...(args && args.warmap ? { credits: st.credits } : {}), profit: (st.t || 0) >= 60 ? net > 0.05 : null, net, level: Math.min(4, st.tier + 1), tier: C.tiers[st.tier].name, cap: st.capability() }; },
   leave() {
     mode.store(); mode.off = true; if (tut) tut.hide(); tut = null; tool = null; hot = null; hotFit = null; view.showPorts(null); view.setGhost(null, null, 0);
     if (edit) { view.editPart(null); edit = null; } person = 0; follow = 0; held.clear(); P.show(false); ui.speeds = [1, 2, 4]; $('th-sel').classList.remove('ocard'); $('th-desk').classList.remove('op-comms');

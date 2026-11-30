@@ -9,9 +9,8 @@ with sync_playwright() as pw:
     pg.on('console', lambda m: errs.append('console: ' + m.text) if m.type == 'error' and 'fonts.g' not in m.text and 'ERR_' not in m.text else None)
     pg.goto('http://localhost:8080/?seed=7'); pg.wait_for_timeout(400)
     pg.evaluate('localStorage.clear()'); pg.reload(); pg.wait_for_timeout(400)
-    pg.click('#b-new'); pg.click('#f-go'); pg.click('#modal [data-x=close]'); pg.wait_for_timeout(700)
-    pid = pg.evaluate('sgs.g.P.find(p => p.owner === "fed" && p.ring === 1).id')
-    pg.evaluate(f'gc.app.theatre("{which}", {{ system: sgs.g.P[{pid}] }})')
+    pid = 1     # (step 6: a test world of its own)
+    pg.evaluate(f'gc.openGame("{which}")')
     pg.wait_for_function(f"gc.state === '{which}' && document.getElementById('trans').hidden", timeout=120000)
     pg.wait_for_function("(() => { const f = gc.mode.view.folk; return f && Object.keys(f.kinds).every(k => f.ready(k)); })()", timeout=60000)
     if which == 'orbit':

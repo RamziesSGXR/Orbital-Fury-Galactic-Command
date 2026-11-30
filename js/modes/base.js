@@ -15,10 +15,7 @@ import { note } from '../core/career.js';
 import { upgrade } from '../core/roster.js';
 import { binds } from '../core/binds.js';
 import { makeHud, LINES } from './base-hud.js';     // (GC 0.81) the standalone game's interface
-import { war as warNow } from '../galaxy/screen.js';
 const KB = binds('base');     // (GC 0.73) the player's own keys
-// (0.46) what a base puts on air: every parade ground, speaker, billboard, banner, flag and monument standing is footage for the war's ratings
-const SHOWS = new Set(['garden', 'fountain', 'park', 'parade', 'speaker', 'billboard', 'banner', 'hdbanner', 'flag', 'seflag', 'statue', 'monument', 'memorial', 'lecture', 'truth', 'plaque']);
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
@@ -237,15 +234,6 @@ function bind(canvasOnly = false) {     // (GC 0.78: canvasOnly, for a view buil
   new ResizeObserver(() => { if (!mode.off && view) view.resize(); }).observe($('th-stage'));
 }
 
-// (GC 0.83) what the war takes from this base as it stands, for the Offices' OVERVIEW: the charter (its level multiplies
-// the troops, credits and defence), profit (ratings and credits wait for it) and what it puts on air; and in a campaign,
-// the round's list itself (the same one the frame shows under the top bar)
-function forWar() {
-  const r = mode.report(); let gives = null;
-  try { const g = warNow(); if (g && !app.camp.solo && args && args.system) gives = g.postGives(args.system.id, 'base', Math.max(1, Math.min(r.level || 1, (args.system.base || 0) + 1)), !!r.profit, r.air || 0); } catch { gives = null; }
-  return { ...r, gives };
-}
-
 // (the war map) the landing's wave is over: one card, HELD or LOST, then TO THE MAP (docs/vision/fob-commander.md section 6)
 function mapResult() {
   if (mode.off || !mapWave || !mapWave.out) return;
@@ -294,17 +282,16 @@ const mode = {
     view.zoomT = view.zoom = 16;
     view.resize();
     acc = 0; tool = null; sel = 0; zsel = null; hover = null; saveT = 25; ui.speeds = [1, 2, 4];
-    if (!hud) { hud = makeHud({ app, ui, audio, sim: () => sim, view: () => view, tool: () => tool, setTool, sel: () => sel, zsel: () => zsel, clearSel, demolish, specOf, supplyRow, siloRow, slabLv: () => slabLv, setSlabLv: (k) => { slabLv = k; }, war: forWar, select: (id) => { sel = id; zsel = null; view.select(sim.byId(id)); audio.click(); hud.selPanel(); }, toast: (t) => app.toast(t) }); hud.mount(); }
+    if (!hud) { hud = makeHud({ app, ui, audio, sim: () => sim, view: () => view, tool: () => tool, setTool, sel: () => sel, zsel: () => zsel, clearSel, demolish, specOf, supplyRow, siloRow, slabLv: () => slabLv, setSlabLv: (k) => { slabLv = k; }, select: (id) => { sel = id; zsel = null; view.select(sim.byId(id)); audio.click(); hud.selPanel(); }, toast: (t) => app.toast(t) }); hud.mount(); }
     hud.show(true);
     tut = app.tutorial ? makeGuide(TUT, { key: TUT_KEY, tutorial: app.tutorial, words, audio, exit: () => app.leavePost() }) : null;     // (GC 0.81) outside the tutorial, the task board's ORDERS teach the base
     $('th-where').textContent = sim.faction.base;
     hud.reset(); if (tut) tut.tick(); else { const co = $('th-coach'); if (co) co.hidden = true; }
-    if (!loaded) { const gr = app.grant('b_grant'); if (gr) sim.supplies += gr; }
     if (!loaded) { ui.message('A NEW BASE', 2600); ui.feed('BASE: The command post is down. Draw a road from it, put the groundwork up along it as tents, then lay foundations (FOUNDATIONS) for anything better.', 'radio'); }
     else ui.feed(`BASE: Welcome back, Commander. Day ${(sim.time && sim.time.cday) || 1}.${away >= 0.5 ? ` The base kept working while you were away: ${Math.round(away)} day${Math.round(away) === 1 ? '' : 's'} of it, at half pace.` : ''}`, 'radio');     // (GC 0.79: the day the top bar shows)
   },
   store() { if (sim && args) { try { app.siteSave('base', args.system.id, sim.save()); } catch (err) { console.error(err); } } },
-  report() { const s = sim.stage || 0, r = sim.rates(), net = r.crNet + r.supNet; return { ...(args && args.warmap ? { credits: sim.credits, def: sim.raidStrength(), troops: sim.troops.length, wave: mapWave ? mapWave.out || 'unfinished' : null, slots: siteSlots() } : {}), air: Math.min(5, sim.b.filter((b) => b.done && !b.off && SHOWS.has(b.type)).length), profit: sim.flow.days.length > 0 ? net > 0 : null, net,     /* (GC 0.98.1) null: no day closed yet, too soon to say */ level: Math.min(4, s + 1), charter: C.STAGES[s].name, troops: sim.troops.length }; },
+  report() { const s = sim.stage || 0, r = sim.rates(), net = r.crNet + r.supNet; return { ...(args && args.warmap ? { credits: sim.credits, def: sim.raidStrength(), troops: sim.troops.length, wave: mapWave ? mapWave.out || 'unfinished' : null, slots: siteSlots() } : {}), profit: sim.flow.days.length > 0 ? net > 0 : null, net,     /* (GC 0.98.1) null: no day closed yet, too soon to say */ level: Math.min(4, s + 1), charter: C.STAGES[s].name, troops: sim.troops.length }; },
   leave() { mode.store(); mode.off = true; held.clear(); if ($('wavebar')) $('wavebar').hidden = true; if (hud) hud.show(false); if (tut) tut.hide(); tut = null; if (view) { view.setGhost(null); view.showLine(null); view.showPlots(null); view.setSlabGhost(null); } },
   frame(dt, now, real) {
     if (!sim) return;

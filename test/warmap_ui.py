@@ -15,9 +15,9 @@ with sync_playwright() as pw:
     pg.on('console', lambda m: errs.append('console: ' + m.text) if m.type == 'error' and 'fonts.g' not in m.text and 'ERR_' not in m.text and '404' not in m.text else None)
     pg.goto(BASE + '/?seed=7'); pg.wait_for_timeout(400); pg.evaluate('localStorage.clear()'); pg.reload(); pg.wait_for_timeout(600)
     pg.click('#t-tabs [data-tab=play]'); pg.wait_for_timeout(300)
-    assert pg.locator('#t-page .gcard[data-g=warmap]').count() == 1, 'PLAY has no war map'
+    assert pg.locator('#t-page .gcard[data-g=war]').count() == 1, 'PLAY has no campaign'
     pg.screenshot(path=f'{out}/warmap-play.png')
-    pg.click('#t-page .gcard[data-g=warmap]'); pg.wait_for_selector('.wm-setup', timeout=10000)
+    pg.click('#t-page .gcard[data-g=war]'); pg.wait_for_function("gc.state === 'found' || !!document.querySelector('.wm-setup')", timeout=10000); pg.evaluate("gc.state") == 'found' and pg.click('#f-go'); pg.wait_for_selector('.wm-setup', timeout=10000)
     assert pg.locator('.wm-setup [data-g=continue]').count() == 0, 'CONTINUE with no war saved'
     pg.click('.wm-setup [data-g=new]')
     pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden && gc.mode.war", timeout=90000); pg.wait_for_timeout(1500)
@@ -125,8 +125,8 @@ with sync_playwright() as pw:
     # out to the menu and back: CONTINUE brings the same war
     day = G('return g.day;')
     pg.click('#th-leave'); pg.wait_for_function("gc.state === 'title'", timeout=20000); pg.wait_for_timeout(300)
-    pg.click('#t-tabs [data-tab=play]'); pg.click('#t-page .gcard[data-g=warmap]'); pg.wait_for_selector('.wm-setup [data-g=continue]', timeout=10000)
-    pg.click('.wm-setup [data-g=continue]'); pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden && gc.mode.war", timeout=60000); pg.wait_for_timeout(500)
+    pg.click('#t-tabs [data-tab=home]'); pg.wait_for_timeout(250); pg.click('#b-continue');     # (step 6: HOME's CONTINUE carries on the campaign)
+    pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden && gc.mode.war", timeout=60000); pg.wait_for_timeout(500)
     d3 = G('return g.day;'); print('continued at day', round(d3, 2), 'left at', round(day, 2))
     assert abs(d3 - day) < 1.5, 'CONTINUE did not bring the same war'
     # played out at speed: it ends, with VICTORY or DEFEAT, and MAIN MENU goes back

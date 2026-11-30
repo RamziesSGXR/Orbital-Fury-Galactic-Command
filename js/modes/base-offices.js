@@ -28,7 +28,7 @@ const CAUSE = { beauty: 'BEAUTY', wall: 'CLOSED WALL', pride: 'PRIDE', grief: 'G
 const CHECKS = { latrines: ['potty', 'Clean latrines, no queues'], mess: ['living', 'A mess seat for everyone'], bunks: ['living', 'A bunk for everyone'], crews: ['people', 'Every crewed building fully crewed'], power: ['power', 'Power for everything'], walks: ['roads', 'Short walks from the bunks'] };
 
 // h: the interface's helpers (base-hud.js): fmt, esc, dur, calDay, OFFICE, CAT, MOR, CONDITION, warns(), flash(text),
-// refresh(), icon(k), thumb(type), lens(k), floatAt(el, text, cls); o.war(): what the war takes from the base (base.js)
+// refresh(), icon(k), thumb(type), lens(k), floatAt(el, text, cls)
 export function makeOffices(o, h) {
   const { fmt, esc, dur, calDay, icon } = h, sim = () => o.sim(), audio = o.audio;
   let tab = 'pop', sub = 'budget', tradeQ = 50, sigT = '', sigB = '';
@@ -77,8 +77,6 @@ export function makeOffices(o, h) {
     const home = T.length - patrol, empty = Math.max(0, s.beds - T.length);
     x += meter('BUNKS', `${T.length}/${s.beds}`, T.length / Math.max(1, s.beds), T.length > s.beds ? 'r' : empty ? 'g' : 'a', { ic: 'living', tip: empty ? `${empty} empty: recruits fill them each morning.` : 'Full: no recruits will come until there are empty bunks. Zone Life Support.' })
       + meter('MESS SEATS', `${s.seats}/${home}`, s.seats / Math.max(1, home), s.seats >= home ? 'g' : 'r', { ic: 'living' });
-    const w = o.war ? o.war() : null;
-    if (w && w.gives && w.gives.length) x += `<div class="oc-gives" title="What the base gives the war each round. Greyed out: once it is in profit.">${w.gives.map((g) => `<span class="${g.wait ? 'wait' : ''}"><b>${g.v != null ? '+' + g.v : ''}</b> ${esc(g.k)}</span>`).join('')}</div>`;
     return x;
   }
 
@@ -88,7 +86,7 @@ export function makeOffices(o, h) {
     if (s.campaign) sub = 'budget';     // (the war map) in a campaign there is no market and no loan: one purse, the war's
     let x = `<div class="subtabs">${(s.campaign ? [['budget', 'BUDGET']] : [['budget', 'BUDGET'], ['trade', 'TRADE'], ['loans', 'LOANS']]).map(([k, n]) => `<button class="plate btn sm${sub === k ? ' on' : ''}" data-et="${k}">${n}</button>`).join('')}</div>`;
     if (sub === 'budget') {
-      x += big('NET A WATCH', sg(net), 0.5 + Math.max(-0.5, Math.min(0.5, net / 400)), net > 0 ? 'g' : 'r', 'Supplies and credits a watch, together. In profit, the war gets this base\'s ratings and credits. The map: green buildings earn, red cost.', `<em>${net > 0 ? 'in profit' : 'not in profit'}</em>`);
+      x += big('NET A WATCH', sg(net), 0.5 + Math.max(-0.5, Math.min(0.5, net / 400)), net > 0 ? 'g' : 'r', 'Supplies and credits a watch, together. The map: green buildings earn, red cost.', `<em>${net > 0 ? 'in profit' : 'not in profit'}</em>`);
       // made against lost, one row a currency: the green bar is what came in a watch, the red what went out
       const pair = (ob, unit) => { let made = 0, lost = 0; for (const v of Object.values(ob)) { if (v > 0) made += v; else lost -= v; } const t = Math.max(made, lost, 1); return `<div class="ln-ml" title="${unit}: +${fmt(made)} made, −${fmt(lost)} lost a watch"><b>${unit}</b><i><u class="g" style="width:${made / t * 100}%"></u></i><span class="up">+${fmt(made)}</span><i><u class="r" style="width:${lost / t * 100}%"></u></i><span class="down">−${fmt(lost)}</span></div>`; };
       x += `<div class="ln-mlh"><span></span><span>MADE</span><span></span><span>LOST</span></div>` + pair(r.sup, 'SUP') + pair(r.cr, 'CR');
@@ -162,13 +160,10 @@ export function makeOffices(o, h) {
     x += `<div class="ln-groups">${G.map(([n, ic, ks, tip]) => { const v = sum(ks); return `<div class="${v > 0 ? 'pos' : v < 0 ? 'neg' : ''}" title="${esc(tip)}">${icon(ic)}<b>${v > 0 ? '+' : ''}${v}</b><span>${n}</span></div>`; }).join('')}</div>`;
     const causes = Object.entries(mor).filter(([k, v]) => v && k !== 'base').sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 7), scale = Math.max(8, ...causes.map(([, v]) => Math.abs(v)));
     x += sec('WHAT MOVES IT MOST', `A baseline of ${mor.base ?? 45}, then these.`) + causes.map(([k, v]) => dmeter(CAUSE[k] || esc(k.toUpperCase()), v, scale, h.MOR[k])).join('');
-    const w = o.war ? o.war() : null, likely = Math.round(0.35 * s.morale + 0.45 * s.prop + 0.2 * s.avgCond);
     x += sec('HOW THE BASE LOOKS', 'The map: bunks blue when happy where they stand, red beside noise, fuel or a lagoon; beauty bright where the bunks can see it. The green rings are where beauty counts in full.')
       + meter('BEAUTY', s.look || 0, (s.look || 0) / 100, 'g', { ic: 'beauty', tip: 'Trees, planters, gardens, fountains and parks (BEAUTY).' })
       + meter('PROPAGANDA', s.prop, s.prop / 100, 'c', { ic: 'truth', tip: 'Each kind counts for less the more of it there is.' })
-      + meter('CONDITION', `${Math.round(s.avgCond)}%`, s.avgCond / 100, s.avgCond >= 70 ? 'g' : 'a', { ic: 'wrench', tip: h.CONDITION })
-      + meter('ON AIR', `${w ? w.air || 0 : 0}/5`, (w ? w.air || 0 : 0) / 5, 'c', { ic: 'command', tip: 'Gardens, fountains, parks, parades, flags, statues: footage for the war\'s ratings.' })
-      + meter('INSPECTION', s.inspected && s.inspection ? s.inspection.score : `≈${likely}`, (s.inspected && s.inspection ? s.inspection.score : likely) / 100, 'a', { ic: 'star', tip: 'The Publicity Office inspects daily: 35% morale, 45% propaganda, 20% condition.' });
+      + meter('CONDITION', `${Math.round(s.avgCond)}%`, s.avgCond / 100, s.avgCond >= 70 ? 'g' : 'a', { ic: 'wrench', tip: h.CONDITION });
     return x;
   }
 
