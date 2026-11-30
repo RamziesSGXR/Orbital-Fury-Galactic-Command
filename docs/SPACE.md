@@ -48,7 +48,8 @@ Each side has its own versions; the Federation's, small to big:
 - **Corvette**: fast and light; point-defence guns that shoot down missiles, fighters and drones. The escort.
 - **Frigate**: the line; missiles at long range. Cheap, so there are many.
 - **Destroyer**: the ship-killer: torpedoes and a heavy gun, fast enough to get to the flank.
-- **Cruiser**: the backbone: heavy mass-driver turrets, thick armour. The ship you build a fleet round.
+- **Cruiser**: the backbone: heavy mass-driver turrets, thick armour, and (GC 0.99.8) a keel gun, the spinal driver fixed under
+  its fore block, that fires only where the bow points. The ship you build a fleet round.
 - **Carrier**: launches and recovers wings; weak guns of its own; keep it back.
 - **Transport** (campaign only): carries the troops and the Vanguards; it has to survive for the landing.
 Bigger ships (a battleship) come later, with clearance.
