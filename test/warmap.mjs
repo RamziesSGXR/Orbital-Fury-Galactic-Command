@@ -34,6 +34,33 @@ function crosses(p, q, r, s) { const o = (a, b, c) => Math.sign((b.x - a.x) * (c
   say({ check: 'maps', seeds: 40, capitalsAtLeast: minHop, maxLanesAWorld: maxDeg, lanesAMap: +(lanes / 40).toFixed(1) });
 }
 
+// ---------------------------------------------------------------- (step 5) medium and large maps
+for (const size of ['medium', 'large']) {
+  const want = { medium: 24, large: 40 }[size]; let minHop = 99, cut = 0, cross = 0, bad2 = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const m = makeMap(seed, { size }), W = m.worlds;
+    if (W.length !== want) bad2++;
+    const d = hops(W, m.lanes, W.find((w) => w.capital === 'fed').id); cut += W.filter((w) => d[w.id] === Infinity).length;
+    minHop = Math.min(minHop, d[W.find((w) => w.capital === 'foundry').id]);
+    for (let i = 0; i < m.lanes.length; i++) for (let j = i + 1; j < m.lanes.length; j++) { const [a, b] = m.lanes[i], [c, e] = m.lanes[j]; if (a !== c && a !== e && b !== c && b !== e && crosses(W[a], W[b], W[c], W[e])) cross++; }
+    if (W.filter((w) => w.seat).length !== 2) fault(`${size} map ${seed}: ${W.filter((w) => w.seat).length} seats kept for the other enemies`);
+    if (W.filter((w) => w.key).length !== { medium: 2, large: 3 }[size]) fault(`${size} map ${seed}: ${W.filter((w) => w.key).length} forges`);
+    if (new Set(W.map((w) => w.name)).size !== W.length) fault(`${size} map ${seed}: two worlds share a name`);
+    for (const [a, b, dd] of m.lanes) if (!(dd >= 1 && dd <= 3)) fault(`${size} map ${seed}: a lane of ${dd} days`);
+  }
+  if (bad2) fault(`${bad2} ${size} maps without ${want} worlds`); if (cut) fault(`${cut} worlds cut off on ${size} maps`); if (cross) fault(`${cross} lanes crossing on ${size} maps`);
+  if (minHop < 5) fault(`a ${size} map has the capitals ${minHop} hops apart`);
+  const days = [], wins = [];
+  for (const seed of [3, 27]) {
+    const g = new War({ seed, size }), t0 = performance.now();
+    for (let q = 0; q < 4 * 1500 && !g.over; q++) { g.step(0.25); while (g.waiting() && !g.over) g.resolveBattle(g.waiting().id); if (q % 2 === 0) botThink(g, 'fed'); if (q % 16 === 0) sound(g, `${size} war ${seed} day ${g.day.toFixed(1)}`); }
+    if (!g.over) fault(`a ${size} war (seed ${seed}) did not end in 1500 days`);
+    const per = (performance.now() - t0) / Math.max(1, g.day); if (per > 6) fault(`a ${size} day takes ${per.toFixed(2)} ms`);
+    days.push(Math.round(g.day)); wins.push(g.over ? g.over.winner : 'none');
+  }
+  say({ check: 'maps', size, seeds: 20, worlds: want, capitalsAtLeast: minHop, wars: wins, days });
+}
+
 // ---------------------------------------------------------------- the state stays sound
 function sound(g, where) {
   let n = 0; const f1 = (m) => { if (n++ < 3) fault(`${where}: ${m}`); };

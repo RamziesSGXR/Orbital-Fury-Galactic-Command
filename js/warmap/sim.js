@@ -25,7 +25,7 @@
 import { rand } from '../space/util.js';
 import { SHIPS } from '../space/config.js';
 import { resolve as spaceResolve } from '../space/resolve.js';
-import { WM_VERSION, TIME, SIDE, FOE, WORLD, BONUS, STATION, CAP, BUILD_DAYS, GROUND, TROOPS, SPEED, PULLBACK, LEVELS, START, AI, CLEARANCE } from './config.js';
+import { WM_VERSION, TIME, SIDE, FOE, WORLD, BONUS, STATION, CAP, BUILD_DAYS, GROUND, TROOPS, SPEED, PULLBACK, LEVELS, START, AI, CLEARANCE, MAPS } from './config.js';
 import { makeMap } from './map.js';
 import { think } from './ai.js';
 
@@ -48,7 +48,8 @@ export class War {
     this.v = WM_VERSION; this.seed = (opt.seed ?? 1) >>> 0; this.rs = (this.seed ^ 0x9e3779b9) | 0;
     this.level = LEVELS[opt.level] ? opt.level : 'normal';
     this.day = 0; this.acc = 0; this.nid = 1; this.over = null; this.n = { fed: 0, foundry: 0 };
-    const m = makeMap(this.seed, { capital: opt.capital || 'Solace' });
+    this.size = MAPS[opt.size] ? opt.size : 'small';     // (step 5) small, medium or large
+    const m = makeMap(this.seed, { capital: opt.capital || 'Solace', size: this.size });
     this.worlds = m.worlds.map((w) => ({ ...w, station: 0, sBuild: null, yard: [], slots: Array(w.size).fill(null), gBuild: null, hurt: 0, claim: null, landT: 0, seen: null, post: { base: null, orbit: null } }));
     this.lanes = m.lanes;
     this.credits = { ...START.credits };
@@ -62,6 +63,9 @@ export class War {
       }
       const cap = this.worlds.find((w) => w.capital === side), cols = this.worlds.filter((w) => w.owner === side && !w.capital);
       S.fleets.forEach((keys, i) => this.mkFleet(side, i === 0 ? cap.id : cols[i % cols.length].id, keys.map((key) => ({ key, hull: 1, troops: TROOPS.carry[key] || 0 }))));
+      // (step 5) on a bigger map the Foundry sends more columns out to claim
+      // (and so do we: a transport with a corvette to see it there)
+      for (let i = 0; i < (MAPS[this.size].columns || 0); i++) this.mkFleet(side, cols[(i + 1) % cols.length].id, (side === 'foundry' ? ['foundry_destroyer', 'foundry_corvette'] : ['fed_corvette', 'fed_transport']).map((key) => ({ key, hull: 1, troops: TROOPS.carry[key] || 0 })));
     }
     this._init();
     this.note(`The war begins. Take ${this.capitalOf('foundry').name}, the Foundry's capital; hold ${this.capitalOf('fed').name}.`, { tone: 'cmd' });
@@ -74,7 +78,7 @@ export class War {
   save() { const o = {}; for (const k of Object.keys(this)) if (!k.startsWith('_') && k !== 'events') o[k] = this[k]; return JSON.parse(JSON.stringify(o)); }
   _init() {
     for (const w of this.worlds) w.post ||= { base: null, orbit: null };     // (a save from before step 3)
-    this.clear ||= { fed: 1, foundry: 1 }; if (this.research === undefined) this.research = null;     // (a save from before step 5)
+    this.clear ||= { fed: 1, foundry: 1 }; if (this.research === undefined) this.research = null; this.size ||= 'small';     // (a save from before step 5)
     this._adj = this.worlds.map(() => []);
     for (const [a, b, d] of this.lanes) { this._adj[a].push([b, d]); this._adj[b].push([a, d]); }
     this._vis = new Set(); this.see();
