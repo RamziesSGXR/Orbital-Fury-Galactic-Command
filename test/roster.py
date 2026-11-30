@@ -1,16 +1,22 @@
 # (GC 0.69) Browser check of the STORE and the Vanguard roster: credits from the career, buying a role and a personality, giving
 # them to a Vanguard, a name; then a campaign fight on the ground, where the Vanguards carry what they were given.
-# python3 test/roster.py [out]  (needs the server on 8080)
+# python3 test/roster.py [out]  (needs the server on 8080, or BASE)
 import sys
 from playwright.sync_api import sync_playwright
 out = sys.argv[1] if len(sys.argv) > 1 else '/tmp/shots'
 errs = []
+BASE = __import__('os').environ.get('BASE', 'http://localhost:8080')
 with sync_playwright() as pw:
     br = pw.chromium.launch(executable_path=__import__('os').environ.get('CHROME', '/usr/bin/google-chrome'), args=['--mute-audio', '--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader'])
     pg = br.new_page(viewport={'width': 1440, 'height': 900})
     pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
     pg.on('console', lambda m: errs.append('console: ' + m.text) if m.type == 'error' and 'fonts.g' not in m.text and 'ERR_' not in m.text else None)
-    pg.goto('http://localhost:8080/?seed=7'); pg.wait_for_timeout(500); pg.evaluate('localStorage.clear()')
+    pg.goto(BASE + '/?seed=7'); pg.wait_for_timeout(500); pg.evaluate('localStorage.clear()')
+    # (piece 1) the Network deal is gone from the STORE, and one bought before is paid back once
+    pg.evaluate("localStorage.setItem('ofgc.roster', JSON.stringify({ v: 1, slots: [], own: { role: ['rifle'], persona: ['none'] }, up: { network: 2 }, spent: 900 }))")
+    pg.reload(); pg.wait_for_function("gc.state === 'title'", timeout=20000); pg.click('#t-tabs [data-tab=store]'); pg.wait_for_timeout(300); pg.click('#t-tabs [data-tab=home]')
+    r0 = pg.evaluate("JSON.parse(localStorage.getItem('ofgc.roster'))"); assert r0['spent'] == 0 and 'network' not in r0['up'], f'the Network deal is refunded once: {r0}'
+    pg.evaluate("localStorage.removeItem('ofgc.roster')")
     # 12 fights won of 15, 30 objectives, 2400 kills, 20 base days: 500 + 1200 + 90 + 450 + 120 + 300 = 2660 credits
     pg.evaluate("localStorage.setItem('ofgc.career', JSON.stringify({ v: 1, n: { missions: 15, won: 12, objectives: 30, kills: 2400, baseDays: 20 }, met: {} }))")
     pg.reload(); pg.wait_for_function("gc.state === 'title'", timeout=20000); pg.wait_for_timeout(400)
@@ -81,7 +87,7 @@ with sync_playwright() as pw:
     a, b, c = v['a'], v['b'], v['c']
     assert v['roster'] == ['marksman/heartthrob', 'medic/prepper', 'rifle/none', 'rifle/none'], v['roster']
     assert f.evaluate("[__game.mission.ups.lives, __game.mission.vg.max >= 2]") == [1, True], 'Reserve contracts: a life more'
-    assert a['name'] == 'HAWK' and a['vr'] == 'marksman' and a['tag'] == 'MRK' and a['gun']['range'] == 1.4 and abs(a['aud'] - 0.1) < 1e-9 and a['pay'] == 1.6, a
+    assert a['name'] == 'HAWK' and a['vr'] == 'marksman' and a['tag'] == 'MRK' and a['gun']['range'] == 1.4 and a.get('aud') is None and a['pay'] == 1.6, a     # (publicity went: no viewers, the ground fight's guide, piece 1)
     assert b['vr'] == 'medic' and b['stimMax'] == 7 and b['stims'] == 7 and b['gren'] == 7 and b['medic'] > 0, b
     assert c is None or (c['vr'] == 'rifle' and c['stimMax'] == 4 and not c['gun'] and c['sight'] < a['sight']), c
     # the HUD names the role; a medic heals; a Heartthrob who falls is a dearer claim
@@ -96,7 +102,7 @@ with sync_playwright() as pw:
     # the upgrades that carry into the other games: the war chest (a new campaign), seed money (a new base), a docking grant (a new station)
     pg = br.new_page(viewport={'width': 1280, 'height': 800})
     pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
-    pg.goto('http://localhost:8080/?seed=7'); pg.wait_for_timeout(400); pg.evaluate('localStorage.clear()')
+    pg.goto(BASE + '/?seed=7'); pg.wait_for_timeout(400); pg.evaluate('localStorage.clear()')
     pg.evaluate("localStorage.setItem('ofgc.roster', JSON.stringify({ v: 1, up: { chest: 2, seed: 1, grant: 2 }, spent: 0 }))")
     pg.reload(); pg.wait_for_function("gc.state === 'title'", timeout=20000); pg.wait_for_timeout(300)
     pg.click('#b-new'); pg.click('#f-go'); pg.click('#modal [data-x=close]'); pg.wait_for_timeout(700)
