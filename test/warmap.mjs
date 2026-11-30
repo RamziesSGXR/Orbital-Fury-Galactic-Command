@@ -34,6 +34,33 @@ function crosses(p, q, r, s) { const o = (a, b, c) => Math.sign((b.x - a.x) * (c
   say({ check: 'maps', seeds: 40, capitalsAtLeast: minHop, maxLanesAWorld: maxDeg, lanesAMap: +(lanes / 40).toFixed(1) });
 }
 
+// ---------------------------------------------------------------- (step 5) medium and large maps
+for (const size of ['medium', 'large']) {
+  const want = { medium: 24, large: 40 }[size]; let minHop = 99, cut = 0, cross = 0, bad2 = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const m = makeMap(seed, { size }), W = m.worlds;
+    if (W.length !== want) bad2++;
+    const d = hops(W, m.lanes, W.find((w) => w.capital === 'fed').id); cut += W.filter((w) => d[w.id] === Infinity).length;
+    minHop = Math.min(minHop, d[W.find((w) => w.capital === 'foundry').id]);
+    for (let i = 0; i < m.lanes.length; i++) for (let j = i + 1; j < m.lanes.length; j++) { const [a, b] = m.lanes[i], [c, e] = m.lanes[j]; if (a !== c && a !== e && b !== c && b !== e && crosses(W[a], W[b], W[c], W[e])) cross++; }
+    if (W.filter((w) => w.seat).length !== 2) fault(`${size} map ${seed}: ${W.filter((w) => w.seat).length} seats kept for the other enemies`);
+    if (W.filter((w) => w.key).length !== { medium: 2, large: 3 }[size]) fault(`${size} map ${seed}: ${W.filter((w) => w.key).length} forges`);
+    if (new Set(W.map((w) => w.name)).size !== W.length) fault(`${size} map ${seed}: two worlds share a name`);
+    for (const [a, b, dd] of m.lanes) if (!(dd >= 1 && dd <= 3)) fault(`${size} map ${seed}: a lane of ${dd} days`);
+  }
+  if (bad2) fault(`${bad2} ${size} maps without ${want} worlds`); if (cut) fault(`${cut} worlds cut off on ${size} maps`); if (cross) fault(`${cross} lanes crossing on ${size} maps`);
+  if (minHop < 5) fault(`a ${size} map has the capitals ${minHop} hops apart`);
+  const days = [], wins = [];
+  for (const seed of [3, 27]) {
+    const g = new War({ seed, size }), t0 = performance.now();
+    for (let q = 0; q < 4 * 1500 && !g.over; q++) { g.step(0.25); while (g.waiting() && !g.over) g.resolveBattle(g.waiting().id); if (q % 2 === 0) botThink(g, 'fed'); if (q % 16 === 0) sound(g, `${size} war ${seed} day ${g.day.toFixed(1)}`); }
+    if (!g.over) fault(`a ${size} war (seed ${seed}) did not end in 1500 days`);
+    const per = (performance.now() - t0) / Math.max(1, g.day); if (per > 6) fault(`a ${size} day takes ${per.toFixed(2)} ms`);
+    days.push(Math.round(g.day)); wins.push(g.over ? g.over.winner : 'none');
+  }
+  say({ check: 'maps', size, seeds: 20, worlds: want, capitalsAtLeast: minHop, wars: wins, days });
+}
+
 // ---------------------------------------------------------------- the state stays sound
 function sound(g, where) {
   let n = 0; const f1 = (m) => { if (n++ < 3) fault(`${where}: ${m}`); };
@@ -153,7 +180,35 @@ say({ check: 'wars', ...tally, medianDay: days.length ? Math.round(days.sort((a,
   const r = War.load(JSON.stringify(g.save())), n0 = r.fleets.filter((f) => f.side === 'fed').reduce((a, f) => a + f.ships.length, 0); r.resolveBattle(r.waiting().id);
   const n1 = r.fleets.filter((f) => f.side === 'fed').reduce((a, f) => a + f.ships.length, 0);
   if (n1 > n0) fault(`the resolve gave us ships (${n0} -> ${n1}): the station's guns came back as ships`);
-  say({ check: 'station', level: lv, oddsWith: +withS.toFixed(2), oddsWithout: +without.toFixed(2), afterLoss: h.W(w.id).station, shipsBefore: n0, shipsAfter: n1 });
+  // a fought battle's station result: a Foundry station drops its level by the hull it has left; destroyed, it is gone
+  const fw = g.worlds.find((x) => x.owner === 'foundry' && x.station >= 3) || Object.assign(g.capitalOf('foundry'), { station: 3 });
+  g.stationResult(fw.id, { side: 'b', hull: 0.5, parts: [], lost: [], destroyed: false }); const half = fw.station;
+  if (half !== 2) fault(`a level 3 Foundry station at half its hull is level ${half}`);
+  g.stationResult(fw.id, { side: 'b', hull: 0.2, parts: [], lost: [], destroyed: true }); if (fw.station !== 0) fault('a destroyed Foundry station is still there');
+  say({ check: 'station', level: lv, oddsWith: +withS.toFixed(2), oddsWithout: +without.toFixed(2), afterLoss: h.W(w.id).station, shipsBefore: n0, shipsAfter: n1, foundryHalfHull: half });
+}
+
+// ---------------------------------------------------------------- (step 5) clearance: what it locks, research at labs, a forge taken, the Foundry's clock
+{
+  const g = new War({ seed: 21 }), cap = g.capitalOf('fed'); g.credits.fed = 20000;
+  if (g.clear.fed !== 1 || g.clear.foundry !== 1) fault(`a war starts at clearance ${g.clear.fed} and ${g.clear.foundry}`);
+  if (g.canQueue(cap.id, 'fed_destroyer').ok) fault('a destroyer can be built at clearance 1');
+  if (g.canRaise(cap.id).ok) fault(`the capital's station rises to ${cap.station + 1} at clearance 1`);
+  if (g.canBuild(cap.id, cap.slots.indexOf(null), 'defences').ok) fault('defences can be built at clearance 1');
+  if (g.canResearch().ok) fault('research starts with no lab');
+  cap.slots[cap.slots.indexOf(null)] = 'lab';
+  const q = g.canResearch(); if (!q.ok) fault(`research cannot start with a lab: ${q.why}`);
+  const c0 = g.credits.fed; g.startResearch(); if (Math.round(c0 - g.credits.fed) !== q.cost) fault('research did not cost what it said');
+  let d = 0; while (g.clear.fed < 2 && d < 40) { g.tick(0.05); d += 0.05; }
+  if (g.clear.fed !== 2 || Math.abs(d - q.days) > 1) fault(`clearance 2 came on day ${d.toFixed(1)} (${q.days} days were said)`);
+  if (!g.canQueue(cap.id, 'fed_destroyer').ok) fault(`a destroyer cannot be built at clearance 2: ${g.canQueue(cap.id, 'fed_destroyer').why}`);
+  const w2 = g.holds('fed').find((w) => !w.capital); w2.slots[0] = 'lab'; const two = g.labRate('fed');
+  if (!(two > 1 && two < 2)) fault(`two labs research at ${two} the speed of one`);
+  const forge = g.worlds.find((w) => w.key); if (!forge) fault('no forge on the map');
+  else { const before = g.clear.fed; g.take(forge, 'fed', 'landing'); if (g.clear.fed !== before + 1) fault('taking the forge did not raise our clearance'); g.take(forge, 'foundry', 'landing'); g.take(forge, 'fed', 'landing'); if (g.clear.fed !== before + 1) fault('a forge raised our clearance twice'); }
+  const h = new War({ seed: 21 }); while (h.day < 26) { h.tick(0.25); while (h.waiting()) h.resolveBattle(h.waiting().id); }
+  if (h.clear.foundry < 2) fault(`the Foundry is still at clearance ${h.clear.foundry} on day ${Math.round(h.day)}`);
+  say({ check: 'clearance', researchDays: +d.toFixed(1), twoLabs: two, afterForge: g.clear.fed, foundryDay26: h.clear.foundry });
 }
 
 // ---------------------------------------------------------------- the fleet cap holds at the yard

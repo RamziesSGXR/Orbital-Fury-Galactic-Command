@@ -15,7 +15,6 @@ import { note } from '../core/career.js';
 import { upgrade } from '../core/roster.js';
 import { binds } from '../core/binds.js';
 import { makeHud, LINES } from './base-hud.js';     // (GC 0.81) the standalone game's interface
-import { war as warNow } from '../galaxy/screen.js';
 const KB = binds('base');     // (GC 0.73) the player's own keys
 // (0.46) what a base puts on air: every parade ground, speaker, billboard, banner, flag and monument standing is footage for the war's ratings
 const SHOWS = new Set(['garden', 'fountain', 'park', 'parade', 'speaker', 'billboard', 'banner', 'hdbanner', 'flag', 'seflag', 'statue', 'monument', 'memorial', 'lecture', 'truth', 'plaque']);
@@ -51,7 +50,7 @@ const siteMarks = () => (sim.sites || []).map((q) => { const b = siteHolds(q); r
 const PREFER = { mine: ['ore', 'seep', 'flat', 'ridge'], defences: ['ridge', 'flat', 'ore', 'seep'], barracks: ['flat', 'ridge', 'ore', 'seep'], factory: ['flat', 'ridge', 'ore', 'seep'] };
 function deliverSlots(want) {
   const have = {}; for (const k of siteSlots()) if (k) have[k] = (have[k] || 0) + 1;
-  const owed = []; for (const k of want) { if (have[k] > 0) have[k]--; else owed.push(k); }
+  const owed = []; for (const k of want) { if (k === 'lab') continue; if (have[k] > 0) have[k]--; else owed.push(k); }     // (the lab is the map's alone until the base has one)
   let n = 0;
   for (const k of owed) {
     const free = (sim.sites || []).filter((q) => !siteHolds(q)), q = (PREFER[k] || ['flat']).map((kind) => free.find((x) => x.kind === kind)).find(Boolean); if (!q) continue;
@@ -242,7 +241,7 @@ function bind(canvasOnly = false) {     // (GC 0.78: canvasOnly, for a view buil
 // the round's list itself (the same one the frame shows under the top bar)
 function forWar() {
   const r = mode.report(); let gives = null;
-  try { const g = warNow(); if (g && !app.camp.solo && args && args.system) gives = g.postGives(args.system.id, 'base', Math.max(1, Math.min(r.level || 1, (args.system.base || 0) + 1)), !!r.profit, r.air || 0); } catch { gives = null; }
+  // (step 6) the old war room took a strip of what each base gave it; the war map reads the base's report instead
   return { ...r, gives };
 }
 
@@ -299,7 +298,6 @@ const mode = {
     tut = app.tutorial ? makeGuide(TUT, { key: TUT_KEY, tutorial: app.tutorial, words, audio, exit: () => app.leavePost() }) : null;     // (GC 0.81) outside the tutorial, the task board's ORDERS teach the base
     $('th-where').textContent = sim.faction.base;
     hud.reset(); if (tut) tut.tick(); else { const co = $('th-coach'); if (co) co.hidden = true; }
-    if (!loaded) { const gr = app.grant('b_grant'); if (gr) sim.supplies += gr; }
     if (!loaded) { ui.message('A NEW BASE', 2600); ui.feed('BASE: The command post is down. Draw a road from it, put the groundwork up along it as tents, then lay foundations (FOUNDATIONS) for anything better.', 'radio'); }
     else ui.feed(`BASE: Welcome back, Commander. Day ${(sim.time && sim.time.cday) || 1}.${away >= 0.5 ? ` The base kept working while you were away: ${Math.round(away)} day${Math.round(away) === 1 ? '' : 's'} of it, at half pace.` : ''}`, 'radio');     // (GC 0.79: the day the top bar shows)
   },

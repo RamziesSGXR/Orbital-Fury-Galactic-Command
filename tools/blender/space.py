@@ -71,7 +71,21 @@ def read_config(path):
         ships[m.group(1)] = dict(key=m.group(1), faction=m.group(2), cls=m.group(3), L=L, W=W, H=H, guns=guns, parts=parts)
     craft = {k: dict(key=k, faction=fa, L=float(l)) for k, fa, l in re.findall(r"(\w+):\s*\{\s*faction:\s*'(\w+)',\s*name:\s*'[^']*',\s*n:\s*\d+,\s*L:\s*([\d.]+)", craft_src)}
     return ships, craft
+def read_stations(path):
+    """(GC 0.99.6) config.js STATIONS: stations with a model of their own, read as the ships are."""
+    src = open(path, encoding='utf-8').read()
+    if 'export const STATIONS' not in src: return {}
+    st_src = src[src.index('export const STATIONS'):]; out = {}
+    heads = list(re.finditer(r"(\w+):\s*\{\s*faction:\s*'(\w+)',\s*cls:\s*'(\w+)'", st_src))
+    for j, m in enumerate(heads):
+        body = st_src[m.end():heads[j + 1].start() if j + 1 < len(heads) else len(st_src)]
+        L, W, H = (float(re.search(r'\b%s:\s*([\d.]+)' % k, body).group(1)) for k in ('L', 'W', 'H'))
+        guns = [(g, int(i)) for g, i in re.findall(r"\['(\w+)',\s*(-?\d+)\]", body[body.index('guns:'):body.index('parts:')])]
+        parts = [dict(kind=k, f=float(f), r=float(r), u=float(u)) for k, _hp, f, r, u in re.findall(r"P\('(\w+)',\s*([\d.]+),\s*(-?[\d.]+),\s*(-?[\d.]+),\s*(-?[\d.]+)\)", body)]
+        out[m.group(1)] = dict(key=m.group(1), faction=m.group(2), cls=m.group(3), L=L, W=W, H=H, guns=guns, parts=parts)
+    return out
 SHIPS, CRAFT = read_config(CONFIG)
+STATIONS = read_stations(CONFIG)
 assert len(SHIPS) == 11 and len(CRAFT) == 3, (len(SHIPS), len(CRAFT))
 def P(S, f, r, u): return V(-r * S['W'] / 2, -f * S['L'] / 2, u * S['H'] / 2)
 def PP(S, i): p = S['parts'][i]; return P(S, p['f'], p['r'], p['u'])
@@ -429,7 +443,7 @@ def mount_models(S):
 class Ship:
     """The shared start of every ship: its spec, its collection, its mesh builders (structure, plates, detail, lights) and its mounts."""
     def __init__(self, key):
-        self.S = S = SHIPS[key]; self.name = 'sp_' + key; start(self.name)
+        self.S = S = SHIPS[key] if key in SHIPS else STATIONS[key]; self.name = 'sp_' + key; start(self.name)
         self.L, self.W, self.H = S['L'], S['W'], S['H']; self.mm = mount_models(S); self.mounts = [None] * len(S['parts'])
         self.sb = MB('structure'); self.pl = MB('plates', detail=True); self.dt = MB('detail', detail=True); self.lt = MB('lights', detail=True)
         self.fr = MB('far', only='lod')     # coarse twins of round things, for the far copy only
@@ -1560,6 +1574,105 @@ def fd_carrier():
     fd_mounts(sh, {1: 2.6, 4: 1.5, 5: 1.5, 6: 1.5})
     return sh.done()
 
+# ================================================================ (GC 0.99.6) THE FOUNDRY'S STATION (js/space/config.js STATIONS)
+# Spine and blocks, as its ships (direction E): a cross of girders round a bare reactor; the heaviest block cluster toward the
+# enemy (the bow, -Y) carrying a siege driver above and below; gun citadels of hung blocks rising above and below the hub; the
+# cross arm's ends heavy blocks with a turret on each flank; drone hives hung under the arms, their round launch tubes dark with
+# a dull glow deep in some; point defence on brackets at the corners; radiator fins glowing furnace orange; clusters of small
+# thrusters that keep it in place (no main drive: it does not go anywhere); a docking cradle astern; sensor masts and amber lamps.
+# No windows, no crew.
+def xgirder(sb, dt, x0, x1, k, step, t, m, y0=0.0, z0=0.0):
+    """A square girder along X: its four longerons (both copies), a frame every step and braces in its side bays (near only)."""
+    C = [(k, k), (-k, k), (-k, -k), (k, -k)]
+    for cy, cz in C: bar(sb, (x0, y0 + cy, z0 + cz), (x1, y0 + cy, z0 + cz), t, t, m, up=V(0, 0, 1))
+    n = max(1, int(round(abs(x1 - x0) / step))); xs = [x0 + (x1 - x0) * i / n for i in range(n + 1)]
+    for x in xs:
+        for i in range(4):
+            a, b = C[i], C[(i + 1) % 4]; bar(dt, (x, y0 + a[0], z0 + a[1]), (x, y0 + b[0], z0 + b[1]), t * 0.8, t * 0.8, m, up=V(1, 0, 0))
+    for j in range(n):
+        for i in (0, 2):
+            a, b = C[i], C[(i + 1) % 4]; pa, pb = (a, b) if j % 2 == 0 else (b, a)
+            bar(dt, (xs[j], y0 + pa[0], z0 + pa[1]), (xs[j + 1], y0 + pb[0], z0 + pb[1]), t * 0.6, t * 0.6, m, up=V(0, 1, 0))
+def thrusters(sh, c, dirs, r=1.2):
+    """A cluster of small station-keeping thrusters: a block, a bell out of each face it fires from."""
+    c = Vector(c); obox(sh.sb, c, (r * 4, r * 4, r * 4), D['slab'], mtop=D['iron_d'])
+    for d in dirs:
+        d = Vector(d).normalized(); nozzle(sh.dt, c + d * (r * 2), d, r * 0.8, r * 1.1, r * 1.6, D['slab'], D['steel'], D['eng'], sides=8)
+    lamp(sh.lt, c + V(0, 0, r * 2.2), r * 0.3)
+def fd_station():
+    sh = Ship('foundry_station'); sb, dt, lt = sh.sb, sh.dt, sh.lt
+    # the cross: the spine fore and aft, the arm athwart
+    truss(sb, dt, 11, 11, -100, 112, 20, 1.6, D['girder'])
+    xgirder(sb, dt, -72, 72, 8, 18, 1.4, D['girder'])
+    # the bow: the heaviest cluster, toward the enemy, a siege driver above and below
+    blk(sb, -40, 40, -140, -100, -46, 46, EM(D['iron_hi'], D['iron'], D['slab']), ch=3.0)
+    blk(sb, -34, 34, -142, -140, -38, 38, D['iron_d'], ch=0.6)
+    for sz in (1, -1):
+        blk(sb, -22, 22, -132, -100, sz * 46, sz * 50, EM(D['iron'], D['iron_d']), ch=0.8)
+        rband(dt, (-21, -131, sz * 50.2), (21, -131, sz * 50.2), (0, 0, sz), 2.6, 0.3)
+    for sx in (-1, 1):
+        blk(sb, sx * 40, sx * 47, -136, -104, -30, 30, EM(D['iron'], D['iron_d'], D['slab']), ch=0.8)
+        rband(dt, (sx * 47, -134, 29), (sx * 47, -106, 29), (sx, 0, 0), 2.6, 0.3); lamp(lt, (sx * 47.2, -137, 31), 0.7)
+        if hsh(sx, 3) < 0.6: streak(dt, (sx * 47, -120, 24), (sx, 0, 0), 1.2, 9)
+    rband(dt, (-33, -142, 36), (33, -142, 36), (0, -1, 0), 2.6, 0.3); rband(dt, (-33, -142, -36), (33, -142, -36), (0, -1, 0), 2.6, 0.3)
+    decal(lt, (0, -142.1, 0), (0, -1, 0), (1, 0, 0), 14, 0.35, D['amber'], 0.03)
+    # the gun citadels: blocks hung above and below the hub, fore and aft
+    for sz in (1, -1):
+        hang(sh, -16, 16, -52, -18, sz * 11, sz * 80, EM(D['iron_hi'] if sz > 0 else D['slab'], D['iron'], D['slab']), [((s * 11, y, sz * 11), (s * 11, y, sz * 20)) for s in (-1, 1) for y in (-48, -22)], ch=1.4)
+        for sx in (-1, 1): rband(dt, (sx * 16, -50, sz * 30), (sx * 16, -50, sz * 76), (sx, 0, 0), 3.0, 0.3)
+    hang(sh, -14, 14, 50, 76, 11, 74, EM(D['iron_hi'], D['iron_d']), [((s * 11, y, 11), (s * 11, y, 20)) for s in (-1, 1) for y in (54, 72)], ch=1.2)
+    hang(sh, -12, 12, 50, 72, -60, -11, EM(D['slab'], D['iron_d'], D['slab']), [((s * 11, y, -11), (s * 11, y, -20)) for s in (-1, 1) for y in (54, 68)], ch=1.0)
+    fmast(dt, lt, (9, -40, 80), (9, -40, 96), 2.6); dish(dt, (-8, -28, 80), (0, -0.3, 1), 3.4)
+    fmast(dt, lt, (0, 62, -60), (0, 62, -88), 2.2)
+    # the hub: the reactor bare in the girders, armour plates on its flanks between the arm's longerons
+    reactor2(sh, 0, 8.5, 13.0)
+    for sz in (1, -1): hang(sh, -20, 20, -14, 14, sz * 12, sz * 17, EM(D['iron'], D['iron_d']), [((s * 9, y, sz * 11), (s * 9, y, sz * 12)) for s in (-1, 1) for y in (-10, 10)], ch=0.8)
+    # the arm's ends: heavy blocks, a turret on each flank, thrusters fore, aft, up and down
+    for sx in (-1, 1):
+        blk(sb, sx * 72, sx * 92, -22, 22, -26, 26, EM(D['iron_hi'], D['iron'], D['slab']), ch=2.0)
+        rband(dt, (sx * 92, -20, 25), (sx * 92, 20, 25), (sx, 0, 0), 2.6, 0.3); rband(dt, (sx * 92, -20, -25), (sx * 92, 20, -25), (sx, 0, 0), 2.6, 0.3)
+        thrusters(sh, (sx * 82, -24.5, 18), [(0, -1, 0), (0, 0, 1)]); thrusters(sh, (sx * 82, 24.5, -18), [(0, 1, 0), (0, 0, -1)])
+        lamp(lt, (sx * 92.4, 0, 27), 0.8); lamp(lt, (sx * 92.4, 0, -27), 0.8)
+    # the drone hives under the arms: round launch tubes, dark, a dull glow deep in some
+    for sx in (-1, 1):
+        hang(sh, sx * 36, sx * 64, -24, 24, -46, -10, EM(D['iron'], D['iron_d'], D['slab']), [((sx * 40, y, -8), (sx * 40, y, -10)) for y in (-16, 16)] + [((sx * 60, y, -8), (sx * 60, y, -10)) for y in (-16, 16)], ch=1.0)
+        for c_ in range(3):
+            for r_ in range(2):
+                p_ = V(sx * (42 + c_ * 8), -10 + r_ * 20, -46); ax = V(0, 0, -1)
+                band(dt, p_, ax, 3.0, 0.6, 12, [D['iron_d']]); disc(sb, p_, ax, 2.6, 12, D['grille'], 0.05)
+                if (c_ + r_) % 2 == 0: annulus(sb, p_, ax, 0.8, 1.1, 12, [D['vent']], 0.08)
+        for k in range(3):
+            p_ = V(sx * 64, -14 + k * 14, -28); ax = V(sx, 0, 0)
+            band(dt, p_, ax, 3.0, 0.6, 12, [D['iron_d']]); disc(sb, p_, ax, 2.6, 12, D['grille'], 0.05)
+            if k == 1: annulus(sb, p_, ax, 0.8, 1.1, 12, [D['vent']], 0.08)
+        lamp(lt, (sx * 64.3, -22, -12), 0.6)
+    for i in sh.idx('hangar'): sh.put(i, sh.p(i))
+    # radiators: fins standing on the arms, and two great fins under the aft spine
+    for sx in (-1, 1): radiator(sb, dt, (sx * 44, 0, 38), (0, 1, 0), (1, 0, 0), 16, 24, 1.0, ribs=7)
+    radiator(sb, dt, (0, 96, -48), (1, 0, 0), (0, 1, 0), 15, 34, 1.0, ribs=7)
+    # the aft power plant: tanks round the spine, the second power part
+    for sx in (-1, 1):
+        for sz in (-1, 1): cyl2(sh, (sx * 6.5, 30, sz * 6.5), (sx * 6.5, 56, sz * 6.5), 4.2, D['iron_d'], 12)
+    sh.put(15, sh.p(15))
+    # the docking cradle astern: a frame of girders open aft, amber guide lamps, thrusters at its corners
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            bar(sb, (sx * 11, 112, sz * 11), (sx * 32, 124, sz * 32), 1.8, 1.8, D['girder'], up=V(0, 1, 0))
+            bar(sb, (sx * 32, 124, sz * 32), (sx * 32, 140, sz * 32), 1.8, 1.8, D['girder'], up=V(1, 0, 0))
+            lamp(lt, (sx * 32, 140.5, sz * 32), 0.7)
+        bar(sb, (sx * 32, 140, 32), (sx * 32, 140, -32), 1.4, 1.4, D['girder'], up=V(0, 1, 0))
+    for sz in (1, -1): bar(sb, (-32, 140, sz * 32), (32, 140, sz * 32), 1.4, 1.4, D['girder'], up=V(0, 0, 1))
+    for k in range(5): lamp(lt, (0, 116 + k * 5, -14), 0.45)
+    thrusters(sh, (0, 113, 18), [(0, 0, 1), (1, 0, 0), (-1, 0, 0)]); thrusters(sh, (0, -100, -50), [(0, 0, -1), (0, -1, 0)])
+    sh.put(14, sh.p(14))
+    # point defence on brackets at the corners
+    for i in sh.idx('pd'):
+        q = sh.p(i); sx = 1 if q.x > 0 else -1; sz = 1 if q.z > 0 else -1
+        blk(sb, q.x - sx * 1.0 - 3.5, q.x - sx * 1.0 + 3.5, q.y - 4, q.y + 4, q.z - sz * 1.8 - 2.5, q.z - sz * 1.8 + 2.5, EM(D['iron'], D['iron_d']), ch=0.5)
+        bar(sb, (sx * 11, q.y, sz * 11), (q.x - sx * 3, q.y, q.z - sz * 3), 1.6, 1.6, D['girder'], up=V(0, 1, 0))
+    fd_mounts(sh, {1: 4.5, 2: 4.5, 3: 5.5, 4: 5.5, 5: 3.5, 6: 3.5, 7: 6.5, 8: 2.2, 9: 2.2, 10: 2.2, 11: 2.2})
+    return sh.done()
+
 # ================================================================ REVIEW PICTURES
 LIGHTS = {}
 def look_setup():
@@ -1649,8 +1762,8 @@ def lineup(path):
     craft and turrets along the bottom; a 100 m bar for scale."""
     c = coll('LINEUP'); Rz = Matrix.Rotation(R(-90), 4, 'Z')
     cols = [['sp_fed_carrier', 'sp_fed_cruiser', 'sp_fed_destroyer', 'sp_fed_transport', 'sp_fed_frigate', 'sp_fed_corvette'],
-            ['sp_foundry_cruiser', 'sp_foundry_carrier', 'sp_foundry_destroyer', 'sp_foundry_frigate', 'sp_foundry_corvette']]
-    x0s = [0.0, 420.0]; pitch = 78.0
+            ['sp_foundry_station', 'sp_foundry_cruiser', 'sp_foundry_carrier', 'sp_foundry_destroyer', 'sp_foundry_frigate', 'sp_foundry_corvette']]
+    x0s = [0.0, 420.0]; pitch = 78.0; zlow = 0.0
     for ci, names in enumerate(cols):
         z = 0.0
         for n in names:
@@ -1658,9 +1771,10 @@ def lineup(path):
             S = BUILT[n]['spec']; M = Matrix.Translation(V(x0s[ci] + S['L'] / 2, 0, z)) @ Rz
             copy_model(n, M, c, '_lu'); place_turrets(BUILT[n]['mounts'], c, M, '_lut')
             label('%s  %d m' % (n, S['L']), V(x0s[ci], -60, z - S['H'] / 2 - 9), 7.0, c)
-            z -= pitch
+            z -= max(pitch, S['H'] + 28)     # (a tall one, the station, takes the room it needs)
+        zlow = min(zlow, z)
     small = ['sp_fed_fighter', 'sp_fed_bomber', 'sp_foundry_drone', 'sp_pd', 'sp_fed_turret_light', 'sp_fed_turret', 'sp_foundry_turret', 'sp_foundry_artillery']
-    x = 0.0; zrow = -pitch * 6 + 10
+    x = 0.0; zrow = zlow - 12     # (under the longest column)
     for n in small:
         if n not in BUILT: continue
         lo, hi = bbox_of([BUILT[n]['coll']]); L_ = hi.y - lo.y
@@ -1688,10 +1802,12 @@ want = lambda n: not ONLY or n in ONLY
 for name, fn in TURRETS + CRAFTS:
     fn(); BUILT[name] = {'coll': CUR}
     if want(name): REPORT[name] = sp_export(name, CUR)
-for key, fn in SHIPLIST:
+STATIONLIST = [('foundry_station', fd_station)]
+assert set(k for k, _ in STATIONLIST) == set(STATIONS), 'config.js STATIONS and space.py name different stations'
+for key, fn in SHIPLIST + STATIONLIST:
     name = 'sp_' + key
     if not want(name): continue
-    mounts = fn(); BUILT[name] = {'coll': CUR, 'mounts': mounts, 'spec': SHIPS[key]}
+    mounts = fn(); BUILT[name] = {'coll': CUR, 'mounts': mounts, 'spec': SHIPS.get(key) or STATIONS[key]}
     REPORT[name] = sp_export(name, CUR)
 # the parts, as built
 pp = os.path.join(MODELS, 'sp_parts.json'); old = {}

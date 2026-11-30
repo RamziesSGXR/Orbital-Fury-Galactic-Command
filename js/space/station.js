@@ -10,7 +10,7 @@
 //   registerStation(def)                                               // SHIPS.fed_station = def: the battle takes it like any ship
 // No DOM, no three.js: the battle's rules run headless with it (test/space.mjs).
 import { C as OC } from '../orbit/config.js';
-import { SHIPS } from './config.js';
+import { SHIPS, STATIONS } from './config.js';
 import { forget } from './ships.js';
 
 export const STATION_KEY = 'fed_station', UNIT = OC.scale.m;     // one station unit is 9 m
@@ -88,4 +88,11 @@ export function stationDef(parts, { level = 3, name = 'Station' } = {}) {
     role: 'Your station: it cannot move. Its guns, its power between guns and shields, and its squadron are yours to command.',
     partIds, faults, layout: parts, centre: ctr, level };
 }
-export function registerStation(def) { SHIPS[STATION_KEY] = def; forget(STATION_KEY); return STATION_KEY; }
+export function registerStation(def, key = STATION_KEY) { SHIPS[key] = def; forget(key); return key; }
+// (GC 0.99.6) the Foundry's station: a model of its own (config.js STATIONS, tools/blender/space.py), its hull by its level; its
+// parts named p0, p1 ... for the map (it has no station game's save)
+export const FOUNDRY_STATION = 'foundry_station';
+export function foundryStationDef(level = 3, name = 'Foundry Station') {
+  const S = STATIONS[FOUNDRY_STATION], k = 0.55 + 0.15 * Math.max(1, Math.min(5, Math.round(level))), hull = Math.round(S.hull * k);
+  return { ...S, name, hull, armour: { ...S.armour, wear: Math.round(S.armour.wear * k) }, partIds: S.parts.map((p, i) => 'p' + i), faults: [], level };
+}

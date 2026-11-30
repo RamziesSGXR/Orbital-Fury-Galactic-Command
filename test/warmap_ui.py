@@ -15,9 +15,9 @@ with sync_playwright() as pw:
     pg.on('console', lambda m: errs.append('console: ' + m.text) if m.type == 'error' and 'fonts.g' not in m.text and 'ERR_' not in m.text and '404' not in m.text else None)
     pg.goto(BASE + '/?seed=7'); pg.wait_for_timeout(400); pg.evaluate('localStorage.clear()'); pg.reload(); pg.wait_for_timeout(600)
     pg.click('#t-tabs [data-tab=play]'); pg.wait_for_timeout(300)
-    assert pg.locator('#t-page .gcard[data-g=warmap]').count() == 1, 'PLAY has no war map'
+    assert pg.locator('#t-page .gcard[data-g=war]').count() == 1, 'PLAY has no campaign'
     pg.screenshot(path=f'{out}/warmap-play.png')
-    pg.click('#t-page .gcard[data-g=warmap]'); pg.wait_for_selector('.wm-setup', timeout=10000)
+    pg.click('#t-page .gcard[data-g=war]'); pg.wait_for_function("gc.state === 'found' || !!document.querySelector('.wm-setup')", timeout=10000); pg.evaluate("gc.state") == 'found' and pg.click('#f-go'); pg.wait_for_selector('.wm-setup', timeout=10000)
     assert pg.locator('.wm-setup [data-g=continue]').count() == 0, 'CONTINUE with no war saved'
     pg.click('.wm-setup [data-g=new]')
     pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden && gc.mode.war", timeout=90000); pg.wait_for_timeout(1500)
@@ -42,6 +42,21 @@ with sync_playwright() as pw:
     pg.click('#wm-world [data-act=queue][data-key=fed_frigate]'); pg.wait_for_timeout(300)
     y1 = G(f"return g.W({cap}).yard.length;")
     assert y1 == y0 + 1, f'the frigate was not queued ({y0} -> {y1})'
+    # (step 5) clearance: the chip on the top strip opens its panel; with no lab research is refused; a lab built from the
+    # panel lets it start; it shows in the list; the Foundry's forge is marked on the map
+    assert G("return document.querySelectorAll('#th-stats [data-act=clearance]').length;") == 1, 'no CLEARANCE on the top strip'
+    pg.click('#th-stats [data-act=clearance]'); pg.wait_for_timeout(300)
+    c1 = G("return { head: (document.querySelector('#wm-world h4') || {}).innerText, can: !document.querySelector('#wm-world [data-act=research]').disabled };")
+    print('clearance panel:', c1)
+    assert c1['head'] == 'CLEARANCE 1 OF 5' and not c1['can'], 'the clearance panel is wrong, or research starts with no lab'
+    G(f"const w = g.W({cap}); g.credits.fed += 3000; g.buildGround(w.id, w.slots.indexOf(null), 'lab'); w.gBuild.left = 0.01; g.tick(0.05); return 1;"); pg.wait_for_timeout(400)
+    pg.click('#th-stats [data-act=clearance]'); pg.wait_for_timeout(300)
+    pg.click('#wm-world [data-act=research]'); pg.wait_for_timeout(400)
+    c2 = G("return { research: g.research && g.research.to, listed: [...document.querySelectorAll('#wm-list .wm-li b')].some(b => b.innerText === 'Clearance 2'), forge: document.querySelectorAll('#wm-marks .forge').length };")
+    print('research:', c2)
+    assert c2['research'] == 2 and c2['listed'] and c2['forge'] >= 1, 'research did not start, or is not in the list, or the forge is not marked'
+    pg.screenshot(path=f'{out}/warmap-clearance.png')
+    pg.click('#wm-world [data-act=close-clear]'); pg.wait_for_timeout(200)
     # our fleet: picked by its mark, sent with SEND and a world
     fid = G("return g.fleets.find(f => f.side === 'fed').id;")
     pg.locator(f'#wm-marks [data-fleet="{fid}"]').dispatch_event('pointerdown'); pg.wait_for_timeout(400)
@@ -110,8 +125,8 @@ with sync_playwright() as pw:
     # out to the menu and back: CONTINUE brings the same war
     day = G('return g.day;')
     pg.click('#th-leave'); pg.wait_for_function("gc.state === 'title'", timeout=20000); pg.wait_for_timeout(300)
-    pg.click('#t-tabs [data-tab=play]'); pg.click('#t-page .gcard[data-g=warmap]'); pg.wait_for_selector('.wm-setup [data-g=continue]', timeout=10000)
-    pg.click('.wm-setup [data-g=continue]'); pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden && gc.mode.war", timeout=60000); pg.wait_for_timeout(500)
+    pg.click('#t-tabs [data-tab=home]'); pg.wait_for_timeout(250); pg.click('#b-continue');     # (step 6: HOME's CONTINUE carries on the campaign)
+    pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden && gc.mode.war", timeout=60000); pg.wait_for_timeout(500)
     d3 = G('return g.day;'); print('continued at day', round(d3, 2), 'left at', round(day, 2))
     assert abs(d3 - day) < 1.5, 'CONTINUE did not bring the same war'
     # played out at speed: it ends, with VICTORY or DEFEAT, and MAIN MENU goes back

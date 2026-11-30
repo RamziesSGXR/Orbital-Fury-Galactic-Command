@@ -25,11 +25,12 @@
 import { rand } from '../space/util.js';
 import { SHIPS } from '../space/config.js';
 import { resolve as spaceResolve } from '../space/resolve.js';
-import { WM_VERSION, TIME, SIDE, FOE, WORLD, BONUS, STATION, CAP, BUILD_DAYS, GROUND, TROOPS, SPEED, PULLBACK, LEVELS, START, AI } from './config.js';
+import { WM_VERSION, TIME, SIDE, FOE, WORLD, BONUS, STATION, CAP, BUILD_DAYS, GROUND, TROOPS, SPEED, PULLBACK, LEVELS, START, AI, CLEARANCE, MAPS } from './config.js';
 import { makeMap } from './map.js';
 import { think } from './ai.js';
 
 const clsOf = (key) => SHIPS[key].cls;
+const FOUNDRY_NEW = { 2: ': Breakers in its yards', 3: ': Bastions in its yards', 4: ': Drone Tenders in its yards' };
 const ORD = (n) => n + (n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th');
 export const shipName = (key) => SHIPS[key] ? SHIPS[key].name : key;
 // "2 frigates, 1 cruiser": a list of ship keys in plain words
@@ -47,12 +48,14 @@ export class War {
     this.v = WM_VERSION; this.seed = (opt.seed ?? 1) >>> 0; this.rs = (this.seed ^ 0x9e3779b9) | 0;
     this.level = LEVELS[opt.level] ? opt.level : 'normal';
     this.day = 0; this.acc = 0; this.nid = 1; this.over = null; this.n = { fed: 0, foundry: 0 };
-    const m = makeMap(this.seed, { capital: opt.capital || 'Solace' });
+    this.size = MAPS[opt.size] ? opt.size : 'small';     // (step 5) small, medium or large
+    const m = makeMap(this.seed, { capital: opt.capital || 'Solace', size: this.size });
     this.worlds = m.worlds.map((w) => ({ ...w, station: 0, sBuild: null, yard: [], slots: Array(w.size).fill(null), gBuild: null, hurt: 0, claim: null, landT: 0, seen: null, post: { base: null, orbit: null } }));
     this.lanes = m.lanes;
     this.credits = { ...START.credits };
     this.fleets = []; this.battles = []; this.log = []; this.events = [];
     this.ai = { t: AI.firstMove, mix: 0 };
+    this.clear = { fed: 1, foundry: 1 }; this.research = null;     // (step 5) clearance, and our research under way: { to, left (days at one lab), paid }
     for (const side of ['fed', 'foundry']) {
       const S = START[side];
       for (const w of this.worlds.filter((x) => x.owner === side)) {
@@ -60,6 +63,9 @@ export class War {
       }
       const cap = this.worlds.find((w) => w.capital === side), cols = this.worlds.filter((w) => w.owner === side && !w.capital);
       S.fleets.forEach((keys, i) => this.mkFleet(side, i === 0 ? cap.id : cols[i % cols.length].id, keys.map((key) => ({ key, hull: 1, troops: TROOPS.carry[key] || 0 }))));
+      // (step 5) on a bigger map the Foundry sends more columns out to claim
+      // (and so do we: a transport with a corvette to see it there)
+      for (let i = 0; i < (MAPS[this.size].columns || 0); i++) this.mkFleet(side, cols[(i + 1) % cols.length].id, (side === 'foundry' ? ['foundry_destroyer', 'foundry_corvette'] : ['fed_corvette', 'fed_transport']).map((key) => ({ key, hull: 1, troops: TROOPS.carry[key] || 0 })));
     }
     this._init();
     this.note(`The war begins. Take ${this.capitalOf('foundry').name}, the Foundry's capital; hold ${this.capitalOf('fed').name}.`, { tone: 'cmd' });
@@ -72,6 +78,7 @@ export class War {
   save() { const o = {}; for (const k of Object.keys(this)) if (!k.startsWith('_') && k !== 'events') o[k] = this[k]; return JSON.parse(JSON.stringify(o)); }
   _init() {
     for (const w of this.worlds) w.post ||= { base: null, orbit: null };     // (a save from before step 3)
+    this.clear ||= { fed: 1, foundry: 1 }; if (this.research === undefined) this.research = null; this.size ||= 'small';     // (a save from before step 5)
     this._adj = this.worlds.map(() => []);
     for (const [a, b, d] of this.lanes) { this._adj[a].push([b, d]); this._adj[b].push([a, d]); }
     this._vis = new Set(); this.see();
@@ -215,6 +222,9 @@ export class War {
         if ((w.landT += dt) >= TROOPS.aiLand) { w.landT = 0; this.startBattle('land', w.id, 'foundry'); }
       } else w.landT = 0;
     }
+    // (step 5) research at our labs; the Foundry's clearance on its own clock
+    if (this.research) { const r = this.labRate('fed'); if (r > 0 && (this.research.left -= r * dt) <= 0) { this.clear.fed = this.research.to; this.research = null; this.events.push({ t: 'clearance', side: 'fed', level: this.clear.fed }); this.note(`Clearance ${this.clear.fed} granted: ${this.opensWords(this.clear.fed)}.`, { tone: 'good', kind: 'clearance' }); } }
+    { const F = CLEARANCE.foundry, n = this.clear.foundry + 1; if (n <= CLEARANCE.max && this.day >= F.at[n] * (F.level[this.level] || 1)) { this.clear.foundry = n; this.events.push({ t: 'clearance', side: 'foundry', level: n }); this.note(`Intelligence: the Foundry has reached clearance ${n}${FOUNDRY_NEW[n] || ''}.`, { tone: 'warn', kind: 'clearance' }); } }
     if ((this.ai.t -= dt) <= 0) { this.ai.t = AI.think; think(this, 'foundry'); }
     this.see();
   }
@@ -265,6 +275,7 @@ export class War {
   canQueue(wid, key, side = 'fed') {
     const w = this.worlds[wid], D = SHIPS[key]; if (!w || !D || w.owner !== side || D.faction !== SIDE[side].faction) return { ok: false, why: 'Not here.' };
     const c = clsOf(key), cost = this.shipCost(w, key);
+    if ((CLEARANCE.ships[c] || 9) > this.clear[side]) return { ok: false, why: `Needs clearance ${CLEARANCE.ships[c]}.`, cost, clearance: CLEARANCE.ships[c] };
     if (w.station < (STATION.needs[c] || 9)) return { ok: false, why: `Needs a level ${STATION.needs[c]} station.`, cost };
     if (c === 'transport' && !w.slots.includes('barracks')) return { ok: false, why: 'Needs a barracks on the ground.', cost };
     if (w.yard.length >= 4) return { ok: false, why: 'The yard\'s queue is full.', cost };
@@ -291,6 +302,7 @@ export class War {
     if (w.station >= 5) return { ok: false, why: 'The station is at its highest level.' };
     if (w.sBuild) return { ok: false, why: 'Already being raised.' };
     const to = w.station + 1, cost = STATION.cost[to];
+    if (to > this.clear[side] + CLEARANCE.stationOver) return { ok: false, why: `Needs clearance ${to - CLEARANCE.stationOver}.`, cost, to, days: STATION.days[to] };
     if (this.credits[side] < cost) return { ok: false, why: 'Not enough credits.', cost, to, days: STATION.days[to] };
     return { ok: true, cost, to, days: STATION.days[to] };
   }
@@ -298,6 +310,7 @@ export class War {
   canBuild(wid, slot, kind, side = 'fed') {
     const w = this.worlds[wid], G = GROUND[kind]; if (!w || !G || w.owner !== side) return { ok: false, why: 'Not yours.' };
     if (G.later) return { ok: false, why: 'Comes later.' };
+    if ((CLEARANCE.ground[kind] || 1) > this.clear[side]) return { ok: false, why: `Needs clearance ${CLEARANCE.ground[kind]}.`, cost: G.cost, days: G.days };
     if (!(slot >= 0 && slot < w.size) || w.slots[slot]) return { ok: false, why: 'That slot is taken.' };
     if (w.gBuild) return { ok: false, why: 'Something is already being built here.' };
     if (kind === 'barracks' && w.slots.includes('barracks')) return { ok: false, why: 'One barracks a world.' };
@@ -317,6 +330,15 @@ export class War {
     if (side === 'fed') this.note(how === 'claim' ? `${w.name} is ours: claimed.` : `${w.name} is ours: taken from the Foundry.`, { world: w.id, tone: 'good', kind: 'taken' });
     else if (was === 'fed') this.note(`${w.name} has fallen to the Foundry.`, { world: w.id, tone: 'bad', kind: 'lost' });
     else if (this._vis.has(w.id)) this.note(`The Foundry has claimed ${w.name}.`, { world: w.id, tone: 'warn', kind: 'claim' });
+    // (step 5) a Foundry forge taken: its plans raise our clearance at once (once a forge)
+    if (w.key && side === 'fed' && !w.keyTaken) {
+      w.keyTaken = true;
+      if (this.clear.fed < CLEARANCE.max) {
+        this.clear.fed++; if (this.research && this.research.to <= this.clear.fed) { this.credits.fed += this.research.paid || 0; this.research = null; }
+        this.events.push({ t: 'clearance', side: 'fed', level: this.clear.fed });
+        this.note(`The forge at ${w.name} is ours, and its plans with it: clearance ${this.clear.fed}, ${this.opensWords(this.clear.fed)}.`, { world: w.id, tone: 'good', kind: 'clearance' });
+      }
+    }
     if (w.capital && w.capital !== side) this.end(side, w);
   }
   end(winner, w) {
@@ -469,4 +491,33 @@ export class War {
     return { ok: true, troops: t };
   }
   land(wid, side = 'fed') { if (!this.canLand(wid, side).ok) return null; return this.startBattle('land', wid, side); }
+
+  // (step 3, both sides' stations now in the fleet battle) what a fought battle did to the station over a world, on the map:
+  // destroyed, it falls off the world; a Foundry station (no station-game save) drops its level by the hull it has left.
+  // Ours keeps its level: its damage goes into its save (the mode writes it). Returns what changed, or null.
+  stationResult(wid, R) {
+    const w = this.worlds[wid]; if (!R || !w || !w.owner || !(w.station > 0)) return null;
+    if (R.destroyed) { w.station = 0; if (w.post) w.post.orbit = null; this.note(`The station at ${w.name} is destroyed.`, { world: w.id, tone: w.owner === 'fed' ? 'bad' : 'good', kind: 'battle' }); return { destroyed: true }; }
+    if (w.owner === 'foundry') { const was = w.station; w.station = Math.max(1, Math.ceil(was * Math.max(0, Math.min(1, R.hull ?? 1)) - 1e-9)); if (w.station < was) this.note(`The Foundry's station at ${w.name} is battered: level ${w.station} now.`, { world: w.id, tone: 'good', kind: 'battle' }); return { level: w.station, was }; }
+    return null;
+  }
+
+  // ---------------------------------------------------------------- (step 5) clearance
+  labs(side) { return this.holds(side).reduce((a, w) => a + w.slots.filter((k) => k === 'lab').length, 0); }
+  labRate(side) { const n = this.labs(side); return CLEARANCE.labs[Math.min(n, CLEARANCE.labs.length - 1)] || 0; }
+  canResearch(side = 'fed') {
+    const to = this.clear[side] + 1; if (to > CLEARANCE.max) return { ok: false, why: 'Clearance 5: the top of the ladder.' };
+    const cost = CLEARANCE.cost[to], days = CLEARANCE.days[to], rate = this.labRate(side);
+    if (this.research) return { ok: false, why: 'Research is under way.', to, cost, days };
+    if (!this.labs(side)) return { ok: false, why: 'Build a research lab on one of your worlds first.', to, cost, days };
+    if (this.credits[side] < cost) return { ok: false, why: 'Not enough credits.', to, cost, days, eta: days / rate };
+    return { ok: true, to, cost, days, eta: days / rate };
+  }
+  startResearch(side = 'fed') { const q = this.canResearch(side); if (!q.ok) return false; this.credits[side] -= q.cost; this.research = { to: q.to, left: q.days, paid: q.cost }; return true; }
+  cancelResearch() { if (!this.research) return false; this.credits.fed += this.research.paid || 0; this.research = null; return true; }
+  // what a level opens, in plain words
+  opensWords(n) {
+    const ships = Object.entries(CLEARANCE.ships).filter(([, v]) => v === n).map(([c]) => c + 's'), ground = Object.entries(CLEARANCE.ground).filter(([, v]) => v === n).map(([k]) => GROUND[k].name.toLowerCase());
+    return [...ships, ...ground, `stations to level ${Math.min(5, n + CLEARANCE.stationOver)}`, 'better gear in the armoury'].join(', ');
+  }
 }

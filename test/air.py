@@ -10,14 +10,7 @@ with sync_playwright() as pw:
     pg.on('console', lambda m: errs.append('console: ' + m.text) if m.type == 'error' and 'fonts.g' not in m.text and 'ERR_' not in m.text else None)
     pg.goto('http://localhost:8080/?seed=7'); pg.wait_for_timeout(500); pg.evaluate('localStorage.clear()'); pg.reload(); pg.wait_for_timeout(500)
     pg.evaluate("(() => { let v = null; Object.defineProperty(window, 'gcGround', { configurable: true, get: () => v, set: (x) => { if (x) { x.sight = 'day'; x.orbit = 0; } v = x; } }); })()")
-    pg.click('#b-new'); pg.wait_for_timeout(200); pg.click('#f-go'); pg.wait_for_timeout(200); pg.click('#modal [data-x=close]'); pg.wait_for_timeout(900)
-    for i in range(90):
-        if pg.evaluate('!!sgs.g.battle'): break
-        pg.wait_for_function('!sgs.ui.show && !sgs.ui.anims.length', timeout=30000)
-        if pg.is_visible('#commit'): pg.click('#commit')
-        pg.wait_for_timeout(250)
-    pg.wait_for_function('!sgs.ui.show && !sgs.ui.anims.length', timeout=30000); pg.wait_for_timeout(300)
-    pg.click('[data-a=ground]'); pg.wait_for_function("gc.state === 'ground' && document.getElementById('trans').hidden", timeout=60000)
+    pg.evaluate("gc.openGame('ground')"); pg.wait_for_function("gc.state === 'ground' && document.getElementById('trans').hidden", timeout=90000)     # (step 6: the old war room was the way in)
     f = [x for x in pg.frames if 'ground.html' in x.url][0]
     f.wait_for_function("window.__game && (__game.state === 'shop' || __game.state === 'brief')", timeout=30000); pg.wait_for_timeout(500)
     (f.click('#shop-go') if f.evaluate("__game.state") == 'shop' else None); f.wait_for_function("__game.state === 'brief'", timeout=20000); pg.wait_for_timeout(1200)

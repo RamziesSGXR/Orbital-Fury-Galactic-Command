@@ -128,3 +128,16 @@ export const BATTLE = {
   stances: { close: 0.35, range: 0.75, away: 1.05 },      // the distance kept, as a fraction of the ship's longest gun
   formations: ['wall', 'wedge', 'sphere', 'screen'],
 };
+
+// ---------------------------------------------------------------- (GC 0.99.6) stations with a model of their own
+// A station of ours is built from the station game's own parts (js/space/station.js). The Foundry's has a model, made like the
+// ships' (tools/blender/space.py, to these sizes and part positions): a cross of girders round a bare reactor, a heavy armour
+// block toward the enemy, gun citadels above and below, drone hives under its arms, radiators, thrusters that keep it in place,
+// a docking cradle astern. It cannot move. Its hull is scaled by its level when the battle is made (0.55 + 0.15 a level).
+export const STATIONS = {
+  foundry_station: { faction: 'foundry', cls: 'station', name: 'Foundry Station', L: 280, W: 200, H: 200, speed: 0, accel: 0, turn: 0, hull: 26000, armour: { rating: 0.72, wear: 6500 }, shield: 0,
+                     guns: [['artillery', 1], ['artillery', 2], ['mdHeavy', 3], ['mdHeavy', 4], ['mdHeavy', 5], ['mdHeavy', 6], ['mdHeavy', 7], ['pd', 8], ['pd', 9], ['pd', 10], ['pd', 11]],
+                     parts: [P('power', 1400, 0, 0, 0), P('artillery', 900, 0.82, 0, 0.5), P('artillery', 900, 0.82, 0, -0.5), P('turret', 700, 0.25, 0, 0.85), P('turret', 700, 0.25, 0, -0.85), P('turret', 700, 0, 0.95, 0), P('turret', 700, 0, -0.95, 0), P('turret', 700, -0.45, 0, 0.8),
+                             P('pd', 220, 0.6, 0.55, 0.55), P('pd', 220, 0.6, -0.55, 0.55), P('pd', 220, -0.6, 0.55, -0.55), P('pd', 220, -0.6, -0.55, -0.55), P('hangar', 900, 0, 0.5, -0.4), P('hangar', 900, 0, -0.5, -0.4), P('dock', 700, -0.85, 0, 0), P('power', 1000, -0.3, 0, 0)],
+                     wings: [['foundry_drone', 4]], cost: 4000, ability: 'swarm', station: true, role: 'A Foundry station: a fortress of slab and girder. It cannot move; it can be broken.' },
+};
