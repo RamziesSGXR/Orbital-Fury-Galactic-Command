@@ -322,6 +322,7 @@ export class Mission {
 
     // One Vanguard per group drops in from the ship.
     this.teams.forEach((tm, i) => {
+      if (this.roster && this.roster.fromTeam && !this.roster[i]) { tm.absent = true; return; }     // (the war map's teams) a slot nobody was sent for stays aboard
       const ang = (i / this.teams.length) * Math.PI * 2 + Math.PI / 4;
       tm.pod = true;
       this.pods.push({ type: 'H', team: i, n: 1, landAt: (opts.countdown || 0) + C.vanguards.initialDropSec + 0.5 * i, x: this.lz.x + Math.cos(ang) * 11, y: this.lz.y + Math.sin(ang) * 11, start: true });
@@ -1059,6 +1060,8 @@ export class Mission {
     this.stats.kills[e.kind]++;
     const who = e.sub || e.v || e.kind; (this.stats.met ||= {})[who] = (this.stats.met[who] || 0) + 1;     // (0.62) for the career's collection
     if (e.sub) this.stats.specials = (this.stats.specials || 0) + 1;
+    const sh = this.shooter, stm = by !== 'player' && sh && sh.type === 'H' && sh.team >= 0 ? this.teams[sh.team] : null;     // (the war map's teams) a member's own kills
+    if (stm) stm.kills = (stm.kills || 0) + 1;
     if (by === 'player') {
       const s = C.score, c = this.combo;
       if (this.t - c.last > s.comboResetSec) c.mult = 1;
@@ -1206,7 +1209,7 @@ export class Mission {
       }
     } else this.wiped = false;
     // (0.26) a reinforcement brings every dead Vanguard down together: once one is due, the others who are down come with him
-    const dead = (tm) => !(tm.vg && !tm.vg.dead) && !tm.pod;
+    const dead = (tm) => !tm.absent && !(tm.vg && !tm.vg.dead) && !tm.pod;
     const due = this.teams.some((tm) => dead(tm) && t >= tm.respawnAt);
     for (const tm of this.teams) {
       if (!due || !dead(tm) || vg.lives <= 0) continue;
@@ -1262,7 +1265,9 @@ export class Mission {
 
   // (piece 4) how a team's Vanguard came out of it: 'back', 'wounded' (went down at least once and came back) or 'gone'
   _teamState(q) { return q.gone ? 'gone' : q.downs ? 'wounded' : 'back'; }
-  _teamOut(q) { const d = this.deaths.find((x) => x.type === 'H' && x.team === q.i); return { letter: q.letter, name: this.names.vg[q.i] || '', code: `${q.letter}${Math.max(1, q.n)}`, state: this._teamState(q), downs: q.downs || 0, cause: d ? d.cause : null }; }
+  // (the war map's teams, CAMPAIGN.md step 4) with a team from the map: the member's own id and letter echoed back, and their kills
+  _teamOut(q) { const d = this.deaths.find((x) => x.type === 'H' && x.team === q.i), s = this.roster && this.roster.fromTeam ? this.roster[q.i] : null; return { id: s ? s.id : null, letter: s && s.letter ? s.letter : q.letter, name: this.names.vg[q.i] || '', code: `${q.letter}${Math.max(1, q.n)}`, state: this._teamState(q), downs: q.downs || 0, cause: d ? d.cause : null, kills: q.kills || 0 }; }
+  get _sent() { return this.teams.filter((q) => !q.absent); }
   result() {
     const sc = this.sc;
     const raw = this._rawScore();
@@ -1274,7 +1279,7 @@ export class Mission {
       kills: this.stats.killsPlayer + this.stats.killsAlly, stats: { ...this.stats }, bossName: this.boss ? this.boss.name : null,
       bases: this.stats.bases, baseTotal: this.baseTotal, pois: this.stats.pois, poiTotal: this.pois.length, breaches: this.stats.breaches, sides: (this.sides || []).filter((q) => q.done).length, sideTotal: (this.sides || []).length, fullClear: !!(this.plan && this.plan.full),
       // (piece 4) livesLeft / livesMax, kept for the war's hand-off: the Vanguards who came back, out of the team; team: each by name
-      livesLeft: this.teams.filter((q) => this._teamState(q) !== 'gone').length, livesMax: this.teams.length, team: this.teams.map((q) => this._teamOut(q)), survivorsH: this.countAlly('H') + (this.extraction.boardedH || 0), survivorsS: (this.stats.leftS !== undefined || ((this.outcome === 'victory' || this.outcome === 'timeout') && !this.ls) ? 0 : this.countAlly('S')) + this.infantry.reserve.length + (this.extraction.boardedS || 0), leftS: this.stats.leftS || 0,
+      livesLeft: this._sent.filter((q) => this._teamState(q) !== 'gone').length, livesMax: this._sent.length, team: this._sent.map((q) => this._teamOut(q)), survivorsH: this.countAlly('H') + (this.extraction.boardedH || 0), survivorsS: (this.stats.leftS !== undefined || ((this.outcome === 'victory' || this.outcome === 'timeout') && !this.ls) ? 0 : this.countAlly('S')) + this.infantry.reserve.length + (this.extraction.boardedS || 0), leftS: this.stats.leftS || 0,
       civSaved: this.stats.civSaved || 0, civLost: this.stats.civLost || 0,
       lastStand: this.ls ? { lifted: this.ls.lifted, held: Math.round(this.ls.holdT), fallen: this.ls.fallen, pop: this.ls.pop } : null,
       objectives: this.objectives.map((o) => ({ type: o.type, done: o.done })), objDone: this.objDone, extracted: this.extracted,

@@ -26,6 +26,7 @@ import { acceptSupply, declineSupply, fillSupply, launchSupply, supplyFilling } 
 import { hbFilling, tapDemoCharge } from './sim/ops.js';
 import { note, remember } from '../core/career.js';
 import { squad } from '../core/roster.js';
+import { LETTERS } from './data/names.js';
 import { setOwn, FOE_SIDE, OWN } from './data/side.js';
 import { DropFilm } from './render/drop.js';
 import { applyFleet, SIZES as FLEET_SIZES, forLevel, fromShips, grown as growFleet, otherFire } from './data/fleet.js';
@@ -1147,7 +1148,13 @@ function persist() {
 // (0.24) Milestones: missions done this session (a failed one ends it, so it is every mission that carried on) and the
 // milestone that makes. The tutorial has the whole armory.
 // (GC 0.69) the Vanguards' roles and personalities from the STORE (core/roster.js); the tutorials keep the standard four
-const rosterFor = () => (session && session.tutorial ? null : squad());
+// (the war map's teams, CAMPAIGN.md step 4) a landing from the map brings its own team: one group for each member sent, in the
+// order of their letters, up to the frame's slots; their loadout's role, and what their gear, implants and rank add up to (fx,
+// roster.js's own language); their names. Played alone, the STORE's roster as before.
+const teamRoster = (tm) => { const r = tm.members.slice().sort((a, b) => String(a.letter).localeCompare(String(b.letter))).slice(0, LETTERS.length).map((p) => ({ role: p.role || 'rifle', persona: 'none', tag: p.tag || '', ptag: '', fx: p.fx || {}, id: p.id, name: p.name || '', letter: p.letter, rank: p.rank })); r.fromTeam = true; return r; };
+const mapTeam = () => (GCX && GCX.team && Array.isArray(GCX.team.members) && GCX.team.members.length ? GCX.team : null);
+const rosterFor = () => (session && session.tutorial ? null : mapTeam() ? teamRoster(mapTeam()) : squad());
+const namesFor = () => (mapTeam() && !(session && session.tutorial) ? { ...session.names, vg: teamRoster(mapTeam()).map((p) => p.name) } : session.names);
 const upsFor = () => null;     // (piece 4: the STORE has no upgrades for the ground left; Reserve contracts and Better policy went with the lives)
 const doneN = (s) => (s && s.missions ? s.missions.filter((r) => S.carriesOn(r.outcome)).length : 0);
 // (0.26) the tutorial is one mission: its ranks come with kills
@@ -1226,7 +1233,7 @@ function goBrief(again = false) {
   if (!ovObj.length && info.obj) ovObj.push(info.obj);     // (0.51) the offer's objective
   info.ovObj = ovObj;
   const pre = new Mission({ seed: info.seed, faction: info.faction, biome: info.biome, sessionMinutes: SMIN ?? S.sessionMinutes(session), events: false, missionN: n, opDone: n - 1, difficulty: levelFor(info), bump: (info && info.bump) | 0,
-    loadout: ovLoad.length ? ovLoad : undefined, objectives: ovObj, kit: session.kit, wallet: session.wallet, names: session.names, roster: rosterFor(), ups: upsFor(), defenders: !qs.has('skipstart') });
+    loadout: ovLoad.length ? ovLoad : undefined, objectives: ovObj, kit: session.kit, wallet: session.wallet, names: namesFor(), roster: rosterFor(), ups: upsFor(), defenders: !qs.has('skipstart') });
   info.loadout = pre.loadout.slice();
   if (keep) { info.ovObj = keep.ovObj || []; info.loadout = keep.loadout.slice(); }
   else if (!back) info.tod = qs.has('tod') ? ((Number(qs.get('tod')) % 24) + 24) % 24 : pre.tod0;   // ?tod=14 forces the hour (testing)
@@ -1316,7 +1323,7 @@ function deploy() {
   if (terrainKey !== `${info.biome}|${info.seed}`) buildFor(info.biome, info.seed);
   shots.length = 0; resetScape();
   mission = new Mission({ seed: info.seed, faction: info.faction, biome: info.biome, sessionMinutes: SMIN ?? S.sessionMinutes(session), events: true, missionN: session.missions.length + 1, opDone: session.missions.length, difficulty: levelFor(info), bump: (info && info.bump) | 0,
-    loadout: info.loadout, keepOrder: true, objectives: info.ovObj, kit: session.kit, wallet: session.wallet, names: session.names, roster: rosterFor(), ups: upsFor(), tod: info.tod,
+    loadout: info.loadout, keepOrder: true, objectives: info.ovObj, kit: session.kit, wallet: session.wallet, names: namesFor(), roster: rosterFor(), ups: upsFor(), tod: info.tod,
     countdown: qs.has('skipstart') || BOT ? 0 : C.vanguards.countdown, defenders: !qs.has('skipstart') });
   bot = BOT ? makeBot() : null;
   enterPlay();

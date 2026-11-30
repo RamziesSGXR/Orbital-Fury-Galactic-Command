@@ -411,7 +411,7 @@ export function updatePlayer(m, dt) {
     if (t < sh.at) continue;
     m.shells.splice(i, 1);
     if (sh.lock && !sh.lock.dead) { sh.x = sh.lock.x; sh.y = sh.lock.y; }
-    explode(m, sh);
+    const was = m.shooter; m.shooter = sh.who || null; explode(m, sh); m.shooter = was;     // (a grenade's or the Hand Cannon's kill goes to who threw it)
     if (sh.nuke) m.onNukeLanded();
   }
 

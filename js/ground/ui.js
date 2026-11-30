@@ -973,7 +973,7 @@ export class Hud {
         // (0.27.3) a phone held upright shows the chip short: an arrow and the time (minutes past a minute), the words in the open row
         const mmss = (n) => (n >= 60 ? `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}` : `${n}S`);
         if (pod) { const n = Math.ceil(Math.max(0, pod.landAt - m.t)); st = t('hud.r.drop', { n }); sts = `▼ ${mmss(n)}`; cls = 'drop'; }
-        else if (tm.boarded) { st = sts = t('hud.r.aboard'); cls = 'aboard'; }
+        else if (tm.boarded || tm.absent) { st = sts = t('hud.r.aboard'); cls = 'aboard'; }     // (absent: a slot the war map sent nobody for)
         else { st = sts = t('hud.r.lost'); cls = 'lost'; }     // (piece 4: gone for good; nobody comes in their place)
       }
       const ship = tm.ship, hc = this.hc && this.hc[i];
