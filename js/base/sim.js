@@ -13,7 +13,7 @@ import { C, B, MIN, CREW_ORDER, MISSIONS, OP_A, OP_B, RIVALS, SURNAMES, RANKS, P
 import { RNG } from './rng.js';
 import { findPath } from './path.js';
 import { REQUESTS, GRADES, trueGrade, CALLS, hasOffice } from './desk.js';
-import { makeSite, biomeOf, GROUND, RW, RH, survey, regionKind, placeName } from './site.js';
+import { makeSite, biomeOf, BIOMES, GROUND, RW, RH, survey, regionKind, placeName } from './site.js';
 import { writeReport } from './reports.js';
 import { Build } from './build.js';
 import { Zones } from './zones.js';
@@ -66,7 +66,7 @@ export class Sim {
     this.diff = DIFF[opts.diff || this.faction.diff] ? opts.diff || this.faction.diff : 'veteran';
     this.planet = this.faction.planet || this.rng.pick(PLANETS);
     // the landing site: chosen on the planet map, or the best open spot near the middle if none was chosen
-    const biome = biomeOf(this.planet), site = opts.flat ? null : opts.site || bestSite(this.seed, biome, this.N);
+    const biome = opts.biome && BIOMES[opts.biome] ? opts.biome : biomeOf(this.planet), site = opts.flat ? null : opts.site || bestSite(this.seed, biome, this.N);     // (the war map: the world's own ground)
     this.site = site ? { seed: this.seed, biome, u: site.u, v: site.v } : null; this.stage = opts.flat ? C.STAGES.length - 1 : 0; if (opts.flat) this.foundedF = true;
     this.supplies = C.START.supplies; this.credits = C.START.credits; this.mood = 0; this.desk = []; this.flow = { cur: this.newFlow(), last: null, today: this.newDay(), days: [] };
     this.loans = [{ k: 'charter', bal: this.D.charter }]; this.calls = []; this.supplies = this.D.sup;

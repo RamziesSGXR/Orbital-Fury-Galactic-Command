@@ -7,6 +7,7 @@ import { Sim, LOOSE } from '../base/sim.js';
 import { KIND } from '../base/slabs.js';     // (GC 0.87) foundations
 import { isLine } from '../base/net.js';
 import { Life } from '../base/life.js';
+import { makeSites, SITE_KINDS } from '../base/sites.js';     // (the war map) the world's sites, in a campaign
 import { View } from '../base/view.js';
 import { ensureLogo } from '../base/logo.js';
 import { words } from '../core/words.js';
@@ -34,6 +35,10 @@ let hover = null, tut = null, zsel = null, hud = null;     // zsel: (GC 0.79) th
 const TUT_KEY = 'ofgc.guide.base';
 
 const baseFaction = (sys) => ({ ...structuredClone(app.faction), base: `Fort ${sys.worlds[sys.key].name}`, diff: 'recruit' });
+// (the war map) the map's world types as FOB Commander's ground (hub call 11: one list of world types)
+const BIOME_FOR = { highlands: 'steppe', desert: 'desert', jungle: 'jungle', ice: 'ice', moon: 'ash', city: 'steppe' };
+// the sites as the view marks them: where, what kind, and what stands on each (js/base/sites.js)
+const siteMarks = () => (sim.sites || []).map((q) => ({ ...q, col: SITE_KINDS[q.kind].col, label: SITE_KINDS[q.kind].name.toUpperCase(), built: null }));
 
 // ---------------------------------------------------------------- the shared frame: the readouts, the build bar, the desk and the
 // building card are FOB Commander's own now (base-hud.js); the frame keeps the top bar's name, MENU and TO THE MAP
@@ -227,16 +232,19 @@ const mode = {
   settings(s) { if (view) view.setQuality(s.quality || 'auto'); },     // (GC 0.75) OPTIONS changed while the post is open
   async enter(a) {
     args = a; mode.off = false;
-    const sys = a.system, saved = app.siteLoad('base', sys.id), f = baseFaction(sys);
+    const sys = a.system, saved = app.siteLoad('base', sys.id), f = baseFaction(sys), W0 = sys.worlds[sys.key];
+    if (a.warmap) f.planet = W0.name;     // (the war map) the base stands on the map's own world
     let loaded = null; try { if (saved) loaded = new Sim({ state: saved }); } catch (err) { console.error(err); }
     if (saved && !loaded && app.siteBad) app.siteBad('base', sys.id, saved);     // (GC 0.98.2) set aside, not written over
-    sim = loaded || new Sim({ faction: f, diff: 'recruit', seed: 5000 + sys.id * 101 + (((app.camp.war && app.camp.war.seed) || app.camp.soloSeed || 0) % 997) });
+    sim = loaded || new Sim({ faction: f, diff: 'recruit', seed: 5000 + sys.id * 101 + (((app.camp.war && app.camp.war.seed) || app.camp.soloSeed || 0) % 997), biome: a.warmap ? BIOME_FOR[W0.type] : undefined });
     if (!loaded && !app.tutorial && !a.warmap) { const n = upgrade('seed'); sim.credits += n * 200; sim.supplies += n * 600; }     // (GC 0.69) the STORE's seed money (not in a campaign: one purse)
     // (the war map) opened from the new map: its credits are the war's (one purse, hub call 3), and its attacks come from the
     // map (a Foundry landing is its wave), not from its own threat meter
     if (a.warmap) { sim.credits = a.warmap.credits; sim.noRaids = true; if (sim.raid && !sim.raid.map) sim.raid = null;
       // one purse: no Founding Charter loan (one taken before is written off), no market, no rival bases (sim.campaign)
-      sim.campaign = true; sim.loans = []; sim.marketInit?.(); if (sim.market) { sim.market.offers = []; sim.market.shocks = []; } }
+      sim.campaign = true; sim.loans = []; sim.marketInit?.(); if (sim.market) { sim.market.offers = []; sim.market.shocks = []; }
+      // the world's ground slots are sites on the land, one for each point of its size, placed once (js/base/sites.js)
+      if (!sim.sites || !sim.sites.length) sim.sites = makeSites(sim, Math.max(1, W0.size || 2)); }
     // (the war map) a base you have played kept working while you were away, at its slower pace: those days run now
     let away = 0; if (a.warmap && loaded && a.warmap.catchUp > 0) { const T = a.warmap.catchUp * C.WEEK; for (let t = 0; t < T; t += 1) { sim.step(1); sim.drain(); } away = a.warmap.catchUp; }
     // (the war map) the Foundry is landing here: its wave, from the side the map names, after a short countdown to make ready
@@ -247,7 +255,7 @@ const mode = {
     await ensureLogo(sim.faction.logo);
     if (!view) { view = new View(canvas); bind(); watchView(); }
     view.setQuality(app.settings.quality || 'auto');     // (GC 0.75) GRAPHICS, in OPTIONS
-    life = new Life(sim); view.attach(sim, life);
+    life = new Life(sim); view.attach(sim, life); view.showSites(sim.campaign ? siteMarks() : null);
     const hq = sim.b.find((b) => b.type === 'hq');
     view.lookAt(hq ? hq.x + hq.w / 2 : sim.N / 2, hq ? hq.z + hq.d / 2 : sim.N / 2);
     view.zoomT = view.zoom = 16;

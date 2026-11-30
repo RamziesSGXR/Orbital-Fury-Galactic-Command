@@ -278,7 +278,7 @@ function openPost(kind) {
   const w = sel != null ? g.W(sel) : null; if (!w || w.owner !== 'fed' || battleOpen != null) return audio.deny();
   if (kind === 'orbit' && w.station < 1) { app.toast('Build a station here first.'); return audio.deny(); }
   audio.click(); pending = { post: kind, world: w.id }; store();
-  app.door(kind, { system: { id: postId(w), name: w.name, worlds: [{ name: w.name, type: w.type }], key: 0, kind: w.capital ? 'capital' : 'colony' }, warmap: { credits: Math.floor(g.credits.fed), world: w.id, level: w.station, catchUp: catchUp(w, kind) } });
+  app.door(kind, { system: { id: postId(w), name: w.name, worlds: [{ name: w.name, type: w.type, size: w.size }], key: 0, kind: w.capital ? 'capital' : 'colony' }, warmap: { credits: Math.floor(g.credits.fed), world: w.id, level: w.station, catchUp: catchUp(w, kind) } });
 }
 // (step 3, agreed with the fleet battle through the hub) what the fight did to a station of ours goes back into its save:
 // result.station = { hull, parts: [{ id, hp }], lost: [part ids], destroyed }. A destroyed station falls off the world.
@@ -314,7 +314,7 @@ const WAVE_PER = 7, WAVE_COUNTDOWN = 75;
 function fightBase(b, w, L, est) {
   const size = Math.max(1, Math.min(6, Math.round(L.A / WAVE_PER)));
   pending = { post: 'base', world: w.id, wave: true, id: b.id, est }; store(); closeBattle();
-  app.door('base', { system: { id: postId(w), name: w.name, worlds: [{ name: w.name, type: w.type }], key: 0, kind: w.capital ? 'capital' : 'colony' },
+  app.door('base', { system: { id: postId(w), name: w.name, worlds: [{ name: w.name, type: w.type, size: w.size }], key: 0, kind: w.capital ? 'capital' : 'colony' },
     warmap: { credits: Math.floor(g.credits.fed), world: w.id, level: w.station, catchUp: catchUp(w, 'base'), wave: { size, dir: b.seed % 4, countdown: WAVE_COUNTDOWN } } });
 }
 // back from a fight in another game: its debrief has been read; the map, still paused, shows what changed and says it plainly

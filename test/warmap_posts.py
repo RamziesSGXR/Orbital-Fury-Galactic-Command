@@ -25,6 +25,7 @@ with sync_playwright() as pw:
         G(f"document.querySelector('#wm-marks [data-world=\"{cap}\"]').dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, button: 0 }})); return 1;"); pg.wait_for_timeout(400)
     # the base
     pick_capital(); cr = G('return Math.floor(g.credits.fed);')
+    wd = G(f"const w = g.W({cap}); return {{ name: w.name, type: w.type, size: w.size }};")
     pg.click('#wm-world [data-act=post][data-kind=base]')
     pg.wait_for_function("gc.state === 'base' && document.getElementById('trans').hidden && gc.mode.sim", timeout=90000); pg.wait_for_timeout(2500)
     b = pg.evaluate("(() => { const s = gc.mode.sim; return { credits: Math.floor(s.credits), noRaids: !!s.noRaids, raid: !!s.raid, leave: document.getElementById('th-leave').innerText, where: document.getElementById('th-where').innerText }; })()")
@@ -39,6 +40,13 @@ with sync_playwright() as pw:
     print('buy supplies:', bought)
     assert bought['ok'] and bought['got'] == 100 and bought['paid'] > 0, "supplies cannot be bought with the war's credits"
     pg.screenshot(path=f'{out}/warmap-base.png')
+    # the world's ground: the base stands on the map's world, its type as FOB Commander's ground, one site a point of its size
+    gr = pg.evaluate("(() => { const s = gc.mode.sim, v = gc.mode.view; return { planet: s.planet, biome: s.site && s.site.biome, sites: (s.sites || []).map(q => q.kind), drawn: !!v.siteG && v.siteG.children.length }; })()")
+    print('ground:', wd, '->', gr)
+    want = {'highlands': 'steppe', 'desert': 'desert', 'jungle': 'jungle', 'ice': 'ice', 'moon': 'ash', 'city': 'steppe'}[wd['type']]
+    assert gr['planet'] == wd['name'] and gr['biome'] == want and len(gr['sites']) == wd['size'] and gr['drawn'], "the base does not stand on the world's ground with its sites"
+    pg.evaluate("(() => { const v = gc.mode.view; v.zoomT = 46; })()"); pg.wait_for_timeout(2500)
+    pg.screenshot(path=f'{out}/warmap-sites.png'); pg.evaluate("(() => { gc.mode.view.zoomT = 16; })()")
     spent = bought['paid'] + 100; pg.evaluate("gc.mode.sim.credits -= 100")     # spent at the base
     pg.click('#th-leave'); pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden", timeout=60000); pg.wait_for_timeout(1200)
     back = G(f"const w = g.W({cap}); return {{ post: w.post.base, credits: Math.floor(g.credits.fed), paused: document.getElementById('th-stage').classList.contains('paused'), garrison: g.garrison(w) }};")
