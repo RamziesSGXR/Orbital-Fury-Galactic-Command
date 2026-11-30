@@ -42,6 +42,21 @@ with sync_playwright() as pw:
     pg.click('#wm-world [data-act=queue][data-key=fed_frigate]'); pg.wait_for_timeout(300)
     y1 = G(f"return g.W({cap}).yard.length;")
     assert y1 == y0 + 1, f'the frigate was not queued ({y0} -> {y1})'
+    # (step 5) clearance: the chip on the top strip opens its panel; with no lab research is refused; a lab built from the
+    # panel lets it start; it shows in the list; the Foundry's forge is marked on the map
+    assert G("return document.querySelectorAll('#th-stats [data-act=clearance]').length;") == 1, 'no CLEARANCE on the top strip'
+    pg.click('#th-stats [data-act=clearance]'); pg.wait_for_timeout(300)
+    c1 = G("return { head: (document.querySelector('#wm-world h4') || {}).innerText, can: !document.querySelector('#wm-world [data-act=research]').disabled };")
+    print('clearance panel:', c1)
+    assert c1['head'] == 'CLEARANCE 1 OF 5' and not c1['can'], 'the clearance panel is wrong, or research starts with no lab'
+    G(f"const w = g.W({cap}); g.credits.fed += 3000; g.buildGround(w.id, w.slots.indexOf(null), 'lab'); w.gBuild.left = 0.01; g.tick(0.05); return 1;"); pg.wait_for_timeout(400)
+    pg.click('#th-stats [data-act=clearance]'); pg.wait_for_timeout(300)
+    pg.click('#wm-world [data-act=research]'); pg.wait_for_timeout(400)
+    c2 = G("return { research: g.research && g.research.to, listed: [...document.querySelectorAll('#wm-list .wm-li b')].some(b => b.innerText === 'Clearance 2'), forge: document.querySelectorAll('#wm-marks .forge').length };")
+    print('research:', c2)
+    assert c2['research'] == 2 and c2['listed'] and c2['forge'] >= 1, 'research did not start, or is not in the list, or the forge is not marked'
+    pg.screenshot(path=f'{out}/warmap-clearance.png')
+    pg.click('#wm-world [data-act=close-clear]'); pg.wait_for_timeout(200)
     # our fleet: picked by its mark, sent with SEND and a world
     fid = G("return g.fleets.find(f => f.side === 'fed').id;")
     pg.locator(f'#wm-marks [data-fleet="{fid}"]').dispatch_event('pointerdown'); pg.wait_for_timeout(400)

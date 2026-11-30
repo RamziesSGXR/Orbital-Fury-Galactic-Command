@@ -51,7 +51,7 @@ const siteMarks = () => (sim.sites || []).map((q) => { const b = siteHolds(q); r
 const PREFER = { mine: ['ore', 'seep', 'flat', 'ridge'], defences: ['ridge', 'flat', 'ore', 'seep'], barracks: ['flat', 'ridge', 'ore', 'seep'], factory: ['flat', 'ridge', 'ore', 'seep'] };
 function deliverSlots(want) {
   const have = {}; for (const k of siteSlots()) if (k) have[k] = (have[k] || 0) + 1;
-  const owed = []; for (const k of want) { if (have[k] > 0) have[k]--; else owed.push(k); }
+  const owed = []; for (const k of want) { if (k === 'lab') continue; if (have[k] > 0) have[k]--; else owed.push(k); }     // (the lab is the map's alone until the base has one)
   let n = 0;
   for (const k of owed) {
     const free = (sim.sites || []).filter((q) => !siteHolds(q)), q = (PREFER[k] || ['flat']).map((kind) => free.find((x) => x.kind === kind)).find(Boolean); if (!q) continue;

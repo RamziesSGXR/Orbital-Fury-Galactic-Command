@@ -65,7 +65,7 @@ with sync_playwright() as pw:
     wk0 = pg.evaluate("(() => { const k = Object.keys(localStorage).find(k => k.startsWith('ofgc.warmap.site.base.')); return JSON.parse(localStorage.getItem(k)).week; })()")
     G(f"g.W({cap}).post.base.day -= 20; return 1;")
     # and a slot built from the map's panel while the base is shut comes in as a blueprint when it is opened again
-    G(f"const w = g.W({cap}), i = w.slots.indexOf(null); g.credits.fed += 1000; g.buildGround(w.id, i, 'defences'); w.gBuild.left = 0.01; g.tick(0.05); return w.slots;")
+    G(f"const w = g.W({cap}), i = w.slots.indexOf(null); g.credits.fed += 1000; g.clear.fed = Math.max(2, g.clear.fed); g.buildGround(w.id, i, 'defences'); w.gBuild.left = 0.01; g.tick(0.05); return w.slots;")
     pick_capital(); pg.click('#wm-world [data-act=post][data-kind=base]')
     pg.wait_for_function("gc.state === 'base' && document.getElementById('trans').hidden && gc.mode.sim", timeout=120000); pg.wait_for_timeout(1200)
     wk1 = pg.evaluate("gc.mode.sim.week"); feed = pg.evaluate("document.getElementById('th-feed').innerText")

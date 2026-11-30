@@ -9,7 +9,9 @@ export function botThink(g, me = 'fed', o = {}) {
   if (g.over) return;
   const foe = FOE[me], troops = (f) => g.troopsOf(f.ships), idle = (f) => f.at != null && !f.path.length;
   const save = g.ai.mix; g.ai.mix = g.ai.botMix || 0;
-  build(g, me, { mix: MIX, reserve: 100, stationTo: 3, ground: (w) => (!w.slots.includes('barracks') ? 'barracks' : !w.slots.includes('mine') ? 'mine' : 'defences') });
+  build(g, me, { mix: MIX, reserve: 100, stationTo: 3, ground: (w) => (!w.slots.includes('barracks') ? 'barracks' : !w.slots.includes('mine') ? 'mine' : !g.labs(me) && w.capital ? 'lab' : 'defences') });
+  // (step 5) research the next clearance when there are credits to spare
+  if (!g.research && g.canResearch(me).ok && g.credits[me] >= g.canResearch(me).cost + 300) g.startResearch(me);
   g.ai.botMix = g.ai.mix; g.ai.mix = save;
   if (o.passive) return;
   const fleets = g.fleets.filter((f) => f.side === me).sort((a, b) => g.value(b.ships) - g.value(a.ships)), main = fleets[0];

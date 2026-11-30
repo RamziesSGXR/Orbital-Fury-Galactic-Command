@@ -40,6 +40,8 @@ export function makeMap(seed, { capital = 'Solace' } = {}) {
   pick(worlds.filter((w) => w.owner === 'fed' && !w.capital)).bonus = kinds[0];
   pick(worlds.filter((w) => w.owner === 'foundry' && !w.capital)).bonus = kinds[1];
   pick(worlds.filter((w) => !w.owner)).bonus = kinds[2];
+  // (step 5) a Foundry forge: a key world; taking it raises our clearance at once
+  pick(worlds.filter((w) => w.owner === 'foundry' && !w.capital)).key = true;
   // the lanes: shortest first, none crossing, no world with more than MAX_DEG
   const cand = [];
   for (let i = 0; i < worlds.length; i++) for (let j = i + 1; j < worlds.length; j++) cand.push([i, j, Math.hypot(worlds[i].x - worlds[j].x, worlds[i].y - worlds[j].y)]);

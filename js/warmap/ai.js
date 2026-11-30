@@ -4,7 +4,7 @@
 // strike fleet at the world nearest our capital until it clearly outweighs what is at its target, then pushes there a
 // hop at a time and lands. It never runs. It sees the whole map (it is the machine).
 import { SHIPS } from '../space/config.js';
-import { AI, FOE, STATION } from './config.js';
+import { AI, FOE, STATION, CLEARANCE } from './config.js';
 
 const cls = (key) => SHIPS[key].cls;
 const val = (g, ships) => g.value(ships);
@@ -35,11 +35,12 @@ export function build(g, me, o = {}) {
   for (const w of yards) {
     if (w.yard.length >= (w === cap ? 2 : 1)) continue;
     // what it is short of first (troop hulls, when its landing would fall short), then the mix in turn
-    const pre = (o.prefer || []).find((c) => SHIPS[`${me}_${c}`] && w.station >= (STATION.needs[c] || 9));
+    const ok = (c) => SHIPS[`${me}_${c}`] && w.station >= (STATION.needs[c] || 9) && (CLEARANCE.ships[c] || 9) <= g.clear[me];     // (its yard can build it, at its clearance)
+    const pre = (o.prefer || []).find(ok);
     if (pre) { const key = `${me}_${pre}`, q = g.canQueue(w.id, key, me); if (q.ok && g.credits[me] - q.cost >= reserve) g.queueShip(w.id, key, me); continue; }
     for (let k = 0; k < mix.length; k++) {
       const c = mix[(g.ai.mix + k) % mix.length], key = `${me}_${c}`;
-      if (!SHIPS[key] || w.station < (STATION.needs[c] || 9)) continue;
+      if (!ok(c)) continue;
       const q = g.canQueue(w.id, key, me);
       if (q.ok && g.credits[me] - q.cost >= reserve) { g.queueShip(w.id, key, me); g.ai.mix = (g.ai.mix + k + 1) % mix.length; }
       break;
