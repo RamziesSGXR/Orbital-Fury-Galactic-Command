@@ -19,12 +19,15 @@
 #
 # THE LOOK: sci-fi realism, hard surface, believable at their size. The Federation: dark gunmetal hulls in angular plates over darker
 # seams, pale panels, cyan running lights, windows as rows of small lights, docking and navigation lights, a little hazard yellow,
-# engines glowing cyan-white. The Foundry: red-iron brutalist slabs, rivet rows, furnace-orange vents and engines, amber lamps.
+# engines glowing cyan-white. The Foundry (direction E, "spine and blocks", chosen 30 November 2026): an exposed girder spine with
+# red-iron and black armour blocks hung on it like plates, the heaviest cluster at the bow, the reactor bare amidships, a bare drive
+# (tanks, one great bell, radiator fins glowing furnace orange), sensor masts and amber lamps, guns round the hull, not in a row.
 # Every light's material name matches both js/surface.js kindOf (glow, _lit, hot, lamp: no surface detail) and js/space/view.js
 # GLOW_RE (glow, lamp, window, engine, vent, furnace: drawn glowing): sp_*_glow, *_window_lit, *_engine_hot, *_lamp*, *_vent_hot,
 # *_furnace_hot. Glass (the shield dome, canopies) is *_glass: no surface detail, lit as it is. Every other name is painted metal.
 # LOD: every file carries `lod`, the same model without its plating, windows, lights and small detail, its hull in the plates' own
 # colours so it reads the same from afar.
+# The Foundry's far copies keep their blocks, girder longerons, radiators and glows, with coarse twins of their round things.
 import bpy, bmesh, math, os, sys, json, shutil, re, time
 from mathutils import Vector, Matrix
 
@@ -83,14 +86,15 @@ F = dict(     # the Federation (fleet.py's field kit, at ship scale)
     red=mat('sp_fed_lamp_red', '#ff4a3a', emit=4.0), green=mat('sp_fed_lamp_green', '#4aff8a', emit=4.0), lamp=mat('sp_fed_lamp', '#fff4dc', emit=4.0),
     baylit=mat('sp_fed_bay_lamp', '#ffe2a8', emit=2.5), shield=mat('sp_fed_shield_glass', '#58c8d8', emit=0.8, rough=0.15, metal=0.1),
     canopy=mat('sp_fed_canopy_glass', '#1d3c4c', emit=0.3, rough=0.1))
-D = dict(     # the Foundry (craft.py's drop_foundry, at ship scale)
-    iron=mat('sp_fd_iron', '#6e2921', rough=0.6, metal=0.35), iron_hi=mat('sp_fd_iron_hi', '#87352a', rough=0.6, metal=0.35),
-    iron_d=mat('sp_fd_iron_d', '#50201b', rough=0.65, metal=0.35), dark=mat('sp_fd_dark', '#2a1512', rough=0.7, metal=0.4),
-    seam=mat('sp_fd_seam', '#1c0f0d', rough=0.8, metal=0.3), steel=mat('sp_fd_steel', '#6e6e74', rough=0.45, metal=0.6),
-    black=mat('sp_fd_black', '#17171b', rough=0.7, metal=0.3), rivet=mat('sp_fd_rivet', '#b56a52', rough=0.5, metal=0.5),
-    grille=mat('sp_fd_grille', '#0e0807', rough=0.9), bay=mat('sp_fd_bay', '#160b09', rough=0.9),
-    vent=mat('sp_fd_vent_hot', '#ff6a1e', emit=4.0), amber=mat('sp_fd_amber_lamp', '#ffb040', emit=3.0), eng=mat('sp_fd_engine_hot', '#ffa040', emit=6.0),
-    hot=mat('sp_fd_furnace_hot', '#ff4a2a', emit=4.0), lamp=mat('sp_fd_lamp', '#ffe0b0', emit=4.0))
+D = dict(     # the Foundry: direction E, "spine and blocks" (chosen 30 November 2026): red iron #6e2a1e to #a53a26, black slabs, furnace orange
+    iron_d=mat('sp_fd_iron_d', '#6e2a1e', rough=0.62, metal=0.3), iron=mat('sp_fd_iron', '#86321f', rough=0.6, metal=0.3),
+    iron_hi=mat('sp_fd_iron_hi', '#a53a26', rough=0.58, metal=0.3), slab=mat('sp_fd_slab', '#19140f', rough=0.7, metal=0.25),
+    slab_hi=mat('sp_fd_slab_hi', '#2b231d', rough=0.68, metal=0.25), seam=mat('sp_fd_seam', '#0b0807', rough=0.9),
+    steel=mat('sp_fd_steel', '#57524f', rough=0.45, metal=0.6), girder=mat('sp_fd_girder', '#2f2a28', rough=0.6, metal=0.5),
+    rivet=mat('sp_fd_rivet', '#bb7352', rough=0.5, metal=0.5), rust=mat('sp_fd_rust', '#4c2716', rough=0.95), grille=mat('sp_fd_grille', '#0a0605', rough=0.9),
+    bay=mat('sp_fd_bay', '#120a08', rough=0.9),
+    eng=mat('sp_fd_engine_hot', '#ff8a45', emit=6.0), vent=mat('sp_fd_vent_hot', '#ff7a3d', emit=4.0), rad=mat('sp_fd_radiator_glow', '#e0561f', emit=2.4),
+    amber=mat('sp_fd_amber_lamp', '#ffb040', emit=3.5), hot=mat('sp_fd_furnace_hot', '#ff4a2a', emit=4.0))
 PDM = dict(   # the shared point-defence mount (neutral steel: the game may remap sp_pd_armor to a side's colour)
     armor=mat('sp_pd_armor', '#4a4f55', rough=0.5, metal=0.55), dark=mat('sp_pd_dark', '#25292d', rough=0.55, metal=0.5),
     black=mat('sp_pd_black', '#121416', rough=0.7, metal=0.3), steel=mat('sp_pd_steel', '#8a9097', rough=0.4, metal=0.7),
@@ -416,6 +420,7 @@ class Ship:
         self.S = S = SHIPS[key]; self.name = 'sp_' + key; start(self.name)
         self.L, self.W, self.H = S['L'], S['W'], S['H']; self.mm = mount_models(S); self.mounts = [None] * len(S['parts'])
         self.sb = MB('structure'); self.pl = MB('plates', detail=True); self.dt = MB('detail', detail=True); self.lt = MB('lights', detail=True)
+        self.fr = MB('far', only='lod')     # coarse twins of round things, for the far copy only
     def p(self, i): return PP(self.S, i)
     def idx(self, kind): return [i for i, p in enumerate(self.S['parts']) if p['kind'] == kind]
     def put(self, i, pos=None, up=V(0, 0, 1)):
@@ -423,7 +428,7 @@ class Ship:
     def done(self):
         for i in range(len(self.mounts)):
             if self.mounts[i] is None: self.put(i)
-        for mb in (self.sb, self.pl, self.dt, self.lt): mb.done()
+        for mb in (self.sb, self.pl, self.dt, self.lt, self.fr): mb.done()
         if MARKERS:
             mk = MB('zz_markers')
             for m in self.mounts: octa(mk, m['pos'], max(0.6, self.L * 0.008), MARK)
@@ -501,54 +506,57 @@ def t_fed_light():
     b.done(); d.done(); TURRET_INFO['sp_fed_turret_light'] = {'bore': bore, 'reach': 12.5, 'r': 4.2}
 
 def t_fd_heavy():
-    # the Foundry's heavy mass driver: a cast block of a gunhouse on a riveted ring, its face sloped, twin barrels in square jackets
-    # with slotted muzzle brakes, an amber sight, a furnace vent at the back. 16 m across, the muzzles 23 m ahead.
+    # the Foundry's heavy mass driver, in the spine-and-blocks language: a black core block on a riveted foot, armour plates hung
+    # on its face and flanks (the thickest in front), twin square barrels ringed with coil collars, a sensor head with amber lenses,
+    # a radiator fin glowing at its back. 16 m across, the muzzles 23 m ahead.
     start('sp_foundry_turret'); b = MB('fh_body'); d = MB('fh_detail', detail=True)
-    ocyl(b, (0, 0, 0), (0, 0, 0.8), 8.0, D['iron_d'], sides=16)
-    for k in range(16):
-        a = TAU * (k + 0.5) / 16; decal(d, (math.cos(a) * 8.0, math.sin(a) * 8.0, 0.4), (math.cos(a), math.sin(a), 0), (0, 0, 1), 0.18, 0.18, D['rivet'], 0.05)
-    rg = gunhouse(b, [(-7.6, 4.2, 3.6, 6.0, 2.8, 0.8, 6.0, 0.6), (-5.4, 5.4, 5.6, 6.9, 4.8, 0.8, 6.9, 0.6), (5.6, 5.6, 5.8, 7.1, 5.0, 0.8, 7.1, 0.6), (7.9, 5.0, 5.2, 6.5, 4.5, 0.8, 6.5, 0.6)],
-                  [D['iron'], D['iron'], D['iron_d'], D['dark'], D['iron_d'], D['iron'], D['iron'], D['seam']], (D['iron_d'], D['iron_d']))
-    plating(d, rg, 7, [1], 4.0, 3.8, 0.35, 0.18, chooser(D['iron_hi'], ((D['iron'], 0.3),), 8), riv=(4, 0.13, D['rivet']))
-    for k in (1, 5): plating(d, rg, k, [1], 4.4, 3.8, 0.35, 0.18, chooser(D['iron'], ((D['iron_d'], 0.3),), 9 + k), riv=(4, 0.13, D['rivet']))
+    ocyl(b, (0, 0, 0), (0, 0, 0.8), 8.0, D['slab'], sides=16)
+    for k in range(12):
+        a = TAU * (k + 0.5) / 12; decal(d, (math.cos(a) * 8.0, math.sin(a) * 8.0, 0.4), (math.cos(a), math.sin(a), 0), (0, 0, 1), 0.18, 0.18, D['rivet'], 0.05)
+    blk(b, -5.2, 5.2, -5.4, 6.6, 0.8, 5.0, D['slab'], ch=0.5)
+    blk(b, -6.4, 6.4, -7.6, -5.2, 0.9, 5.7, EM(D['iron_hi'], D['iron_hi'], D['iron_d']), ch=0.4)
+    for sx in (-1, 1):
+        blk(b, sx * 5.2, sx * 6.7, -4.6, 5.6, 1.2, 5.4, EM(D['iron'], D['iron'] if sx > 0 else D['iron_d']), ch=0.3)
+        rband(d, (sx * 6.7, -4.2, 4.9), (sx * 6.7, 5.2, 4.9), (sx, 0, 0), 1.6, 0.13)
+    blk(b, -4.6, 4.6, -4.4, 5.2, 5.0, 5.9, EM(D['iron'], D['iron_d']), ch=0.3)
+    rband(d, (-6.0, -7.6, 5.2), (6.0, -7.6, 5.2), (0, -1, 0), 1.5, 0.15); rband(d, (-6.0, -7.6, 1.4), (6.0, -7.6, 1.4), (0, -1, 0), 1.5, 0.15)
     bore = 2.7
-    obox(b, (0, -7.4, bore), (7.6, 1.6, 3.6), D['dark'])
     for sx in (-1, 1):
         x = sx * 2.2
-        bar(b, (x, -7.0, bore), (x, -14.0, bore), 1.9, 1.9, D['iron_d'])
-        bar(b, (x, -14.0, bore), (x, -21.8, bore), 1.25, 1.25, D['steel'])
-        obox(b, (x, -22.4, bore), (2.0, 1.6, 2.0), D['dark'])
-        for sz in (-1, 1): decal(d, (x, -22.4, bore + sz * 1.0), (0, 0, sz), (0, 1, 0), 0.55, 0.3, D['black'], 0.02)
-        rivets(d, (x - 0.96, -7.5, bore + 0.3), (x - 0.96, -13.5, bore + 0.3), (-1, 0, 0), 5, 0.12, D['rivet'])
-    vent(d, (0, 7.92, 2.8), (0, 1, 0), (1, 0, 0), 3.4, 1.0, 4, D['grille'], D['vent'])
-    obox(d, (-3.0, 0.5, 6.1), (1.4, 2.4, 0.8), D['dark']); decal(d, (-3.0, -0.72, 6.1), (0, -1, 0), (1, 0, 0), 0.5, 0.18, D['amber'], 0.01)
+        bar(b, (x, -7.6, bore), (x, -22.2, bore), 1.1, 1.1, D['steel'])
+        for y in (-11.0, -15.0, -19.0): obox(b, (x, y, bore), (1.7, 1.2, 1.7), D['iron_d'])
+        obox(b, (x, -22.6, bore), (2.0, 1.2, 2.0), D['slab'])
+    radiator(b, d, (0, 4.2, 7.2), (1, 0, 0), (0, 1, 0), 2.6, 1.3, 0.3, ribs=4)
+    sensor_head(d, d, (-3.0, 0.6, 6.45), 1.2)
     b.done(); d.done(); TURRET_INFO['sp_foundry_turret'] = {'bore': bore, 'reach': 23.2, 'r': 8.0}
 
 def t_fd_artillery():
-    # the Foundry's siege driver: a casemate on a broad riveted ring, one long barrel in a stepped jacket with recoil cylinders, field
-    # coils down its length and a heavy muzzle; a counterweight and furnace vents at the back. 20 m across, the muzzle 42 m ahead.
+    # the Foundry's siege driver: a black core behind a thick front block on a broad riveted foot, plates hung on its flanks, one
+    # long barrel carried in an open girder cradle with coil collars and a heavy muzzle, recoil cylinders over it, a counterweight
+    # and two radiator fins at its back, a sensor head. 20 m across, the muzzle 42 m ahead.
     start('sp_foundry_artillery'); b = MB('fa_body'); d = MB('fa_detail', detail=True)
-    ocyl(b, (0, 0, 0), (0, 0, 1.0), 10.0, D['iron_d'], sides=20)
-    for k in range(12):
-        a = TAU * (k + 0.5) / 12; decal(d, (math.cos(a) * 10.0, math.sin(a) * 10.0, 0.5), (math.cos(a), math.sin(a), 0), (0, 0, 1), 0.2, 0.2, D['rivet'], 0.05)
-    rg = gunhouse(b, [(-9.0, 5.0, 5.0, 7.4, 3.6, 1.0, 7.4, 0.8), (-6.4, 6.4, 7.4, 8.6, 6.4, 1.0, 8.6, 0.8), (6.0, 6.6, 7.6, 8.8, 6.6, 1.0, 8.8, 0.8), (9.4, 5.6, 6.8, 7.8, 5.8, 1.0, 7.8, 0.8)],
-                  [D['iron'], D['iron'], D['iron_d'], D['dark'], D['iron_d'], D['iron'], D['iron'], D['seam']], (D['iron_d'], D['iron_d']))
-    plating(d, rg, 7, [1], 4.4, 4.2, 0.4, 0.2, chooser(D['iron_hi'], ((D['iron'], 0.3),), 18), riv=(4, 0.15, D['rivet']))
-    for k in (1, 5): plating(d, rg, k, [1], 5.0, 4.2, 0.4, 0.2, chooser(D['iron'], ((D['iron_d'], 0.3),), 19 + k), riv=(4, 0.15, D['rivet']))
-    bore = 4.0
-    obox(b, (0, -8.8, bore), (5.6, 2.0, 5.2), D['dark'])
-    bar(b, (0, -8.0, bore), (0, -19.0, bore), 3.4, 3.4, D['iron_d'])
-    bar(b, (0, -19.0, bore), (0, -24.0, bore), 2.6, 2.6, D['iron'])
-    ocyl(b, (0, -24.0, bore), (0, -40.6, bore), 1.15, D['steel'], sides=8)
-    for y in (-27.0, -31.5, -36.0): ocyl(b, (0, y, bore), (0, y - 1.2, bore), 1.6, D['iron_d'], sides=8)
-    obox(b, (0, -41.2, bore), (3.0, 2.4, 3.0), D['dark'])
+    ocyl(b, (0, 0, 0), (0, 0, 1.0), 10.0, D['slab'], sides=16)
+    for k in range(10):
+        a = TAU * (k + 0.5) / 10; decal(d, (math.cos(a) * 10.0, math.sin(a) * 10.0, 0.5), (math.cos(a), math.sin(a), 0), (0, 0, 1), 0.2, 0.2, D['rivet'], 0.05)
+    blk(b, -6.5, 6.5, -7.0, 8.0, 1.0, 7.6, D['slab'], ch=0.6)
+    blk(b, -8.0, 8.0, -10.2, -7.0, 1.0, 8.3, EM(D['iron_hi'], D['iron_hi'], D['iron_d']), ch=0.5)
+    rband(d, (-7.4, -10.2, 7.6), (7.4, -10.2, 7.6), (0, -1, 0), 1.8, 0.18); rband(d, (-7.4, -10.2, 1.7), (7.4, -10.2, 1.7), (0, -1, 0), 1.8, 0.18)
     for sx in (-1, 1):
-        decal(d, (sx * 1.51, -41.2, bore), (sx, 0, 0), (0, 1, 0), 0.8, 0.5, D['black'], 0.02)
-        ocyl(b, (sx * 1.0, -9.0, bore + 2.1), (sx * 1.0, -17.5, bore + 2.1), 0.42, D['steel'], sides=6)
-        vent(d, (sx * 1.71, -13.5, bore), (sx, 0, 0), (0, 1, 0), 3.5, 0.9, 3, D['grille'], D['vent'])
-    obox(b, (0, 10.0, 4.0), (10.0, 2.4, 5.0), D['iron_d'])
-    vent(d, (0, 11.22, 4.2), (0, 1, 0), (1, 0, 0), 3.8, 1.6, 5, D['grille'], D['vent'])
-    obox(d, (4.0, 0.0, 7.85), (1.6, 3.0, 1.0), D['dark']); decal(d, (4.0, -1.52, 7.85), (0, -1, 0), (1, 0, 0), 0.55, 0.2, D['amber'], 0.01)
+        blk(b, sx * 6.5, sx * 8.4, -5.5, 7.0, 1.5, 7.2, EM(D['iron'], D['iron'] if sx > 0 else D['iron_d']), ch=0.35)
+    blk(b, -5.6, 5.6, -6.5, 7.0, 7.6, 8.4, EM(D['iron'], D['iron_d']), ch=0.3)
+    bore = 4.0
+    for sx in (-1, 1):
+        for sz in (-1, 1): bar(b, (sx * 2.0, -10.2, bore + sz * 2.0), (sx * 2.0, -27.0, bore + sz * 2.0), 0.45, 0.45, D['girder'], up=V(0, 0, 1))
+    for y in (-27.0,):
+        for (ax, az), (bx, bz) in (((-2, -2), (2, -2)), ((2, -2), (2, 2)), ((2, 2), (-2, 2)), ((-2, 2), (-2, -2))):
+            bar(d, (ax, y, bore + az), (bx, y, bore + bz), 0.35, 0.35, D['girder'], up=V(0, 1, 0))
+    ocyl(b, (0, -10.2, bore), (0, -41.2, bore), 1.15, D['steel'], sides=8)
+    for y in (-16.0, -22.0, -31.0, -36.5): obox(b, (0, y, bore), (2.8, 1.4, 2.8), D['iron_d'])
+    obox(b, (0, -41.6, bore), (3.2, 1.6, 3.2), D['slab'])
+    for sx in (-1, 1): ocyl(b, (sx * 1.0, -9.0, bore + 2.6), (sx * 1.0, -17.0, bore + 2.6), 0.42, D['steel'], sides=4)
+    obox(b, (0, 9.6, 4.3), (9.0, 3.2, 5.0), D['iron_d'])
+    for sx in (-1, 1): radiator(b, d, (sx * 3.2, 9.0, 9.8), (1, 0, 0), (0, 1, 0), 2.8, 1.6, 0.3, ribs=3)
+    sensor_head(d, d, (4.0, -2.0, 8.95), 1.4)
     b.done(); d.done(); TURRET_INFO['sp_foundry_artillery'] = {'bore': bore, 'reach': 42.4, 'r': 10.0}
 
 # ================================================================ CRAFT (the bow to -Y, the middle of the box at the origin)
@@ -600,21 +608,23 @@ def c_fed_bomber():
     b.done(); d.done()
 
 def c_fd_drone():
-    # an 8 m Foundry drone: a riveted iron box with one amber eye, a cannon under its chin, four square thrusters on stub arms.
-    start('sp_foundry_drone'); b = MB('fd_body'); d = MB('fd_detail', detail=True)
-    hull(b, hull_rings([(-3.0, 0.9, 0.7, 1.3, 0.4, -0.5, 0.9, -0.85), (-2.2, 1.15, 1.05, 1.5, 0.7, -0.75, 1.15, -1.1), (2.0, 1.15, 1.05, 1.5, 0.7, -0.75, 1.15, -1.1), (2.8, 0.95, 0.85, 1.3, 0.55, -0.6, 0.95, -0.9)]),
-         [D['iron'], D['iron'], D['iron_d'], D['dark'], D['iron_d'], D['iron'], D['iron'], D['iron_hi']], caps=(D['dark'], D['iron_d']))
-    decal(d, (0, -3.0, 0.15), (0, -1, 0), (1, 0, 0), 0.55, 0.16, D['amber'], 0.03)
-    obox(b, (0, 0.2, 1.22), (1.4, 2.6, 0.4), D['iron_d'], taper=0.8)
-    rivets(d, (-1.5, -1.8, 0.25), (-1.5, 1.8, 0.25), (-1, 0, 0), 4, 0.08, D['rivet']); rivets(d, (1.5, -1.8, 0.25), (1.5, 1.8, 0.25), (1, 0, 0), 4, 0.08, D['rivet'])
-    ocyl(b, (0, -2.0, -1.0), (0, -4.0, -1.0), 0.16, D['black'], sides=6)
-    obox(b, (0, -1.6, -1.05), (0.7, 1.2, 0.5), D['dark'])
+    # an 8 m Foundry drone, in the spine-and-blocks language: a black core with a thick red block on its nose and its one amber
+    # eye, plates hung on its flanks, two girders back to a bare drive (a tank and a bell), two radiator fins, a cannon under the chin.
+    start('sp_foundry_drone'); b = MB('fd_body'); d = MB('fd_detail', detail=True); f = MB('fd_far', only='lod')
+    blk(b, -1.15, 1.15, -2.3, 1.2, -0.85, 0.85, D['slab'], ch=0.2)
+    blk(b, -1.5, 1.5, -3.4, -2.2, -1.1, 1.1, EM(D['iron_hi'], D['iron_hi'], D['iron_d']), ch=0.2)
+    decal(b, (0, -3.4, 0.25), (0, -1, 0), (1, 0, 0), 0.62, 0.15, D['amber'], 0.03)
+    rivets(d, (-1.2, -3.4, 0.85), (1.2, -3.4, 0.85), (0, -1, 0), 4, 0.07, D['rivet'], 0.03)
     for sx in (-1, 1):
-        for sz in (-1, 1):
-            bar(b, (sx * 1.3, 1.0, sz * 0.45), (sx * 2.15, 1.0, sz * 0.9), 0.5, 0.5, D['dark'], up=V(0, 1, 0))
-            obox(b, (sx * 2.2, 1.6, sz * 0.95), (0.95, 1.9, 0.95), D['iron_d'])
-            nozzle(b, (sx * 2.2, 2.55, sz * 0.95), (0, 1, 0), 0.62, 0.66, 0.6, D['dark'], D['black'], D['eng'], sides=4, square=True)
-    b.done(); d.done()
+        blk(b, sx * 1.15, sx * 1.6, -1.9, 0.9, -0.75, 0.8, EM(D['iron'], D['iron'] if sx > 0 else D['iron_d']), ch=0.1)
+        bar(d, (sx * 0.6, 1.1, 0.55), (sx * 0.6, 2.9, 0.55), 0.18, 0.18, D['girder']); bar(d, (sx * 0.6, 1.1, -0.55), (sx * 0.6, 2.9, -0.55), 0.18, 0.18, D['girder'])
+        radiator(b, d, (sx * 2.0, 2.2, 0.0), (0, 0, 1), (0, 1, 0), 0.9, 0.75, 0.1, ribs=3)
+    blk(b, -0.9, 0.9, -1.6, 0.9, 0.85, 1.25, EM(D['iron'], D['iron_d']), ch=0.1)
+    ocyl(b, (0, 1.4, 0), (0, 2.9, 0), 0.62, D['iron_d'], sides=6)
+    nozzle(d, (0, 2.9, 0), (0, 1, 0), 0.55, 0.85, 1.1, D['slab'], D['steel'], D['eng'], sides=8); nozzle(f, (0, 2.9, 0), (0, 1, 0), 0.55, 0.85, 1.1, D['slab'], D['steel'], D['eng'], sides=5)
+    ocyl(d, (0, -2.6, -1.0), (0, -4.0, -1.0), 0.14, D['steel'], sides=6); obox(b, (0, -2.0, -0.98), (0.6, 0.9, 0.4), D['slab'])
+    bar(d, (0.5, 0.4, 1.25), (0.5, 0.4, 1.45), 0.08, 0.08, D['girder'], up=V(1, 0, 0))
+    b.done(); d.done(); f.done()
 
 # ================================================================ THE FEDERATION
 def fed_pick():
@@ -1051,312 +1061,300 @@ def fed_transport():
     fed_engines(sh, 77.6, [(x, z, 3.0, 3.4, 2.4) for x in (-5.0, 5.0) for z in (4.2, -4.2)], ((0, 73.8, 0.0), (22.0, 7.6, 18.0)))
     return sh.done()
 
-# ================================================================ THE FOUNDRY
-def fd_pick():
-    return dict(top=chooser(D['iron_hi'], ((D['iron'], 0.35), (D['iron_d'], 0.1)), 21), side=chooser(D['iron'], ((D['iron_hi'], 0.25), (D['iron_d'], 0.2)), 22),
-                low=chooser(D['iron_d'], ((D['iron'], 0.3),), 23), dark=chooser(D['iron_d'], ((D['dark'], 0.3),), 24))
-FD_EM = [D['iron_d'], D['iron_d'], D['dark'], D['dark'], D['dark'], D['iron_d'], D['iron_d'], D['seam']]
-FD_EM_LOD = [D['iron'], D['iron'], D['iron_d'], D['iron_d'], D['iron_d'], D['iron'], D['iron'], D['iron_hi']]
-def fd_hull(name, st, caps=(True, True), x0=0.0, z0=0.0, em=None, em_lod=None):
-    rg = hull_rings(st, x0, z0); cp = (D['iron_d'] if caps[0] else None, D['iron_d'] if caps[1] else None)
-    a = MB(name, only='full'); hull(a, rg, em or FD_EM, caps=cp); a.done()
-    b = MB(name + '_far', only='lod'); hull(b, rg, em_lod or FD_EM_LOD, caps=cp); b.done()
-    return rg
-def fd_plate_all(pl, rg, spans, size, h, skip=None, riv=None, low=True, PK=None):
-    """Heavy plates over a Foundry hull, rivets down the sides' plates."""
-    PK = PK or fd_pick(); pw, plen = size; g = max(0.3, min(pw, plen) * 0.08)
-    plating(pl, rg, 7, spans, pw, plen, g, h, PK['top'], skip=skip)
-    for k in (0, 6): plating(pl, rg, k, spans, pw, plen, g, h, PK['top'], skip=skip)
-    for k in (1, 5): plating(pl, rg, k, spans, pw * 1.2, plen, g, h, PK['side'], skip=skip, riv=riv)
-    if low:
-        for k in (2, 4): plating(pl, rg, k, spans, pw * 1.5, plen * 1.4, g, h * 0.8, PK['low'], skip=skip)
-def fd_barbettes(sh, st, r_heavy=8.4, r_art=10.4, r_pd=1.8):
+# ================================================================ THE FOUNDRY: SPINE AND BLOCKS (direction E, chosen 30 November 2026)
+# Machines that gave up biology for silicon: no bridge, no windows, no crew. Every ship is an exposed girder spine with armour blocks
+# hung on it like plates (the girder showing between them), the heaviest block cluster at the bow, the reactor bare amidships, and a
+# bare drive section at the stern: tanks in a frame, one great bell, a cross of radiator fins glowing furnace orange. Sensor masts and
+# heads with amber lenses (sensor-heavy, precise); rivet bands on the plates; rust only as streaks. The guns stand round the hull, not
+# in a row: deck, belly, flanks and corners, each barbette facing the way its mount faces (config.js).
+# The far copy (LOD) keeps the blocks, the four longerons of each girder, the radiators and every glow; the girders' frames and braces,
+# brackets, rivets, masts and small sensors are near only; round things (barbettes, bells, tanks, the reactor) have a coarse far twin.
+def EM(top, side, bottom=None, chine=None):
+    b = bottom or side; c = chine or side
+    return [c, side, side, b, side, side, c, top]
+def blk(mb, x0, x1, y0, y1, z0, z1, em, ch=0.6, cap=None):
+    """A block x0..x1, y0..y1, z0..z1, its long edges chamfered by ch (skinned along Y: 28 triangles)."""
+    if not isinstance(em, list): em = EM(em, em)
+    xc = (x0 + x1) / 2; w = abs(x1 - x0) / 2; c = max(0.03, min(ch, w * 0.45, (z1 - z0) * 0.45))
+    pr = prof8(w - c, z1, w, z1 - c, z0 + c, w - c, z0)
+    hull(mb, [ringY(min(y0, y1), pr, xc), ringY(max(y0, y1), pr, xc)], em, caps=(cap or em[1], cap or em[1]))
+def radiator(sb, dt, c, n, t, a, b, th, ribs=6, frame=None):
+    """A radiator panel 2a (along t) by 2b, th thick, glowing on both faces (in the far copy too) between dark ribs (near only)."""
+    n, t, s = frame_of(n, t); c = Vector(c)
+    obox(sb, c, (2 * a, 2 * b, th), frame or D['girder'], axes=(t, s, n))
+    for sg in (1, -1):
+        decal(sb, c + n * sg * th / 2, n * sg, t, a * 0.95, b * 0.86, D['rad'], 0.02)
+        for k in range(ribs + 1): decal(dt, c + n * sg * th / 2 + t * (-a * 0.95 + 1.9 * a * k / ribs), n * sg, t, max(0.05, a * 0.012), b * 0.88, D['girder'], 0.05)
+def sensor_head(mb, lt, c, size, facing=V(0, -1, 0)):
+    c = Vector(c); obox(mb, c, (size, size, size * 0.7), D['slab_hi'])
+    for k in (-1, 0, 1): decal(lt, c + facing * (size / 2) + V(k * size * 0.28, 0, 0), facing, (1, 0, 0), size * 0.09, size * 0.09, D['amber'], 0.02)
+def fmast(mb, lt, base, top, size):
+    base, top = Vector(base), Vector(top); bar(mb, base, top, size * 0.14, size * 0.14, D['girder'], up=V(1, 0, 0))
+    sensor_head(mb, lt, top - V(0, 0, size * 0.35), size)
+def dish(mb, c, n, r):
+    c = Vector(c); n = Vector(n).normalized(); ocyl(mb, c, c + n * r * 0.25, r, D['steel'], sides=10, r2=r * 0.7); ocyl(mb, c, c + n * r * 0.9, r * 0.08, D['girder'], sides=4)
+def streak(dt, top, n, w, length): decal(dt, Vector(top) - V(0, 0, length / 2), n, (0, 0, 1), length / 2, w / 2, D['rust'], 0.03)
+def rband(dt, a, b, n, step, size, lift=0.04):
+    a, b = Vector(a), Vector(b); rivets(dt, a, b, n, max(2, int((b - a).length / step)), size, D['rivet'], lift)
+def lamp(lt, c, r): octa(lt, c, r, D['amber'])
+def truss(sb, dt, x, z, y0, y1, step, t, m, zc=0.0):
+    """A square girder round the Y axis: its four longerons (both copies), a frame every step and a brace in each bay of its two
+    side faces (near only)."""
+    C = [(x, z), (-x, z), (-x, -z), (x, -z)]
+    for cx, cz in C: bar(sb, (cx, y0, zc + cz), (cx, y1, zc + cz), t, t, m, up=V(0, 0, 1))
+    n = max(1, int(round((y1 - y0) / step))); ys = [y0 + (y1 - y0) * k / n for k in range(n + 1)]
+    for y in ys:
+        for k in range(4):
+            a, b = C[k], C[(k + 1) % 4]; bar(dt, (a[0], y, zc + a[1]), (b[0], y, zc + b[1]), t * 0.8, t * 0.8, m, up=V(0, 1, 0))
+    for j in range(n):
+        for k in range(4):
+            a, b = C[k], C[(k + 1) % 4]; pa, pb = (a, b) if j % 2 == 0 else (b, a)
+            out = V(a[0] + b[0], 0, a[1] + b[1]).normalized()
+            if abs(out.x) > 0.5: bar(dt, (pa[0], ys[j], zc + pa[1]), (pb[0], ys[j + 1], zc + pb[1]), t * 0.6, t * 0.6, m, up=out)
+def hang(sh, x0, x1, y0, y1, z0, z1, em, brackets, ch=0.8):
+    """An armour block hung on the spine: the block (both copies) and the brackets that carry it (near only)."""
+    blk(sh.sb, x0, x1, y0, y1, z0, z1, em, ch=ch)
+    for a, b in brackets: bar(sh.dt, a, b, 1.0 if abs(x1 - x0) > 3 else 0.4, 1.0 if abs(x1 - x0) > 3 else 0.4, D['girder'], up=V(0, 1, 0))
+def cyl2(sh, a, b, r, m, sides=12, caps=(True, True)):
+    ocyl(sh.dt, a, b, r, m, sides=sides, caps=caps); ocyl(sh.fr, a, b, r, m, sides=max(5, sides // 2), caps=caps)
+def bell2(sh, c, r0, r1, L, sides=16):
+    nozzle(sh.dt, c, (0, 1, 0), r0, r1, L, D['slab'], D['steel'], D['eng'], sides=sides)
+    nozzle(sh.fr, c, (0, 1, 0), r0, r1, L, D['slab'], D['steel'], D['eng'], sides=8)
+def reactor2(sh, i, r, half):
+    """The reactor, bare amidships: a drum glowing through vents between its rings."""
+    q = sh.p(i); a, b = V(q.x, q.y - half, q.z), V(q.x, q.y + half, q.z)
+    ocyl(sh.dt, a, b, r, D['steel'], sides=14)
+    for k in range(3): band(sh.dt, V(q.x, q.y - half * 0.6 + half * 0.6 * k, q.z), (0, 1, 0), r * 1.01, half * 0.22, 14, [D['vent'], D['grille']])
+    for y in (q.y - half - 1.5, q.y + half): ocyl(sh.dt, (q.x, y, q.z), (q.x, y + 1.5, q.z), r * 1.18, D['iron_d'], sides=14)
+    ocyl(sh.fr, a, b, r, D['steel'], sides=7); band(sh.fr, V(q.x, q.y - half * 0.3, q.z), (0, 1, 0), r * 1.01, half * 0.6, 7, [D['vent']])
+    sh.put(i, q)
+def fd_up(p, q):
+    """The way a gun's mount faces: on the deck or under the keel (|u| >= 0.5), out of a flank, or out of a corner (both)."""
+    sx = 1 if q.x > 0 else -1; sz = 1 if q.z > 0 else -1
+    if abs(p['r']) >= 0.5 and abs(p['u']) >= 0.5: return V(sx, 0, sz).normalized()
+    if abs(p['u']) >= 0.5: return V(0, 0, sz)
+    return V(sx, 0, 0)
+def fd_mounts(sh, depths):
+    """A barbette at every turret, siege-driver and point-defence part, facing the way its mount faces, riveted round its rim."""
     for i, p in enumerate(sh.S['parts']):
         if p['kind'] not in ('pd', 'turret', 'artillery'): continue
-        if sh.mounts[i] is not None: continue
-        q = sh.p(i); s = interp_st(st, q.y)
-        r = r_pd if p['kind'] == 'pd' else (r_art if p['kind'] == 'artillery' else r_heavy)
-        if p['u'] > 0.5: up = V(0, 0, 1); depth = q.z - s[1] + 1.0
-        elif p['u'] < -0.5: up = V(0, 0, -1); depth = s[6] - q.z + 1.0
-        else: up = V(1 if q.x > 0 else -1, 0, 0); depth = abs(q.x) - s[2] + 1.0
-        barbette(sh.sb, q, up, r, max(depth, 1.0), D['iron_d'], sides=12 if r < 3 else 20, mtop=D['iron'])
-        n = 12 if r > 3 else 6
-        for k in range(n):
-            a = TAU * (k + 0.5) / n; _, t1, t2 = frame_of(up)
-            rad = t1 * math.cos(a) + t2 * math.sin(a); decal(sh.dt, q - up * min(0.6, depth * 0.4) + rad * r, rad, up, r * 0.06, r * 0.06, D['rivet'], 0.04)
+        q = sh.p(i); up = fd_up(p, q); d = depths.get(i, 1.5)
+        r = 1.8 if p['kind'] == 'pd' else 10.4 if p['kind'] == 'artillery' else (8.6 if abs(p['u']) < 0.5 else 8.4)
+        barbette(sh.dt, q, up, r, d, D['slab'], sides=12 if r < 3 else 20, mtop=D['iron_d'])
+        barbette(sh.fr, q, up, r, d, D['slab'], sides=6 if r < 3 else 10, mtop=D['iron_d'])
+        if r > 3:
+            _, t1, t2 = frame_of(up)
+            for k in range(14):
+                a = TAU * (k + 0.5) / 14; rad = t1 * math.cos(a) + t2 * math.sin(a)
+                decal(sh.dt, q - up * min(0.6, d * 0.4) + rad * r, rad, up, r * 0.05, r * 0.05, D['rivet'], 0.04)
         sh.put(i, q, up)
-def fd_reactor(sh, st, i, half=5.0, grow=1.0):
-    """The reactor's housing: a riveted iron collar round the hull, furnace vents glowing down its sides and keel."""
-    q = sh.p(i); y0, y1 = q.y - half, q.y + half; rg = []
-    for y in (y0, y1):
-        s = interp_st(st, y); g = grow
-        rg.append(ringY(y, prof8(s[0] + g * 0.7, s[1] + g, s[2] + g, s[3] + g * 0.5, s[4] - g * 0.5, s[5] + g * 0.7, s[6] - g)))
-    hull(sh.sb, rg, [D['iron_d'], D['iron'], D['iron'], D['dark'], D['iron'], D['iron'], D['iron_d'], D['iron_d']], caps=(D['dark'], D['dark']))
-    for k in (1, 5, 3, 2, 4):
-        for jj in (-1, 1):
-            p, n = on_edge(st, k, 0.5, q.y + jj * half * 0.45); p = p + n * (grow + 0.02)
-            vent(sh.dt, p, n, (0, 1, 0), half * 0.36, max(0.7, half * 0.28), 4, D['grille'], D['vent'], 0.02)
-        p, n = on_edge(st, k, 0.0, q.y)
-        rivets(sh.dt, on_edge(st, k, 0.05, y0 + 0.3)[0] + n * grow, on_edge(st, k, 0.95, y0 + 0.3)[0] + n * grow, n, 6, 0.14 * half / 4, D['rivet'], 0.05)
-    sh.put(i, q)
-def fd_engines(sh, y_face, nozzles, block):
-    c, size = block; c = Vector(c)
-    rg = housing(sh.sb, c, size, 0.96, [D['iron'], D['iron_d'], D['dark'], D['dark'], D['dark'], D['iron_d'], D['iron'], D['iron_hi']], D['dark'], ch=0.12)
-    plating(sh.pl, rg, 7, [0], max(3.0, size[0] / 3), size[1] / 2, max(0.3, size[0] * 0.015), max(0.15, size[2] * 0.01), fd_pick()['top'])
-    for sx in (-1, 1):
-        vent(sh.dt, c + V(sx * size[0] / 2 * 0.98, 0, size[2] * 0.15), (sx, 0, 0), (0, 1, 0), size[1] * 0.3, size[2] * 0.14, 4, D['grille'], D['vent'], 0.03)
-        rivets(sh.dt, c + V(sx * size[0] / 2 * 0.998, -size[1] * 0.45, -size[2] * 0.25), c + V(sx * size[0] / 2 * 0.962, size[1] * 0.45, -size[2] * 0.25), (sx, 0, 0), 8, size[2] * 0.012, D['rivet'], 0.03)
-    for x, z, r0, r1, L in nozzles:
-        nozzle(sh.sb, (x, y_face, z), (0, 1, 0), r0, r1, L, D['dark'], D['black'], D['eng'], sides=4, square=True)
-def fd_lamps(lt, st, k, u, y0, y1, step, size, x0=0.0, z0=0.0, lift=0.1, skip=None):
-    """A row of small amber lamps along a hull edge (the Foundry's machines have sensor ports, not windows)."""
-    edge_windows(lt, st, k, u, y0, y1, step, size, size, D['amber'], lift, skip=skip, x0=x0, z0=z0)
+def drive(sh, y0, y1, frame, tanks, thrust, bell, rads):
+    """The bare drive section: a heavier girder frame (x, z, step, t), tanks [(x, z, r)], a thrust plate (y0, y1, r), the bell
+    (y, r0, r1, L) and the radiators [(centre, normal, a, b, th)]."""
+    fx, fz, fs, ft = frame; truss(sh.sb, sh.dt, fx, fz, y0, y1, fs, ft, D['girder'])
+    for x, z, r in tanks:
+        cyl2(sh, (x, y0 + 2, z), (x, y1 - 4, z), r, D['iron_d'], 12)
+        for f in (0.25, 0.6): ocyl(sh.dt, (x, y0 + 2 + (y1 - y0 - 6) * f, z), (x, y0 + 3 + (y1 - y0 - 6) * f, z), r * 1.05, D['steel'], sides=12)
+    cyl2(sh, (0, thrust[0], 0), (0, thrust[1], 0), thrust[2], D['slab'], 16)
+    bell2(sh, (0, bell[0], 0), bell[1], bell[2], bell[3], 16)
+    for c, n, a, b, th in rads: radiator(sh.sb, sh.dt, c, n, (0, 1, 0), a, b, th, ribs=max(4, int(a / 2.2)))
 
 def fd_corvette():
-    # the Picket: a short slab of armour behind a broad sloped ram, a heavy gun in the ram's face, point defence on raked shoulder
-    # blisters, a brow block with its sensor slits, a keel slab, four square engines at the stern.
-    sh = Ship('foundry_corvette'); sb, pl, dt, lt = sh.sb, sh.pl, sh.dt, sh.lt
-    st = [(-40, 4.0, 1.5, 5.0, 0.5, -3.0, 4.0, -4.0), (-34, 6.0, 4.5, 8.0, 2.5, -4.5, 6.0, -6.0), (-22, 7.0, 6.0, 9.2, 3.6, -5.2, 7.0, -7.0), (20, 7.0, 6.0, 9.2, 3.6, -5.2, 7.0, -7.0), (30, 6.6, 5.6, 8.8, 3.2, -5.0, 6.6, -6.6)]
-    rg = fd_hull('hull', st)
-    blist = lambda c: abs(c.x) > 7.0 and -17 < c.y < 1 and c.z > -3.6
-    fd_plate_all(pl, rg, range(0, 4), (4.6, 7.5), 0.22, skip=any_of(blist, far_box((0, 8, 6), (4.4, 8.6, 3))), riv=(3, 0.1, D['rivet']))
-    for i in sh.idx('pd'):
-        q = sh.p(i); sx = 1 if q.x > 0 else -1; up = V(sx, 0, 1).normalized()
-        poly = [(7.2, 5.85), (9.8, 4.8), (12.94, 1.6), (12.94, -1.4), (9.0, -3.5)]
-        poly = [(sx * x, z) for x, z in poly][::sx]
-        ext_xz(sb, poly, q.y - 8, q.y + 8, D['iron'], mcap=D['iron_d'])
-        barbette(sb, q, up, 1.8, 0.9, D['iron_d'], sides=12, mtop=D['iron'])
-        rivets(dt, (sx * 12.94, q.y - 7.5, 0.1), (sx * 12.94, q.y + 7.5, 0.1), (sx, 0, 0), 8, 0.1, D['rivet'], 0.04)
-        decal(lt, (sx * 12.94, q.y + 4.0, -0.4), (sx, 0, 0), (0, 1, 0), 0.25, 0.25, D['amber'], 0.04)
-        sh.put(i, q, up)
-    # the brow block, the keel slab
-    hull(sb, hull_rings([(0, 2.6, 8.4, 4.0, 7.9, 5.6, 4.0, 5.4), (2.0, 3.4, 9.0, 4.4, 8.4, 5.6, 4.4, 5.4), (16.0, 3.4, 9.0, 4.4, 8.4, 5.6, 4.4, 5.4), (17.0, 2.8, 8.6, 3.8, 8.1, 5.6, 3.8, 5.4)]),
-         [D['iron'], D['iron'], D['iron_d'], D['dark'], D['iron_d'], D['iron'], D['iron'], D['iron_hi']], caps=(D['iron_d'], D['iron_d']))
-    for x in (-2.2, 0, 2.2): decal(lt, (x, 0.95, 8.1), V(0, -1, 0.6), (1, 0, 0), 0.6, 0.12, D['amber'], 0.03)
-    vent(dt, (0, 17.0, 6.9), (0, 1, 0), (1, 0, 0), 2.8, 0.9, 3, D['grille'], D['vent'], 0.03)
-    obox(sb, (0, 0, -7.8), (5.0, 36, 2.4), D['iron_d'], mtop=D['dark'])
-    rivets(dt, (2.5, -17, -7.8), (2.5, 17, -7.8), (1, 0, 0), 12, 0.1, D['rivet']); rivets(dt, (-2.5, -17, -7.8), (-2.5, 17, -7.8), (-1, 0, 0), 12, 0.1, D['rivet'])
-    # the fixed light mass driver in the ram
-    bar(sb, (0, -30, -1.4), (0, -39.9, -1.4), 2.0, 2.0, D['dark']); obox(dt, (0, -39.4, -1.4), (2.6, 1.0, 2.6), D['steel'])
-    disc(dt, (0, -39.9, -1.4), (0, -1, 0), 0.65, 8, D['black'], 0.02)
-    for sx in (1, -1):
-        fd_lamps(lt, st, 1 if sx > 0 else 5, 0.35, -20, 20, 4.0, 0.32, lift=0.3, skip=lambda c: -17 < c.y < 1)
-        vent(dt, *on_edge(st, 1 if sx > 0 else 5, 0.55, 12), (0, 1, 0), 4.0, 1.0, 4, D['grille'], D['vent'], 0.3)
-        p_, n_ = on_edge(st, 0 if sx > 0 else 6, 0.5, -37); octa(lt, p_ + n_ * 0.2, 0.25, D['lamp'])
-    fd_engines(sh, 37.4, [(x, z, 2.2, 2.5, 2.6) for x in (-3.3, 3.3) for z in (2.3, -2.6)], ((0, 34.0, -0.3), (14.0, 8.0, 10.6)))
+    # the Picket: a short girder from a heavy riveted bow block (the light mass driver run out through it) back to a bare drive; plates
+    # hung on it, the point defence on the flank plates, a sensor head on the bow, radiators to its full beam.
+    sh = Ship('foundry_corvette'); sb, dt, lt = sh.sb, sh.dt, sh.lt
+    truss(sb, dt, 3.5, 3.5, -24, 20, 22, 0.6, D['girder'])
+    blk(sb, -9, 9, -38, -22, -6.5, 6, EM(D['iron_hi'], D['iron'], D['slab']), ch=1.2)
+    blk(sb, -7.5, 7.5, -39.6, -38, -5, 4.5, D['iron_d'], ch=0.4)
+    blk(sb, -6, 6, -34, -22, 6, 8, EM(D['iron'], D['iron_d']), ch=0.5)
+    for sx in (-1, 1):
+        blk(sb, sx * 9, sx * 11.5, -36, -24, -5, 4, EM(D['iron'], D['iron_d']), ch=0.4)
+        rband(dt, (sx * 11.5, -35, 3.4), (sx * 11.5, -25, 3.4), (sx, 0, 0), 1.4, 0.14); lamp(lt, (sx * 11.6, -36.2, 3.6), 0.25)
+    rband(dt, (-7, -39.6, 3.9), (7, -39.6, 3.9), (0, -1, 0), 1.3, 0.15); rband(dt, (-7, -39.6, -4.4), (7, -39.6, -4.4), (0, -1, 0), 1.3, 0.15)
+    bar(sb, (0, -30, -1.2), (0, -39.9, -1.2), 1.5, 1.5, D['steel']); obox(sb, (0, -39.3, -1.2), (2.4, 1.2, 2.4), D['slab'])
+    decal(dt, (0, -39.9, -1.2), (0, -1, 0), (1, 0, 0), 0.5, 0.5, D['seam'], 0.03)
+    sensor_head(dt, lt, (0, -30, 8.5), 1.3)
+    for y0, y1 in ((-20, -6), (-2, 16)):
+        hang(sh, -7, 7, y0, y1, 5, 7.5, EM(D['iron_hi'], D['iron']), [((s * 3.5, y, 3.5), (s * 3.5, y, 5)) for s in (-1, 1) for y in (y0 + 1, y1 - 1)], ch=0.4)
+        hang(sh, -7, 7, y0, y1, -7.5, -5, EM(D['slab'], D['iron_d'], D['slab']), [((s * 3.5, y, -3.5), (s * 3.5, y, -5)) for s in (-1, 1) for y in (y0 + 1, y1 - 1)], ch=0.4)
+    for sx in (-1, 1):
+        for y0, y1 in ((-17, 1), (5, 18)):
+            hang(sh, sx * 8, sx * 11, y0, y1, -5, 7, EM(D['iron'], D['iron'] if y0 < 0 else D['iron_d'], D['slab']), [((sx * 3.5, (y0 + y1) / 2, z), (sx * 8, (y0 + y1) / 2, z)) for z in (-2.5, 2.5)], ch=0.4)
+            rband(dt, (sx * 11, y0 + 0.6, 6.4), (sx * 11, y1 - 0.6, 6.4), (sx, 0, 0), 1.5, 0.13)
+        streak(dt, (sx * 11, 12, -1), (sx, 0, 0), 0.6, 3.5)
+    drive(sh, 18, 31, (5.5, 5.5, 13, 0.6), [(0, 0, 3.4)], (28.5, 31, 4.6), (31, 3.8, 5.2, 9),
+          [((sx * 9.25, 24.5, 0), (0, 0, 1), 5.0, 3.7, 0.4) for sx in (-1, 1)] + [((0, 24.5, sz * 7.25), (1, 0, 0), 5.0, 1.7, 0.4) for sz in (-1, 1)])
+    fd_mounts(sh, {1: 1.3, 2: 1.3})
     return sh.done()
 
 def fd_frigate():
-    # the Lancer: the spinal driver is the ship. A square barrel in a riveted jacket runs from the muzzle brake at the bow back into a
-    # blocky body, ringed every few metres by field coils with furnace light between them; capacitor banks on the flanks, a radiator
-    # block on the back, the point defence on top, three square engines.
-    sh = Ship('foundry_frigate'); sb, pl, dt, lt = sh.sb, sh.pl, sh.dt, sh.lt
-    st = [(-14, 6.0, 6.0, 9.0, 4.0, -5.0, 6.0, -7.0), (-6, 9.0, 10.0, 12.0, 7.0, -8.0, 9.0, -10.0), (40, 9.0, 10.8, 12.0, 8.0, -8.5, 9.0, -11.0), (56, 8.0, 10.0, 11.0, 7.0, -7.5, 8.0, -10.0)]
-    rg = fd_hull('body', st)
-    pdq = sh.p(2)
-    fd_plate_all(pl, rg, range(0, 3), (4.0, 6.0), 0.3, skip=any_of(lambda c: (c - pdq).length < 2.6, far_box((0, 28, 11), (3.6, 8.6, 2)), lambda c: abs(c.x) > 10.5 and abs(c.z + 2) < 3.2), riv=(3, 0.12, D['rivet']))
-    # the barrel
-    bst = [(-69.9, 3.0, 4.0, 4.0, 3.0, -3.0, 3.0, -4.0), (-14, 3.4, 4.4, 4.4, 3.4, -3.4, 3.4, -4.4)]
-    brg = hull_rings(bst); hull(sb, brg, [D['iron_d'], D['steel'], D['iron_d'], D['dark'], D['iron_d'], D['steel'], D['iron_d'], D['iron']], caps=(D['dark'], None))
-    plating(pl, brg, 7, [0], 6.0, 5.0, 0.3, 0.25, chooser(D['iron_hi'], ((D['iron'], 0.3),), 31), riv=(4, 0.12, D['rivet']))
-    for k in (1, 5): plating(pl, brg, k, [0], 6.0, 5.0, 0.3, 0.25, chooser(D['iron'], ((D['iron_d'], 0.25),), 32 + k), riv=(4, 0.12, D['rivet']))
-    for j, y in enumerate(range(-58, -14, 7)):
-        s = interp_st(bst, y)
-        cst = [(y, s[0] + 0.9, s[1] + 0.9, s[2] + 0.9, s[3] + 0.6, s[4] - 0.6, s[5] + 0.9, s[6] - 0.9), (y + 2.4, s[0] + 0.9, s[1] + 0.9, s[2] + 0.9, s[3] + 0.6, s[4] - 0.6, s[5] + 0.9, s[6] - 0.9)]
-        hull(sb, hull_rings(cst), [D['dark'], D['iron_d'], D['dark'], D['dark'], D['dark'], D['iron_d'], D['dark'], D['dark']], caps=(D['dark'], D['dark']))
-        for sx in (-1, 1): decal(lt, (sx * (s[2] + 0.02), y + 3.6, 0), (sx, 0, 0), (0, 0, 1), 2.0, 0.22, D['vent'], 0.3)
-        decal(lt, (0, y + 3.6, s[1] + 0.02), (0, 0, 1), (1, 0, 0), 2.0, 0.22, D['vent'], 0.3)
-    # the muzzle brake (the spinal part)
-    mst = [(-69.95, 4.0, 5.2, 5.2, 4.0, -4.0, 4.0, -5.2), (-62, 4.0, 5.2, 5.2, 4.0, -4.0, 4.0, -5.2)]
-    hull(sb, hull_rings(mst), [D['iron_d'], D['iron'], D['iron_d'], D['dark'], D['iron_d'], D['iron'], D['iron_d'], D['iron_hi']], caps=(D['dark'], D['iron_d']))
-    disc(dt, (0, -69.95, 0), (0, -1, 0), 2.4, 8, D['black'], 0.02); annulus(lt, (0, -69.95, 0), (0, -1, 0), 2.45, 2.8, 8, [D['hot']], 0.03)
+    # the Lancer: the spinal gun bare in an open girder frame, field coils down its length, a heavy block round it behind the bare run; plates
+    # hung on the frame, the point defence on the top plate; the bare drive, two tanks and one bell, a cross of radiator fins; a
+    # sensor mast above, a dish below.
+    sh = Ship('foundry_frigate'); sb, dt, lt = sh.sb, sh.dt, sh.lt
+    truss(sb, dt, 4.5, 4.5, -56, 50, 10, 0.6, D['girder'])
+    cyl2(sh, (0, -69.9, 0), (0, 30, 0), 2.0, D['steel'], 12)
+    for y in range(-62, -36, 6): cyl2(sh, (0, y, 0), (0, y + 1.8, 0), 3.4, D['iron_d'], 12)
+    blk(sb, -9, 9, -34, -22, -9, 9, EM(D['iron_hi'], D['iron']), ch=0.8); blk(sb, -8, 8, -36, -34, -8, 8, D['iron_d'], ch=0.3)
+    rband(dt, (-7.5, -36, 7.2), (7.5, -36, 7.2), (0, -1, 0), 1.4, 0.18); rband(dt, (-7.5, -36, -7.2), (7.5, -36, -7.2), (0, -1, 0), 1.4, 0.18)
+    blk(sb, -3.6, 3.6, -69.9, -64, -3.6, 3.6, D['slab'], ch=0.3); decal(dt, (0, -69.9, 0), (0, -1, 0), (1, 0, 0), 1.9, 1.9, D['seam'], 0.03)
+    for y0, y1 in ((-18, 20),):
+        hang(sh, -7, 7, y0, y1, 7, 10, EM(D['iron_hi'], D['iron']), [((s * 4.5, y, 4.5), (s * 4.5, y, 7)) for s in (-1, 1) for y in (y0 + 1.5, y1 - 1.5)], ch=0.4)
+    for y0, y1 in ((-18, 14),):
+        hang(sh, -7, 7, y0, y1, -10, -7, EM(D['slab'], D['iron_d'], D['slab']), [((s * 4.5, y, -4.5), (s * 4.5, y, -7)) for s in (-1, 1) for y in (y0 + 1.5, y1 - 1.5)], ch=0.4)
     for sx in (-1, 1):
-        for z in (-2.4, 0, 2.4): decal(dt, (sx * 5.2, -66, z), (sx, 0, 0), (0, 1, 0), 2.6, 0.5, D['black'], 0.03)
+        for y0, y1 in ((-20, 0), (6, 24)):
+            hang(sh, sx * 7.5, sx * 10.5, y0, y1, -6, 6, EM(D['iron'], D['iron'] if y0 % 3 else D['iron_d']), [((sx * 4.5, (y0 + y1) / 2, z), (sx * 7.5, (y0 + y1) / 2, z)) for z in (-3, 3)], ch=0.4)
+            rband(dt, (sx * 10.5, y0 + 0.8, 5.4), (sx * 10.5, y1 - 0.8, 5.4), (sx, 0, 0), 1.6, 0.14)
+        lamp(lt, (sx * 9.2, -36.4, 8.4), 0.3); streak(dt, (sx * 10.5, -10, -2), (sx, 0, 0), 0.6, 3.5)
+    drive(sh, 22, 52, (7.5, 7.5, 15, 0.7), [(-4.0, 0, 3.4), (4.0, 0, 3.4)], (48, 56, 5.6), (56, 4.8, 6.6, 14),
+          [((sx * 11.3, 40, 0), (0, 0, 1), 11, 3.7, 0.5) for sx in (-1, 1)] + [((0, 41, sz * 10.45), (1, 0, 0), 10, 2.55, 0.5) for sz in (-1, 1)])
+    fmast(dt, lt, (0, -28, 9), (0, -28, 12.9), 1.6)
+    bar(dt, (0, -28, -9), (0, -28, -11.0), 0.3, 0.3, D['girder'], up=V(1, 0, 0)); dish(dt, (0, -28, -11.0), (0, 0, -1), 1.8)
+    for x in (-4, 4): sensor_head(dt, lt, (x, -30, 9.9), 1.6)
     sh.put(1, V(0, -63, 0))
-    # capacitor banks on the flanks
-    for sx in (-1, 1):
-        x = sx * 12.7
-        ocyl(sb, (x, -6, -2), (x, 38, -2), 2.25, D['steel'], sides=10)
-        for y in (-4, 6, 16, 26, 36): ocyl(sb, (x, y, -2), (x, y + 1.5, -2), 2.42, D['iron_d'], sides=10)
-        for y in (1, 11, 21, 31): decal(lt, (x + sx * 2.14, y, -2), (sx, 0, 0), (0, 1, 0), 2.4, 0.3, D['amber'], 0.03)
-        fd_lamps(lt, st, 0 if sx > 0 else 6, 0.5, -4, 52, 5.0, 0.34, lift=0.4)
-        p_, n_ = on_edge(st, 1 if sx > 0 else 5, 0.2, 47); vent(dt, p_, n_, (0, 1, 0), 4.0, 1.0, 4, D['grille'], D['vent'], 0.35)
-    # radiator block, the point defence
-    hull(sb, hull_rings([(19.0, 2.4, 12.6, 3.2, 12.2, 10.0, 3.2, 9.8), (21.0, 2.8, 13.0, 3.6, 12.6, 10.0, 3.6, 9.8), (35.0, 2.8, 13.0, 3.6, 12.6, 10.0, 3.6, 9.8), (37.0, 2.4, 12.6, 3.2, 12.2, 10.0, 3.2, 9.8)]),
-         [D['iron'], D['iron'], D['iron_d'], D['dark'], D['iron_d'], D['iron'], D['iron'], D['iron_hi']], caps=(D['iron_d'], D['iron_d']))
-    for sx in (-1, 1): vent(dt, (sx * 3.6, 28, 11.3), (sx, 0, 0), (0, 1, 0), 6.0, 0.9, 3, D['grille'], D['vent'], 0.03)
-    fd_barbettes(sh, st)
-    obox(sb, (0, 22, -11.5), (4.0, 56, 3.0), D['iron_d'], mtop=D['dark'])
-    fd_engines(sh, 68.0, [(-5.6, 0.0, 3.0, 3.3, 2.0), (5.6, 0.0, 3.0, 3.3, 2.0), (0.0, 0.0, 2.6, 2.9, 2.0)], ((0, 62.0, 0.0), (18.0, 12.0, 16.0)))
+    fd_mounts(sh, {2: 3.35})
     return sh.done()
 
 def fd_destroyer():
-    # the Breaker: a great sloped slab of armour across the whole bow, wider and taller than the hull behind it; two heavy turrets on
-    # the deck behind its shelter, point defence on blisters in its lee, the reactor's furnace collar, a blocky command tower aft,
-    # a keel slab, four square engines.
-    sh = Ship('foundry_destroyer'); sb, pl, dt, lt = sh.sb, sh.pl, sh.dt, sh.lt
-    st = [(-80, 9.0, 12.0, 13.0, 8.0, -8.0, 9.0, -12.0), (-60, 10.0, 14.0, 14.0, 9.0, -9.0, 10.0, -14.0), (60, 10.0, 14.0, 14.0, 9.0, -9.0, 10.0, -14.0), (78, 9.0, 13.0, 13.0, 8.0, -8.0, 9.0, -13.0)]
-    rg = fd_hull('hull', st)
-    tur = [sh.p(i) for i in sh.idx('turret')]; tower = far_box((0, 62, 15), (7.6, 15.6, 3.5)); collar = far_box((0, 40, 0), (20, 5.6, 20))
-    fd_plate_all(pl, rg, range(0, 3), (5.0, 8.0), 0.4, skip=any_of(lambda c: any((c - t).length < 8.8 for t in tur), tower, collar, lambda c: abs(c.x) > 12.5 and -69 < c.y < -51 and c.z > 1), riv=(4, 0.15, D['rivet']))
-    # the slab
+    # the Breaker: behind a great sloped plough of plate (wider and taller than the hull, riveted, its sensor slits amber) a block
+    # cluster and the girder spine; one heavy turret on the deck, one under the keel, point defence on the flank plates; the reactor
+    # bare amidships; the bare drive with its tanks, bell and radiator cross.
+    sh = Ship('foundry_destroyer'); sb, dt, lt = sh.sb, sh.dt, sh.lt
+    truss(sb, dt, 6, 6, -80, 72, 15.2, 1.0, D['girder'])
     slab = [(-99.5, -12.0), (-97.5, -16.0), (-80, -16.0), (-80, 16.0), (-89.5, 16.0)]
     ext_yz(sb, slab, -19.95, 19.95, D['iron'], mcap=D['iron_d'])
-    face_n = V(0, -28.0, 10.0).normalized()     # the sloped face looks forward and up
+    face_n = V(0, -28.0, 10.0).normalized()
     for j in range(4):
         for k_ in range(5):
             u0, u1 = j / 4, (j + 1) / 4; x0, x1 = -19.4 + k_ * 7.8 + 0.3, -19.4 + (k_ + 1) * 7.8 - 0.3
-            a = V(0, -99.5, -12).lerp(V(0, -89.5, 16), u0 + 0.01); b = V(0, -99.5, -12).lerp(V(0, -89.5, 16), u1 - 0.01)
-            prism(pl, [V(x0, a.y, a.z), V(x1, a.y, a.z), V(x1, b.y, b.z), V(x0, b.y, b.z)], face_n, 0.5, (D['iron_hi'] if (j + k_) % 3 else D['iron']))
-            rivets(pl, V(x0 + 0.4, a.y, a.z) + face_n * 0.5, V(x0 + 0.4, b.y, b.z) + face_n * 0.5, face_n, 4, 0.16, D['rivet'], 0.03)
+            a = V(0, -99.5, -12).lerp(V(0, -89.5, 16), u0 + 0.01); b_ = V(0, -99.5, -12).lerp(V(0, -89.5, 16), u1 - 0.01)
+            prism(dt, [V(x0, a.y, a.z), V(x1, a.y, a.z), V(x1, b_.y, b_.z), V(x0, b_.y, b_.z)], face_n, 0.45, (D['iron_hi'] if (j + k_) % 3 else D['iron_d']))
+            rivets(dt, V(x0 + 0.4, a.y, a.z) + face_n * 0.45, V(x0 + 0.4, b_.y, b_.z) + face_n * 0.45, face_n, 4, 0.16, D['rivet'], 0.03)
+    for x in (-14, -6, 6, 14): decal(lt, (x, -99.5 + 15.0 / 28 * 10, 3.0), face_n, (1, 0, 0), 1.6, 0.25, D['amber'], 0.55)
     for sx in (-1, 1):
-        rivets(dt, (sx * 19.95, -96.5, -14), (sx * 19.95, -82, -14), (sx, 0, 0), 7, 0.16, D['rivet'], 0.04); rivets(dt, (sx * 19.95, -82, -13), (sx * 19.95, -82, 13), (sx, 0, 0), 9, 0.16, D['rivet'], 0.04)
-        for x in (sx * 6, sx * 14): decal(lt, (x, -99.5 + 15.0 / 28 * 10, 3.0), face_n, (1, 0, 0), 1.6, 0.25, D['amber'], 0.62)
-        octa(lt, (sx * 19.5, -89.0, 15.55), 0.4, D['lamp'])
-    vent(dt, (0, -80.0, 9.0), (0, 1, 0), (1, 0, 0), 5.0, 2.0, 4, D['grille'], D['vent'], 0.03)
-    # point defence blisters in the slab's lee
-    for i in sh.idx('pd'):
-        q = sh.p(i); sx = 1 if q.x > 0 else -1
-        obox(sb, (sx * 15.5, q.y, q.z), (3.4, 14.0, 6.4), D['iron'], mtop=D['iron_hi'])
-        rivets(dt, (sx * 17.2, q.y - 6.5, q.z - 2.6), (sx * 17.2, q.y + 6.5, q.z - 2.6), (sx, 0, 0), 8, 0.12, D['rivet'])
-        barbette(sb, q, (sx, 0, 0), 1.8, 1.0, D['iron_d'], sides=12, mtop=D['iron']); sh.put(i, q, V(sx, 0, 0))
-    fd_barbettes(sh, st)
-    fd_reactor(sh, st, 5, half=4.5, grow=1.0)
-    # command tower
-    tst = [(48, 5.0, 16.6, 7.0, 16.0, 13.5, 7.0, 13.2), (51, 6.0, 17.6, 7.6, 17.0, 13.5, 7.6, 13.2), (74, 6.0, 17.6, 7.6, 17.0, 13.5, 7.6, 13.2), (77, 5.0, 17.0, 7.0, 16.4, 13.5, 7.0, 13.2)]
-    trg = hull_rings(tst); hull(sb, trg, [D['iron'], D['iron'], D['iron_d'], D['dark'], D['iron_d'], D['iron'], D['iron'], D['iron_hi']], caps=(D['iron_d'], D['iron_d']))
-    plating(pl, trg, 7, [1], 4.0, 5.5, 0.35, 0.25, fd_pick()['top'], riv=(3, 0.12, D['rivet']))
-    A, B_, C, D_, n = quad_of(trg, 0, 7); decal(lt, (A + B_ + C + D_) / 4, n, (1, 0, 0), 4.0, 0.35, D['amber'], 0.03)
-    for sx in (-1, 1): fd_lamps(lt, tst, 1 if sx > 0 else 5, 0.5, 52, 73, 3.0, 0.32, lift=0.05)
-    bar(dt, (3.0, 66, 17.6), (3.0, 66, 18.0), 0.4, 0.4, D['steel'], up=V(1, 0, 0)); obox(dt, (-2.6, 68, 17.8), (2.4, 3.0, 0.4), D['dark'])
-    for sx in (1, -1):
-        fd_lamps(lt, st, 1 if sx > 0 else 5, 0.3, -76, 76, 5.0, 0.4, lift=0.45, skip=lambda c: -70 < c.y < -50 or abs(c.y - 40) < 6)
-        for y in (-30, 0, 66): vent(dt, *on_edge(st, 1 if sx > 0 else 5, 0.6, y), (0, 1, 0), 4.5, 1.2, 4, D['grille'], D['vent'], 0.45)
-    obox(sb, (0, 10, -15.0), (5.0, 100, 6.0), D['iron_d'], mtop=D['dark'])
-    for sx in (-1, 1): rivets(dt, (sx * 2.5, -38, -16.5), (sx * 2.5, 58, -16.5), (sx, 0, 0), 24, 0.14, D['rivet'])
-    octa(lt, (0, 58.5, -17.6), 0.35, D['hot'])
-    fd_engines(sh, 98.0, [(x, z, 3.4, 3.7, 2.0) for x in (-6.0, 6.0) for z in (5.0, -5.0)], ((0, 88.0, 0.0), (24.0, 20.0, 22.0)))
+        rband(dt, (sx * 19.95, -96.5, -14), (sx * 19.95, -82, -14), (sx, 0, 0), 2.0, 0.16); rband(dt, (sx * 19.95, -82, -13), (sx * 19.95, -82, 13), (sx, 0, 0), 2.6, 0.16)
+        lamp(lt, (sx * 19.5, -89.0, 15.55), 0.4)
+    blk(sb, -14, 14, -80, -66, -12, 12, EM(D['iron_hi'], D['iron'], D['slab']), ch=1.0)
+    blk(sb, -7, 7, -66, -58, -7, 7, D['slab'], ch=0.5)
+    for y0, y1 in ((-64, -50), (-47, -23), (-18, 10), (14, 28)):
+        hang(sh, -11, 11, y0, y1, 12, 16, EM(D['iron_hi'], D['iron']), [((s * 6, y, 6), (s * 6, y, 12)) for s in (-1, 1) for y in (y0 + 2, y1 - 2)])
+        for sx in (-1, 1): rband(dt, (sx * 11, y0 + 1, 15.3), (sx * 11, y1 - 1, 15.3), (sx, 0, 0), 2.4, 0.2)
+    for y0, y1 in ((-64, -36), (-25, 5), (12, 28), (52, 68)):
+        hang(sh, -11, 11, y0, y1, -16, -12, EM(D['slab'], D['iron_d'], D['slab']), [((s * 6, y, -6), (s * 6, y, -12)) for s in (-1, 1) for y in (y0 + 2, y1 - 2)])
+    for sx in (-1, 1):
+        for y0, y1 in ((-70, -50), (-46, -24), (-20, 2), (6, 28), (52, 68)):
+            hang(sh, sx * 12, sx * 17, y0, y1, -10, 10, EM(D['iron'], D['iron'] if (y0 // 5) % 2 else D['iron_d'], D['slab']), [((sx * 6, (y0 + y1) / 2, z), (sx * 12, (y0 + y1) / 2, z)) for z in (-4, 4)])
+            rband(dt, (sx * 17, y0 + 0.8, 9.3), (sx * 17, y1 - 0.8, 9.3), (sx, 0, 0), 2.2, 0.18)
+            if hsh(y0, sx) < 0.5: streak(dt, (sx * 17, (y0 + y1) / 2, -6), (sx, 0, 0), 0.8, 3.5)
+    reactor2(sh, 5, 5.0, 8.0)
+    drive(sh, 68, 90, (9, 9, 11, 1.1), [(-4.5, 0, 3.8), (4.5, 0, 3.8)], (86, 90, 7.0), (90, 6.0, 8.0, 10),
+          [((sx * 14.5, 79, 0), (0, 0, 1), 8, 5.5, 0.8) for sx in (-1, 1)] + [((0, 79, sz * 13.5), (1, 0, 0), 8, 4.5, 0.8) for sz in (-1, 1)])
+    fmast(dt, lt, (0, 40, 6), (0, 40, 17.9), 2.0)
+    bar(dt, (0, 40, -6), (0, 40, -14.5), 0.4, 0.4, D['girder'], up=V(1, 0, 0)); dish(dt, (0, 40, -14.5), (0, 0, -1), 2.5)
+    fd_mounts(sh, {1: 2.1, 2: 2.1, 3: 1.5, 4: 1.5})
     return sh.done()
 
 def fd_cruiser():
-    # the Bastion: a fortress that moves. A wedge prow climbing to a broad tiered hull, two siege drivers on the forward deck (the second
-    # raised), a turret aft on the reactor's collar, casemate turrets low on both flanks behind four-metre belt armour, a squat command
-    # tower with its sensor slits, point defence on the prow and the after quarters, a deep keel, six square engines.
-    sh = Ship('foundry_cruiser'); sb, pl, dt, lt = sh.sb, sh.pl, sh.dt, sh.lt
-    st = [(-159.92, 6.0, 4.0, 9.0, 0.0, -6.0, 6.0, -10.0), (-142, 14.0, 12.0, 20.0, 6.0, -10.0, 14.0, -16.0), (-122, 20.0, 16.8, 27.0, 10.0, -14.0, 20.0, -21.0),
-          (-100, 24.0, 22.0, 31.0, 16.0, -17.0, 24.0, -24.0), (-86, 25.0, 25.0, 31.0, 18.0, -18.0, 25.0, -25.0), (110, 25.0, 25.0, 31.0, 18.0, -18.0, 25.0, -25.0),
-          (126, 23.0, 23.0, 29.0, 16.0, -16.0, 23.0, -23.0)]
-    rg = fd_hull('hull', st)
-    tops = [sh.p(i) for i, p in enumerate(sh.S['parts']) if p['kind'] in ('turret', 'artillery') and p['u'] > 0.5]; sides = [sh.p(i) for i, p in enumerate(sh.S['parts']) if p['kind'] == 'turret' and abs(p['u']) < 0.5]
-    tower = far_box((0, 14, 27.5), (16.5, 22.5, 3)); collar = far_box((0, 48, 0), (40, 5.6, 40)); belt = lambda c: abs(c.x) > 30 and -42 < c.y < 102 and -11 < c.z < 7
-    pds = [sh.p(i) for i in sh.idx('pd')]
-    skip = any_of(lambda c: any((c - t).length < 11 for t in tops), lambda c: any((c - t).length < 9.4 for t in sides), lambda c: any((c - t).length < 2.6 for t in pds), tower, collar, belt)
-    fd_plate_all(pl, rg, range(0, 6), (8.0, 12.0), 0.6, skip=skip, riv=(4, 0.25, D['rivet']))
-    plating(pl, rg, 3, range(1, 6), 10, 16, 0.8, 0.4, fd_pick()['dark'], skip=lambda c: abs(c.x) < 4.5)
-    # the belt: four metres of armour along both flanks
+    # the Bastion: the girder spine from a heavy bow cluster to the drive, armour blocks hung on it; the siege drivers one on the deck
+    # and one under the keel, a heavy turret on each flank in its casemate plate and one on the chamfer of a great corner block high
+    # on the starboard quarter (the port one carries a sensor array); point defence on the bow and the after flanks; the reactor bare
+    # amidships; the bare drive: two tanks in a frame, one great bell, a cross of radiator fins; sensor masts above and below.
+    sh = Ship('foundry_cruiser'); sb, dt, lt = sh.sb, sh.dt, sh.lt
+    truss(sb, dt, 9, 9, -104, 124, 19, 1.4, D['girder'])
+    blk(sb, -26, 26, -158, -122, -18, 12, EM(D['iron_hi'], D['iron'], D['slab']), ch=2.0)
+    blk(sb, -22, 22, -160, -158, -14, 9, D['iron_d'], ch=0.5)
+    blk(sb, -20, 20, -150, -104, 12, 17, EM(D['iron'], D['iron_d']), ch=0.9)
+    blk(sb, -18, 18, -150, -110, -26, -18, D['slab'], ch=0.9)
+    blk(sb, -9.5, 9.5, -122, -104, -9.5, 9.5, D['slab'], ch=0.5)
     for sx in (-1, 1):
-        poly = [(sx * 30.5, 6.0), (sx * 34.5, 4.0), (sx * 34.5, -8.0), (sx * 30.5, -10.0)][::sx]
-        ext_xz(sb, poly, -40.0, 100.0, D['iron_d'], mcap=D['dark'])
-        brg = [ringY(-40, [(sx * 34.5, 3.8), (sx * 34.5, -7.8)]), ringY(100, [(sx * 34.5, 3.8), (sx * 34.5, -7.8)])]
-        plating(pl, brg, 0, [0], 6.0, 10.0, 0.6, 0.45, chooser(D['iron'], ((D['iron_hi'], 0.3), (D['iron_d'], 0.2)), 50 + sx), riv=(4, 0.22, D['rivet']), out=(sx, 0, 0), sides=4, hvar=0.1)
-        tr = [ringY(-40, [(sx * 30.6, 6.05), (sx * 34.4, 4.05)]), ringY(100, [(sx * 30.6, 6.05), (sx * 34.4, 4.05)])]
-        plating(pl, tr, 0, [0], 6.0, 10.0, 0.5, 0.3, fd_pick()['top'], out=(0, 0, 1))
-        for y in range(-33, 100, 14): decal(lt, (sx * 34.98, y, -2.0), (sx, 0, 0), (0, 1, 0), 0.35, 0.35, D['amber'], 0.0)
-    # casemates for the side turrets: an armoured hood over and under each
-    for i in sh.idx('turret'):
-        p = sh.S['parts'][i]
-        if abs(p['u']) > 0.5: continue
-        q = sh.p(i); sx = 1 if q.x > 0 else -1
-        for sz in (-1, 1): ext_xz(sb, [(sx * 30.5, sz * 9.6), (sx * 34.2, sz * 9.0), (sx * 34.2, sz * 11.0), (sx * 30.5, sz * 12.5)][::sx * sz], q.y - 11, q.y + 11, D['iron_d'], mcap=D['dark'])
-        barbette(sb, q, (sx, 0, 0), 8.6, 1.4, D['iron_d'], sides=20, mtop=D['iron']); sh.put(i, q, V(sx, 0, 0))
-    fd_barbettes(sh, st)
-    fd_reactor(sh, st, 9, half=5.0, grow=1.2)
-    # the command tower
-    tst = [(-8, 10.0, 28.2, 13.0, 27.2, 24.5, 13.2, 24.2), (-2, 13.0, 29.6, 16.0, 28.6, 24.5, 16.2, 24.2), (30, 13.0, 29.6, 16.0, 28.6, 24.5, 16.2, 24.2), (36, 10.0, 28.3, 13.0, 27.3, 24.5, 13.2, 24.2)]
-    trg = hull_rings(tst); hull(sb, trg, [D['iron'], D['iron'], D['iron_d'], D['dark'], D['iron_d'], D['iron'], D['iron'], D['iron_hi']], caps=(D['iron_d'], D['iron_d']))
-    plating(pl, trg, 7, [1], 6.0, 8.0, 0.5, 0.3, fd_pick()['top'], riv=(4, 0.2, D['rivet']))
-    for k in (1, 5): plating(pl, trg, k, [1], 4.0, 8.0, 0.5, 0.3, fd_pick()['side'])
-    A, B_, C, D_, n = quad_of(trg, 0, 7); decal(lt, (A + B_ + C + D_) / 4, n, (1, 0, 0), 8.0, 0.4, D['amber'], 0.03)
+        blk(sb, sx * 26, sx * 33, -150, -110, -14, 10, EM(D['iron'], D['iron_d']), ch=0.9)
+        rband(dt, (sx * 33, -148, 9.2), (sx * 33, -112, 9.2), (sx, 0, 0), 2.6, 0.3); rband(dt, (sx * 33, -148, -13.2), (sx * 33, -112, -13.2), (sx, 0, 0), 2.6, 0.3)
+        lamp(lt, (sx * 33.2, -151, 9.5), 0.6)
+    rband(dt, (-21, -160, 8.2), (21, -160, 8.2), (0, -1, 0), 2.4, 0.3); rband(dt, (-21, -160, -13.2), (21, -160, -13.2), (0, -1, 0), 2.4, 0.3)
+    decal(lt, (0, -160, -3), (0, -1, 0), (1, 0, 0), 12, 0.3, D['amber'], 0.03)
+    # deck and keel plates (the siege drivers on the pair at y -80..-48)
+    for y0, y1 in ((-100, -84), (-80, -48), (-44, -14), (-10, 24)):
+        hang(sh, -16, 16, y0, y1, 21, 25, EM(D['iron_hi'], D['iron']), [((s * 9, y, 9), (s * 9, y, 21)) for s in (-1, 1) for y in (y0 + 2.5, y1 - 2.5)])
+        for sx in (-1, 1): rband(dt, (sx * 16, y0 + 1, 24.2), (sx * 16, y1 - 1, 24.2), (sx, 0, 0), 3.0, 0.25)
+    for y0, y1 in ((-100, -84), (-80, -48), (-44, -14), (-10, 24), (64, 94)):
+        hang(sh, -16, 16, y0, y1, -25, -21, EM(D['slab'], D['iron_d'], D['slab']), [((s * 9, y, -9), (s * 9, y, -21)) for s in (-1, 1) for y in (y0 + 2.5, y1 - 2.5)])
+    # flank plates (the casemates at y -70..-42, the after point defence at 76..92)
     for sx in (-1, 1):
-        fd_lamps(lt, tst, 0 if sx > 0 else 6, 0.5, 0, 28, 2.4, 0.45, lift=0.05)
-        vent(dt, (sx * 16.0, 33.0, 26.7), (sx, 0, 0), (0, 1, 0), 2.6, 1.4, 4, D['grille'], D['vent'], 0.33)
-    for x, y in ((6, 10), (-6, 22)):
-        bar(dt, (x, y, 29.5), (x, y, 30.0), 1.4, 1.4, D['steel'], up=V(1, 0, 0))
-    # hull lamps, vents
-    for sx in (1, -1):
-        e = 1 if sx > 0 else 5; ch = 0 if sx > 0 else 6
-        fd_lamps(lt, st, e, 0.15, -95, 120, 6.0, 0.55, lift=0.7, skip=lambda c: abs(c.y + 64) < 12 or abs(c.y - 48) < 6 or abs(c.y - 80) < 3)
-        fd_lamps(lt, st, ch, 0.4, -120, 120, 7.0, 0.55, lift=0.7, skip=lambda c: any(abs(c.y - t.y) < 11 for t in tops) or abs(c.y - 48) < 6)
-        for y in (-120, 10, 70, 115): vent(dt, *on_edge(st, e, 0.82 if y != -120 else 0.6, y), (0, 1, 0), 5.0, 1.4, 4, D['grille'], D['vent'], 0.7)
-        p_, n_ = on_edge(st, ch, 0.5, -150); octa(lt, p_ + n_ * 0.3, 0.5, D['lamp'])
-    obox(sb, (0, 20, -26.9), (8.0, 160, 6.2), D['iron_d'], mtop=D['dark'])
-    for sx in (-1, 1): rivets(dt, (sx * 4.0, -58, -28.5), (sx * 4.0, 98, -28.5), (sx, 0, 0), 30, 0.25, D['rivet'])
-    octa(lt, (0, 99.5, -29.4), 0.5, D['hot'])
-    fd_engines(sh, 154.0, [(x, z, 4.6, 5.0, 6.0) for x in (-15.0, 0.0, 15.0) for z in (9.0, -9.0)], ((0, 140.0, 0.0), (50.0, 28.0, 40.0)))
+        for y0, y1 in ((-100, -74), (-70, -42), (-38, -14), (-10, 14), (18, 34), (76, 92)):
+            hang(sh, sx * 26, sx * 31, y0, y1, -16, 16, EM(D['iron'], D['iron'] if (y0 // 7) % 2 else D['iron_d'], D['slab']), [((sx * 9, (y0 + y1) / 2, z), (sx * 26, (y0 + y1) / 2, z)) for z in (-7, 7)])
+            rband(dt, (sx * 31, y0 + 1, 15.2), (sx * 31, y1 - 1, 15.2), (sx, 0, 0), 3.0, 0.25)
+            if hsh(y0, sx) < 0.4: streak(dt, (sx * 31, (y0 + y1) / 2, -12), (sx, 0, 0), 1.0, 4)
+    # the corner blocks on the after quarters: a 45-degree chamfer high on each, the corner turret on the starboard one
+    tq = sh.p(3); up = fd_up(sh.S['parts'][3], tq); m0 = tq - up * 1.0     # the chamfer's face passes a metre under the turret's foot
+    for sx in (-1, 1):
+        hi_ = (abs(m0.x) - 9.5 * 0.7071, m0.z + 9.5 * 0.7071); lo_ = (abs(m0.x) + 9.5 * 0.7071, m0.z - 9.5 * 0.7071)
+        poly = [(hi_[0], hi_[1]), (lo_[0], lo_[1]), (lo_[0], -16.0), (9.0, -16.0), (9.0, hi_[1])]
+        poly = [(sx * x, z) for x, z in poly]
+        if sx > 0: poly = poly[::-1]
+        ext_xz(sb, poly, 53.0, 75.0, D['iron'], mcap=D['iron_d'])
+        rband(dt, (sx * hi_[0], 54, hi_[1] - 0.3), (sx * hi_[0], 74, hi_[1] - 0.3), (0, 0, 1), 2.4, 0.25)
+        rband(dt, (sx * lo_[0], 54, -15.2), (sx * lo_[0], 74, -15.2), (sx, 0, 0), 2.4, 0.25)
+        lamp(lt, (sx * (lo_[0] + 0.1), 52.6, lo_[1] - 0.5), 0.5)
+        if sx > 0:     # port: the sensor array on the chamfer
+            cn = V(0.7071, 0, 0.7071); cp = V(abs(m0.x), 64, m0.z)
+            dish(dt, cp + cn * 0.2, cn, 5.0); sensor_head(dt, lt, cp + V(0, -8, 0) + cn * 1.0, 2.4, facing=V(0, -1, 0)); sensor_head(dt, lt, cp + V(0, 8, 0) + cn * 1.0, 2.4)
+            fmast(dt, lt, cp + V(-4, 0, 3.5), V(cp.x - 4, 64, 29.4), 2.0)
+    reactor2(sh, 9, 7.0, 10.0)
+    drive(sh, 96, 146, (14, 14, 22, 1.6), [(-7.5, 0, 6.2), (7.5, 0, 6.2)], (136, 146, 11.0), (146, 9.5, 12.5, 14),
+          [((sx * 24.5, 120, 0), (0, 0, 1), 19, 10.5, 1.0) for sx in (-1, 1)] + [((0, 121, sz * 22), (1, 0, 0), 17, 8.0, 1.0) for sz in (-1, 1)])
+    fmast(dt, lt, (0, 31, 9), (0, 31, 29.4), 3.0); dish(dt, (4, 31, 22), (1, -0.3, 0.6), 3.0)
+    fmast(dt, lt, (12, -145, 17), (12, -145, 29.4), 2.6)
+    bar(dt, (0, 30, -9), (0, 30, -26), 0.5, 0.5, D['girder'], up=V(1, 0, 0)); dish(dt, (0, 30, -26), (0, 0, -1), 3.5); sensor_head(dt, lt, (0, 22, -26.2), 2.6)
+    fd_mounts(sh, {1: 4.5, 2: 4.5, 3: 1.8, 4: 1.5, 5: 1.5, 6: 2.0, 7: 1.5, 8: 1.5})
     return sh.done()
 
 def fd_carrier():
-    # the Drone Tender: a broad iron hull carrying two great hive blocks on its flanks, their outer faces a grid of drone launch tubes
-    # glowing furnace-orange between heavy ribs; a heavy turret on the bow, point defence at three corners, the reactor collar, the
-    # command tower aft, a deep keel, six square engines.
-    sh = Ship('foundry_carrier'); sb, pl, dt, lt = sh.sb, sh.pl, sh.dt, sh.lt
-    st = [(-149.92, 5.0, 6.0, 8.0, 2.0, -4.0, 5.0, -8.0), (-130, 14.0, 14.0, 22.0, 8.0, -8.0, 14.0, -14.0), (-108, 20.0, 20.0, 30.6, 12.0, -10.0, 20.0, -18.0),
-          (-84, 22.0, 23.0, 30.0, 14.0, -14.0, 22.0, -22.0), (84, 22.0, 23.0, 30.0, 14.0, -14.0, 22.0, -22.0), (90, 22.0, 23.0, 32.4, 13.5, -13.0, 22.0, -22.0),
-          (104, 21.0, 22.5, 32.4, 13.0, -12.0, 21.0, -21.0), (124, 19.0, 21.0, 29.0, 12.0, -12.0, 19.0, -20.0)]
-    rg = fd_hull('hull', st)
-    hy0, hy1 = -76.0, 76.0
-    tur = sh.p(1); tower = far_box((0, 74, 25), (13.6, 26.5, 3.5)); collar = far_box((0, 45, 0), (40, 5.6, 40)); pds = [sh.p(i) for i in sh.idx('pd')]
-    hive = lambda c: abs(c.x) > 25 and hy0 - 1 < c.y < hy1 + 1 and abs(c.z) < 19
-    skip = any_of(lambda c: (c - tur).length < 9.2, lambda c: any((c - t).length < 2.6 for t in pds), tower, collar, hive)
-    fd_plate_all(pl, rg, range(0, 7), (8.0, 12.0), 0.55, skip=skip, riv=(4, 0.22, D['rivet']))
-    plating(pl, rg, 3, range(1, 7), 10, 16, 0.8, 0.4, fd_pick()['dark'], skip=lambda c: abs(c.x) < 4.5)
+    # the Drone Tender: the girder spine with six great hive blocks hung along its flanks, their outer faces grids of drone launch
+    # tubes glowing furnace orange between heavy ribs; a heavy bow cluster, the turret on the deck plate behind it, point defence on
+    # a starboard bow plate and the after flanks (a sensor block on the port bow); the reactor bare amidships; the bare drive.
+    sh = Ship('foundry_carrier'); sb, dt, lt = sh.sb, sh.dt, sh.lt
+    truss(sb, dt, 10, 10, -114, 112, 22.6, 1.5, D['girder'])
+    blk(sb, -24, 24, -148, -118, -16, 14, EM(D['iron_hi'], D['iron'], D['slab']), ch=2.0)
+    blk(sb, -20, 20, -150, -148, -12, 10, D['iron_d'], ch=0.5)
+    blk(sb, -18, 18, -140, -112, 14, 19, EM(D['iron'], D['iron_d']), ch=0.9)
+    blk(sb, -16, 16, -140, -116, -24, -16, D['slab'], ch=0.9)
+    blk(sb, -10.5, 10.5, -118, -110, -10.5, 10.5, D['slab'], ch=0.5)
     for sx in (-1, 1):
-        X = lambda x: sx * x
-        body = [(X(26.0), 18.0), (X(38.0), 14.0), (X(38.0), -14.0), (X(26.0), -18.0)]
-        if sx < 0: body = body[::-1]
-        ext_xz(sb, body, hy0, hy1, D['iron_d'], mcap=D['dark'])
-        for y0_, y1_, d_ in ((hy0 - 8, hy0, -1), (hy1, hy1 + 8, 1)):
-            yy = (y0_, y1_)
-            ext_yz(sb, [(yy[0] if d_ > 0 else yy[1], 16.0), (yy[1] if d_ > 0 else yy[0], 10.0), (yy[1] if d_ > 0 else yy[0], -10.0), (yy[0] if d_ > 0 else yy[1], -16.0)][::d_], X(26.0) if sx > 0 else X(37.5), X(37.5) if sx > 0 else X(26.0), D['iron'], mcap=D['iron_d'])
-        tp = [ringY(hy0, [(X(26.4), 17.9), (X(37.6), 14.1)]), ringY(hy1, [(X(26.4), 17.9), (X(37.6), 14.1)])]
-        plating(pl, tp, 0, [0], 6.0, 10.0, 0.6, 0.4, fd_pick()['top'], riv=(3, 0.2, D['rivet']), out=(0, 0, 1))
-        nb = 10; bw = (hy1 - hy0) / nb
-        for j in range(nb + 1):
-            y = hy0 + bw * j
-            obox(sb, (X(38.98), y, 0), (2.0, 2.2, 28.4), D['iron'], mtop=D['iron_hi'])
-            rivets(dt, (X(39.98), y, -13.5), (X(39.98), y, 13.5), (sx, 0, 0), 9, 0.2, D['rivet'], 0.01)
-        for j in range(nb):
-            yc = hy0 + bw * (j + 0.5)
-            for r_ in range(3):
-                zc = (r_ - 1) * 9.0
-                decal(dt, (X(38.0), yc, zc), (sx, 0, 0), (0, 1, 0), bw * 0.36, 3.6, D['dark'], 0.03)
-                decal(dt, (X(38.0), yc, zc), (sx, 0, 0), (0, 1, 0), bw * 0.3, 3.0, D['bay'], 0.06)
-                decal(sb, (X(38.0), yc, zc), (sx, 0, 0), (0, 1, 0), bw * 0.2, 2.0, D['vent'] if (j + r_) % 3 else D['hot'], 0.09)     # (the far copy keeps its launch tubes lit)
-            decal(lt, (X(37.9), yc, 13.3), V(sx, 0, 0.3), (0, 1, 0), bw * 0.3, 0.2, D['amber'], 0.05)
-        octa(lt, (X(37.0), hy0 - 4, 14.6), 0.5, D['lamp']); octa(lt, (X(37.0), hy1 + 4, 14.6), 0.5, D['lamp'])
-    for i in sh.idx('hangar'): q = sh.p(i); sh.put(i, q)
-    fd_barbettes(sh, st)
-    fd_reactor(sh, st, 7, half=5.0, grow=1.2)
-    tst = [(48, 8.0, 25.8, 11.0, 25.3, 22.5, 11.2, 22.2), (54, 10.0, 27.6, 13.0, 27.1, 22.5, 13.2, 22.2), (94, 10.0, 27.6, 13.0, 27.1, 22.5, 13.2, 22.2), (100, 8.0, 26.2, 11.0, 25.7, 22.5, 11.2, 22.2)]
-    trg = hull_rings(tst); hull(sb, trg, [D['iron'], D['iron'], D['iron_d'], D['dark'], D['iron_d'], D['iron'], D['iron'], D['iron_hi']], caps=(D['iron_d'], D['iron_d']))
-    plating(pl, trg, 7, [1], 6.0, 8.0, 0.5, 0.3, fd_pick()['top'], riv=(4, 0.2, D['rivet']))
-    A, B_, C, D_, n = quad_of(trg, 0, 7); decal(lt, (A + B_ + C + D_) / 4, n, (1, 0, 0), 7.0, 0.4, D['amber'], 0.03)
+        blk(sb, sx * 24, sx * 30, -146, -118, -12, 10, EM(D['iron'], D['iron_d']), ch=0.8)
+        rband(dt, (sx * 30, -144, 9.2), (sx * 30, -120, 9.2), (sx, 0, 0), 2.4, 0.28); lamp(lt, (sx * 30.2, -147, 9.5), 0.6)
+    rband(dt, (-19, -150, 9.2), (19, -150, 9.2), (0, -1, 0), 2.4, 0.28); decal(lt, (0, -150, -2), (0, -1, 0), (1, 0, 0), 10, 0.3, D['amber'], 0.03)
+    for y0, y1 in ((-104, -76), (-72, -36), (-32, 20), (60, 96)):
+        hang(sh, -16, 16, y0, y1, 21, 25, EM(D['iron_hi'], D['iron']), [((s * 10, y, 10), (s * 10, y, 21)) for s in (-1, 1) for y in (y0 + 2.5, y1 - 2.5)])
+        for sx in (-1, 1): rband(dt, (sx * 16, y0 + 1, 24.2), (sx * 16, y1 - 1, 24.2), (sx, 0, 0), 3.0, 0.25)
+        hang(sh, -16, 16, y0, y1, -25, -21, EM(D['slab'], D['iron_d'], D['slab']), [((s * 10, y, -10), (s * 10, y, -21)) for s in (-1, 1) for y in (y0 + 2.5, y1 - 2.5)])
+    # the bow flanks: the starboard point defence on its plate, a sensor block to port
+    hang(sh, -26, -31, -112, -96, -12, 14, EM(D['iron'], D['iron']), [((-10, -104, z), (-26, -104, z)) for z in (-6, 6)])
+    hang(sh, 26, 30, -112, -98, -8, 10, EM(D['iron'], D['iron_d']), [((10, -105, z), (26, -105, z)) for z in (-5, 5)])
+    sensor_head(dt, lt, (31.2, -108, 3), 2.2, facing=V(1, 0, 0)); sensor_head(dt, lt, (31.2, -102, 3), 2.2, facing=V(1, 0, 0)); dish(dt, (30, -105, 7.5), (1, 0, 0.4), 2.8)
+    # the hive blocks: three a side
     for sx in (-1, 1):
-        fd_lamps(lt, tst, 1 if sx > 0 else 5, 0.5, 56, 92, 2.6, 0.45, lift=0.05)
-        vent(dt, (sx * 13.0, 74, 25.0), (sx, 0, 0), (0, 1, 0), 6.0, 1.0, 3, D['grille'], D['vent'], 0.03)
-    for x, y in ((5, 66), (-5, 82)): bar(dt, (x, y, 27.5), (x, y, 28.0), 1.2, 1.2, D['steel'], up=V(1, 0, 0))
-    for sx in (1, -1):
-        e = 1 if sx > 0 else 5; ch = 0 if sx > 0 else 6
-        fd_lamps(lt, st, ch, 0.45, -140, 120, 7.0, 0.55, lift=0.65, skip=lambda c: (c - tur).length < 10 or abs(c.y - 45) < 6 or abs(c.x) > 24 and hy0 - 9 < c.y < hy1 + 9)
-        fd_lamps(lt, st, e, 0.5, -130, -86, 6.0, 0.55, lift=0.65, skip=lambda c: (c - pds[0]).length < 4)
-        for y in (-120, 100, 118): vent(dt, *on_edge(st, e, 0.75, y), (0, 1, 0), 4.5, 1.3, 4, D['grille'], D['vent'], 0.6)
-        p_, n_ = on_edge(st, ch, 0.5, -142); octa(lt, p_ + n_ * 0.3, 0.5, D['lamp'])
-    # the port bow carries a sensor array where the starboard bow has its point defence
-    p_, n_ = on_edge(st, 1, 0.55, -105); obox(sb, p_ + n_ * 0.9, (1.8, 8.0, 5.0), D['iron_d'], mtop=D['iron']); decal(lt, p_ + n_ * 1.8, n_, (0, 1, 0), 3.0, 0.3, D['amber'], 0.02)
-    obox(sb, (0, 10, -24.9), (8.0, 140, 6.2), D['iron_d'], mtop=D['dark'])
-    for sx in (-1, 1): rivets(dt, (sx * 4.0, -58, -26.0), (sx * 4.0, 78, -26.0), (sx, 0, 0), 26, 0.25, D['rivet'])
-    octa(lt, (0, 79.5, -27.5), 0.5, D['hot'])
-    fd_engines(sh, 148.0, [(x, z, 4.2, 4.6, 2.0) for x in (-12.0, 0.0, 12.0) for z in (8.0, -8.0)], ((0, 136.0, 0.0), (40.0, 24.0, 36.0)))
+        for y0, y1 in ((-80, -30), (-25, 25), (30, 80)):
+            hang(sh, sx * 24, sx * 38, y0, y1, -18, 18, EM(D['iron'], D['iron_d'], D['slab']), [((sx * 10, (y0 + y1) / 2, z), (sx * 24, (y0 + y1) / 2, z)) for z in (-8, 8)], ch=1.0)
+            for y in (y0 + 1.2, (y0 + y1) / 2, y1 - 1.2): obox(sb, (sx * 39, y, 0), (2.0, 2.0, 35.0), D['iron_hi'])
+            for c_ in range(4):
+                yc = y0 + 3 + (y1 - y0 - 6) * (c_ + 0.5) / 4
+                if abs(yc - (y0 + y1) / 2) < 3: continue
+                for r_ in range(3):
+                    zc = (r_ - 1) * 11.0
+                    decal(dt, (sx * 38, yc, zc), (sx, 0, 0), (0, 1, 0), 4.2, 4.0, D['slab'], 0.03)
+                    decal(sb, (sx * 38, yc, zc), (sx, 0, 0), (0, 1, 0), 2.8, 2.7, D['vent'] if (c_ + r_) % 3 else D['hot'], 0.06)
+            rband(dt, (sx * 38, y0 + 1, 17.2), (sx * 38, y1 - 1, 17.2), (sx, 0, 0), 3.0, 0.28)
+            lamp(lt, (sx * 38.2, y0 + 2.5, -17), 0.5)
+    for i in sh.idx('hangar'): sh.put(i, sh.p(i))
+    # the after point defence on flank plates
+    for sx in (-1, 1): hang(sh, sx * 24, sx * 33, 84, 98, -10, 14, EM(D['iron'], D['iron'] if sx > 0 else D['iron_d']), [((sx * 10, 91, z), (sx * 24, 91, z)) for z in (-5, 5)])
+    reactor2(sh, 7, 7.5, 10.0)
+    drive(sh, 100, 137, (15, 15, 18.5, 1.6), [(-8, 0, 6.5), (8, 0, 6.5)], (130, 137, 12.0), (137, 10.0, 13.0, 13),
+          [((sx * 27.5, 119, 0), (0, 0, 1), 15, 12.5, 1.0) for sx in (-1, 1)] + [((0, 119, sz * 21.5), (1, 0, 0), 15, 6.5, 1.0) for sz in (-1, 1)])
+    fmast(dt, lt, (0, 40, 10), (0, 40, 27.4), 2.6)
+    bar(dt, (0, 40, -10), (0, 40, -24), 0.5, 0.5, D['girder'], up=V(1, 0, 0)); dish(dt, (0, 40, -24), (0, 0, -1), 3.2)
+    fd_mounts(sh, {1: 2.6, 4: 1.5, 5: 1.5, 6: 1.5})
     return sh.done()
 
 # ================================================================ REVIEW PICTURES

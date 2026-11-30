@@ -8,7 +8,7 @@ import sys, io
 from playwright.sync_api import sync_playwright
 from PIL import Image
 
-ARGS = ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
+ARGS = ['--mute-audio', '--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
 URL = 'http://localhost:8080/'
 SHOTS = {   # where the camera stands for each still, and the picture's size
     'warroom': ({'pos': [-2, 4.2, 15], 'at': [-4.5, 1.6, -3], 'fov': 38}, (1600, 900), None),

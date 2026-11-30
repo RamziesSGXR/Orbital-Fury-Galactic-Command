@@ -16,6 +16,36 @@ pod, trooper and field kit are FOB Commander's.
 4. **A model serves a thing, not a game.** Name it for what it is (a Foundry cruiser, a trooper), not for where it is
    used first.
 
+## The realism checklist (every model in space, before it lands)
+
+From the agreed vision guides (docs/vision/space-battle.md section 4, station.md pillar 3, the hub's calls 2 and 10):
+"think the Expanse series", hard realistic science fiction, **no gravity magic**. Ramzies, 30 November 2026: "I have a bad
+feeling we're working on things that don't match the new direction, especially when it comes to the Expanse style
+realism in the models." So no space model lands on main until its renders have been checked against this list and shown
+to Ramzies.
+
+1. **Built round a real drive.** The drive at the stern, its bell and tanks visible; thrust runs the length of the ship.
+2. **Crewed ships are thrust towers.** The drive is the floor: decks stacked across the ship toward it, like a tower lying
+   on its side (rows of windows run across the hull, not along a "deck"). No deck that is "up", no bridge on top, no naval
+   superstructure. Big ships tall and long, not flat. (The Foundry has no crew: no decks, no windows at all, and no grid
+   of lights that reads as windows.)
+3. **Heat has to go somewhere.** Radiator panels or fins, glowing dull red when hot.
+4. **Guns all round the hull**, top, belly, flanks and corners, each mount facing its own way; point defence at the
+   corners. Never a row of guns down a centre line.
+5. **No wings, fins or tails on anything that only flies in space.** A craft that also flies in air (the strike craft) may
+   have a lifting body, but its space role must still read: thrusters, not control surfaces.
+6. **No spin rings on warships.** Stations: zero g is the rule, only what spins has gravity: rings or drums turning on
+   bearings where they meet the still spine; quarters in spin, work anywhere.
+7. **Matte, functional, worn, believable at size.** Painted plate over darker seams, hatches, thruster blocks, warning
+   stencils, windows a person could stand behind; emission only where there is light. The Federation in realistic
+   greys with your livery as bands, names and emblem only; the Foundry in red iron, black slab and furnace orange.
+
+**Where today's space models stand (30 November 2026):** the Federation's ships fail 2 and 7 (naval hulls with a deck
+that is up, near-black with cyan; the remodel as thrust towers is next, renders first); the fighter and bomber fail 5
+(wings and tail fins; to be remade as lifting bodies with thrusters, as they now fly the ground strikes too); the Foundry
+in direction E passes, except the Drone Tender's launch tubes, whose grid of lights reads as windows (2); the station is
+to be checked against 6.
+
 ## To merge (the duplicates found on 30 November 2026)
 
 - **Warships.** The old one-per-side ships (`ship_fed`, `ship_foundry`, `ship_molt`, `ship_talon`, world.py) are drawn by
