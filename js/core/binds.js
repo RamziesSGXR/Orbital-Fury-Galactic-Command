@@ -4,13 +4,6 @@
 // Saved on this browser, one list for each game. The ground fight keeps its own list (js/ground/keys.js, CHANGE KEYS in the
 // fight); the main menu changes both the same way (js/core/keys-ui.js).
 const DEFS = {
-  war: [
-    ['panUp', 'Move the map up', 'KeyW', ['ArrowUp']], ['panLeft', 'Move the map left', 'KeyA', ['ArrowLeft']],
-    ['panDown', 'Move the map down', 'KeyS', ['ArrowDown']], ['panRight', 'Move the map right', 'KeyD', ['ArrowRight']],
-    ['turnLeft', 'Turn the map left', 'KeyQ', []], ['turnRight', 'Turn the map right', 'KeyE', []],
-    ['zoomIn', 'Zoom in', 'Equal', ['NumpadAdd']], ['zoomOut', 'Zoom out', 'Minus', ['NumpadSubtract']],
-    ['front', 'Look down the front being fought', 'KeyF', []],
-  ],
   base: [
     ['panUp', 'Move the view up', 'KeyW', ['ArrowUp']], ['panLeft', 'Move the view left', 'KeyA', ['ArrowLeft']],
     ['panDown', 'Move the view down', 'KeyS', ['ArrowDown']], ['panRight', 'Move the view right', 'KeyD', ['ArrowRight']],

@@ -16,7 +16,7 @@ with sync_playwright() as pw:
     pg.goto(BASE + '/?seed=7'); pg.wait_for_timeout(400); pg.evaluate('localStorage.clear()'); pg.reload(); pg.wait_for_timeout(600)
     pg.evaluate("localStorage.setItem('ofgc.solo.base', JSON.stringify({ mark: 'alone' })); localStorage.setItem('ofgc.solo.orbit', JSON.stringify({ mark: 'alone' }))")
     pg.click('#t-tabs [data-tab=play]'); pg.wait_for_timeout(300)
-    pg.click('#t-page .gcard[data-g=warmap]'); pg.wait_for_selector('.wm-setup', timeout=10000); pg.click('.wm-setup [data-g=new]')
+    pg.click('#t-page .gcard[data-g=war]'); pg.wait_for_function("gc.state === 'found' || !!document.querySelector('.wm-setup')", timeout=10000); pg.evaluate("gc.state") == 'found' and pg.click('#f-go'); pg.wait_for_selector('.wm-setup', timeout=10000); pg.click('.wm-setup [data-g=new]')
     pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden && gc.mode.war", timeout=90000); pg.wait_for_timeout(1200)
     G = lambda js: pg.evaluate('(() => { const g = gc.mode.war; ' + js + ' })()')
     cap = G("return g.capitalOf('fed').id;")
@@ -79,7 +79,7 @@ with sync_playwright() as pw:
     pick_capital(); lv0 = G(f"return g.W({cap}).station;"); cr = G('return Math.floor(g.credits.fed);')
     pg.click('#wm-world [data-act=post][data-kind=orbit]')
     pg.wait_for_function("gc.state === 'orbit' && document.getElementById('trans').hidden && gc.mode.station", timeout=90000); pg.wait_for_timeout(2500)
-    s = pg.evaluate("(() => { const s = gc.mode.station; return { credits: Math.floor(s.credits), noRaids: !!s.noRaids, foe: s.foe, tier: s.tier }; })()")
+    s = pg.evaluate("(() => { const s = gc.mode.station; return { credits: Math.floor(s.credits), noRaids: !!s.noRaids, foe: s.foe && (s.foe.id || s.foe), tier: s.tier }; })()")
     print('station:', s, 'war credits', cr)
     assert abs(s['credits'] - cr) <= 1 and s['noRaids'] and s['foe'] == 'foundry', 'the station did not open on the war\'s purse, its enemy or without its own raids'
     pg.screenshot(path=f'{out}/warmap-station.png')
