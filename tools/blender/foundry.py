@@ -14,6 +14,7 @@ slab = mat('fd_slab', '#19140f', metal=0.25, rough=0.7); slab_hi = mat('fd_slab_
 steel = mat('fd_steel', '#57524f', metal=0.6, rough=0.45); girder = mat('fd_girder', '#2f2a28', metal=0.5, rough=0.6); rust = mat('fd_rust', '#4c2716', rough=0.95)
 vent = mat('fd_vent_hot', '#ff7a3d', emit=4.0); rad = mat('fd_radiator_glow', '#e0561f', emit=2.4); amber = mat('fd_amber_lamp', '#ffb040', emit=3.5); hot = mat('fd_furnace_hot', '#ff4a2a', emit=4.0)
 rivet_m = mat('fd_rivet', '#bb7352', metal=0.5, rough=0.5); chrome = mat('fd_steel_rod', '#b7b4b0', metal=0.9, rough=0.25); hose = mat('fd_hose_rubber', '#141210', rough=0.85)
+dark, iron2, steel2, black = slab, iron_hi, chrome, slab     # (the older names foundry_more.py and enemy.py's Foundry half may still use)
 OUT = {}; Q = math.pi / 4
 
 def lenses(pre, c, w, n, parent, face=-1):
