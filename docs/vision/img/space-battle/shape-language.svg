@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 620" font-family="Segoe UI, Arial, sans-serif" font-size="15">
+  <title>The space battle's shape language, agreed 30 November 2026 (side views, bow to the right; sketches, not models)</title>
+  <rect width="1200" height="620" fill="#07090c"/>
+  <!-- Federation: thrust tower -->
+  <text x="20" y="34" fill="#7fe9e0" font-weight="bold">THE FEDERATION: THRUST TOWERS (agreed)</text>
+  <g transform="translate(40,60) scale(1.5)">
+    <polygon fill="#9ff3ea" opacity="0.8" points="0,40 -14,30 -14,50"/>
+    <polygon fill="#3a4550" points="0,40 24,26 24,54"/>
+    <rect fill="#4a5864" x="24" y="22" width="70" height="36"/>
+    <g stroke="#1c232a" stroke-width="1.5"><line x1="36" y1="22" x2="36" y2="58"/><line x1="48" y1="22" x2="48" y2="58"/><line x1="60" y1="22" x2="60" y2="58"/><line x1="72" y1="22" x2="72" y2="58"/><line x1="84" y1="22" x2="84" y2="58"/></g>
+    <rect fill="#3a4550" x="94" y="33" width="120" height="14"/>
+    <rect x="125" y="2" width="56" height="30" fill="#5c3a30"/><rect x="125" y="48" width="56" height="30" fill="#5c3a30"/>
+    <rect fill="#4a5864" x="214" y="18" width="74" height="44"/>
+    <polygon fill="#55636f" points="288,18 314,28 314,52 288,62"/>
+    <rect fill="#6b7a86" x="100" y="26" width="14" height="7"/><rect fill="#6b7a86" x="190" y="26" width="14" height="7"/><rect fill="#6b7a86" x="190" y="47" width="14" height="7"/>
+    <rect fill="#6b7a86" x="230" y="11" width="16" height="7"/><rect fill="#6b7a86" x="230" y="62" width="16" height="7"/>
+    <g fill="#7fe9e0"><circle cx="40" cy="30" r="1.2"/><circle cx="52" cy="30" r="1.2"/><circle cx="64" cy="30" r="1.2"/><circle cx="40" cy="50" r="1.2"/><circle cx="52" cy="50" r="1.2"/></g>
+    <rect x="292" y="34" width="6" height="12" fill="#e8c25a"/>
+  </g>
+  <text x="560" y="80" fill="#c9d2d8">Drive at the stern (left) is the floor: decks stacked across the thrust.</text>
+  <text x="560" y="104" fill="#c9d2d8">Armoured bow; long spine of tanks and machinery; radiators (dull red when hot).</text>
+  <text x="560" y="128" fill="#c9d2d8">Guns all round the hull: top, belly, flanks; point defence at the corners.</text>
+  <text x="560" y="152" fill="#c9d2d8">No spin rings, no bridge on top, no wings. Matte, worn, in the player's livery.</text>
+  <text x="560" y="176" fill="#8a949c">Flip and burn to brake; thruster puffs to turn; the drive flares with acceleration.</text>
+  <!-- Foundry: slab -->
+  <text x="20" y="250" fill="#ff6a4d" font-weight="bold">THE FOUNDRY: BRUTALIST SLABS WITH A REAL DRIVE (agreed)</text>
+  <g transform="translate(40,270) scale(1.5)">
+    <polygon fill="#ff7a3d" opacity="0.8" points="0,36 -14,26 -14,46"/>
+    <polygon fill="#5a2018" points="0,12 260,12 300,4 300,66 260,58 0,58"/>
+    <rect fill="#6e2a1e" x="40" y="4" width="60" height="8"/><rect fill="#6e2a1e" x="130" y="6" width="40" height="6"/><rect fill="#6e2a1e" x="60" y="58" width="70" height="8"/>
+    <rect fill="#7c2f20" x="262" y="4" width="38" height="62"/>
+    <g fill="#ff7a3d"><rect x="60" y="30" width="6" height="12"/><rect x="80" y="30" width="6" height="12"/><rect x="100" y="30" width="6" height="12"/><rect x="120" y="30" width="6" height="12"/></g>
+    <rect x="150" y="-14" width="50" height="18" fill="#a5452a"/>
+  </g>
+  <text x="560" y="296" fill="#c9d2d8">Flat-faced armour blocks; the thickest plate at the bow says where the armour is.</text>
+  <text x="560" y="320" fill="#c9d2d8">No bridge, no windows, no crew. Blocks bolted on; rams and ploughs.</text>
+  <text x="560" y="344" fill="#c9d2d8">The drive, vents and radiators glow furnace orange; amber lamps.</text>
+  <!-- Talon and Molt: proposals -->
+  <text x="20" y="440" fill="#b58cff" font-weight="bold">THE TALON (proposal for the hub)</text>
+  <g transform="translate(40,460) scale(1.2)">
+    <polygon fill="#2a2f3a" points="0,30 80,22 200,26 300,14 230,34 300,52 200,40 80,40"/>
+    <polygon fill="#2a2f3a" points="110,24 150,0 160,24"/><polygon fill="#2a2f3a" points="110,40 150,62 160,40"/>
+    <circle cx="150" cy="4" r="4" fill="#b58cff"/><circle cx="150" cy="58" r="4" fill="#b58cff"/>
+  </g>
+  <text x="40" y="560" fill="#c9d2d8">Narrow, swept, forward prongs; violet shield fins.</text>
+  <text x="620" y="440" fill="#97c459" font-weight="bold">THE MOLT (proposal for the hub)</text>
+  <g transform="translate(640,460) scale(1.2)">
+    <ellipse cx="120" cy="32" rx="110" ry="22" fill="#3b3a26"/><ellipse cx="230" cy="30" rx="40" ry="16" fill="#3b3a26"/><ellipse cx="70" cy="14" rx="26" ry="12" fill="#3b3a26"/><ellipse cx="150" cy="52" rx="30" ry="10" fill="#3b3a26"/>
+    <g stroke="#3b3a26" stroke-width="4"><line x1="20" y1="20" x2="0" y2="4"/><line x1="40" y1="46" x2="14" y2="60"/><line x1="268" y1="26" x2="300" y2="20"/></g>
+    <circle cx="190" cy="30" r="5" fill="#c0dd97"/><circle cx="100" cy="34" r="4" fill="#c0dd97"/>
+  </g>
+  <text x="640" y="560" fill="#c9d2d8">Grown, ribbed, asymmetric; sacs and spines; spore smoke.</text>
+  <text x="20" y="604" fill="#6d7a84">Side views, bow to the right. Sketches of the language only: the models are made in Blender to js/space/config.js.</text>
+</svg>

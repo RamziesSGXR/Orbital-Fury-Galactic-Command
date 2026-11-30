@@ -1,0 +1,49 @@
+<svg viewBox="0 0 680 560" xmlns="http://www.w3.org/2000/svg" font-family="sans-serif"><title>War map screen layout (agreed 30 November 2026)</title><desc>Top: the map with the what's coming list on the left, the world panel on the right, the ticker at the bottom. Bottom: the battle panel over the paused map; agreed with the world turning behind it.</desc>
+<g style="font-size:11px">
+<rect x="0" y="0" width="680" height="265" rx="8" fill="#070b0c"/>
+<rect x="0" y="0" width="680" height="22" rx="8" fill="#0f1719"/>
+<path d="M10 6 h10 v5 l-5 5 l-5 -5 z" fill="#7fe9e0"/>
+<text x="28" y="15" fill="#e6eadc">1,240 cr  +86/day   Fleet 14/20   Clearance 2</text>
+<text x="470" y="15" fill="#e6eadc">Day 14</text><rect x="520" y="5" width="34" height="13" rx="2" fill="#f5d547"/><text x="537" y="15" text-anchor="middle" fill="#3a2a00">II</text><text x="575" y="15" fill="#e6eadc">1×  2×  4×</text>
+<rect x="8" y="30" width="150" height="200" rx="4" fill="#0c1416" stroke="#1e2a2c"/>
+<text x="16" y="46" fill="#8b95a3">What's coming</text>
+<rect x="14" y="54" width="138" height="34" rx="3" fill="#1a0f0c" stroke="#ff6a4d"/><rect x="18" y="58" width="9" height="9" fill="#ff6a4d"/><text x="32" y="66" fill="#e6eadc">Foundry fleet → Varo</text><text x="32" y="81" fill="#ff6a4d">lands in 3 days</text>
+<rect x="14" y="94" width="138" height="34" rx="3" fill="#1a1708" stroke="#f5d547"/><text x="20" y="106" fill="#f5d547">Battle waiting</text><text x="20" y="121" fill="#e6eadc">Kessa: your 4 v their 3</text>
+<rect x="14" y="134" width="138" height="26" rx="3" fill="#0f1719"/><text x="20" y="151" fill="#e6eadc">Frigate ready at Solace</text>
+<rect x="14" y="166" width="138" height="26" rx="3" fill="#0f1719"/><text x="20" y="183" fill="#e6eadc">Team Ash mended: 2 days</text>
+<g stroke="#7fe9e0" stroke-opacity="0.5"><line x1="220" y1="180" x2="280" y2="120"/><line x1="280" y1="120" x2="350" y2="150"/><line x1="350" y1="150" x2="400" y2="100"/><line x1="280" y1="120" x2="310" y2="210"/></g>
+<circle cx="220" cy="180" r="10" fill="#3d7a5a" stroke="#7fe9e0" stroke-width="2"/><circle cx="280" cy="120" r="13" fill="#5a7fa0" stroke="#7fe9e0" stroke-width="3"/><circle cx="310" cy="210" r="9" fill="#c8b48a" stroke="#7fe9e0" stroke-width="2"/><circle cx="350" cy="150" r="11" fill="#8a4a3a" stroke="#ff6a4d" stroke-width="2"/>
+<circle cx="400" cy="100" r="9" fill="none" stroke="#5a6a70" stroke-dasharray="2 2"/>
+<line x1="350" y1="150" x2="315" y2="198" stroke="#ff6a4d" stroke-width="2" stroke-dasharray="4 3"/><rect x="318" y="168" width="22" height="13" rx="2" fill="#ff6a4d"/><text x="329" y="178" text-anchor="middle" fill="#2a0a05">3d</text>
+<rect x="430" y="30" width="242" height="200" rx="4" fill="#0c1416" stroke="#7fe9e0" stroke-opacity="0.5"/>
+<text x="440" y="48" fill="#e6eadc" style="font-size:13px">Solace</text><text x="440" y="63" fill="#8b95a3">Your capital · ocean · size 4 · +40/day</text>
+<circle cx="618" cy="58" r="22" fill="#2a5d63"/><ellipse cx="618" cy="58" rx="32" ry="7" fill="none" stroke="#7fe9e0" stroke-opacity="0.6"/>
+<text x="440" y="96" fill="#7fe9e0">Orbit</text><text x="440" y="112" fill="#e6eadc">Station level 3 · yard: frigate 2d</text><rect x="440" y="118" width="100" height="18" rx="2" fill="none" stroke="#e6eadc" stroke-opacity="0.5"/><text x="490" y="131" text-anchor="middle" fill="#e6eadc">Open station [S]</text>
+<text x="440" y="156" fill="#7fe9e0">Ground</text>
+<g fill="#16211f" stroke="#2e3e40"><rect x="440" y="162" width="36" height="24" rx="2"/><rect x="480" y="162" width="36" height="24" rx="2"/><rect x="520" y="162" width="36" height="24" rx="2"/><rect x="560" y="162" width="36" height="24" rx="2" stroke-dasharray="2 2"/></g>
+<text x="458" y="178" text-anchor="middle" fill="#e6eadc">Bks</text><text x="498" y="178" text-anchor="middle" fill="#e6eadc">Mine</text><text x="538" y="178" text-anchor="middle" fill="#e6eadc">Lab</text><text x="578" y="178" text-anchor="middle" fill="#8b95a3">+</text>
+<rect x="440" y="192" width="100" height="18" rx="2" fill="none" stroke="#e6eadc" stroke-opacity="0.5"/><text x="490" y="205" text-anchor="middle" fill="#e6eadc">Open base [B]</text>
+<text x="440" y="224" fill="#8b95a3">Here: 1st Fleet (6) · Team Ash</text>
+<rect x="0" y="240" width="680" height="25" fill="#0f1719"/><text x="12" y="257" fill="#f5d547">NEWS</text><text x="52" y="257" fill="#e6eadc">Strategic repositioning at Varo hailed as triumph of flexibility · Foundry morale "at all-time low", sources say</text>
+</g>
+<g style="font-size:11px">
+<rect x="0" y="285" width="680" height="275" rx="8" fill="#070b0c"/>
+<circle cx="340" cy="470" r="150" fill="#3a2a24" fill-opacity="0.55"/>
+<ellipse cx="340" cy="470" rx="210" ry="40" fill="none" stroke="#7fe9e0" stroke-opacity="0.25"/>
+<rect x="0" y="285" width="680" height="275" rx="8" fill="#000" fill-opacity="0.35"/>
+<rect x="150" y="300" width="380" height="245" rx="6" fill="#0c1416" fill-opacity="0.92" stroke="#f5d547"/>
+<text x="340" y="318" text-anchor="middle" fill="#8b95a3">"Kessa will be ours by supper. Do not disappoint." High Command</text>
+<text x="340" y="342" text-anchor="middle" fill="#e6eadc" style="font-size:16px">Battle at Kessa</text>
+<text x="180" y="368" fill="#7fe9e0">Yours</text><text x="420" y="368" fill="#ff6a4d">The Foundry</text>
+<g fill="#7fe9e0"><path d="M180 380 l14 5 l-14 5 z"/><path d="M180 396 l14 5 l-14 5 z"/><path d="M180 412 l14 5 l-14 5 z"/></g>
+<text x="200" y="389" fill="#e6eadc">2 frigates</text><text x="200" y="405" fill="#e6eadc">1 destroyer</text><text x="200" y="421" fill="#e6eadc">1 transport · Team Ash</text>
+<g fill="#ff6a4d"><rect x="420" y="380" width="10" height="10"/><rect x="420" y="396" width="10" height="10"/></g>
+<text x="436" y="389" fill="#e6eadc">2 frigates</text><text x="436" y="405" fill="#e6eadc">1 cruiser</text>
+<text x="180" y="446" fill="#8b95a3">Odds if resolved</text>
+<rect x="180" y="452" width="320" height="8" fill="#ff6a4d"/><rect x="180" y="452" width="200" height="8" fill="#7fe9e0"/>
+<text x="180" y="474" fill="#e6eadc">Likely win, heavy losses (about 2 ships)</text>
+<rect x="180" y="490" width="110" height="34" rx="3" fill="#f5d547"/><text x="235" y="511" text-anchor="middle" fill="#3a2a00">Fight it [F]</text>
+<rect x="300" y="490" width="90" height="34" rx="3" fill="none" stroke="#e6eadc" stroke-opacity="0.6"/><text x="345" y="511" text-anchor="middle" fill="#e6eadc">Resolve [R]</text>
+<rect x="400" y="490" width="100" height="34" rx="3" fill="none" stroke="#e6eadc" stroke-opacity="0.6"/><text x="450" y="506" text-anchor="middle" fill="#e6eadc">Pull back [P]</text><text x="450" y="518" text-anchor="middle" fill="#8b95a3">1 ship hit</text>
+</g>
+</svg>
