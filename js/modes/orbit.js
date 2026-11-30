@@ -430,7 +430,7 @@ const mode = {
     else P.radio('office', `Welcome back, Commander. Week ${st.week()}, day ${st.dow()}.${st._away >= 0.5 ? ` The station kept working while you were away: ${Math.round(st._away)} day${Math.round(st._away) === 1 ? '' : 's'} of it, at half pace.` : ''}`); st._away = 0;
   },
   store() { if (st && args) app.siteSave('orbit', args.system.id, st.save()); },
-  report() { let net = 0; try { net = st.ledger().credits.net; } catch { /* no accounts yet */ } return { ...(args && args.warmap ? { credits: st.credits } : {}), air: Math.min(5, [...st.parts.values()].filter((p) => p.state !== 'building' && C.parts[p.type] && C.parts[p.type].group === 'comms').length), profit: (st.t || 0) >= 60 ? net > 0.05 : null, net, level: Math.min(4, st.tier + 1), tier: C.tiers[st.tier].name, cap: st.capability() }; },
+  report() { let net = 0; try { net = st.ledger().credits.net; } catch { /* no accounts yet */ } return { ...(args && args.warmap ? { credits: st.credits } : {}), profit: (st.t || 0) >= 60 ? net > 0.05 : null, net, level: Math.min(4, st.tier + 1), tier: C.tiers[st.tier].name, cap: st.capability() }; },
   leave() {
     mode.store(); mode.off = true; if (tut) tut.hide(); tut = null; tool = null; hot = null; hotFit = null; view.showPorts(null); view.setGhost(null, null, 0);
     if (edit) { view.editPart(null); edit = null; } person = 0; follow = 0; held.clear(); P.show(false); ui.speeds = [1, 2, 4]; $('th-sel').classList.remove('ocard'); $('th-desk').classList.remove('op-comms');

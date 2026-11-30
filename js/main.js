@@ -477,15 +477,15 @@ function how(then) {
     </div>
     <p class="dim">Lose a world and its base and station go with it. High Command will call it a strategic consolidation; the list on the map says what happened.</p>
     <p class="dim">Your Vanguards are few, and they are someone. One who falls goes down, not dead: a teammate gets them up or carries them out. Killed while down, or left behind, they are gone for good.</p>
-    <button class="plate btn go" data-x="close">${then ? 'TO THE WAR ROOM' : 'CLOSE'}</button>`);
+    <button class="plate btn go" data-x="close">CLOSE</button>`);
   $('modal').querySelector('[data-x=close]').onclick = () => { $('modal').hidden = true; audio.click(); if (then) then(); };
 }
 // a box over everything (it was the old war room's; step 6)
 function modal(html) { $('modal').innerHTML = `<div class="plate amber box">${words(html)}</div>`; $('modal').hidden = false; }
 function credits() {
   modal(`<h2>Credits</h2><p>Design and direction: Ramzies. Built with Claude (Anthropic) as a coding assistant.</p>
-    <p>Galactic Command is one war in four parts: the war room, where you give the fronts their orders; the ground fight, from a fire-support ship's gun; the orbital station; and FOB Commander, the bases. Art is drawn in code and sound is synthesised in the browser.</p>
-    <p>The setting: a war fought by private fleets for the cameras. Its Vanguards are influencers in armour, insured like film stars and signed like athletes; the bases grade themselves on morale and publicity; every victory is a broadcast.</p>
+    <p>Galactic Command is one war on five fronts: the war map, where the campaign is fought world by world; the fleet battle in orbit; the ground fight, from a fire-support ship's gun; the orbital station; and FOB Commander, the bases. Art is drawn in code and in Blender, and sound is synthesised in the browser.</p>
+    <p>The setting: a war the Federation has put out to contract. Its Vanguards are insured like assets and billed like overtime; its bases are franchises with walls; every world taken is a line on an invoice, and every world lost a strategic consolidation.</p>
     <p>3D is drawn with three.js (MIT licence, js/vendor/THREE-LICENSE).</p>
     <p>Thanks to the SESF community for testing, ideas and feedback.</p>
     <p class="dim">An original setting. Not affiliated with or endorsed by any game studio or publisher.</p>

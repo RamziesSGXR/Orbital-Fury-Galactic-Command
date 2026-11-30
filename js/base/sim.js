@@ -61,7 +61,7 @@ export class Sim {
     this.seed = (opts.seed ?? (Date.now() & 0x7fffffff)) >>> 0;
     this.rng = new RNG(this.seed);
     this.N = C.N;
-    this.t = 0; this.week = 1; this.wt = 0; this.inspected = false;
+    this.t = 0; this.week = 1; this.wt = 0;
     this.faction = structuredClone(opts.faction || FACTION_DEFAULT);
     this.diff = DIFF[opts.diff || this.faction.diff] ? opts.diff || this.faction.diff : 'veteran';
     this.planet = this.faction.planet || this.rng.pick(PLANETS);
@@ -75,11 +75,11 @@ export class Sim {
     this.rivals = RIVALS.map((r, i) => ({ id: i + 1, name: r.name, motto: r.motto, logo: r.logo, w: r.w, stand: { def: 0, pro: 0, tru: 0 } }));
     this.rank = 2; this.lastAlloc = 0; this.recruitAcc = 0;
     this.b = []; this.nid = 1; this.troops = []; this.fallen = []; this.honours = [];
-    this.patrols = []; this.offers = []; this.orders = []; this.inspection = null; this.veh = [];
+    this.patrols = []; this.offers = []; this.orders = []; this.veh = [];
     this.events = []; this.log = []; this.audit = null; this.bill = null;
     this.supplyPlan = { mode: 'needs', cap: 0.5 };   // (GC 0.58) the standing supply order, set at the command post
     this.tech = { done: [], cur: null, pts: 0 };
-    this.stats = { patrolsWon: 0, patrolsLost: 0, deployed: 0, trained: 0, inspections: 0, delivered: 0 };
+    this.stats = { patrolsWon: 0, patrolsLost: 0, deployed: 0, trained: 0, delivered: 0 };
     this.week_ = { short: 0, total: 0, fed: 0, eat: 0 };   // this week's supply record, for the Growth audit
     // the land: parcels, none held until the HQ comes down (a flat test map holds the middle 7 x 7, about the old 80 tiles)
     this.own = new Uint8Array(GRID * GRID);
@@ -756,7 +756,6 @@ export class Sim {
     this.tick();
     if (before && Math.floor(before.sh) !== Math.floor(this.time.sh)) this.hourly(Math.floor(this.time.sh));
     for (const p of this.patrols.filter(p => p.t >= p.dur)) this.resolve(p);
-    if (!this.inspected && this.wt >= C.WEEK * C.INSPECT_AT) this.inspect();
     this.raidStep();
     if (this.wt >= C.WEEK) this.endWeek();
   }
@@ -1298,29 +1297,6 @@ export class Sim {
     this.week_ = { short: 0, total: 0, fed: 0, eat: 0 };
   }
 
-  // ---------------------------------------------------------------- Publicity Office: inspections
-  inspect() {
-    this.inspected = true; this.recalc();
-    const score = Math.min(100, Math.round(0.35 * this.morale + 0.45 * this.prop + 0.2 * this.avgCond) + this.b.filter(b => b.done && B[b.type].inspect).reduce((a, b) => a + B[b.type].inspect, 0));
-    const before = this.stand.tru;
-    this.stand.tru = clamp(this.stand.tru + (score - this.stand.tru) * 0.6, 0, 100);
-    const notes = [];
-    if (this.prop < 30) notes.push('The inspector could not find a single slogan at eye level.');
-    else if (this.prop > 70) notes.push('Propaganda density is commendable. The inspector saluted twice.');
-    if (this.morale < 45) notes.push('Several recruits were seen frowning in an unauthorised manner.');
-    else if (this.morale > 75) notes.push('Morale is radiant. Several recruits sang unprompted.');
-    if (this.hunger > 0.3) notes.push('Recruits were seen eating their boot laces. The Head Office suggests rations.');
-    if (this.avgCond < 60) notes.push('Several structures appear to be held together by optimism.');
-    if (this.troops.length > this.beds) notes.push('Recruits are sleeping outdoors. The Head Office finds this photogenic but concerning.');
-    if (this.potties.filthy) notes.push('The latrines were described in the report as "a matter for the Research Office".');
-    else if (!this.potties.n && this.troops.length > 8) notes.push('The inspector asked where the latrines were. Nobody would say.');
-    if (!notes.length) notes.push('Adequate. The Head Office expects more than adequate.');
-    this.inspection = { week: this.week, score, morale: Math.round(this.morale), prop: this.prop, cond: Math.round(this.avgCond), notes, delta: Math.round(this.stand.tru - before) };
-    this.stats.inspections++;
-    this.events.push({ t: 'inspector' });
-    this.say('tru', `Inspection complete: ${score}/100. Publicity standing ${this.inspection.delta >= 0 ? '+' : ''}${this.inspection.delta}. ${notes[0]}`);
-  }
-
   // ---------------------------------------------------------------- the week, and the other factions
   updateRivals() {
     for (const r of this.rivals) r.commit = this.rivalCommit(r);
@@ -1332,7 +1308,7 @@ export class Sim {
     if (this.week > 1 && this.rng.chance(0.35)) {
       const r = this.rng.pick(this.rivals), m = MKEYS.reduce((a, k) => r.w[k] > r.w[a] ? k : a, 'def');
       r.stand[m] = clamp(r.stand[m] + 14, 0, 100);
-      const what = { def: 'a record deployment to the front', pro: 'a flawless supply audit', tru: 'a flawless inspection' }[m];
+      const what = { def: 'a record deployment to the front', pro: 'a flawless supply audit', tru: 'a morale survey of one hundred and four per cent' }[m];
       this.say('riv', `Federation bulletin: ${r.name} reports ${what}. ${r.motto}`);
     }
   }
@@ -1390,7 +1366,6 @@ export class Sim {
   }
 
   endWeek() {
-    if (!this.inspected) this.inspect();
     this.expansionAudit();
     for (const m of MKEYS) this.stand[m] += (C.STAND.rest - this.stand[m]) * C.STAND.drift;
     // (the war map) in a campaign there are no rival bases and no allocation: the base's credits are the war's, its supplies
@@ -1435,7 +1410,7 @@ export class Sim {
       'A colonist accepts personal responsibility for the safety of the body politic. Your canteen staff have been reminded.',
     ]));
     this.memo();
-    this.week++; this.wt -= C.WEEK; this.inspected = false; this.raidPlan();
+    this.week++; this.wt -= C.WEEK; this.raidPlan();
     this.newOffers(); this.newOrder();
     this.events.push({ t: 'week', rank, amt, review });
   }
