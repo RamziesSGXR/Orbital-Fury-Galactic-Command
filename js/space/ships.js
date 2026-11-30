@@ -1,7 +1,7 @@
 // The space battle's derived numbers and per-ship helpers: what each class works out to from config.js (its hit
 // ellipsoid, its gun ranges and damage), where a part or a gun is in the world, what still works. Shared by the rules
 // (sim.js, combat.js, craft.js, ai.js) and by resolve.js. No state of its own beyond a cache of per-class numbers.
-import { WEAPONS, SHIPS, SHIELDS, FACTIONS, BATTLE, CRAFT } from './config.js';
+import { WEAPONS, SHIPS, SHIELDS, FACTIONS, BATTLE, CRAFT, BOARD } from './config.js';
 import { cross, DEG } from './util.js';
 
 // The rules' own constants, not tuning for the owner: how often things are re-thought, how the small craft fly.
@@ -87,11 +87,15 @@ export const stanceDist = (s, st) => (BATTLE.stances[st || s.stance] ?? BATTLE.s
 // carriers and transports keep 'away'
 export function bestStance(key) {
   const I = info(key); if (I.d.cls === 'carrier' || I.d.cls === 'transport') return 'away';
+  if (FACTIONS[I.d.faction]?.smoke) return 'close';     // (GC 0.99.8) the Molt fight inside their smoke: close
   const at = BATTLE.stances.range * I.longest; let reach = 0;
   for (const w in I.byW) if (WEAPONS[w].range >= at) reach += I.byW[w];
   return reach >= 0.6 * I.dps ? 'range' : 'close';
 }
 // the part a wing's craft key flies from
 export const isBomber = (key) => !!CRAFT[key]?.torps;
+// (GC 0.99.8) a ship's crew, and what it leaves its guns: a ship fighting boarders, short of hands, fires slower
+export const crewOf = (cls) => BOARD.crew[cls] || 50;
+export const crewK = (s) => (s.crewMax > 0 ? 0.4 + 0.6 * Math.max(0, s.crew) / s.crewMax : 1);
 // what a ship is worth now: its cost times what is left of its hull
 export const worth = (s) => SHIPS[s.key].cost * Math.max(0, s.hull) / s.hullMax;

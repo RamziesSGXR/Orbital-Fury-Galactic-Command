@@ -4,11 +4,14 @@
 // missiles), focus fire, keep each class at its range, flank with the fast ships, aim at engines or the gun most
 // dangerous to it when the target is worth crippling, use abilities, and pull back below the faction's retreatAt share of
 // the fleet's value (the Foundry never does). It reacts a little late and not always the best way: a fair fight, not a
-// perfect one.
-import { SHIPS, CRAFT, WEAPONS } from './config.js';
+// perfect one. (GC 0.99.8) Each enemy its own way: the Talon break off when a ship's shield runs low and come back when it
+// is up again (hit and run), and leave when they are losing; the Molt close to fight inside their smoke, breathe a burst of
+// spores going in, and send their boarders at the ships best to take. Anything hidden in smoke is shot at last.
+import { SHIPS, CRAFT, WEAPONS, FACTIONS, SMOKE } from './config.js';
 import { rand, sub, norm, dist, dist2 } from './util.js';
 import { info, partWorld, gunLive, bestStance, worth, wdps, isBomber, engineOK, hangars, shieldDef, shieldUp } from './ships.js';
-import { strikeTarget, softest } from './craft.js';
+import { strikeTarget, softest, pdNear } from './craft.js';
+import { boardTarget } from './enemies.js';
 
 // how much a class wants each class of target (its counters)
 const PREF = {
@@ -49,8 +52,20 @@ export function aiStep(b, side) {
   // the big ships the corvettes screen
   const bigs = mine.filter((s) => info(s.key).big || s.cls === 'transport');
   let k = 0;
+  const runs = FACTIONS[S.faction]?.shields === 'strong';
   for (const s of mine) {
     const I = info(s.key), gun = armed(s);
+    // (GC 0.99.8) the Talon: a ship whose shield is low breaks off, away from the enemy, until it is back
+    if (runs && s.shieldMax > 0 && s.cls !== 'station') {
+      const up = shieldUp(s);
+      if (up && s.shield < 0.3 * s.shieldMax && s.hull > 0.12 * s.hullMax) s.run = true;
+      if (s.run && (!up || s.shield > 0.85 * s.shieldMax)) s.run = false;
+      if (s.run && !jumping) {
+        const away = norm(sub(s.pos, ec), [0, 0, side === 'a' ? -1 : 1]), want = [s.pos[0] + away[0] * 3200, s.pos[1] + away[1] * 1200 + 300, s.pos[2] + away[2] * 3200];
+        if (!s.order || s.order.k !== 'move' || dist(s.order.to, want) > 1200) b.order([s.id], { k: 'move', to: want });
+        s.stance = 'away'; continue;
+      }
+    }
     if ((s.cls === 'carrier' || s.cls === 'transport' || !gun) && !front.length && (!gun || s.cls === 'transport')) {
       // nothing in front of it and nothing to fight with: it holds where it is
       if (!s.order || s.order.k !== 'hold') b.order([s.id], { k: 'hold' });
@@ -67,7 +82,9 @@ export function aiStep(b, side) {
       ability(b, s, side, threat, foes);
       continue;
     }
-    if (s.cls === 'corvette' && bigs.length && front.length) {
+    // (GC 0.99.8) corvettes screen while there is anything near to screen against; with the enemy all far off, they go hunting
+    const near = (B) => foes.some((F) => dist2(F.pos, B.pos) < 9000 * 9000) || (threat.get(B.id) || 0) > 0;
+    if (s.cls === 'corvette' && bigs.length && front.length && bigs.some(near)) {
       // screen the big ship most threatened (or worth most), shared out among the corvettes
       let E = null, es = -Infinity;
       for (const B of bigs) { const sc = (1 + (threat.get(B.id) || 0)) * Math.sqrt(SHIPS[B.key].cost) / (1 + (escorts.get(B.id) || 0) * 1.5) / (1 + dist(B.pos, s.pos) / 6000); if (sc > es) { es = sc; E = B; } }
@@ -84,6 +101,8 @@ export function aiStep(b, side) {
       let sc = (PREF[s.cls]?.[F.cls] ?? 1) * Math.sqrt(FI.cost / 500) * (1.7 - 0.7 * F.hull / F.hullMax) / (1 + d / 4500);
       if (d > I.longest) sc /= 1 + (d - I.longest) / 1200;              // what it can reach soon first
       sc *= 1 + 0.22 * Math.min(3, focus.get(F.id) || 0);
+      if (F.smoke && d > SMOKE.see) sc *= 0.35;                       // (hidden in smoke: what can be seen first)
+      if (F.run) sc *= 1.15;                                          // (a Talon breaking off: pin it, keep its shield down)
       if (missiles > 0.5 * I.dps) sc /= 1 + 0.12 * pdOf(F);              // missiles: where the point defence is thin
       if (F.id === cur) sc *= 1.3;
       sc *= 0.88 + 0.24 * rand(b);
@@ -97,7 +116,7 @@ export function aiStep(b, side) {
       if (cur !== T.id) { focus.set(T.id, (focus.get(T.id) || 0) + 1); if (cur != null) focus.set(cur, Math.max(0, (focus.get(cur) || 1) - 1)); }
       b.order([s.id], { k: 'attack', target: T.id, part: part ?? undefined, flank });
     }
-    s.stance = jumping ? 'away' : flank ? 'close' : s.cls === 'carrier' ? 'range' : bestStance(s.key);
+    s.stance = jumping ? 'away' : flank ? 'close' : s.cls === 'carrier' ? 'range' : T.smoke && dist(T.pos, s.pos) > SMOKE.see * 0.9 ? 'close' : bestStance(s.key);     // (hidden in smoke: go in to fire into it)
     ability(b, s, side, threat, foes);
   }
   // the wings
@@ -107,6 +126,12 @@ export function aiStep(b, side) {
     if (w.side !== side || !w.n) continue;
     if (jumping) { if (!w.order || w.order.k !== 'hold') b.order([w.id], { k: 'hold' }); continue; }
     const CD = CRAFT[w.key], car = b.get(w.carrier), from = car && !car.dead ? car.pos : w.ctr;
+    if (CD.board) {     // (GC 0.99.8) boarders: at the ship best to take, and on it till it is taken or they are gone
+      const cur = w.order && w.order.k === 'attack' ? b.get(w.order.target) : null;
+      if (cur && !cur.dead && !cur.gone && rand(b) < 0.85) continue;
+      const T = boardTarget(b, side, from, pdNear); if (T) b.order([w.id], { k: 'attack', target: T.id });
+      continue;
+    }
     if (isBomber(w.key)) {
       const cur = w.order && w.order.k === 'attack' ? b.get(w.order.target) : null;
       if (cur && !cur.dead && !cur.gone && rand(b) < 0.85) continue;          // stay on a strike once it is going
@@ -172,6 +197,7 @@ function ability(b, s, side, threat, foes, guard) {
     case 'overcharge': if (T) b.useAbility(s, T); break;
     case 'flank': { const o = s.order; if (o && o.k === 'attack') { const A = b.get(o.target); if (A && dist(A.pos, s.pos) > 4500) b.useAbility(s); } else if (b.sides[side].jump != null) b.useAbility(s); break; }
     case 'brace': if (s.hurt > 0.05 * s.hullMax || (threat.get(s.id) || 0) >= 4) b.useAbility(s); break;
+    case 'spores': { if (s.hurt > 0.03 * s.hullMax || (!s.smoke && T && dist(T.pos, s.pos) < 5500)) b.useAbility(s); break; }     // (the Molt: going in, or hurt)
     case 'strike': case 'swarm': {
       const out = b.wings.filter((w) => w.carrier === s.id && w.n > 0 && w.st === 'out').length;
       if (out >= 2) { const X = a.key === 'swarm' ? softest(b, side, s.pos) : strikeTarget(b, side, s.pos); if (X) b.useAbility(s, X); }

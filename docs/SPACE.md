@@ -142,6 +142,20 @@ Each fights its own way, so each wants a different fleet:
   losing. Beat them by pinning them (corvettes, fighters) and knocking out shield generators, then anything gets
   through.
 
+**As built (GC 0.99.8):** all three can be fought from PLAY, with their stations ("THEIRS: ATTACK IT").
+- *The Talon:* their shield is strong (config.js SHIELDS.strong): it takes every hit, whatever it is, until it is down, and
+  comes back after six quiet seconds; its generator is a part, and with it out the shield is gone. Their beams strike as
+  they fire (no shot to dodge or shoot down); the lance is fixed down the hull. A ship whose shield falls under a third
+  breaks off, away from the enemy, until it is nearly full again: keep after it and it never recharges. They jump out when
+  their fleet is under 45% of what it came with and losing.
+- *The Molt:* no armour, no shields. Every ship breathes out spore smoke through its siphon (the engine part: knock it out
+  and the smoke stops); guns fire into a cloud only from within 1.5 km, missiles and torpedoes lose their lock on a ship in
+  it, and those inside can still fire out. Their spines are short. Their ticks fly straight in and board: aboard, they and
+  the crew wear each other down (config.js BOARD); a ship whose crew is gone is taken, dark and drifting, lost. Point
+  defence kills ticks on the way in; brood ships breed lost ones fast. They never run.
+- Against one, what wins (AI against AI at equal budgets): the battle line breaks the Talon's shields; destroyers and
+  corvettes, close and with their point defence, beat the Molt; carrier groups do badly against all three.
+
 ## Alone, from PLAY
 
 A skirmish: pick your fleet from a budget (or a ready-made one), the enemy, the world over which you fight, and the

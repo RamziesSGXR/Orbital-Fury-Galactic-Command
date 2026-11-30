@@ -28,6 +28,10 @@
 //                       //   { t: 'partDown', ship, part } | { t: 'kill', ship }
 //                       //   { t: 'craftKill', craft } | { t: 'shotDown', shot } | { t: 'launch', wing } | { t: 'ability', ship, key }
 //                       //   { t: 'jumpStart', side } | { t: 'jumped', ship } | { t: 'over', winner }
+//                       //   (GC 0.99.8) { t: 'beam', ship, gun, w, from, to, hit } (a beam's light: its 'hit' comes with it)
+//                       //   { t: 'board', ship, craft, at } (a tick aboard) | { t: 'repelled', ship } | { t: 'taken', ship } (its crew lost: dead, not blown up)
+//   b.clouds            // (GC 0.99.8) the Molt's spore smoke: [{ id, side, pos, vel, r0, r, age, from }] (js/space/enemies.js); a ship in one has smoke: true
+//                       //   ships also carry crew, crewMax, boarders (a count) and, taken, taken: true; the Talon's run: true while they break off
 //   b.order(ids, o)     // ids: ship ids (numbers) and/or wing ids ('w12', as in b.wings); o one of:
 //                       //   { k: 'move', to: [x,y,z], face?: [x,y,z] direction } { k: 'attack', target: shipId, part?: index } { k: 'escort', target: shipId } { k: 'hold' }
 //                       //   { k: 'stance', v: 'close'|'range'|'away' } { k: 'formation', v: 'wall'|'wedge'|'sphere'|'screen' } { k: 'ability' } (each ship's own ability)
@@ -42,9 +46,10 @@
 // damage(b, ship, weaponKey, dir, at) (one hit, as a shot would land it; for tests).
 // The objects carry more fields than these (the rules' own state, all saved). The view may set `sel` on a ship, or any
 // field whose name starts with '_'; save() leaves those out. Anything else it puts on them is saved with the battle.
-import { SPACE_VERSION, SHIPS, FACTIONS, CRAFT, BATTLE, ABILITIES, WEAPONS } from './config.js';
+import { SPACE_VERSION, SHIPS, FACTIONS, CRAFT, BATTLE, ABILITIES, WEAPONS, SMOKE } from './config.js';
 import { rand, sub, madd, dot, len, norm, dist, dist2, copy, turnToward, cross, perp, Grid, DEG } from './util.js';
-import { K, info, rightOf, gunWorld, engineOK, hangars, shieldDef, shieldUp, gunLive, longestLive, stanceDist, bestStance, powerOf } from './ships.js';
+import { K, info, rightOf, gunWorld, engineOK, hangars, shieldDef, shieldUp, gunLive, longestLive, stanceDist, bestStance, powerOf, crewOf } from './ships.js';
+import { smokeStep, boardStep, burst } from './enemies.js';
 import { gunsStep, shotsStep, fireGun, canBear } from './combat.js';
 import { craftStep, mkCraft, strikeTarget } from './craft.js';
 import { aiStep } from './ai.js';
@@ -70,8 +75,8 @@ export class Battle {
     const ai = opt.ai || { a: false, b: true };
     this.sides = {};
     for (const k of ['a', 'b']) this.sides[k] = { faction: opt[k].faction, ai: !!ai[k], jump: null, jumped: false, lost: [], left: [], value0: 0, aiT: k === 'a' ? 0.3 : 0.9, retreatAt: FACTIONS[opt[k].faction].retreatAt || 0 };
-    this.ships = []; this.craft = []; this.shots = []; this.wings = []; this.events = [];
-    this.stats = { fired: {}, down: {}, pd: 0, craftLost: { a: 0, b: 0 }, shield: { a: 0, b: 0 }, dealt: { a: 0, b: 0 } };
+    this.ships = []; this.craft = []; this.shots = []; this.wings = []; this.events = []; this.clouds = [];
+    this.stats = { fired: {}, down: {}, pd: 0, craftLost: { a: 0, b: 0 }, shield: { a: 0, b: 0 }, dealt: { a: 0, b: 0 }, boarded: { a: 0, b: 0 }, taken: { a: 0, b: 0 } };
     this.deploy('a', opt.a.ships); this.deploy('b', opt.b.ships);
     this._init();
   }
@@ -110,12 +115,14 @@ export class Battle {
       parts: d.parts.map((p) => ({ kind: p.kind, hp: p.hp, hpMax: p.hp, f: p.f, r: p.r, u: p.u, alive: true })),
       guns: d.guns.map(([w, part]) => ({ w, part, cd: rand(this) * (WEAPONS[w].reload || 0.5) * 0.5, aim: null, target: null })),
       order: null, stance: bestStance(key), ability: { key: d.ability || null, cd: 0, on: 0 }, jump: null, dead: false, ...(d.station ? { power: 0.5 } : {}),
+      crew: crewOf(d.cls), crewMax: crewOf(d.cls), boarders: 0, smoke: false, ...(FACTIONS[d.faction]?.smoke ? { smT: rand(this) * SMOKE.every } : {}),
       // the rules' own (saved): shield's time since a hit; what it fights and what is in reach; next think; formation;
       // recent damage (for the AI); hangar launch timers; the AI's chosen part
       shT: 99, tgt: null, cand: [], tk: (id % 18) * BATTLE.dt, form: null, hurt: 0, hq: d.wings ? d.parts.map(() => 0) : null, aiPart: null };
   }
 
   _init() {
+    this.clouds = this.clouds || []; this.stats.boarded = this.stats.boarded || { a: 0, b: 0 }; this.stats.taken = this.stats.taken || { a: 0, b: 0 };
     this.byId = new Map(); this._wc = new Map();
     this.shipG = new Grid(600); this.threatG = new Grid(1000);
     this.index();
@@ -141,7 +148,7 @@ export class Battle {
   }
   save() {
     const st = { v: this.v, seed: this.seed, rs: this.rs, t: this.t, acc: this.acc, nid: this.nid, n: this.n, over: this.over, sides: this.sides,
-      ships: this.ships, craft: this.craft, shots: this.shots, wings: this.wings, stats: this.stats };
+      ships: this.ships, craft: this.craft, shots: this.shots, wings: this.wings, stats: this.stats, clouds: this.clouds };
     return JSON.parse(JSON.stringify(st, (k, v) => (k[0] === '_' || k === 'sel' ? undefined : v)));
   }
 
@@ -168,9 +175,11 @@ export class Battle {
       if (this.t >= s.tk) { s.tk = this.t + K.think; this.think(s); }
       this.move(s, dt);
     }
+    smokeStep(this, dt);
     craftStep(this, dt);
     gunsStep(this, dt);
     shotsStep(this, dt);
+    boardStep(this, dt);
     for (const s of this.ships) if (!s.dead) this.timers(s, dt);
     this.jumps(dt);
     this.checkOver();
@@ -218,7 +227,7 @@ export class Battle {
     for (const T of this.ships) {
       if (T.dead || T.gone || T.side === s.side) continue;
       const d = Math.sqrt(dist2(T.pos, s.pos)); if (d > reach) continue;
-      const sc = d - (T.id === s.tgt ? 600 : 0) - (d < longestLive(s) ? 1500 : 0);
+      const sc = d - (T.id === s.tgt ? 600 : 0) - (d < longestLive(s) ? 1500 : 0) + (T.smoke && d > SMOKE.see ? 2500 : 0);     // (hidden in smoke: what can be seen first)
       if (sc < bs) { bs = sc; best = T; }
     }
     s.tgt = best ? best.id : null;
@@ -230,13 +239,13 @@ export class Battle {
     const o = s.order;
     let T = s.tgt != null ? this.get(s.tgt) : null; if (T && (T.dead || T.gone)) T = null;
     const faceT = T ? norm(sub(T.pos, s.pos)) : null;
-    if (!o) return T ? this.keepAt(s, T, stanceDist(s), false) : { goal: null, face: null, cap: null };
+    if (!o) return T ? this.keepAt(s, T, this.keepFrom(s, T, stanceDist(s)), false) : { goal: null, face: null, cap: null };
     if (o.k === 'move') {
       const d = dist(o.to, s.pos);
       if (d < 150) return { goal: o.to, face: o.face || (T && dist(T.pos, s.pos) < longestLive(s) ? faceT : null), cap: o.spd, arrived: true };
       return { goal: o.to, face: d < 1000 && o.face ? o.face : null, cap: o.spd };
     }
-    if (o.k === 'attack') { const A = this.get(o.target); if (A && !A.dead && !A.gone) return this.keepAt(s, A, stanceDist(s, o.flank ? 'close' : null), !!o.flank); return { goal: null, face: faceT, cap: null }; }
+    if (o.k === 'attack') { const A = this.get(o.target); if (A && !A.dead && !A.gone) return this.keepAt(s, A, this.keepFrom(s, A, stanceDist(s, o.flank ? 'close' : null)), !!o.flank); return { goal: null, face: faceT, cap: null }; }
     if (o.k === 'escort') {
       const E = this.get(o.target); if (!E || E.dead || E.gone) return { goal: null, face: faceT, cap: null };
       const r = rightOf(E), f = o.off || [0, 1, 0], k = info(E.key).R + info(s.key).R + 260;
@@ -246,6 +255,8 @@ export class Battle {
     if (o.k === 'hold') return { goal: o.at || null, face: faceT, cap: null };
     return { goal: null, face: faceT, cap: null };
   }
+  // (GC 0.99.8) the distance kept from a target hidden in spore smoke: near enough to fire into it
+  keepFrom(s, T, keep) { return T.smoke ? Math.min(keep, SMOKE.see * 0.7) : keep; }
   // keep `keep` metres from T: on the line from it to us, or (flanking) off its stern quarter, below and to our side
   keepAt(s, T, keep, flank) {
     let dir;
@@ -429,6 +440,7 @@ export class Battle {
     };
     switch (a.key) {
       case 'pdBoost': case 'flank': case 'brace': a.on = A.for; ok = true; break;
+      case 'spores': burst(this, s); ok = true; break;
       case 'salvo': ok = fire('missile', 1); break;
       case 'torpSpread': ok = fire('torpedo', 1, [-0.13, 0, 0.13]); break;
       case 'overcharge': ok = fire('spinal', 2); break;
