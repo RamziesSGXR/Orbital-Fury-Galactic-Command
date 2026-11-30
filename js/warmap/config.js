@@ -1,0 +1,106 @@
+// THE WAR MAP'S NUMBERS (docs/CAMPAIGN.md step 2, docs/vision/war-map.md). Every number the rules use is here, to be
+// tuned in play. Ships are the fleet battle's own (js/space/config.js SHIPS): their prices are the campaign's prices.
+// Time is counted in days; at 1x a day is TIME.daySec seconds (Ramzies, 30 November 2026: three).
+
+export const WM_VERSION = 1;
+export const SAVE_KEY = 'ofgc.warmap';
+
+export const TIME = { daySec: 3, step: 0.05, speeds: [1, 2, 4] };
+
+// the sides on the map: their colours and marker shapes are the hub's (docs/vision/README.md, calls 6 and 7)
+export const SIDE = {
+  fed: { name: 'The Federation', short: 'YOURS', colour: '#7fe9e0', shape: 'shield', faction: 'fed' },
+  foundry: { name: 'The Foundry', short: 'THE FOUNDRY', colour: '#ff6a4d', shape: 'block', faction: 'foundry' },
+};
+export const NONE = { name: 'Unclaimed', colour: '#8b95a3' };
+export const ACT = '#f5d547';
+export const FOE = { fed: 'foundry', foundry: 'fed' };
+
+// the world types: the one list (hub call 11), painted with the station's planets (js/orbit/planets.js)
+export const TYPES = {
+  highlands: { name: 'Grass highlands', paint: 'highlands' },
+  desert:    { name: 'Desert', paint: 'desert' },
+  jungle:    { name: 'Jungle', paint: 'jungle' },
+  ice:       { name: 'Frozen glaciers', paint: 'ice' },
+  moon:      { name: 'Rocky moon', paint: 'moon' },
+  city:      { name: 'City outskirts', paint: 'mars' },
+};
+export const TYPE_LIST = Object.keys(TYPES);
+
+export const WORLD = {
+  income: { base: 14, perSize: 6, capital: 30 },     // credits a day
+  garrison: { base: 3, perSize: 1.5, capital: 14, foundry: 1.3 },     // ground strength with no buildings; the Foundry's worlds are fortresses
+  heal: 1,                                          // a garrison hurt in a landing mends this much a day
+};
+export const BONUS = {
+  yard:     { name: 'Shipyard', text: 'Ships built here cost a fifth less.', ship: 0.8 },
+  rich:     { name: 'Rich', text: 'Half as much income again.', income: 1.5 },
+  fortress: { name: 'Fortress', text: 'Its garrison is twice as strong.', garrison: 2 },
+};
+
+// the station in orbit: its level (0 none, 1 to 5) decides what its yard can build. cost[i] and days[i] raise it to level i.
+export const STATION = {
+  cost: [0, 500, 900, 1400, 2000, 2800], days: [0, 4, 6, 8, 10, 12],
+  needs: { corvette: 1, frigate: 1, transport: 1, destroyer: 2, cruiser: 3, carrier: 4 },
+};
+// the fleet cap: command points
+export const CAP = { capital: 10, perStation: 2, cls: { corvette: 1, frigate: 2, transport: 1, destroyer: 3, cruiser: 5, carrier: 6 } };
+export const BUILD_DAYS = { corvette: 3, frigate: 4, transport: 3, destroyer: 6, cruiser: 9, carrier: 10 };
+export const CLASSES = ['corvette', 'frigate', 'transport', 'destroyer', 'cruiser', 'carrier'];
+
+// the ground: a world has one slot for each point of size. The factory and the lab come later.
+export const GROUND = {
+  barracks: { name: 'Barracks', short: 'BKS', cost: 300, days: 4, garrison: 2, text: 'Trains troops. Transports are built and refilled where there is one.' },
+  mine:     { name: 'Mine', short: 'MINE', cost: 400, days: 5, income: 15, text: 'Fifteen credits more a day.' },
+  defences: { name: 'Defences', short: 'DEF', cost: 350, days: 4, garrison: 5, text: 'Turret batteries and bunkers: a stronger garrison.' },
+  factory:  { name: 'Vehicle factory', short: 'FAC', later: true, text: 'Later: vehicles for the ground.' },
+  lab:      { name: 'Research lab', short: 'LAB', later: true, text: 'Later: research raises your clearance.' },
+};
+export const GROUND_LIST = ['barracks', 'mine', 'defences', 'factory', 'lab'];
+
+// troops: a company is this strong; transports carry them for us, the Foundry's heavy hulls carry dropships
+export const TROOPS = {
+  company: 10,
+  carry: { fed_transport: 1, foundry_destroyer: 0.5, foundry_cruiser: 1, foundry_carrier: 1 },
+  refill: 0.5,               // companies a day, aboard a transport at a world of yours with a barracks
+  support: { per: 400, max: 0.8 },     // the fleet overhead: a company's worth for each this many credits of warships, at most max x the troops
+  odds: 3,                   // how sharply the ratio of strengths decides a landing (1 / (1 + (D/A)^odds))
+  claim: 1,                  // days in orbit with troops aboard to take an unclaimed world
+  aiLand: 0.5,               // days the Foundry waits in orbit before it lands
+};
+
+// moving: a lane takes `days` (1 to 3) at speed 1; a fleet goes at its slowest ship's pace
+export const SPEED = { cls: { corvette: 1.25, frigate: 1.1, transport: 0.95, destroyer: 1, cruiser: 0.85, carrier: 0.85 }, faction: { fed: 1, foundry: 0.85 } };
+export const PULLBACK = { hit: 0.15, lostBelow: 0.16 };     // each ship loses this much of its hull; one left under lostBelow is lost
+
+export const LEVELS = {
+  easy:   { name: 'EASY', income: 0.75, text: 'The Foundry earns three quarters of what its worlds pay.' },
+  normal: { name: 'NORMAL', income: 1, text: 'The Foundry earns what its worlds pay, as you do.' },
+  hard:   { name: 'HARD', income: 1.35, text: 'The Foundry earns a third more than its worlds pay.' },
+};
+
+// how the war opens
+export const START = {
+  credits: { fed: 1200, foundry: 1200 },
+  fed: { capital: { station: 2, slots: ['barracks', 'mine'] }, colony: { station: 0, slots: [] }, fleets: [['fed_destroyer', 'fed_frigate', 'fed_frigate', 'fed_corvette', 'fed_corvette', 'fed_transport']] },
+  foundry: { capital: { station: 3, slots: ['mine', 'defences'] }, colony: { station: 1, slots: ['mine'] }, fleets: [['foundry_cruiser', 'foundry_frigate', 'foundry_frigate', 'foundry_corvette'], ['foundry_destroyer', 'foundry_corvette']] },
+};
+
+// the Foundry: slow, heavy, methodical. It builds heavy hulls, gathers a strike fleet until it clearly outweighs what is
+// at its target, then pushes a hop at a time. It never runs.
+export const AI = {
+  think: 0.5,                 // days between its decisions
+  mix: ['destroyer', 'frigate', 'cruiser', 'corvette', 'destroyer', 'carrier', 'cruiser', 'frigate'],
+  troopHulls: ['cruiser', 'carrier', 'destroyer'],     // what it builds first when its landing would fall short
+  strike: 1.5,                // the strength it wants over what is at the target (ships, and the garrison's worth)
+  garrisonWorth: 90,          // credits of ships a point of garrison is weighed as, for that
+  landOver: 1.2,              // the landing's strength it wants over the garrison it must beat
+  reserve: 250,               // credits it keeps back
+  stationTo: 5,               // how far it raises its capital's station
+  claimers: 1,                // fleets out claiming at once
+  firstMove: 2,               // days before its first claim goes out
+};
+
+// names for the worlds; the Foundry's capital is its own
+export const NAMES = ['Kessa', 'Varo', 'Halden', 'Merrow', 'Tessaly', 'Corran', 'Ostra', 'Vel', 'Brann', 'Ilium Reach', 'Sabe', 'Nadir', 'Thule', 'Arvin', 'Caddo', 'Perdue', 'Lusk', 'Orrin', 'Calder', 'Mirren'];
+export const FOUNDRY_CAPITAL = 'Crucible';

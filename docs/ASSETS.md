@@ -52,9 +52,10 @@ to be checked against 6.
   classes are read by class name through one loader, `js/fleet3d.js` (`fleetGeo('fed_cruiser')`: the hull with its turrets
   where `sp_parts.json` puts them), so a remade class comes into every game with no further change. The menu's war room
   shows the cruiser going by; the station's drydock takes whichever Federation classes fit its frame (by each class's
-  size in `js/space/config.js`), at true size (today the corvette and the frigate). The menu's line-art picture of the war (`tools/lineart.js`, `assets/menu/art-war.png`)
-  is drawn from a cruiser, a destroyer and a frigate; when the hulls are remade, redraw it with
-  `python test/lineart.py war`. The ground fight draws no ship model (its gunship is the camera). Still to do: the old
+  size in `js/space/config.js`), at true size (today the corvette and the frigate). The menu's line-art picture of the
+  war (`tools/lineart.js`, `assets/menu/art-war.png`) is drawn from a cruiser, a destroyer and a frigate; when the hulls
+  are remade, redraw it with `python test/lineart.py war`. The ground fight draws no ship model (its gunship is the
+  camera). Still to do: the old
   war room (`js/galaxy`) is the last thing that draws `ship_fed` and `ship_foundry`; they go when the new war map
   replaces it. **The Molt and the Talon have no space-battle ships yet: `ship_molt` and `ship_talon` stay until
   CAMPAIGN.md step 5.** The station's freighter has no model: it is the station's own container ship, built in code.
@@ -132,22 +133,22 @@ stand-ins) is not a model: it shows only until the model's file has loaded, or w
 | Model | Made by (tools/blender/) | Used by |
 |---|---|---|
 | `sp_fed_bomber` | space.py | space battle, ground fight (strikes), station (Striker Hangar) |
-| `sp_fed_carrier` | space.py | space battle |
-| `sp_fed_corvette` | space.py | space battle, station (drydock) |
-| `sp_fed_cruiser` | space.py | space battle, menu (the war room, the war's line art) |
-| `sp_fed_destroyer` | space.py | space battle, menu (the war's line art) |
+| `sp_fed_carrier` | space.py | space battle, war map (small, the fleet's biggest ship) |
+| `sp_fed_corvette` | space.py | space battle, station (drydock), war map (small, the fleet's biggest ship) |
+| `sp_fed_cruiser` | space.py | space battle, menu (the war room, the war's line art), war map (small, the fleet's biggest ship) |
+| `sp_fed_destroyer` | space.py | space battle, menu (the war's line art), war map (small, the fleet's biggest ship) |
 | `sp_fed_fighter` | space.py | space battle, ground fight (strikes), station (Fighter Bay) |
-| `sp_fed_frigate` | space.py | space battle, station (drydock), menu (the war's line art) |
-| `sp_fed_transport` | space.py | space battle |
+| `sp_fed_frigate` | space.py | space battle, station (drydock), menu (the war's line art), war map (small, the fleet's biggest ship) |
+| `sp_fed_transport` | space.py | space battle, war map (small, the fleet's biggest ship) |
 | `sp_fed_turret` | space.py | space battle |
 | `sp_fed_turret_light` | space.py | space battle |
 | `sp_foundry_artillery` | space.py | space battle |
-| `sp_foundry_carrier` | space.py | space battle |
-| `sp_foundry_corvette` | space.py | space battle |
-| `sp_foundry_cruiser` | space.py | space battle |
-| `sp_foundry_destroyer` | space.py | space battle |
+| `sp_foundry_carrier` | space.py | space battle, war map (small, the fleet's biggest ship) |
+| `sp_foundry_corvette` | space.py | space battle, war map (small, the fleet's biggest ship) |
+| `sp_foundry_cruiser` | space.py | space battle, war map (small, the fleet's biggest ship) |
+| `sp_foundry_destroyer` | space.py | space battle, war map (small, the fleet's biggest ship) |
 | `sp_foundry_drone` | space.py | space battle |
-| `sp_foundry_frigate` | space.py | space battle |
+| `sp_foundry_frigate` | space.py | space battle, war map (small, the fleet's biggest ship) |
 | `sp_foundry_turret` | space.py | space battle |
 | `sp_pd` | space.py | space battle |
 

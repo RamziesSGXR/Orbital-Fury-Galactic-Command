@@ -6,6 +6,7 @@
 // each faction's reinforcements arrive with their own sound. Sounds are placed where they happen: panned left or right by where
 // they are on screen and quieter the farther they are from the middle of the view (main.js works out pan and loudness).
 import { CONFIG as C } from './config.js';
+import { babble as babbleVoice, radio as radioVoice } from '../core/voice.js';
 export class Audio {
   constructor() {
     this.ctx = null; this.master = null; this.volume = 0.6; this.muted = false; this.voices = 0; this.hum = null; this.noiseBuf = null;
@@ -288,32 +289,18 @@ export class Audio {
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t + Math.min(0.012, dur / 3)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + 0.03);
   }
-  // A little voice: not words, the sound of someone saying something (as in FOB Super Commander). Syllables on a buzzing
-  // source through two vowel filters. pitch: the speaker's voice. type 'square' and a flat pitch make a machine of it.
-  babble(dest, t, syll = 8, pitch = 150, vol = 0.18, type = 'sawtooth') {
-    const c = this.ctx, flat = type === 'square';
-    for (let i = 0; i < syll; i++) {
-      const [f1, f2] = VOWELS[(Math.random() * VOWELS.length) | 0], len = 0.08 + Math.random() * 0.09, p = pitch * (flat ? 1 : 0.9 + Math.random() * 0.25);
-      const o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(p, t);
-      if (!flat) o.frequency.linearRampToValueAtTime(p * (Math.random() < 0.3 ? 1.15 : 0.95), t + len);
-      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.02); g.gain.linearRampToValueAtTime(0, t + len);
-      for (const [ff, q] of [[f1, 6], [f2, 8]]) { const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = ff; bp.Q.value = q; o.connect(bp); bp.connect(g); }
-      g.connect(dest); o.start(t); o.stop(t + len + 0.02);
-      t += len + (Math.random() < 0.18 ? 0.11 : 0.02);
-    }
-    return t;
-  }
+  // A little voice: not words, the sound of someone saying something (js/core/voice.js, shared with the fleet battle's
+  // captains). pitch: the speaker's voice. type 'square' and a flat pitch make a machine of it.
+  babble(dest, t, syll = 8, pitch = 150, vol = 0.18, type = 'sawtooth') { return babbleVoice(this.ctx, dest, t, syll, pitch, vol, type); }
   // Someone at (x, y) says a line: their own voice, from where they stand. radio: over a handset (a click, thinner).
   say(x, y, o = {}) {
     const c = this.ctx; if (!c || c.state !== 'running' || !this._ok('say', 0.25)) return;
     const h = this.heard(x, y), vol = Math.min(1, h.g * 2.6); if (vol < 0.05) return;
-    const g = c.createGain(); g.gain.value = vol; let dest = g;
+    const g = c.createGain(); g.gain.value = vol;
     const p = c.createStereoPanner ? c.createStereoPanner() : null;
     if (p) { p.pan.value = h.pan; g.connect(p); p.connect(this.voiceBus); } else g.connect(this.voiceBus);
     const t = c.currentTime + 0.02;
-    if (o.radio) { const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1500; bp.Q.value = 0.9; bp.connect(g); dest = bp; this._n1(g, t, 0.05, 0.1, 3200, 2); }
-    const end = this.babble(dest, t + (o.radio ? 0.06 : 0), o.syll || 7, o.pitch || 150, o.vol || 0.16);
-    if (o.radio) this._n1(g, end + 0.02, 0.06, 0.08, 2800, 2);
+    const end = o.radio ? radioVoice(c, this.noiseBuf, g, t, { syll: o.syll || 7, pitch: o.pitch || 150, vol: o.vol || 0.16 }) : this.babble(g, t, o.syll || 7, o.pitch || 150, o.vol || 0.16);
     this.said++;
     setTimeout(() => { try { g.disconnect(); if (p) p.disconnect(); } catch { /* gone */ } }, (end - c.currentTime + 0.5) * 1000);
   }
@@ -328,7 +315,6 @@ export class Audio {
 
 // (0.62.10) What each kind of source on the field sounds like: a held sound (loop), and things that happen now and then
 // (tick, every `every` seconds or at random). A: the Audio, v: the source (v.out is where its sound goes), s: the source's entry.
-const VOWELS = [[730, 1090], [270, 2290], [530, 1840], [570, 840], [440, 1020], [300, 870]];
 // (0.72, Ramzies: "allies' running sound sounds odd") FOOTSTEPS. A step is a soft thud of the heel and the grit of the sole,
 // and what it sounds like is what it lands on: a crunch in snow, a hiss in sand, a dull pad on grass. Each one walking keeps
 // their own pace (a step about every half second walking, a third of a second running), so a squad patters out of step like

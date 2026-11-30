@@ -723,7 +723,7 @@ button small { display: block; font: 9.5px var(--mono); letter-spacing: 0.5px; o
 .kb-note { margin: 8px 0; }
 .kb-row .plate.btn.kb-key { min-height: 0; height: 28px; line-height: 1; }
 /* (GC 0.75) the PLAY cards: a 16:9 picture of each game at the top, the words under it; the cards only as tall as they need */
-.ggrid { height: auto; align-items: stretch; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }     /* (GC 0.99: five games, one row on a laptop) */
+.ggrid { height: auto; align-items: stretch; grid-template-columns: repeat(auto-fit, minmax(186px, 1fr)); }     /* (GC 0.99: five games, one row on a laptop; the war map preview makes six) */
 .gcard .gart { flex: none; aspect-ratio: 16 / 9; margin: 0 0 14px; overflow: hidden; border: 1px solid rgba(230, 234, 220, 0.22); background: #000; }
 .gcard .gart img { object-fit: cover; }
 .gcard.still { height: auto; }

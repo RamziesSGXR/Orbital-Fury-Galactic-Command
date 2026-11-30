@@ -16,6 +16,7 @@ const mode = {
   init(a, f) { app = a; ui = f; },
   enter(a) {
     mode.off = false;
+    if (a.warmap) return mode.enterWarmap(a);
     const b = a.battle, sys = a.system, g = app.camp, kw = sys.worlds[sys.key], atk = b.kind === 'atk';
     const seed = hash(sys.id + 1, (g.war && g.war.seed) || 1, (a.round || 1) * 3 + (atk ? 1 : 2));
     const objs = GC.groundObj[atk ? 'atk' : 'def'], fr = GC.fronts[sys.front], on = GC.link.biomeOn && GC.link.biomeOn[kw.type];
@@ -44,6 +45,28 @@ const mode = {
       },
       // the landing was called off before it was fought: nothing bought or earned is kept
       onAbort: () => { mode.undo(); setTimeout(() => ui.leave({ abandon: true }), 0); },
+    };
+    $('s-theatre').classList.add('bare');
+    frame = document.createElement('iframe'); frame.id = 'g-frame'; frame.title = 'Ground battle'; frame.setAttribute('allow', 'autoplay; fullscreen');
+    const ready = new Promise((res) => { frame.onload = () => res(); });
+    frame.src = 'ground.html' + (new URLSearchParams(location.search).has('debug') ? '?debug' : '');
+    document.body.appendChild(frame);
+    return ready.then(() => { try { frame.contentWindow.focus(); } catch { /* not focusable yet */ } });
+  },
+  // (the war map) a landing played from the new map: everything it needs comes in `a.warmap` (attack or defence, the enemy,
+  // the world's ground, how hard, the fleet overhead's worth); the result goes back as { win, ground } (abandon if called off)
+  enterWarmap(a) {
+    const W = a.warmap, g = app.camp, atk = W.side === 'atk';
+    credits0 = g.wallet.bal; snap = JSON.stringify({ kit: g.kit, wallet: g.wallet });
+    const objs = GC.groundObj[atk ? 'atk' : 'def'];
+    window.gcGround = {
+      kit: g.kit, wallet: g.wallet, tier: 0, hints: app.settings.hints, level: W.level || 3, support: W.support || null, livery: app.faction,
+      faction: GC.link.foe[W.faction] || 'bots', biome: W.biome || 'grass', seed: W.seed, obj: objs[W.seed % objs.length], post: null,
+      op: atk ? `Landing at ${W.place}` : `Defence of ${W.place}`, side: atk ? 'atk' : 'def', place: W.place,
+      callsign: (app.faction.name || '').toUpperCase().replace(/[^\w \-.]/g, '').slice(0, 16),
+      preview: () => ({ chips: [], notes: [] }),
+      onResult: (r) => { const win = WON(r.outcome); snap = null; setTimeout(() => ui.leave({ ground: true, win, livesLeft: r.livesLeft, livesMax: r.livesMax, credits: g.wallet.bal - credits0 }), 0); },
+      onAbort: () => { mode.undo(); setTimeout(() => ui.leave({ ground: true, abandon: true }), 0); },
     };
     $('s-theatre').classList.add('bare');
     frame = document.createElement('iframe'); frame.id = 'g-frame'; frame.title = 'Ground battle'; frame.setAttribute('allow', 'autoplay; fullscreen');

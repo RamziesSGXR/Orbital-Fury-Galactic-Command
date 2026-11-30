@@ -18,8 +18,9 @@
 import { SpaceView, K } from '../space/view.js';
 import { SHIPS, CRAFT, WEAPONS, ABILITIES, BATTLE, FACTIONS } from '../space/config.js';
 import { livery } from '../core/livery.js';
+import { FleetSound } from '../space/sound.js';
 
-let app, ui, audio, canvas, view = null, b = null, args = null, hud = null;
+let app, ui, audio, canvas, view = null, b = null, args = null, hud = null, sound = null;
 let sel = new Set(), focusEnemy = null, tool = null, disc = null, groups = {}, held = new Set(), hudT = 0, tactical = false, overShown = false, overT = null, lastTap = { id: null, t: 0 };
 let names = new Map(), v0 = { a: 1, b: 1 }, calls = [], shieldWas = new Map(), torpT = -99, own = '#7fe9e0', briefed = false;
 const $ = (id) => document.getElementById(id);
@@ -85,7 +86,9 @@ function attack(target, part) { const t = ship(target); if (!t) return; if (orde
 function useAbility(i) { const ab = abilitiesOf([...sel].map(ship).filter(Boolean)); const k = ab[i]; if (!k) return; orderSel({ k: 'ability' }, [...sel].filter((id) => SHIPS[ship(id).key].ability === k)); }
 function abilitiesOf(S) { return [...new Set(S.map((s) => SHIPS[s.key].ability).filter(Boolean))]; }
 function tip(t) { const el = $('sp-tip'); if (el) { el.textContent = t; el.classList.toggle('hidden', !t); } }
-function call(text, tone = '') { calls.unshift({ text, tone, t: performance.now() }); calls.length = Math.min(calls.length, 5); drawCalls(); }
+// (GC 0.99.2) a callout is written in the feed and, if it is a captain's (not your own order), spoken: `said` is the line
+// as a captain says it, `who` the ship whose captain says it (the flagship's voice when null), `pri` which goes first
+function call(text, tone = '', said = null, who = null, pri = 1) { calls.unshift({ text, tone, t: performance.now() }); calls.length = Math.min(calls.length, 5); drawCalls(); if (said && tone !== 'cmd' && sound) sound.say(said, who, pri); }
 function drawCalls() { const el = $('sp-calls'); if (!el) return; const now = performance.now(); el.innerHTML = calls.filter((c) => now - c.t < 14000).map((c, i) => `<div class="${c.tone}" style="opacity:${Math.max(0.35, 1 - i * 0.16)}">${esc(c.text)}</div>`).join(''); }
 
 // ---------------------------------------------------------------- pointer: mouse and touch
@@ -248,8 +251,8 @@ function onHudClick(e) {
 }
 function askPull() {
   if (b.ships.some((s) => s.side === 'a' && s.jump != null)) return app.toast('The jump drives are already spinning up.');
-  app.confirm ? app.confirm('Pull back?', `Every ship of yours spins up its jump drive and leaves in ${BATTLE.jump} seconds. Whatever is still alive then gets away; the battle is lost.`, 'PULL BACK', () => { b.pullBack('a'); call('Jump drives spinning up', 'warn'); })
-    : (b.pullBack('a'), call('Jump drives spinning up', 'warn'));
+  app.confirm ? app.confirm('Pull back?', `Every ship of yours spins up its jump drive and leaves in ${BATTLE.jump} seconds. Whatever is still alive then gets away; the battle is lost.`, 'PULL BACK', () => { b.pullBack('a'); call('Jump drives spinning up', 'warn', 'Jump drives spinning up', null, 3); })
+    : (b.pullBack('a'), call('Jump drives spinning up', 'warn', 'Jump drives spinning up', null, 3));
 }
 
 // the captains' callouts: what happened that matters, from the battle's events
@@ -257,12 +260,13 @@ function hear(events) {
   for (const e of events) {
     if (e.t === 'partDown') { const s = ship(e.ship); if (!s) continue; const k = SHIPS[s.key].parts[e.part] && SHIPS[s.key].parts[e.part].kind, mineS = s.side === 'a';
       const what = { engine: 'Engines down', reactor: 'Reactor hit', shieldgen: 'Shield generator out', hangar: 'Hangar out', spinal: 'Spinal driver out', tube: 'Torpedo tube out' }[k];
-      if (what) call(`${what} on the ${nameOf(s)}`, mineS ? 'bad' : 'good'); }
-    else if (e.t === 'kill') { const s = ship(e.ship); if (s) call(s.side === 'a' ? `The ${nameOf(s)} is lost` : `The ${nameOf(s)} is breaking up`, s.side === 'a' ? 'bad' : 'good'); }
-    else if (e.t === 'fire' && e.w === 'torpedo') { const s = ship(e.ship); if (s && s.side === 'a' && b.t - torpT > 8) { torpT = b.t; call('Torpedoes away'); } }
-    else if (e.t === 'jumpStart' && e.side === 'b') call('They are spinning up their jump drives', 'good');
+      const theirs = { engine: 'Their engines are down', reactor: 'Their reactor is hit', shieldgen: 'Their shields are out', hangar: 'Their hangar is out', spinal: 'Their spinal gun is out', tube: 'Their torpedo tube is out' }[k];
+      if (what) call(`${what} on the ${nameOf(s)}`, mineS ? 'bad' : 'good', mineS ? `${nameOf(s)}, ${what.toLowerCase()}` : theirs, mineS ? s.id : null, mineS ? 2 : 1); }
+    else if (e.t === 'kill') { const s = ship(e.ship); if (s) call(s.side === 'a' ? `The ${nameOf(s)} is lost` : `The ${nameOf(s)} is breaking up`, s.side === 'a' ? 'bad' : 'good', s.side === 'a' ? `We've lost the ${nameOf(s)}` : 'Target destroyed', null, s.side === 'a' ? 3 : 2); }
+    else if (e.t === 'fire' && e.w === 'torpedo') { const s = ship(e.ship); if (s && s.side === 'a' && b.t - torpT > 8) { torpT = b.t; call('Torpedoes away', '', 'Torpedoes away', s.id); } }
+    else if (e.t === 'jumpStart' && e.side === 'b') call('They are spinning up their jump drives', 'good', 'They are running', null, 2);
   }
-  for (const s of mine()) { const was = shieldWas.get(s.id); if (s.shieldMax && was > 0 && s.shield <= 0) call(`Shields down on the ${nameOf(s)}`, 'bad'); shieldWas.set(s.id, s.shield); }
+  for (const s of mine()) { const was = shieldWas.get(s.id); if (s.shieldMax && was > 0 && s.shield <= 0) call(`Shields down on the ${nameOf(s)}`, 'bad', `${nameOf(s)}, shields down`, s.id); shieldWas.set(s.id, s.shield); }
 }
 
 // marks over the ships, framed in each side's shape: they fade in as ships grow small (ships close, icons far); at close
@@ -292,8 +296,10 @@ function showOver() {
   const line = won ? 'The enemy fleet is gone. The news will call it decisive, which for once it was.' : r.winner === 'b' ? (fled ? 'The fleet jumped out. The news will call it a repositioning.' : 'The fleet is lost. The news will call it a sacrifice, which is a word for it.') : 'Neither side could finish it.';
   $('modal').innerHTML = `<div class="plate mbox sp-end"><h2>${title}</h2><p>${esc(line)}</p><p class="dim">${esc(args.title || 'The battle')} · ${Math.floor(r.t / 60)} min ${Math.floor(r.t % 60)} s.</p>
     <table class="sp-res"><tr><td>YOU LOST</td><td>${esc(lost('a'))}</td></tr><tr><td>THEY LOST</td><td>${esc(lost('b'))}</td></tr></table>
-    <div class="row"><button class="plate btn go" data-x="again">FIGHT AGAIN</button><button class="plate btn" data-x="menu">MAIN MENU</button></div></div>`;
+    <div class="row">${args.campaign ? '<button class="plate btn go" data-x="map">BACK TO THE MAP</button>' : '<button class="plate btn go" data-x="again">FIGHT AGAIN</button><button class="plate btn" data-x="menu">MAIN MENU</button>'}</div></div>`;
   $('modal').hidden = false;
+  // (the war map) a battle fought from the map goes back to it, still paused, with what is left of each fleet
+  if (args.campaign) { $('modal').querySelector('[data-x=map]').onclick = () => { $('modal').hidden = true; audio.click(); app.leavePost(); }; audio[won ? 'win' : 'lose'] ? audio[won ? 'win' : 'lose']() : audio.click(); return; }
   $('modal').querySelector('[data-x=again]').onclick = () => { $('modal').hidden = true; audio.click(); start({ ...args, seed: (args.seed || 1) + 1 }); };
   $('modal').querySelector('[data-x=menu]').onclick = () => { $('modal').hidden = true; audio.click(); app.leavePost(); };
   audio[won ? 'win' : 'lose'] ? audio[won ? 'win' : 'lose']() : audio.click();
@@ -311,7 +317,7 @@ async function start(a) {
   a.title = a.title && a.title !== 'FLEET BATTLE' ? a.title : `BATTLE AT ${WORLD_NAMES[(a.seed || 1) % WORLD_NAMES.length].toUpperCase()}`;
   v0 = { a: Math.max(1, valueOf('a')), b: Math.max(1, valueOf('b')) };
   own = ownColour(); view.setColours(own, FOE_COL[a.b.faction] || '#ff6a4d'); hud.style.setProperty('--sp-own', own); hud.style.setProperty('--sp-foe', FOE_COL[a.b.faction] || '#ff6a4d');
-  await view.loadModels([...a.a.ships, ...a.b.ships, ...Object.keys(CRAFT)]);
+  await view.loadModels([...a.a.ships, ...a.b.ships].map((k) => (typeof k === 'string' ? k : k.key)).concat(Object.keys(CRAFT)));
   view.setBattle(b, { own: 'a', seed: a.seed || 1, world: a.world || null }); view.sel = sel;
   for (const m of marks.values()) m.remove(); marks.clear();
   $('th-where').textContent = a.title;
@@ -322,31 +328,36 @@ async function start(a) {
   $('sp-brief').classList.remove('hidden'); briefed = false;
   if (!ui.paused) $('th-pause').click();
   select(mine().map((s) => s.id)); drawHud(true);
+  // (GC 0.99.2) the sound: the hull's hum, the score, the sensors; a torpedo locked on one of ours is called out
+  sound.start(); sound.onTorp = (T) => call(`Torpedoes inbound on the ${nameOf(T)}`, 'warn', 'Torpedoes inbound', T.id, 2);
 }
 
 const mode = {
   off: true,
   init(a, frame) {
     app = a; ui = frame; audio = a.audio; canvas = $('v-space');
-    buildHud(); view = new SpaceView(canvas); bindInput();
+    buildHud(); view = new SpaceView(canvas); bindInput(); sound = new FleetSound(audio);
   },
   settings() {},
   async enter(a) {
     mode.off = false; hud.classList.remove('hidden'); $('th-stage').classList.add('sp'); ui.speeds = [1, 2, 4];
     $('th-kind').textContent = 'FLEET BATTLE';
+    if ((a.skirmish || a).campaign) { $('th-kind').textContent = 'FLEET BATTLE · THE WAR MAP'; $('th-leave').textContent = 'TO THE MAP'; }
     view.resize(); await start(a.skirmish || a);
   },
   askLeave() {
     if (!b || b.over) return app.leavePost();
+    if (args && args.campaign) return app.confirm('Pull back to the map?', 'The fleet jumps out now: the ships still alive go back to the map, and the battle counts as lost.', 'PULL BACK', () => app.leavePost());
     const go = () => app.leavePost();
     if (app.confirm) app.confirm('Leave the battle?', 'The battle ends here and counts as lost.', 'LEAVE', go); else go();
   },
-  report() { return { space: true, result: b ? b.result() : null }; },
-  leave() { mode.off = true; hud.classList.add('hidden'); $('th-stage').classList.remove('sp', 'paused'); clearTimeout(overT); overT = null; endTool(); held.clear(); $('modal').hidden = true; b = null; },
+  // (the war map) left before the end: what is still alive got away, and the battle is lost
+  report() { const r = b ? b.result() : null; if (r && args && args.campaign && !b.over) r.winner = 'b'; return { space: true, campaign: !!(args && args.campaign), result: r }; },
+  leave() { mode.off = true; if (sound) sound.stop(); hud.classList.add('hidden'); $('th-stage').classList.remove('sp', 'paused'); clearTimeout(overT); overT = null; endTool(); held.clear(); $('modal').hidden = true; b = null; },
   frame(dt, now, real) {
     if (!b) return;
     if (dt > 0 && !b.over) { try { b.step(Math.min(dt, 0.25)); } catch (err) { console.error(err); } }     // (the battle runs every step owed: a long frame is clamped here)
-    hear(b.events); view.drain(b.events); b.events.length = 0;
+    hear(b.events); sound.update(b, b.events, view, real, { paused: !!ui.paused, tactical }); view.drain(b.events); b.events.length = 0;
     if (held.size) { const h = (k) => (held.has(k) ? 1 : 0); view.pan(h('arrowright') - h('arrowleft'), h('arrowup') - h('arrowdown'), real); }
     view.sync(real); view.render();
     drawMarks();
@@ -356,6 +367,6 @@ const mode = {
     if ((hudT -= real) <= 0) { hudT = 0.2; drawHud(); }
     if (b.over && !overShown && !overT) overT = setTimeout(() => { overT = null; if (b && !overShown) showOver(); }, 1600);
   },
-  get battle() { return b; }, get view() { return view; },
+  get battle() { return b; }, get view() { return view; }, get sound() { return sound; },
 };
 export default mode;

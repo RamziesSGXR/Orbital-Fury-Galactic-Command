@@ -79,6 +79,7 @@ let solo = null, soloHome = '';           // (0.39) 'base' or 'orbit' while one 
 let tutorial = false;      // a post opened as its TUTORIAL from the main menu: a practice post, nothing of it is saved
 let soloCamp = null;       // what stands in for the campaign then: the command's identity and nothing else
 let fury = null;           // the Orbital Fury mode's own page, while it is open
+let door = null;           // (war map) a game opened from the war map: where its result goes back to
 const modes = {};          // loaded theatres, by name
 
 export const app = {
@@ -108,6 +109,9 @@ export const app = {
   siteDrop: (kind, pid) => { if (!tutorial) drop(solo ? SOLO[kind] : `ofgc.site.${kind}.${pid}`); },
   get tutorial() { return tutorial; },
   leavePost() { if (mode) leaveTheatre(mode.report ? mode.report() : {}); },
+  // (the war map) a game entered from the war map: it is played as itself, and leaving it comes back to the map with its
+  // result (out), the map still paused (docs/vision/README.md, call 5)
+  door(kind, args) { if (!mode || state !== 'warmap') return; door = { from: state }; try { mode.leave(); } catch (err) { console.error(err); } mode = null; enterTheatre(kind, args, true); },
 };
 window.gc = { app, War, get state() { return state; }, get mode() { return mode; } };     // for the browser checks
 
@@ -137,7 +141,8 @@ const GAMES = { war: { name: 'GALACTIC CAMPAIGN', over: 'THE CAMPAIGN', text: 'H
   fury: { name: 'ORBITAL FURY', over: 'THE GROUND', text: 'Mission after mission against the enemy you pick, covering your Vanguards from orbit.' },
   base: { name: 'FOB COMMANDER', over: 'THE BASE', text: 'Lay the roads, zone the ground and keep a forward base running in profit.' },
   orbit: { name: 'ORBITAL COMMANDER', over: 'THE STATION', text: 'Build a station part by part, house its people and keep it in profit.' },
-  space: { name: 'FLEET BATTLE', over: 'THE FLEET', text: 'Command a fleet in orbit, in full 3D: corvettes, frigates, destroyers, cruisers and carriers against the Foundry. New, and growing.' } };     // (GC 0.99) the fourth game (docs/SPACE.md)
+  space: { name: 'FLEET BATTLE', over: 'THE FLEET', text: 'Command a fleet in orbit, in full 3D: corvettes, frigates, destroyers, cruisers and carriers against the Foundry. New, and growing.' },
+  warmap: { name: 'WAR MAP', over: 'THE NEW CAMPAIGN · PREVIEW', text: 'The new campaign, small: twelve worlds in real time with pause, your fleets on the lanes and the Foundry coming. Every battle stops the map.' } };     // (war map) CAMPAIGN.md step 2, beside the old campaign     // (GC 0.99) the fourth game (docs/SPACE.md)
 const SLOTS = 'ofgc.slots', LAST = 'ofgc.last', parkKey = (g, n) => `ofgc.slot.${g}.${n}`;
 const slots = () => { const v = read(SLOTS, null) || {}; v.cur = v.cur || {}; v.sum = v.sum || {}; for (const g in GAMES) { v.cur[g] = v.cur[g] || 0; v.sum[g] = v.sum[g] || [null, null, null]; } return v; };
 function keysOf(g) {
@@ -226,8 +231,8 @@ function slotRows(g) {
     return `<div class="slot${n === v.cur[g] && i ? ' cur' : ''}"><i>SAVE ${n + 1}</i><div>${i ? `<b>${esc(i.title)}</b>${esc(i.text)}${i.at ? ' · ' + ago(i.at) : ''}` : 'Empty'}</div>${i ? `<button class="plate btn x" data-act="del" data-g="${g}" data-n="${n}" aria-label="Delete save ${n + 1}" title="Delete this save">×</button>` : ''}<button class="plate btn${i ? ' go' : ''}" data-act="slot" data-g="${g}" data-n="${n}">${i ? 'LOAD' : 'NEW'}</button></div>`; }).join('');
 }
 function gameCard(g, still = false) {
-  const d = GAMES[g], n = [0, 1, 2].filter((k) => slotInfo(g, k)).length, tut = g === 'space' ? '' : `<button class="plate btn" data-act="tut" data-g="${g}">${g === 'war' ? 'HOW IT FITS' : 'TUTORIAL'}</button>`;     // (GC 0.99: the fleet battle has no tutorial yet)
-  return `<div class="gcard${g === 'war' ? ' main' : ''}${still ? ' still' : ''}" ${still ? '' : `role="button" tabindex="0" data-act="game" data-g="${g}"`}><div class="gart">${SHOT(g)}</div><em>${d.over}</em><b>${d.name}</b><span>${d.text}</span><div class="gfoot"><i>${g === 'war' ? '1 PLAYER · THE CAMPAIGN' : g === 'space' ? '1 PLAYER · SKIRMISH' : '1 PLAYER · ENDLESS PLAY'}</i><i class="${n ? 'has' : ''}">${n ? `${n} OF 3 SAVES` : g === 'space' ? 'NEW' : 'NEW GAME'}</i>${still ? '' : tut}</div></div>`;
+  const d = GAMES[g], n = [0, 1, 2].filter((k) => slotInfo(g, k)).length, tut = g === 'space' || g === 'warmap' ? '' : `<button class="plate btn" data-act="tut" data-g="${g}">${g === 'war' ? 'HOW IT FITS' : 'TUTORIAL'}</button>`;     // (GC 0.99: the fleet battle has no tutorial yet)
+  return `<div class="gcard${g === 'war' ? ' main' : ''}${still ? ' still' : ''}" ${still ? '' : `role="button" tabindex="0" data-act="game" data-g="${g}"`}><div class="gart">${SHOT(g)}</div><em>${d.over}</em><b>${d.name}</b><span>${d.text}</span><div class="gfoot"><i>${g === 'war' ? '1 PLAYER · THE CAMPAIGN' : g === 'space' ? '1 PLAYER · SKIRMISH' : g === 'warmap' ? '1 PLAYER · PREVIEW' : '1 PLAYER · ENDLESS PLAY'}</i><i class="${n ? 'has' : ''}">${n ? `${n} OF 3 SAVES` : g === 'space' || g === 'warmap' ? 'NEW' : 'NEW GAME'}</i>${still ? '' : tut}</div></div>`;
 }
 function pagePlay() {
   if (playGame) { const g = playGame;
@@ -381,6 +386,7 @@ $('t-me').onclick = () => setTab('livery');
 $('t-page').onclick = (e) => {
   const b = e.target.closest('[data-act]'); if (!b) return; const d = b.dataset, g = d.g, n = +d.n;
   if (g === 'space' && /^(game|slot|tut)$/.test(d.act)) { audio.click(); return spaceSetup(); }     // (GC 0.99) a skirmish: no saves, it starts from its setup
+  if (g === 'warmap' && /^(game|slot|tut)$/.test(d.act)) { audio.click(); return warmapSetup(); }     // (war map) one save of its own, chosen in its setup
   if (d.act === 'slot') return playSlot(g, n);
   if (d.act === 'game' && !hasSave(g)) return playSlot(g, 0);     // nothing saved: there is nothing to choose, so it starts
   audio.click();
@@ -406,7 +412,7 @@ window.addEventListener('keydown', (e) => {
   const i = TABS.findIndex((x) => x[0] === tab); setTab(TABS[i < 0 ? (dir > 0 ? 0 : TABS.length - 1) : (i + dir + TABS.length) % TABS.length][0]);     // (from the livery, which has no tab: to either end)
 });
 // ---- (0.39) one post on its own: FOB Commander (the base) and Orbital Commander (the station)
-const SOLO_NAME = { base: 'FOB COMMANDER', orbit: 'ORBITAL COMMANDER', space: 'FLEET BATTLE' };
+const SOLO_NAME = { base: 'FOB COMMANDER', orbit: 'ORBITAL COMMANDER', space: 'FLEET BATTLE', warmap: 'WAR MAP', ground: 'FIRE SUPPORT' };
 // (GC 0.99) the fleet battle: its setup (the fleets, the enemy, the world), then the battle, as a post alone
 function spaceSetup() { import('./space/setup.js').then((m) => m.openSetup({ app, audio, modal: $('modal') }, enterSpace)).catch((err) => { console.error(err); app.toast('The fleet battle could not be opened. ' + (err && err.message ? err.message : ''), 5000); }); }
 async function enterSpace(setup) {
@@ -414,6 +420,14 @@ async function enterSpace(setup) {
   soloCamp = { v: 2, faction: me, war: null, kit: newKit(), wallet: newWallet(), sites: {}, stats: {}, solo: true, soloSeed: setup.seed };
   await ensureLogo(app.faction.logo);
   enterTheatre('space', { system: { id: 9003, name: setup.title || 'FLEET BATTLE' }, skirmish: setup }, true);
+}
+// (war map) the new campaign's preview: carry on or start a war (js/warmap/setup.js), then the map, as a post alone
+function warmapSetup() { import('./warmap/setup.js').then((m) => m.openSetup({ audio, modal: $('modal') }, enterWarmap, (identity() || draft).capital || GC.names.capital)).catch((err) => { console.error(err); app.toast('The war map could not be opened. ' + (err && err.message ? err.message : ''), 5000); }); }
+async function enterWarmap(setup) {
+  const me = identity() || draft; solo = 'warmap'; tutorial = false;
+  soloCamp = { v: 2, faction: me, war: null, kit: newKit(), wallet: newWallet(), sites: {}, stats: {}, solo: true };
+  await ensureLogo(app.faction.logo);
+  enterTheatre('warmap', { system: { id: 9004, name: 'THE WAR MAP' }, warmap: setup }, true);
 }
 function soloGo(kind, fresh, tut = false) {
   if (tut) { const me = identity() || draft; tutorial = true; return enterSolo(kind, me); }     // a practice post: no founding first, nothing saved
@@ -537,7 +551,7 @@ function toWar(o = {}) {
 }
 
 // ---------------------------------------------------------------- between places
-const LOAD = { ground: () => import('./modes/ground.js'), orbit: () => import('./modes/orbit.js'), base: () => import('./modes/base.js'), space: () => import('./modes/space.js') };
+const LOAD = { ground: () => import('./modes/ground.js'), orbit: () => import('./modes/orbit.js'), base: () => import('./modes/base.js'), space: () => import('./modes/space.js'), warmap: () => import('./modes/warmap.js') };
 const PASS = {
   ground: (a) => ['DROP', a.battle.kind === 'atk' ? `ASSAULT ON ${a.system.name}` : `DEFENCE OF ${a.system.name}`, 'Gunnery crew to stations. The landing goes in under your guns.'],
   orbit: (a) => ['ORBIT', `STATION OVER ${a.system.name}`, 'Shuttle on approach. The station is yours to lay out; its people will do the rest.'],
@@ -546,7 +560,7 @@ const PASS = {
 async function enterTheatre(kind, args, alone = false) {
   if (state !== 'war' && !alone) return;
   app.keep(); audio.strikeCall();
-  const [over, title, sub] = alone ? [kind === 'base' ? 'SURFACE' : 'ORBIT', SOLO_NAME[kind] + (tutorial ? ': TUTORIAL' : ''), tutorial ? 'A practice post. Nothing here is saved.' : kind === 'base' ? 'One base, yours to grow. Roads first, then let it grow along them.' : kind === 'space' ? 'Jump complete. Enemy fleet on the scopes. All ships to battle stations.' : 'One station, yours to lay out. Its people will do the rest.'] : PASS[kind](args);
+  const [over, title, sub] = alone && kind === 'warmap' ? ['WAR ROOM', 'THE WAR MAP', 'The table is lit. The Foundry is already moving.'] : alone && kind === 'ground' ? ['DROP', args.system.name, 'Gunnery crew to stations. The landing goes in under your guns.'] : alone ? [kind === 'base' ? 'SURFACE' : 'ORBIT', SOLO_NAME[kind] + (tutorial ? ': TUTORIAL' : ''), tutorial ? 'A practice post. Nothing here is saved.' : kind === 'base' ? 'One base, yours to grow. Roads first, then let it grow along them.' : kind === 'space' ? 'Jump complete. Enemy fleet on the scopes. All ships to battle stations.' : 'One station, yours to lay out. Its people will do the rest.'] : PASS[kind](args);
   $('tr-over').textContent = over; $('tr-title').textContent = title; $('tr-sub').textContent = sub; $('tr-bar').style.width = '8%';
   app.crest($('tr-crest')); $('trans').hidden = false;
   const t0 = performance.now();
@@ -570,6 +584,8 @@ async function enterTheatre(kind, args, alone = false) {
 // Back to the war room. `out` is what the theatre reports: { win, left } from the ground; { level } from a station or a base.
 function leaveTheatre(out = {}) {
   const kind = state, args = frameUi.args; if (!mode) return;
+  if (door) { const d = door; door = null; try { mode.leave(); } catch (err) { console.error(err); } mode = null; frameUi.war(null);
+    return enterTheatre(d.from, { system: { id: 9004, name: 'THE WAR MAP' }, warmap: { mode: 'back', out } }, true); }
   if (solo) soloNote(out);
   try { mode.leave(); } catch (err) { console.error(err); }
   mode = null; clearInterval(frameUi._wt); frameUi.war(null);
@@ -591,7 +607,7 @@ function leaveTheatre(out = {}) {
 
 // (0.39) a line about the post played on its own, for its card on the main menu
 function soloNote(out) {
-  if (!solo || !mode || tutorial || solo === 'space') return; /* (GC 0.99) a battle keeps no post */ let r = out; try { if (r == null || r.level == null) r = mode.report ? mode.report() : {}; } catch { r = {}; }
+  if (!solo || !mode || tutorial || solo === 'space' || solo === 'warmap') return; /* (GC 0.99) a battle keeps no post */ let r = out; try { if (r == null || r.level == null) r = mode.report ? mode.report() : {}; } catch { r = {}; }
   const m = read(SOLO_META, {}) || {}; m[solo] = { name: $('th-where').textContent || '', home: soloHome || '', charter: r.charter || '', tier: r.tier || '', troops: r.troops || 0, profit: !!r.profit, at: Date.now() }; write(SOLO_META, m);
 }
 // ---------------------------------------------------------------- the frame every theatre shares
@@ -708,6 +724,7 @@ function openMenu(page = 'game') {
     else if (d.act === 'how') { m.hidden = true; how(); if (mode) frameUi.paused = menuWas; }
     else if (d.act === 'title') {
       m.hidden = true; audio.click();
+      door = null;     // (war map) a fight opened from the map and left to the menu: the battle still waits on the map's save
       if (mode) { const out = mode.report ? mode.report() : {}; leaveTheatre(state === 'ground' ? { abandon: true } : out); }
       app.keep(); toTitle();
     }
