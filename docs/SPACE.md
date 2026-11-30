@@ -122,7 +122,11 @@ commands it: its guns (a target, a part, or at will), its power (shields, even, 
 they reload, the rest how fast the shield comes back, both less as its power parts are knocked out), its squadron (launch,
 recall) and its strike. The Foundry's big ships lay siege to it. Alone from PLAY: a small or large one of ours, or your
 own saved station. The result carries it for the map: `station: { hull, parts: [{ id, hp 0..1 }], lost: [ids], destroyed }`.
-A Foundry station waits for its own model (Blender renders to Ramzies first); until then the map resolves it.
+**The Foundry's station (0.99.6)** has a model of its own (`sp_foundry_station`, config.js `STATIONS`, tools/blender/space.py,
+style E: a cross of girders round a bare reactor, the heaviest blocks toward the enemy, gun citadels above and below, drone
+hives under its arms, radiators, station-keeping thrusters, a docking cradle; no windows). Attacked (the map's side 'b'):
+behind the Foundry's line, its hull by its level, 16 targets, 11 guns, four drone wings, all armour; it breaks like a big
+ship when it dies. Its result names its side, its parts p0, p1 ... Alone from PLAY: "the Foundry's: attack it".
 
 ## The enemies
 

@@ -488,7 +488,7 @@ export class Battle {
     // (GC 0.99.5) the station, for the map to write back into its save: its hull, each targetable part's hit points (0..1) by the
     // station game's part id, the parts destroyed, and whether it was destroyed
     const st = this.ships.find((s) => s.cls === 'station');
-    if (st) { const ids = SHIPS[st.key].partIds || []; out.station = { hull: Math.max(0, st.hull) / st.hullMax, parts: st.parts.map((p, i) => ({ id: ids[i], hp: p.alive ? +(p.hp / p.hpMax).toFixed(3) : 0 })),
+    if (st) { const ids = SHIPS[st.key].partIds || []; out.station = { side: st.side, hull: Math.max(0, st.hull) / st.hullMax, parts: st.parts.map((p, i) => ({ id: ids[i], hp: p.alive ? +(p.hp / p.hpMax).toFixed(3) : 0 })),
       lost: st.parts.map((p, i) => (p.alive ? null : ids[i])).filter((x) => x != null), destroyed: !!st.dead }; }
     return out;
   }

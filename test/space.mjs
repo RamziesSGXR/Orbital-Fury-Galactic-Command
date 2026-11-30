@@ -267,6 +267,19 @@ try {
   const hi = shotsAt(1), lo = shotsAt(0);
   say({ check: 'station power', gunsFirst: hi, shieldsFirst: lo });
   if (!(hi > lo)) fault(`station power: all to the guns fired ${hi}, all to the shields ${lo}`);
+  // (GC 0.99.6) the Foundry's station, attacked: its own model's parts, never moving, its result named by its side
+  const { foundryStationDef, FOUNDRY_STATION } = await import('../js/space/station.js');
+  for (const lv of [1, 5]) {
+    registerStation(foundryStationDef(lv), FOUNDRY_STATION);
+    const b = new Battle({ seed: 40 + lv, a: { faction: 'fed', ships: F('fed_cruiser*2,fed_destroyer*2,fed_frigate*2,fed_carrier') }, b: { faction: 'foundry', ships: ['foundry_destroyer', 'foundry_frigate', FOUNDRY_STATION] }, ai: { a: true, b: true } });
+    const st = b.ships.find((s) => s.cls === 'station'), p0 = st.pos.slice(), where = `foundry station level ${lv}`;
+    while (!b.over && b.t < 1900) { b.step(DT); b.events.length = 0; }
+    finite(b, where);
+    const r = b.result(), moved = Math.hypot(st.pos[0] - p0[0], st.pos[1] - p0[1], st.pos[2] - p0[2]);
+    say({ check: 'foundry station', level: lv, hull: st.hullMax, over: b.over, t: Math.round(b.t), station: r.station && { side: r.station.side, hull: +r.station.hull.toFixed(2), lost: r.station.lost.length, destroyed: r.station.destroyed } });
+    if (moved > 0.5) fault(`${where}: it moved ${moved.toFixed(1)} m`);
+    if (!r.station || r.station.side !== 'b' || r.station.parts.length !== st.parts.length || r.station.parts.some((q, i) => q.id !== 'p' + i)) fault(`${where}: the result's station is wrong`);
+  }
 } catch (e) { fault('station check threw: ' + e.message + ' ' + String(e.stack).split('\n')[1]); }
 
 console.log(bad.length ? 'FAULTS:\n  ' + bad.join('\n  ') : 'no faults found');

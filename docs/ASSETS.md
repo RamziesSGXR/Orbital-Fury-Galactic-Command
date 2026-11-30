@@ -146,6 +146,7 @@ stand-ins) is not a model: it shows only until the model's file has loaded, or w
 | `sp_foundry_carrier` | space.py | space battle, war map (small, the fleet's biggest ship) |
 | `sp_foundry_corvette` | space.py | space battle, war map (small, the fleet's biggest ship) |
 | `sp_foundry_cruiser` | space.py | space battle, war map (small, the fleet's biggest ship) |
+| `sp_foundry_station` | space.py (config.js STATIONS) | space battle: the Foundry's station, fixed, its parts as targets (0.99.6; renders to Ramzies first) |
 | `sp_foundry_destroyer` | space.py | space battle, war map (small, the fleet's biggest ship) |
 | `sp_foundry_drone` | space.py | space battle |
 | `sp_foundry_frigate` | space.py | space battle, war map (small, the fleet's biggest ship) |
