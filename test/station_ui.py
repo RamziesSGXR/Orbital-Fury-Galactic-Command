@@ -5,7 +5,7 @@
 import sys
 from playwright.sync_api import sync_playwright
 
-ARGS = ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
+ARGS = ['--mute-audio', '--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
 OUT = sys.argv[1] if len(sys.argv) > 1 else None
 errs, fails = [], []
 def check(ok, what):
