@@ -239,7 +239,7 @@ function start(a) {
   for (const el of els.values()) el.remove(); els.clear();
   view.setWar(g); view.setColours(ownColour()); hud.style.setProperty('--wm-own', ownColour());
   $('th-where').textContent = `${g.capitalOf('fed').name} · THE WAR MAP`;
-  const cap = g.capitalOf('fed'); selectWorld(cap.id, false);
+  view.fit(($('wm-list').getBoundingClientRect().width || 272) + 10);
   told = false; tip('The war is running. Click a world for its panel. Click your fleet, then SEND and a world. Space pauses.');
   if (ui.paused) $('th-pause').click();
   drawPanels(true); $('wm-news').textContent = P.tickerLine(g, 0);
@@ -251,14 +251,14 @@ const mode = {
   init(a, frame) { app = a; ui = frame; audio = a.audio; canvas = $('v-warmap'); buildHud(); view = new WarView(canvas); bindInput(); },
   settings() {},
   enter(a) {
-    mode.off = false; hud.classList.remove('hidden'); ui.speeds = TIME.speeds;
+    mode.off = false; hud.classList.remove('hidden'); ui.speeds = TIME.speeds; $('th-stage').classList.add('wm');
     $('th-kind').textContent = 'WAR MAP · PREVIEW';
     view.resize(); start(a.warmap || { mode: 'new' });
   },
   askLeave() { store(); app.leavePost(); },
   report() { return { warmap: true }; },
   store,
-  leave() { store(); mode.off = true; hud.classList.add('hidden'); closeBattle(); $('modal').hidden = true; tool = null; },
+  leave() { store(); mode.off = true; hud.classList.add('hidden'); $('th-stage').classList.remove('wm', 'paused'); closeBattle(); $('modal').hidden = true; tool = null; },
   frame(dt, t, real) {
     if (!g) return; now += real;
     if (dt > 0 && !g.over) { g.step(dt / TIME.daySec); if (!told && g.day > 6) { told = true; tip(''); } }

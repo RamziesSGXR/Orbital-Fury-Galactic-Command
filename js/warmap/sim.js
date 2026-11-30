@@ -163,12 +163,18 @@ export class War {
   note(text, o = {}) { this.log.push({ day: this.day, text, world: o.world ?? null, tone: o.tone || '', kind: o.kind || '' }); if (this.log.length > 80) this.log.splice(0, this.log.length - 80); }
 
   // ---------------------------------------------------------------- time
-  waiting() { return this.battles[0] || null; }
+  // the first battle waiting (one that has lost a side since it began is dropped: there is no one left to fight it)
+  waiting() {
+    this.battles = this.battles.filter((b) => (b.kind === 'space' ? this.shipsAt('fed', b.world).length && this.shipsAt('foundry', b.world).length : this.troopsOf(this.shipsAt(b.attacker, b.world)) > 0.05 && this.worlds[b.world].owner === FOE[b.attacker]));
+    return this.battles[0] || null;
+  }
+  // a fleet in orbit where a battle waits is held there until it is settled
+  held(f) { return f.at != null && this.battles.some((b) => b.world === f.at); }
   step(days) {
     if (this.over || !(days > 0)) return;
     this.acc += days;
     while (this.acc >= TIME.step - 1e-9) {
-      if (this.battles.length) { this.acc = 0; return; }     // a battle waits: nothing moves until it is settled
+      if (this.waiting()) { this.acc = 0; return; }     // a battle waits: nothing moves until it is settled
       this.acc -= TIME.step; this.tick(TIME.step);
       if (this.over) return;
     }
@@ -219,7 +225,7 @@ export class War {
   drop(f) { this.fleets = this.fleets.filter((x) => x !== f); }
   // send a fleet to a world; on a lane, it finishes the hop it is on (or turns back, if the way is back)
   move(fid, to) {
-    const f = this.F(fid); if (!f || this.over || to == null || !this.worlds[to]) return false;
+    const f = this.F(fid); if (!f || this.over || to == null || !this.worlds[to] || this.held(f)) return false;
     if (f.lane) {
       const a = this.route(f.lane.to, to), b = this.route(f.lane.from, to);
       const da = a ? f.lane.days - f.lane.t + this.routeDaysOf(f.lane.to, a) : Infinity, db = b ? f.lane.t + this.routeDaysOf(f.lane.from, b) : Infinity;
@@ -246,7 +252,7 @@ export class War {
     if (rest) { rest.ships.push(...f.ships); this.drop(f); }
   }
   split(fid, idx) {
-    const f = this.F(fid); if (!f || f.at == null || !idx.length || idx.length >= f.ships.length) return null;
+    const f = this.F(fid); if (!f || f.at == null || this.held(f) || !idx.length || idx.length >= f.ships.length) return null;
     const take = new Set(idx), ships = f.ships.filter((_, i) => take.has(i)); f.ships = f.ships.filter((_, i) => !take.has(i));
     return this.mkFleet(f.side, f.at, ships);
   }

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Every check, one line each: bash test/all.sh [war|ground|base|station|space|whole]  (needs the game served on :8080)
+# Every check, one line each: bash test/all.sh [war|ground|base|station|space|warmap|whole]  (needs the game served on :8080)
 cd "$(dirname "$0")/.."
 # (GC 0.93) on Windows (Git Bash) the tests use the installed Chrome; elsewhere CHROME, or /usr/bin/google-chrome
 [ -z "$CHROME" ] && [ -f "/c/Program Files/Google/Chrome/Application/chrome.exe" ] && export CHROME='C:\Program Files\Google\Chrome\Application\chrome.exe'
@@ -13,5 +13,6 @@ case "${1:-all}" in
   station) run python3 test/sites.py orbit; run python3 test/people.py orbit; run python3 test/joins.py ;;
   whole)   T=560 run node test/sim.mjs; T=560 run node test/games.mjs; T=560 run node test/space.mjs ;;
   space)   T=420 run python3 test/space_ui.py ;;     # (GC 0.99) the fleet battle from the menu; its rules are test/space.mjs, in whole
-  all)     for g in war ground base station space whole; do echo "== $g"; bash "$0" $g; done ;;
+  warmap)  run node test/warmap.mjs; T=420 run python3 test/warmap_ui.py ;;     # (the war map, CAMPAIGN.md step 2) its rules headless, then from the menu
+  all)     for g in war ground base station space warmap whole; do echo "== $g"; bash "$0" $g; done ;;
 esac

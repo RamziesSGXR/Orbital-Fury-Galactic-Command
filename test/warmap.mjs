@@ -46,7 +46,7 @@ function sound(g, where) {
     if (f.lane && g.laneDays(f.lane.from, f.lane.to) == null) f1(`fleet ${f.id} on a lane that is not there`);
     for (const s of f.ships) { if (!(s.hull > 0 && s.hull <= 1)) f1(`a ship with hull ${s.hull}`); if (s.troops < -1e-9 || s.troops > (TROOPS.carry[s.key] || 0) + 1e-9) f1(`a ${s.key} with ${s.troops} troops`); if (SHIPS[s.key].faction !== f.side) f1(`a ${s.key} in a ${f.side} fleet`); }
   }
-  for (const b of g.battles) if (!g.W(b.world)) f1(`a battle at no world`);
+  for (const b of g.battles) { if (!g.W(b.world)) f1('a battle at no world'); else if (b.kind === 'space' && (!g.shipsAt('fed', b.world).length || !g.shipsAt('foundry', b.world).length)) f1(`a battle at ${g.W(b.world).name} with a side that has no ships`); }
 }
 
 // ---------------------------------------------------------------- a war played to the end: our side by the bot, every battle resolved
@@ -55,6 +55,7 @@ function play(seed, level, o = {}) {
   const f0 = new Map(g.fleets.filter((f) => f.side === 'foundry').map((f) => [f.id, f.at]));
   for (let q = 0; q < (o.days || 900) * 4 && !g.over; q++) {
     g.step(0.25);
+    if (g.waiting() && q % 3 === 0) { botThink(g, 'fed', o); sound(g, `war ${seed} ${level} day ${g.day.toFixed(1)}, a battle waiting`); }     // orders given while it waits change nothing in it
     while (g.waiting() && !g.over) { const b = g.waiting(); battles++; if (b.kind === 'space') space++; else { landings++; if (b.attacker === 'fed') ourLanding++; } g.resolveBattle(b.id); }
     if (moved == null && g.fleets.some((f) => f.side === 'foundry' && (f.at == null || f.at !== f0.get(f.id)))) moved = +g.day.toFixed(2);
     if (q % 2 === 0) botThink(g, 'fed', o);

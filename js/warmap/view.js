@@ -93,7 +93,13 @@ export class WarView {
   }
   // swoop to a world (double-click, the list, a battle waiting)
   focus(x, z, zoom = 3.2) { this.fly = { x, z, zoom, x0: this.tx, z0: this.tz, k0: this.zoom, t: 0 }; }
-  home() { this.focus(0, 0, 1); }
+  home() { this.fit(this.left || 0, true); }
+  // the whole small map in the room left of the list (left: its width in pixels), from front to back
+  fit(left = 0, fly = false) {
+    this.left = left; const z = Math.min(1, (this.w - left - 24) / this.w * 128 / 106);
+    const was = [this.tx, this.tz, this.zoom]; this.tx = 0; this.tz = 2; this.zoom = z; this.place(); this.pan(left / 2, 0);
+    if (fly) { const to = [this.tx, this.tz, this.zoom]; [this.tx, this.tz, this.zoom] = was; this.place(); this.focus(to[0], to[1], to[2]); }
+  }
   // the screen point of a world point, and whether it is in front of the camera
   proj(x, y, z) { V.set(x, y, z).project(this.camera); return { x: (V.x + 1) / 2 * this.w, y: (1 - V.y) / 2 * this.h, in: V.z < 1 && V.x > -1.2 && V.x < 1.2 && V.y > -1.2 && V.y < 1.2 }; }
   ground(x, y) {
@@ -140,7 +146,7 @@ export class WarView {
     // what is drawn ahead of fleets: the Foundry's on their way (and the selected fleet's way, in our colour)
     const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(600 * 3), 3)); pg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(600 * 3), 3)); pg.setDrawRange(0, 0);
     this.paths = new THREE.LineSegments(pg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.95, depthWrite: false })); this.paths.frustumCulled = false; this.board.add(this.paths);
-    this.sig = ''; this.home(); this.fly = null; this.tx = 0; this.tz = 2; this.zoom = 1; this.place();
+    this.sig = ''; this.fly = null; this.fit(this.left || 0);
   }
   // the fleet battle's models, fetched once (a stand-in wedge until each comes)
   async want(keys) {

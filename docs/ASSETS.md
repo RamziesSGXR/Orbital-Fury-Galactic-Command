@@ -100,22 +100,22 @@ Generated from the code on 30 November 2026 (who names each file). "space battle
 | Model | Made by (tools/blender/) | Used by |
 |---|---|---|
 | `sp_fed_bomber` | space.py | space battle |
-| `sp_fed_carrier` | space.py | space battle |
-| `sp_fed_corvette` | space.py | space battle |
-| `sp_fed_cruiser` | space.py | space battle |
-| `sp_fed_destroyer` | space.py | space battle |
+| `sp_fed_carrier` | space.py | space battle, war map (small, the fleet's biggest ship) |
+| `sp_fed_corvette` | space.py | space battle, war map (small, the fleet's biggest ship) |
+| `sp_fed_cruiser` | space.py | space battle, war map (small, the fleet's biggest ship) |
+| `sp_fed_destroyer` | space.py | space battle, war map (small, the fleet's biggest ship) |
 | `sp_fed_fighter` | space.py | space battle |
-| `sp_fed_frigate` | space.py | space battle |
-| `sp_fed_transport` | space.py | space battle |
+| `sp_fed_frigate` | space.py | space battle, war map (small, the fleet's biggest ship) |
+| `sp_fed_transport` | space.py | space battle, war map (small, the fleet's biggest ship) |
 | `sp_fed_turret` | space.py | space battle |
 | `sp_fed_turret_light` | space.py | space battle |
 | `sp_foundry_artillery` | space.py | space battle |
-| `sp_foundry_carrier` | space.py | space battle |
-| `sp_foundry_corvette` | space.py | space battle |
-| `sp_foundry_cruiser` | space.py | space battle |
-| `sp_foundry_destroyer` | space.py | space battle |
+| `sp_foundry_carrier` | space.py | space battle, war map (small, the fleet's biggest ship) |
+| `sp_foundry_corvette` | space.py | space battle, war map (small, the fleet's biggest ship) |
+| `sp_foundry_cruiser` | space.py | space battle, war map (small, the fleet's biggest ship) |
+| `sp_foundry_destroyer` | space.py | space battle, war map (small, the fleet's biggest ship) |
 | `sp_foundry_drone` | space.py | space battle |
-| `sp_foundry_frigate` | space.py | space battle |
+| `sp_foundry_frigate` | space.py | space battle, war map (small, the fleet's biggest ship) |
 | `sp_foundry_turret` | space.py | space battle |
 | `sp_pd` | space.py | space battle |
 
