@@ -233,8 +233,10 @@ vision guides for the look, docs/ASSETS.md for the models.
    old campaign): the map in real time, fleets on lanes, fight or resolve, landings in the ground fight, one purse.
 4. **Bases and stations on the map**, CAMPAIGN.md step 3. *Done* (30 November 2026): posts opened from a world's panel on
    the war's purse, a Foundry landing on a base as its wave, the station counted in battles over its world (fought, once
-   the fleet battle has the station: under way), posts at half pace while away. Left for FOB Commander's own rework: its
-   loan and market, its land as the world's ground, the map's ground slots and its buildings as one.
+   the fleet battle has the station: done), posts at half pace while away. FOB Commander joined to the map (done): one
+   purse (no loans, market or rivals inside the war), the base on its world's own ground with a site for each ground
+   slot, the map's slots and its buildings as one. Left for FOB's own guide: enemy-held sites and pacification, the
+   lab, publicity out of FOB played alone. The Foundry's station: built, waiting on Ramzies' look.
 5. **The ground fight to its guide** (docs/vision/ground-fight.md section 9): publicity out, the gunner's console, the
    six world types, the Vanguards downed not dead, the side colours. *Under way.*
 
