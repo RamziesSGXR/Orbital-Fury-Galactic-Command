@@ -109,6 +109,10 @@ export const VG = {
   land: { per: 1.5 },
   xp: { fight: 6, won: 4, kill: 0.5 },
   resolve: { down: [0.18, 0.45], gone: [0.08, 0.4], kills: [[2, 8], [0, 4]] },
+  // (piece 3) a team alone goes in its own boat, faster than any fleet (a corvette goes at 1.25), and turns back from an
+  // orbit the Foundry holds; a team waiting at a world of ours helps there: its station and ground work go this much faster
+  boat: { speed: 1.6 },
+  help: { build: 1.5 },
 };
 
 // moving: a lane takes `days` (1 to 3) at speed 1; a fleet goes at its slowest ship's pace

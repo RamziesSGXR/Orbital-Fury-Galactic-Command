@@ -5,7 +5,8 @@
 // credits, VG.repair); not brought out, the war's memorial wall keeps their name. No DOM: the war (js/warmap/sim.js) keeps
 // all of this in its save, and runs it headless.
 //
-//   g.teams  [{ id, n, name, members: [member x VG.size], fleet: fleetId|null, world: worldId|null, raised: day }]
+//   g.teams  [{ id, n, name, members: [member x VG.size], fleet: fleetId|null, world: worldId|null, raised: day,
+//              trip: (piece 3) its own boat on a lane, or null }]
 //   member   { id, letter 'A'..'E', name, kit: { weapon, armour, tool|null, implants: [] }, xp, fights, kills, downs,
 //              scars: [{ text, world, day }], repair: days left (0: fit), joined: day, deal: which contract line }
 //              (piece 2) due: days until a recruit arrives (0: here). A letter with nobody is vacant, to recruit for.
@@ -110,28 +111,123 @@ export function teamSlots(g) { return Math.max(VG.teams.min, Math.floor(g.used('
 export const nextSlotAt = (g) => (teamSlots(g) + 1) * VG.teams.perCap;
 
 // ---------------------------------------------------------------- where they are
-// { fleet, world (null on a lane), lane: { from, to } | null }
+// { fleet, world (null on a lane), lane: { from, to } | null, trip: its own boat's trip | null }
+// (piece 3) t.trip = { from, to, t, days, path: [worlds still to go], goal }: a team alone, in its own boat, on a lane
 export function whereOf(g, t) {
   const f = t.fleet != null ? g.F(t.fleet) : null;
-  if (f) return { fleet: f, world: f.at, lane: f.lane ? { from: f.lane.from, to: f.lane.to } : null };
-  return { fleet: null, world: t.world, lane: null };
+  if (f) return { fleet: f, world: f.at, lane: f.lane ? { from: f.lane.from, to: f.lane.to } : null, trip: null };
+  if (t.trip) return { fleet: null, world: null, lane: { from: t.trip.from, to: t.trip.to }, trip: t.trip };
+  return { fleet: null, world: t.world, lane: null, trip: null };
 }
 export const teamsWith = (g, fid) => g.teams.filter((t) => t.fleet === fid);
+// (piece 3) the nearest world of ours from a world, by days on the lanes (not `not`); null if none
+export function nearestOwn(g, from, not = null) {
+  let best = null, bd = Infinity;
+  for (const w of g.worlds) if (w.owner === 'fed' && w.id !== not) { const d = w.id === from ? 0 : g.routeDays(from, w.id); if (d < bd) { bd = d; best = w.id; } }
+  return best;
+}
 // a fleet of ours is about to go (joined to another, or lost): its teams go with `heir`, or to another fleet of ours in the
-// same orbit, or back to the capital in their own boats
+// same orbit, or (piece 3) off in their own boat to the nearest world of ours
 export function fleetGone(g, f, heir = null) {
   const list = teamsWith(g, f.id); if (!list.length) return;
   const to = heir || (f.at != null ? g.fleets.find((o) => o !== f && o.side === 'fed' && o.at === f.at && o.ships.length) : null);
   for (const t of list) {
     if (to) { t.fleet = to.id; t.world = null; continue; }
-    const cap = g.capitalOf('fed'); t.fleet = null; t.world = cap ? cap.id : null;
-    if (!heir) g.note(`Team ${t.n} ${t.name} got off the ${f.name}'s wrecks in their own boats and is back at ${cap ? cap.name : 'the capital'}.`, { world: cap ? cap.id : null, tone: 'warn', kind: 'vanguard' });
+    const at = f.at != null ? f.at : f.lane ? f.lane.from : null, home = at != null ? nearestOwn(g, at) : null, cap = g.capitalOf('fed');
+    t.fleet = null; t.world = at;
+    if (home != null && at != null && home !== at && setOff(g, t, at, home)) g.note(`Team ${t.n} ${t.name} got off the ${f.name}'s wrecks in their own boat, making for ${g.W(home).name}.`, { world: home, tone: 'warn', kind: 'vanguard' });
+    else if (home !== at || at == null) { t.trip = null; t.world = cap ? cap.id : null; g.note(`Team ${t.n} ${t.name} got off the ${f.name}'s wrecks in their own boat and is back at ${cap ? cap.name : 'the capital'}.`, { world: cap ? cap.id : null, tone: 'warn', kind: 'vanguard' }); }
   }
+}
+
+// ---------------------------------------------------------------- (piece 3) on the map: their own boat, boarding, leaving
+const boatDays = (g, a, b) => g.laneDays(a, b) / VG.boat.speed;
+// set off from world `from` for `goal` (the way by the lanes); false if there is no way
+function setOff(g, t, from, goal) {
+  const r = g.route(from, goal); if (!r || !r.length) return false;
+  t.fleet = null; t.world = null; t.trip = { from, to: r[0], t: 0, days: boatDays(g, from, r[0]), path: r.slice(1), goal };
+  return true;
+}
+// where a team can be sent alone: a world of ours, or one where a fleet of ours is in orbit (it goes aboard)
+export function canSend(g, t, to) {
+  const W = t && whereOf(g, t), w = g.W(to);
+  if (!t || !w) return { ok: false, why: 'No such team.' };
+  if (!t.members.length) return { ok: false, why: 'Nobody is left in the team.' };
+  if (t.trip) return { ok: false, why: 'Already on its way.' };
+  if (W.world == null) return { ok: false, why: 'Its fleet is between worlds.' };
+  if (W.world === to) return { ok: false, why: 'It is there.' };
+  if (g.battles.some((b) => b.world === W.world)) return { ok: false, why: 'A battle is waiting where it is.' };
+  if (w.owner !== 'fed' && !g.fleetsAt('fed', to).length) return { ok: false, why: 'Only to a world of ours, or to a fleet of ours.' };
+  const r = g.route(W.world, to); if (!r) return { ok: false, why: 'No way there.' };
+  let d = 0, p = W.world; for (const q of r) { d += boatDays(g, p, q); p = q; }
+  return { ok: true, days: d };
+}
+export function send(g, teamId, to) {
+  const t = g.teams.find((x) => x.id === teamId), q = canSend(g, t, to); if (!q.ok) return false;
+  return setOff(g, t, whereOf(g, t).world, to);
+}
+// days until a team's boat is where it is going
+export function tripEta(g, t) {
+  const T = t.trip; if (!T) return 0; let d = T.days - T.t, p = T.to;
+  for (const q of T.path) { d += boatDays(g, p, q); p = q; }
+  return d;
+}
+// go aboard a fleet of ours in the same orbit (from the ground there, or from another fleet)
+export function board(g, teamId, fleetId) {
+  const t = g.teams.find((x) => x.id === teamId), f = g.F(fleetId); if (!t || !f || f.side !== 'fed' || f.at == null || t.trip) return false;
+  if (whereOf(g, t).world !== f.at || t.fleet === f.id || g.battles.some((b) => b.world === f.at)) return false;
+  t.fleet = f.id; t.world = null; return true;
+}
+// off the fleet, onto the ground of a world of ours it is in orbit over
+export function disembark(g, teamId) {
+  const t = g.teams.find((x) => x.id === teamId), f = t && t.fleet != null ? g.F(t.fleet) : null;
+  if (!f || f.at == null || g.W(f.at).owner !== 'fed' || g.battles.some((b) => b.world === f.at)) return false;
+  t.fleet = null; t.world = f.at; return true;
+}
+// a boat's arrival at the end of a lane: on its way, unless the Foundry holds that orbit (then it turns back); at its goal,
+// aboard the fleet of ours there (a world not ours), or on the ground (a world of ours)
+function arrive(g, t) {
+  const T = t.trip, w = g.W(T.to);
+  if (g.shipsAt('foundry', w.id).length) {
+    t.trip = { from: T.to, to: T.from, t: 0, days: boatDays(g, T.to, T.from), path: [], goal: T.from };
+    g.note(`Team ${t.n} ${t.name} turned back from ${w.name}: the Foundry holds its orbit.`, { world: w.id, tone: 'warn', kind: 'vanguard' }); return;
+  }
+  if (T.path.length) { const n = T.path.shift(); t.trip = { from: T.to, to: n, t: 0, days: boatDays(g, T.to, n), path: T.path, goal: T.goal }; return; }
+  t.trip = null; t.world = w.id;
+  // a fleet of ours resting there: aboard it (sent to join it); none: on the ground of a world of ours, or home
+  const f = g.fleetsAt('fed', w.id).find((x) => !x.path.length && !x.lane);
+  if (f) { t.fleet = f.id; t.world = null; g.note(`Team ${t.n} ${t.name} is aboard the ${f.name} at ${w.name}.`, { world: w.id, kind: 'vanguard' }); return; }
+  if (w.owner !== 'fed') {
+    const home = nearestOwn(g, w.id);     // (the fleet it was going to has gone: home)
+    if (home != null && setOff(g, t, w.id, home)) g.note(`Team ${t.n} ${t.name} found no fleet of ours at ${w.name}, and is making for ${g.W(home).name}.`, { world: w.id, tone: 'warn', kind: 'vanguard' });
+    return;
+  }
+  g.note(`Team ${t.n} ${t.name} is on the ground at ${w.name}.`, { world: w.id, kind: 'vanguard' });
+}
+// (piece 3) what a team waiting at a world of ours does for it: its station and ground work go faster (VG.help.build)
+export const waitingAt = (g, wid) => g.teams.filter((t) => t.fleet == null && !t.trip && t.world === wid && fitOf(t).length);
+export const helpOf = (g, wid) => (waitingAt(g, wid).length && g.W(wid).owner === 'fed' ? VG.help.build : 1);
+
+// ---------------------------------------------------------------- (piece 3) more teams, as the fleet grows
+export function canRaiseTeam(g) {
+  const cost = VG.size * VG.recruit.cost, slots = teamSlots(g);
+  if (g.teams.length >= slots) return { ok: false, why: `The fleet gives you ${slots} team${slots > 1 ? 's' : ''}: another at ${nextSlotAt(g)} points of ships.`, cost };
+  if (g.credits.fed < cost) return { ok: false, why: 'Not enough credits.', cost };
+  return { ok: true, cost, days: VG.recruit.days };
+}
+// five raw recruits at the capital, arriving in the recruits' days
+export function raiseNew(g) {
+  const q = canRaiseTeam(g), cap = g.capitalOf('fed'); if (!q.ok || !cap) return null;
+  g.credits.fed -= q.cost; const t = raiseTeam(g, { world: cap.id, xp: 0 });
+  for (const m of t.members) m.due = VG.recruit.days;
+  g.note(`Team ${t.n} ${t.name} raised: five recruits, at ${cap.name} in ${VG.recruit.days} days.`, { world: cap.id, tone: 'good', kind: 'vanguard' });
+  return t;
 }
 
 // ---------------------------------------------------------------- time
 export function tick(g, dt) {
   for (const t of g.teams) {
+    if (t.trip && (t.trip.t += dt) >= t.trip.days) arrive(g, t);     // (piece 3) its own boat
     const came = [];
     for (const m of t.members) {
       if (m.repair > 0 && (m.repair -= dt) <= 0) { m.repair = 0; g.note(`${m.name} (Team ${t.n} ${t.name}) is out of repair and fit to fight.`, { tone: 'good', kind: 'vanguard' }); }
@@ -142,11 +238,13 @@ export function tick(g, dt) {
 }
 const words = (l) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`);
 
-// (piece 2) a world of ours lost: a team waiting there gets out to the capital
+// (piece 2) a world of ours lost: a team waiting there gets out, (piece 3) in its own boat, to the nearest world of ours
 export function worldLost(g, w) {
   const cap = g.capitalOf('fed');
-  for (const t of g.teams) if (t.fleet == null && t.world === w.id && cap && cap.id !== w.id) {
-    t.world = cap.id; g.note(`Team ${t.n} ${t.name} got out of ${w.name} before it fell, and is back at ${cap.name}.`, { world: cap.id, tone: 'warn', kind: 'vanguard' });
+  for (const t of g.teams) if (t.fleet == null && !t.trip && t.world === w.id && cap && cap.id !== w.id) {
+    const home = nearestOwn(g, w.id, w.id);
+    if (home != null && setOff(g, t, w.id, home)) g.note(`Team ${t.n} ${t.name} got out of ${w.name} before it fell, making for ${g.W(home).name}.`, { world: home, tone: 'warn', kind: 'vanguard' });
+    else { t.world = cap.id; g.note(`Team ${t.n} ${t.name} got out of ${w.name} before it fell, and is back at ${cap.name}.`, { world: cap.id, tone: 'warn', kind: 'vanguard' }); }
   }
 }
 

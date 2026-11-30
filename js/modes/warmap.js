@@ -17,7 +17,7 @@ import * as P from '../warmap/panels.js';
 import { TIME, SAVE_KEY, SIDE, TYPES, POSTS, CLEARANCE } from '../warmap/config.js';
 import { livery } from '../core/livery.js';
 import { vgHtml } from '../warmap/vgscreen.js';
-import { rename as vgRename, recruit as vgRecruit, teamsAt, handOff } from '../warmap/vanguards.js';
+import { rename as vgRename, recruit as vgRecruit, teamsAt, handOff, canSend as vgCanSend, send as vgSendTeam, board as vgBoard, disembark as vgDisembark, raiseNew as vgRaise } from '../warmap/vanguards.js';
 import { remember } from '../core/career.js';
 import { artStill } from '../core/lineart.js';
 
@@ -25,7 +25,7 @@ let app, ui, audio, canvas, view = null, g = null, hud = null;
 let sel = null, fleet = null, tool = null, pick = new Set(), slot = null, battleOpen = null, odds = null, overShown = false;
 let pending = null;     // a battle being fought in another game: { id, est }
 let clearOpen = false;     // (step 5) the clearance panel
-let vg = null, vgPaused = false, vgArt = null;     // (step 4) the Vanguards screen: { tab, team, pick }; whether opening it paused the map; the figures
+let vg = null, vgPaused = false, vgArt = null, vgSend = null;     // (step 4) the Vanguards screen: { tab, team, pick }; whether opening it paused the map; the figures
 let hudT = 0, tickT = 0, tickN = 0, saveT = 0, sigL = '', sigW = '', now = 0, lastTap = { w: null, t: 0 }, seenBattles = new Set(), told = false;
 const $ = (id) => document.getElementById(id);
 const els = new Map();     // the marks over the board, one element a key
@@ -52,7 +52,7 @@ function buildHud() {
   hud.addEventListener('input', (e) => { const c = e.target.closest('#wm-vg input[data-vg]'); if (c) vgName(c); });
   hud.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.closest('#wm-vg input')) e.target.blur(); });
   // the marks are moved every frame: they are taken on the press, so a redraw between press and release cannot lose them
-  $('wm-marks').addEventListener('pointerdown', (e) => { const m = e.target.closest('[data-world],[data-fleet]'); if (!m) return; e.preventDefault(); e.stopPropagation(); onMark(m.dataset, e.button === 2); });
+  $('wm-marks').addEventListener('pointerdown', (e) => { const m = e.target.closest('[data-world],[data-fleet],[data-team]'); if (!m) return; e.preventDefault(); e.stopPropagation(); onMark(m.dataset, e.button === 2); });
   $('wm-marks').addEventListener('contextmenu', (e) => e.preventDefault());
   $('wm-marks').addEventListener('dblclick', (e) => { const m = e.target.closest('[data-world]'); if (m) swoop(+m.dataset.world); });
 }
@@ -80,6 +80,9 @@ function send(to) {
 }
 function onMark(d, right) {
   if (d.battle != null) return openBattle(+d.battle);
+  // (step 4, piece 3) a team's badge opens the Vanguards screen; sending a team, a world (or a fleet's mark) is where it goes
+  if (tool === 'vgsend' && vgSend != null && (d.world != null || d.fleet != null)) { const f = d.fleet != null ? g.F(+d.fleet) : null; return vgSendTo(d.world != null ? +d.world : f && f.at); }
+  if (d.team != null) return openVg(+d.team);
   if (d.fleet != null) { const f = g.F(+d.fleet); if (right && f && fleet != null && f.at != null) return send(f.at); if (f && f.side === 'fed' && tool === 'send' && f.at != null) return send(f.at); return selectFleet(+d.fleet); }
   if (d.world != null) {
     const id = +d.world, tnow = performance.now();
@@ -103,13 +106,13 @@ function openVg(team = null, tab = 'teams') {
   const t = g.teams.find((x) => x.id === team) || (vg && g.teams.find((x) => x.id === vg.team)) || g.teams[0];
   vg = { tab, team: t.id, pick: vg && vg.team === t.id ? vg.pick : t.members[0].id };
   if (!ui.paused) { $('th-pause').click(); vgPaused = true; } else audio.click();
-  hud.classList.add('dim'); tip(''); const msg = $('th-msg'); if (msg) msg.classList.remove('show'); drawVg();     // (the last message would show through)
+  hud.classList.add('dim'); $('th-stage').classList.add('vgopen'); tip(''); const msg = $('th-msg'); if (msg) msg.classList.remove('show'); drawVg();     // (the last message would show through)
   // the figures: the line drawing of the Vanguard, standing (fit) and sitting (in repair), drawn once
   if (!vgArt) { vgArt = {}; Promise.all([artStill({ model: 'vanguard', frame: 'stand' }, 150, 230, -0.5), artStill({ model: 'vanguard', frame: 'sit' }, 150, 230, -0.5)]).then(([fit, rep]) => { vgArt = { fit, rep: rep || fit }; if (vg) drawVg(); }).catch(() => {}); }
 }
 function closeVg() {
   if (!vg) return; const a = document.activeElement; if (a && a.closest && a.closest('#wm-vg')) a.blur();
-  vg = null; $('wm-vg').classList.add('hidden'); $('wm-vg').innerHTML = ''; hud.classList.remove('dim');
+  vg = null; $('wm-vg').classList.add('hidden'); $('wm-vg').innerHTML = ''; hud.classList.remove('dim'); $('th-stage').classList.remove('vgopen');
   if (vgPaused && ui.paused) $('th-pause').click(); else audio.click(); vgPaused = false; drawPanels(true);
 }
 function drawVg() { if (!vg || !g) return; $('wm-vg').innerHTML = vgHtml(g, vg, vgArt, company()); $('wm-vg').classList.remove('hidden'); }
@@ -122,7 +125,21 @@ function vgAct(el) {
     case 'pick': vg.pick = +d.m; audio.click(); return drawVg();
     case 'rename': { const i = $('wm-vg').querySelector('input[data-vg=tname]'); if (i) { i.focus(); i.select(); } return; }
     case 'recruit': if (vgRecruit(g, vg.team, +d.n || 1, d.l || null)) { audio.coin(); store(); } else audio.deny(); drawPanels(true); return drawVg();     // (piece 2)
+    // (piece 3) on the map: aboard a fleet in the same orbit, onto the ground, off in its own boat (a world clicked next), a new team
+    case 'board': if (vgBoard(g, vg.team, +d.f)) { audio.click(); store(); } else audio.deny(); drawPanels(true); return drawVg();
+    case 'disembark': if (vgDisembark(g, vg.team)) { audio.click(); store(); } else audio.deny(); drawPanels(true); return drawVg();
+    case 'send': { const t = g.teams.find((x) => x.id === vg.team); if (!t) return; vgSend = t.id; closeVg(); if (!ui.paused) $('th-pause').click(); tool = 'vgsend';
+      tip(`Click the world to send Team ${t.n} ${t.name} to, in its own boat: a world of ours, or a fleet of ours to go aboard.`); return drawPanels(true); }
+    case 'raise': { const t = vgRaise(g); if (t) { audio.coin(); vg.team = t.id; vg.pick = null; store(); } else audio.deny(); drawPanels(true); return drawVg(); }
   }
+}
+// (piece 3) the team chosen to send goes to world id in its own boat (or says why it cannot)
+function vgSendTo(id) {
+  const t = g.teams.find((x) => x.id === vgSend); tool = null; vgSend = null; if (!t || id == null) { tip(''); return drawPanels(true); }
+  const q = vgCanSend(g, t, id);
+  if (q.ok && vgSendTeam(g, t.id, id)) { audio.click(); tip(`Team ${t.n} ${t.name} → ${g.W(id).name}, in its own boat: ${P.days(q.days)}.`); store(); }
+  else { audio.deny(); tip(`Team ${t.n} ${t.name} cannot go to ${g.W(id).name}: ${q.why || 'no way there.'}`); }
+  return drawPanels(true);
 }
 function vgName(inp) {
   const d = inp.dataset, t = g.teams.find((x) => x.id === (d.t != null ? +d.t : vg.team)); if (!t) return;
@@ -152,7 +169,7 @@ function drawMarks() {
     if (!el || el.tagName.toLowerCase() !== m.tag) { if (el) el.remove(); el = document.createElement(m.tag); if (m.tag === 'button') el.type = 'button'; box.appendChild(el); els.set(m.key, el); }
     if (el._c !== m.cls) { el._c = m.cls; el.className = m.cls; }
     if (el._i !== m.inner) { el._i = m.inner; el.innerHTML = m.inner; }
-    for (const k of ['world', 'fleet', 'battle']) { const v = m.data[k]; if (v == null) delete el.dataset[k]; else el.dataset[k] = v; }
+    for (const k of ['world', 'fleet', 'battle', 'team']) { const v = m.data[k]; if (v == null) delete el.dataset[k]; else el.dataset[k] = v; }
     el.style.transform = `translate(${m.x | 0}px,${m.y | 0}px)`; seen.add(m.key);
   }
   for (const [k, el] of els) if (!seen.has(k)) { el.remove(); els.delete(k); }
@@ -321,7 +338,7 @@ function showOver() {
 // ---------------------------------------------------------------- a war
 function store() { if (!g || g.over) return; try { g.savedAt = Date.now(); localStorage.setItem(SAVE_KEY, JSON.stringify(g.save())); } catch { /* full: the war goes on unsaved */ } }
 function start(a) {
-  closeBattle(); if (vg) { vg = null; vgPaused = false; $('wm-vg').classList.add('hidden'); } overShown = false; sel = null; fleet = null; tool = null; pick = new Set(); slot = null; seenBattles = new Set(); sigL = sigW = '';
+  closeBattle(); if (vg) { vg = null; vgPaused = false; $('wm-vg').classList.add('hidden'); hud.classList.remove('dim'); $('th-stage').classList.remove('vgopen'); } tool = null; vgSend = null; overShown = false; sel = null; fleet = null; tool = null; pick = new Set(); slot = null; seenBattles = new Set(); sigL = sigW = '';
   g = null;
   if (a.mode === 'continue') { try { g = War.load(localStorage.getItem(SAVE_KEY)); } catch (err) { console.error(err); app.toast('The saved war could not be read. A new one begins.', 5000); } }
   if (!g) {
@@ -441,7 +458,7 @@ const mode = {
   askLeave() { store(); app.leavePost(); },
   report() { return { warmap: true }; },
   store,
-  leave() { store(); if (vg) { vg = null; vgPaused = false; $('wm-vg').classList.add('hidden'); $('wm-vg').innerHTML = ''; } mode.off = true; hud.classList.add('hidden'); $('th-stage').classList.remove('wm', 'paused', 'alert'); closeBattle(); $('modal').hidden = true; tool = null; },
+  leave() { store(); if (vg) { vg = null; vgPaused = false; $('wm-vg').classList.add('hidden'); $('wm-vg').innerHTML = ''; } mode.off = true; hud.classList.add('hidden'); $('th-stage').classList.remove('wm', 'paused', 'alert', 'vgopen'); closeBattle(); $('modal').hidden = true; tool = null; },
   frame(dt, t, real) {
     if (!g) return; now += real;
     if (dt > 0 && !g.over) { g.step(dt / TIME.daySec); if (!told && g.day > 6) { told = true; tip(''); } }

@@ -6,7 +6,8 @@
 import { SHIPS } from '../space/config.js';
 import { SIDE, NONE, TYPES, BONUS, STATION, CAP, BUILD_DAYS, GROUND, GROUND_LIST, CLASSES, TROOPS, FOE, CLEARANCE } from './config.js';
 import { countWords, shipName } from './sim.js';
-import { teamsWith, fitToFight, teamsAt, fitOf } from './vanguards.js';
+import { teamsWith, fitToFight, teamsAt, fitOf, tripEta, helpOf } from './vanguards.js';
+import { VG } from './config.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const SHAPE_SVG = {
@@ -48,6 +49,7 @@ export function listItems(g) {
     const w = g.W(t.to), f = g.F(t.fleet);
     out.push({ cls: t.mine ? 'foe' : 'foe dim', world: t.to, fleet: t.fleet, when: dShort(t.eta), eta: t.eta, head: `Foundry fleet → ${w.name}`, text: `${countWords(f.ships.map((s) => s.key))}${t.mine ? ` · arrives in ${days(t.eta)}` : ''}` });
   }
+  for (const t of g.teams || []) if (t.trip) { const e = tripEta(g, t), w = g.W(t.trip.goal); out.push({ cls: 'own', world: w.id, when: dShort(e), eta: e, head: `Team ${t.n} ${t.name} → ${w.name}`, text: 'in its own boat' }); }     // (step 4, piece 3)
   for (const f of g.fleets) if (f.side === 'fed' && (f.lane || f.path.length)) { const w = g.W(g.goal(f)), e = g.eta(f); out.push({ cls: 'own', world: w.id, fleet: f.id, when: dShort(e), eta: e, head: `${f.name} → ${w.name}`, text: `${f.ships.length} ship${f.ships.length === 1 ? '' : 's'}` }); }
   for (const w of g.worlds) if (w.owner === 'fed') {
     if (w.claim) continue;
@@ -118,8 +120,9 @@ export function worldHtml(g, id, ui) {
   h += '</section>';
   // HERE: the fleets in orbit, and those on their way
   const here = g.fleets.filter((f) => g.fleetSeen(f) && (f.at === id));
-  const waiting = (g.teams || []).filter((t) => t.fleet == null && t.world === id);
-  h += `<section class="wm-here"><h4>HERE</h4>${here.length ? here.map((f) => fleetCard(g, f, ui)).join('') : '<p class="dim sm">No fleets in orbit.</p>'}${waiting.map((t) => teamLine(t, ' waits here')).join('')}</section>`;
+  const waiting = (g.teams || []).filter((t) => t.fleet == null && !t.trip && t.world === id);
+  const help = mine && helpOf(g, id) > 1 ? `<p class="dim sm wm-vghelp">With a team here, the station and the ground build ${Math.round((VG.help.build - 1) * 100)}% faster, and the team holds the world with the garrison.</p>` : '';
+  h += `<section class="wm-here"><h4>HERE</h4>${here.length ? here.map((f) => fleetCard(g, f, ui)).join('') : '<p class="dim sm">No fleets in orbit.</p>'}${waiting.map((t) => teamLine(t, ' on the ground')).join('')}${help}</section>`;
   return h;
 }
 export function fleetHtml(g, id, ui) {
@@ -221,8 +224,18 @@ export function marks(g, view, ui) {
   for (const f of g.fleets) {
     if (!g.fleetSeen(f)) continue; const p = view.fleetScreen(f.id); if (!p || !p.in) continue;
     const tr = g.troopsOf(f.ships);
-    const vgs = f.side === 'fed' && g.teams ? teamsWith(g, f.id).length : 0;
+    const vgs = f.side === 'fed' && g.teams ? teamsWith(g, f.id).length : 0;     // (a team aboard: a V on its fleet's mark)
     out.push({ key: 'f' + f.id, tag: 'button', cls: `wm-fc ${f.side}${ui.fleet === f.id ? ' on' : ''}`, inner: `${shape(f.side)}<b>${f.ships.length}</b>${tr > 0.05 ? '<i title="Troops aboard">▾</i>' : ''}${vgs ? `<em title="Vanguards aboard">V${vgs > 1 ? vgs : ''}</em>` : ''}`, x: p.x, y: p.y, data: { fleet: f.id } });
+  }
+  // (step 4, piece 3) a team not aboard a fleet: its badge (V, its five pips, its name), on the ground by its world or in its
+  // own boat along the lane; it opens the Vanguards screen
+  for (const t of g.teams || []) {
+    if (t.fleet != null) continue;
+    let x, y;
+    if (t.trip) { const a = view.worldScreen(g, t.trip.from), b = view.worldScreen(g, t.trip.to), k = Math.max(0, Math.min(1, t.trip.t / t.trip.days)); if (!a.in && !b.in) continue; x = a.x + (b.x - a.x) * k; y = a.y + (b.y - a.y) * k; }
+    else { if (t.world == null) continue; const w = g.W(t.world), p = view.worldScreen(g, w.id); if (!p.in) continue; const r = view.ppu * (1.45 + 0.4 * w.size); x = p.x - r - 10; y = p.y - r - 8; }
+    const pips = ['A', 'B', 'C', 'D', 'E'].slice(0, VG.size).map((L) => { const m = t.members.find((q) => q.letter === L); return `<i class="${!m ? 'v' : fitToFight(m) ? '' : 'w'}"></i>`; }).join('');
+    out.push({ key: 't' + t.id, tag: 'button', cls: `wm-tm${t.trip ? ' boat' : ''}`, inner: `<em>V</em><span class="vg-pips">${pips}</span><b>${esc(t.name)}</b>`, x, y, data: { team: t.id } });
   }
   return out;
 }

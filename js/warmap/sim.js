@@ -199,9 +199,10 @@ export class War {
     for (const w of this.worlds) {
       if (!w.owner) continue;
       const blockaded = this.shipsAt(FOE[w.owner], w.id).length > 0;     // the enemy in orbit: the station and its yard wait
-      if (w.sBuild && !blockaded && (w.sBuild.left -= dt) <= 0) { w.station = w.sBuild.to; w.sBuild = null; this.events.push({ t: 'built', world: w.id, what: 'station' }); if (w.owner === 'fed') this.note(`The station at ${w.name} is level ${w.station}.`, { world: w.id, kind: 'built' }); }
+      const hf = w.owner === 'fed' && this.teams ? VGR.helpOf(this, w.id) : 1;     // (step 4, piece 3) a Vanguard team waiting here helps
+      if (w.sBuild && !blockaded && (w.sBuild.left -= dt * hf) <= 0) { w.station = w.sBuild.to; w.sBuild = null; this.events.push({ t: 'built', world: w.id, what: 'station' }); if (w.owner === 'fed') this.note(`The station at ${w.name} is level ${w.station}.`, { world: w.id, kind: 'built' }); }
       if (w.yard.length && !blockaded && (w.yard[0].left -= dt) <= 0) this.shipDone(w, w.yard.shift());
-      if (w.gBuild && (w.gBuild.left -= dt) <= 0) { w.slots[w.gBuild.slot] = w.gBuild.kind; this.events.push({ t: 'built', world: w.id, what: w.gBuild.kind }); if (w.owner === 'fed') this.note(`${GROUND[w.gBuild.kind].name} built at ${w.name}.`, { world: w.id, kind: 'built' }); w.gBuild = null; }
+      if (w.gBuild && (w.gBuild.left -= dt * hf) <= 0) { w.slots[w.gBuild.slot] = w.gBuild.kind; this.events.push({ t: 'built', world: w.id, what: w.gBuild.kind }); if (w.owner === 'fed') this.note(`${GROUND[w.gBuild.kind].name} built at ${w.name}.`, { world: w.id, kind: 'built' }); w.gBuild = null; }
       if (w.hurt > 0) w.hurt = Math.max(0, w.hurt - WORLD.heal * dt);
     }
     // troops come aboard: a transport at a world of ours with a barracks; the Foundry's hulls at any world of theirs

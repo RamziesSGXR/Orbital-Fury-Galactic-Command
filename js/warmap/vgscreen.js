@@ -3,9 +3,11 @@
 // name, role, rank, gear, fit or in repair), and the one picked in full below (record, gear, scars); the team's name and
 // each member's are yours to change. MEMORIAL WALL: those not brought out. (ARMOURY comes with the armoury itself.)
 // (piece 2) A letter with nobody in it is a vacant card with RECRUIT on it; a recruit on the way shows when they arrive.
+// (piece 3) Under the team's line, its orders: aboard another fleet in the same orbit, onto the ground, off in its own boat
+// (then a world clicked on the map); and RAISE A TEAM when the fleet gives you room for one.
 // Plain HTML strings from the war's state, as js/warmap/panels.js; the mode puts it on screen and takes the clicks.
 import { VG } from './config.js';
-import { LETTERS, SLOT_NAME, DEALS, roleName, rankOf, gearOf, fitToFight, whereOf, teamSlots, nextSlotAt, vacant, issueRole, canRecruit } from './vanguards.js';
+import { LETTERS, SLOT_NAME, DEALS, roleName, rankOf, gearOf, fitToFight, whereOf, teamSlots, nextSlotAt, vacant, issueRole, canRecruit, tripEta, canRaiseTeam, helpOf } from './vanguards.js';
 import { esc, days } from './panels.js';
 
 const up = (s) => esc(String(s || '').toUpperCase());
@@ -14,7 +16,8 @@ const dayOf = (d) => Math.floor(d || 0) + 1;
 export function whereWords(g, t) {
   const W = whereOf(g, t);
   if (W.fleet) return W.world != null ? `Aboard the ${W.fleet.name} at ${g.W(W.world).name}` : `Aboard the ${W.fleet.name}, on the way to ${g.W(g.goal(W.fleet)).name}`;
-  return W.world != null ? `At ${g.W(W.world).name}` : 'Nowhere';
+  if (W.trip) return `In its own boat to ${g.W(W.trip.goal).name}, ${days(tripEta(g, t))}`;
+  return W.world != null ? `On the ground at ${g.W(W.world).name}` : 'Nowhere';
 }
 const fitCount = (t) => t.members.filter(fitToFight).length;
 const slotsOf = (t) => LETTERS.slice(0, VG.size).map((L) => t.members.find((m) => m.letter === L) || L);
@@ -53,15 +56,30 @@ function detail(t, m) {
     <div><h4>SCARS</h4>${m.scars.length ? `<ul>${m.scars.map((s) => `<li><b>${esc(s.text)}</b><i>${up(s.world)} · DAY ${dayOf(s.day)}</i></li>`).join('')}</ul><p class="vg-q">Repaired at the Federation's expense. The Federation thanks you for your patience.</p>` : '<p class="nil">None yet. The frame is under warranty.</p>'}</div></div>`;
 }
 
+// (piece 3) the team's orders where it is
+function orders(g, t) {
+  const W = whereOf(g, t), here = W.world, busy = here != null && g.battles.some((b) => b.world === here), off = busy ? ' disabled title="A battle is waiting there."' : '';
+  if (W.trip) return `<div class="vg-move"><i>ORDERS</i><span>In its own boat: ${esc(days(tripEta(g, t)))} to ${esc(g.W(W.trip.goal).name)}. It goes aboard a fleet of ours resting there, or stays on the ground of a world of ours.</span></div>`;
+  if (here == null) return `<div class="vg-move"><i>ORDERS</i><span>Its fleet is between worlds.</span></div>`;
+  const w = g.W(here), fleets = g.fleetsAt('fed', here).filter((f) => f.id !== t.fleet);
+  const b = [...fleets.map((f) => `<button class="plate btn sm" data-vg="board" data-f="${f.id}"${off}>${W.fleet ? 'TO' : 'BOARD'} THE ${up(f.name)}</button>`)];
+  if (W.fleet && w.owner === 'fed') b.push(`<button class="plate btn sm" data-vg="disembark"${off}>ONTO THE GROUND AT ${up(w.name)}</button>`);
+  if (t.members.length) b.push(`<button class="plate btn sm" data-vg="send"${off}>SEND IN ITS OWN BOAT ›</button>`);
+  const help = !W.fleet && w.owner === 'fed' && helpOf(g, here) > 1 ? `<span>Helping here: building ${Math.round((VG.help.build - 1) * 100)}% faster; holding it with the garrison.</span>` : '';
+  return `<div class="vg-move"><i>ORDERS</i>${b.join('')}${help}</div>`;
+}
+
 function teamsTab(g, ui, art) {
   const t = g.teams.find((x) => x.id === ui.team) || g.teams[0]; if (!t) return '<p class="nil">No teams.</p>';
   const m = t.members.find((x) => x.id === ui.pick) || t.members[0], n = fitCount(t), rep = t.members.filter((x) => x.repair > 0).length, due = t.members.filter((x) => x.due > 0).length, vac = vacant(t), all = canRecruit(g, t, vac.length);
-  const many = g.teams.length > 1 ? `<div class="vg-tsel">${g.teams.map((x) => `<button class="${x === t ? 'on' : ''}" data-vg="team" data-t="${x.id}">${x.n} ${up(x.name)}${pips(x)}</button>`).join('')}</div>` : '';
+  const rq = canRaiseTeam(g), raise = g.teams.length < teamSlots(g) ? `<button class="plate btn sm vg-raise" data-vg="raise" ${rq.ok ? '' : `disabled title="${esc(rq.why)}"`}>RAISE TEAM ${g.teams.length + 1} · ${rq.cost} CR</button>` : '';
+  const many = g.teams.length > 1 || raise ? `<div class="vg-tsel">${g.teams.length > 1 ? g.teams.map((x) => `<button class="${x === t ? 'on' : ''}" data-vg="team" data-t="${x.id}">${x.n} ${up(x.name)}${pips(x)}</button>`).join('') : ''}${raise}</div>` : '';
   const slots = teamSlots(g), used = g.used('fed');
   const rule = `One team for every ${VG.teams.perCap} points of ships in service (${used} now)${slots <= g.teams.length ? `: another at ${nextSlotAt(g)}` : `: room for ${slots - g.teams.length} more`}.`;
   return `${many}<div class="vg-team">${pips(t)}<b>TEAM ${t.n}</b><label class="vg-tname"><input data-vg="tname" data-t="${t.id}" value="${esc(t.name)}" maxlength="16" spellcheck="false" aria-label="Team ${t.n}'s name"><i>✎</i></label>
       <span class="vg-where">${esc(whereWords(g, t))} · ${n} fit${rep ? ` · ${rep} in repair` : ''}${due ? ` · ${due} on the way` : ''}${vac.length ? ` · ${vac.length} vacant` : ''}</span>
       ${vac.length > 1 ? `<button class="plate btn sm" data-vg="recruit" data-n="${vac.length}" ${all.ok ? '' : `disabled title="${esc(all.why)}"`}>RECRUIT ${vac.length} · ${vac.length * VG.recruit.cost} CR</button>` : ''}<button class="plate btn sm" data-vg="rename">RENAME</button></div>
+    ${orders(g, t)}
     <div class="vg-row">${slotsOf(t).map((x) => (typeof x === 'string' ? vacantCard(g, t, x) : card(x, x === m, art && art[x.repair > 0 ? 'rep' : 'fit']))).join('')}</div>
     ${detail(t, m)}
     <div class="vg-foot"><span>${esc(rule)} Downed and brought out: ${VG.repair.days} days in repair and ${VG.repair.cost} CR, at least. Not brought out: the memorial wall.</span><span>V OPENS AND CLOSES THIS</span></div>`;
