@@ -203,13 +203,16 @@ vision guides for the look, docs/ASSETS.md for the models.
 
 **Now**
 1. **The fleet battle to its guide** (docs/vision/space-battle.md section 9). *Done:* 0.99 (the battle, built); the HUD as
-   drawn, the marks in the sides' shapes and colours, the paused briefing (0.99.1). *Under way:* the Foundry remodelled
+   drawn, the marks in the sides' shapes and colours, the paused briefing (0.99.1); the Foundry remodelled
    in direction E, "spine and blocks" (Ramzies' pick from the design board), with the guns round the hull, not in a row
    ("the gun right after each other seems like a bad idea in space"). *Then:* the Federation as thrust towers (renders to
-   Ramzies first), sound, effects, the light touch of thrust, light by the orbit, arriving and leaving.
+   Ramzies first), sound, effects, the light touch of thrust, light by the orbit, arriving and leaving. **No spoken words
+   in any game** (Ramzies, 30 November 2026: "like simlish with a text if it has to be called out"): callouts are the
+   ground fight's babbled radio voice with the line on screen, one shared voice for every game.
 2. **One model for one thing** (docs/ASSETS.md, "To merge"): the space battle's ships become the ships everywhere (the
-   map, the ground fight's ship overhead, the station's yard); the strike craft settled; the station's own model in
-   the battle.
+   map, the ground fight's ship overhead, the station's yard); the strike craft: the carrier's two wings by job
+   (Ramzies, 30 November 2026: the fighter strafes and fires rockets, the bomber drops smoke, cluster, napalm and the
+   heavy strike, the station's hangar launches bombers; the old Striker retired); the station's own model in the battle.
 3. **The new war map**, CAMPAIGN.md step 2, to docs/vision/war-map.md.
 
 **Next** (CAMPAIGN.md's steps, each with its guide): bases and stations on the map (step 3; fob-commander.md,
