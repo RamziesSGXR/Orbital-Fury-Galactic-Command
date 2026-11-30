@@ -325,7 +325,7 @@ function back(out) {
   if (p && p.post) {
     const w = g.W(p.world);
     if (w.owner === 'fed') {
-      if (out.credits != null && Number.isFinite(out.credits)) g.credits.fed = Math.max(0, out.credits);
+      if (out.credits != null && Number.isFinite(out.credits)) g.credits.fed = out.credits;     // one purse: what the post spent, upkeep and wages too, even past nothing
       if (p.post === 'base') { w.post.base = { level: out.level || 1, charter: out.charter || '', def: out.def || 0, troops: out.troops || 0, day: g.day }; if (!p.wave) ui.message(`FORT ${w.name.toUpperCase()}: DEFENCE ${Math.round(out.def || 0)}`, 3600); }
       else { if (w.sBuild) g.cancelStation(w.id); w.station = Math.max(1, out.level || 1); w.post.orbit = { level: w.station, tier: out.tier || '', day: g.day }; ui.message(`${w.name.toUpperCase()} STATION: ${String(out.tier || '').toUpperCase()}`, 3600); }
     }

@@ -31,12 +31,19 @@ with sync_playwright() as pw:
     print('base:', b, 'war credits', cr)
     assert abs(b['credits'] - cr) <= 1 and b['noRaids'] and not b['raid'], 'the base did not open on the war\'s purse, or keeps its own raids'
     assert b['leave'] == 'TO THE MAP', 'the base does not lead back to the map'
+    # one purse: no loan, no OWED, no borrowing, nothing sold, no overdraft; supplies bought with the war's credits
+    p1 = pg.evaluate("(() => { const s = gc.mode.sim; return { campaign: !!s.campaign, loans: s.loans.length, owedShown: getComputedStyle(document.getElementById('fr-debt').parentElement).display !== 'none', borrow: s.canBorrow('dev'), sell: s.trade('rations', 10, false).ok, od: s.OD, rank: document.getElementById('fw-rank').innerText }; })()")
+    print('one purse:', p1)
+    assert p1['campaign'] and p1['loans'] == 0 and not p1['owedShown'] and not p1['borrow'] and not p1['sell'] and p1['od'] == 0, 'the base in a campaign still has a loan, OWED, borrowing, selling or an overdraft'
+    bought = pg.evaluate("(() => { const s = gc.mode.sim, c0 = s.credits, s0 = s.supplies; const ok = s.buySupplies(); return { ok, paid: Math.round(c0 - s.credits), got: Math.round(s.supplies - s0) }; })()")
+    print('buy supplies:', bought)
+    assert bought['ok'] and bought['got'] == 100 and bought['paid'] > 0, "supplies cannot be bought with the war's credits"
     pg.screenshot(path=f'{out}/warmap-base.png')
-    pg.evaluate("gc.mode.sim.credits -= 100")     # spent at the base
+    spent = bought['paid'] + 100; pg.evaluate("gc.mode.sim.credits -= 100")     # spent at the base
     pg.click('#th-leave'); pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden", timeout=60000); pg.wait_for_timeout(1200)
     back = G(f"const w = g.W({cap}); return {{ post: w.post.base, credits: Math.floor(g.credits.fed), paused: document.getElementById('th-stage').classList.contains('paused'), garrison: g.garrison(w) }};")
     print('back from the base:', back)
-    assert back['post'] and back['paused'] and abs(back['credits'] - (b['credits'] - 100)) <= 1, 'the base\'s report and purse did not come back to the map'
+    assert back['post'] and back['paused'] and abs(back['credits'] - (b['credits'] - spent)) <= 2, 'the base\'s report and purse did not come back to the map'
     pg.screenshot(path=f'{out}/warmap-base-back.png')
     # away twenty days on the map: opened again, the base first runs ten of its own (half pace)
     wk0 = pg.evaluate("(() => { const k = Object.keys(localStorage).find(k => k.startsWith('ofgc.warmap.site.base.')); return JSON.parse(localStorage.getItem(k)).week; })()")

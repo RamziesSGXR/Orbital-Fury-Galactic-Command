@@ -234,7 +234,9 @@ const mode = {
     if (!loaded && !app.tutorial && !a.warmap) { const n = upgrade('seed'); sim.credits += n * 200; sim.supplies += n * 600; }     // (GC 0.69) the STORE's seed money (not in a campaign: one purse)
     // (the war map) opened from the new map: its credits are the war's (one purse, hub call 3), and its attacks come from the
     // map (a Foundry landing is its wave), not from its own threat meter
-    if (a.warmap) { sim.credits = a.warmap.credits; sim.noRaids = true; if (sim.raid && !sim.raid.map) sim.raid = null; }
+    if (a.warmap) { sim.credits = a.warmap.credits; sim.noRaids = true; if (sim.raid && !sim.raid.map) sim.raid = null;
+      // one purse: no Founding Charter loan (one taken before is written off), no market, no rival bases (sim.campaign)
+      sim.campaign = true; sim.loans = []; sim.marketInit?.(); if (sim.market) { sim.market.offers = []; sim.market.shocks = []; } }
     // (the war map) a base you have played kept working while you were away, at its slower pace: those days run now
     let away = 0; if (a.warmap && loaded && a.warmap.catchUp > 0) { const T = a.warmap.catchUp * C.WEEK; for (let t = 0; t < T; t += 1) { sim.step(1); sim.drain(); } away = a.warmap.catchUp; }
     // (the war map) the Foundry is landing here: its wave, from the side the map names, after a short countdown to make ready

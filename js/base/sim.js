@@ -1393,10 +1393,13 @@ export class Sim {
     if (!this.inspected) this.inspect();
     this.expansionAudit();
     for (const m of MKEYS) this.stand[m] += (C.STAND.rest - this.stand[m]) * C.STAND.drift;
-    this.updateRivals();
-    const prev = this.rank, rank = this.ranking();
-    const amt = Math.round(C.ALLOC.base * C.ALLOC.mult[rank] * (1 + (C.STAGES[this.stage || 0].alloc || 0)));
-    this.closeFlow(); this.earn('alloc', amt, 0); this.cash(this.hqId(), amt); this.lastAlloc = amt;
+    // (the war map) in a campaign there are no rival bases and no allocation: the base's credits are the war's, its supplies
+    // bought with them or made by its own industry (Ramzies; hub call 3, one purse)
+    const camp = !!this.campaign;
+    if (!camp) this.updateRivals();
+    const prev = this.rank, rank = camp ? prev : this.ranking();
+    const amt = camp ? 0 : Math.round(C.ALLOC.base * C.ALLOC.mult[rank] * (1 + (C.STAGES[this.stage || 0].alloc || 0)));
+    this.closeFlow(); if (amt) { this.earn('alloc', amt, 0); this.cash(this.hqId(), amt); } this.lastAlloc = amt;
     const gross = Math.round(amt / 0.82), fee = Math.round(gross * 0.11);
     this.ledger = { week: this.week, gross, fee, consult: gross - fee - amt, net: amt };
     for (const b of this.b) if (b.done && B[b.type].cryo && !b.off && b.crew > 0 && this.power.ratio >= 1) { this.gain('def', 3); this.say('def', 'Vanguards thawed, briefed and shipped to the front. +3 Operations standing.'); }
@@ -1421,10 +1424,10 @@ export class Sim {
     for (const b of built) { if ((b.unpaid || 0) >= 4) { b.cond = Math.max(5, b.cond - C.UNPAID); unpaid++; } else b.cond = Math.max(0, Math.min(100, b.cond + C.MAINT - wear(b))); b.unpaid = 0; }
     this.payLoans();
     const place = ['1st', '2nd', '3rd', '4th'][rank];
-    this.say('base', `Day ${this.week} closes. ${this.faction.name} ranks ${place} of 4: allocation ${amt} supplies. Upkeep ${bill}.`);
+    this.say('base', camp ? `Day ${this.week} closes. Upkeep ${bill}.` : `Day ${this.week} closes. ${this.faction.name} ranks ${place} of 4: allocation ${amt} supplies. Upkeep ${bill}.`);
     if (unpaid) this.say('base', `Upkeep short: ${unpaid} building${unpaid > 1 ? 's' : ''} went unmaintained and are wearing down.`);
     const review = this.review();
-    if (rank < prev) this.say('riv', `Federation bulletin: ${this.faction.name} climbs to ${place}. Glory to the efficient.`);
+    if (camp) { /* no standings in a campaign */ } else if (rank < prev) this.say('riv', `Federation bulletin: ${this.faction.name} climbs to ${place}. Glory to the efficient.`);
     else if (rank > prev) this.say('riv', `Federation bulletin: ${this.table()[prev].name} overtakes ${this.faction.name}. Allocation reduced accordingly.`);
     if (this.citizens && this.week % 3 === 0) this.say('bur', this.rng.pick([
       `${this.citizens} colonists are employed on your base. Service guarantees screen time. Would they like to know more? They would.`,
@@ -1490,7 +1493,7 @@ export class Sim {
 
   // ---------------------------------------------------------------- debt: the Founding Charter, loans, the overdraft
   debt() { return this.loans.reduce((a, l) => a + l.bal, 0) + Math.max(0, -this.credits); }
-  canBorrow(k) { const L = LOANS[k]; return !!L && k !== 'charter' && !this.loans.some(l => l.k === k) && this.debt() + L.amt <= DEBT_MAX && this.credits > -this.OD / 2; }
+  canBorrow(k) { const L = LOANS[k]; return !this.campaign && !!L && k !== 'charter' && !this.loans.some(l => l.k === k) && this.debt() + L.amt <= DEBT_MAX && this.credits > -this.OD / 2; }
   borrow(k) {
     if (!this.canBorrow(k)) return false;
     this.loans.push({ k, bal: LOANS[k].amt }); this.earn('loans', 0, LOANS[k].amt);
@@ -1605,7 +1608,7 @@ export class Sim {
     return out;
   }
   get D() { return DIFF[this.diff || 'veteran']; }
-  get OD() { return this.D.od; }
+  get OD() { return this.campaign ? 0 : this.D.od; }     // (the war map: one purse, no overdraft on the war's credits)
   gain(m, v) { if (v < 0) v *= this.D.pen; this.stand[m] = clamp(this.stand[m] + (v > 0 ? v * (1 - this.stand[m] / 115) : v), 0, 100); return Math.round(v > 0 ? v * (1 - (this.stand[m]) / 115) : v); }
 
   memo() {   // the Bureau writes every week, always pleased, never quite clear
