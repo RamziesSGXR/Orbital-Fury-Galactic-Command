@@ -1251,3 +1251,62 @@ button, [role=button], .plate, .btn, .tab, a { touch-action: manipulation; }
 .sp-setup, .sp-end { padding: 16px; }
 #th-stage.sp #th-feed { left: 262px; top: 10px; }
 #th-stage.sp ~ #th-tabs, #th-stage.sp ~ #th-bar { display: none; }
+/* (GC 0.99.1) the fleet battle's HUD as the vision guide drew it (docs/vision/img/space-battle/hud-layout.svg) */
+#sp-hud { --sp-own: #7fe9e0; --sp-foe: #ff6a4d; }
+#sp-left { position: absolute; left: 10px; top: 10px; width: 250px; max-height: calc(100% - 170px); display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+#sp-left > * { pointer-events: auto; }
+#sp-left #sp-fleet { position: static; width: auto; max-height: none; flex: 0 1 auto; overflow-y: auto; }
+#sp-fleet .hint { color: var(--dim); font-size: 10px; margin-top: 6px; }
+.sp-row b { font: 600 11px var(--head); letter-spacing: 0.5px; text-transform: none; }
+.sp-row small { justify-self: end; grid-column: 2; color: var(--red); font: 600 10px var(--head); }
+.sp-row small.up { color: var(--dim); }
+.sp-row .spb u { background: var(--sp-own); }
+#sp-calls { display: flex; flex-direction: column; gap: 3px; font-size: 12px; text-shadow: 0 1px 2px #000; }
+#sp-calls div { padding-left: 8px; border-left: 2px solid var(--dim); }
+#sp-calls .good { border-color: var(--sp-own); } #sp-calls .bad { border-color: var(--red); color: #ffd0c4; } #sp-calls .warn { border-color: var(--amber); } #sp-calls .cmd { color: var(--dim); }
+#th-stage.sp ~ * #th-stats, #th-stats { gap: 10px; }
+.sp-str { display: flex; align-items: center; gap: 6px; border: 0 !important; padding: 0 !important; min-width: 0 !important; }
+.sp-str span { font: 600 10px var(--head); letter-spacing: 1px; color: var(--dim); }
+.sp-str i { display: block; width: 120px; height: 7px; background: var(--empty); }
+.sp-str u { display: block; height: 100%; text-decoration: none; transition: width 0.4s; }
+.sp-str.own u { background: var(--sp-own, #7fe9e0); } .sp-str.foe u { background: var(--sp-foe, #ff6a4d); }
+.sp-clock { font: 700 16px var(--mono); color: var(--text); border: 0 !important; min-width: 52px !important; }
+#th-stage.sp.paused::after { content: 'PAUSED'; position: absolute; inset: 0; pointer-events: none; border: 3px solid var(--amber); background: rgba(245, 213, 71, 0.04);
+  display: flex; align-items: flex-start; justify-content: center; padding-top: 8px; font: 700 13px var(--head); letter-spacing: 4px; color: var(--amber); z-index: 3; }
+body:has(#th-stage.sp.paused) .sp-clock { animation: sp-blink 1s steps(2) infinite; }
+@keyframes sp-blink { 50% { opacity: 0.25; } }
+#sp-target { width: 280px; border-color: color-mix(in srgb, var(--sp-foe) 50%, transparent); }
+#sp-target .tt { color: var(--sp-foe); font: 700 13px var(--head); letter-spacing: 1.5px; }
+.sp-schem { width: 100%; height: auto; margin: 4px 0 8px; }
+.sp-schem .hull { fill: rgba(255, 106, 77, 0.08); stroke: var(--sp-foe); stroke-width: 1.4; }
+.sp-schem .pt { fill: var(--sp-foe); cursor: pointer; }
+.sp-schem .pt.off { fill: #555; }
+.sp-parts small { color: var(--dim); font-size: 10px; }
+#sp-orders { align-items: flex-start; gap: 8px 18px; }
+.sp-grp h4 { font: 600 10px var(--head); letter-spacing: 1.5px; color: var(--dim); margin: 0 0 4px; }
+.sp-grp > div { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.sp-grp.end { margin-left: auto; }
+.sp-grp .btn { min-height: 40px; }
+.sp-grp .btn.warn { border-color: var(--red-l); color: var(--red); }
+#sp-hud kbd { font: 600 9px var(--mono); color: var(--amber); margin-left: 4px; }
+.sp-ab { position: relative; width: 58px; height: 58px; border-radius: 50%; border: 0; background: rgba(12, 16, 14, 0.9); display: grid; place-items: center; padding: 0; }
+.sp-ab svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.sp-ab .tr { fill: none; stroke: var(--empty); stroke-width: 3; }
+.sp-ab .fg { fill: none; stroke: var(--amber); stroke-width: 3; transition: stroke-dashoffset 0.2s; }
+.sp-ab.cd .fg { stroke: var(--dim); }
+.sp-ab.on .fg { stroke: var(--sp-own); }
+.sp-ab b { font: 700 9px var(--head); letter-spacing: 0.5px; color: var(--amber); margin-top: -6px; }
+.sp-ab kbd { position: absolute; bottom: 9px; left: 50%; transform: translateX(-50%); margin: 0 !important; }
+.sp-ab small { position: absolute; top: 34px; font-size: 9px; color: var(--dim); }
+.sp-ab[disabled] b { color: var(--dim); }
+#sp-brief { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-color: var(--amber-l); max-width: min(760px, calc(100% - 40px)); z-index: 4; }
+#sp-brief b { font: 700 15px var(--head); letter-spacing: 2px; color: var(--amber); white-space: nowrap; }
+#sp-brief span { font-size: 12px; }
+#sp-brief .go2 { border-color: var(--amber); color: var(--amber); white-space: nowrap; }
+.sp-mk { margin: -11px 0 0 -11px; color: var(--sp-own); }
+.sp-mk.foe { color: var(--sp-foe); }
+.sp-mk svg { width: 22px; height: 22px; fill: rgba(5, 7, 6, 0.55); stroke: currentColor; stroke-width: 1.6; }
+.sp-mk > span { position: absolute; top: 0; left: 0; width: 22px; height: 22px; border: 0 !important; display: grid; place-items: center; font-size: 10px; }
+.sp-mk.on svg { stroke-width: 2.6; filter: drop-shadow(0 0 4px currentColor); }
+.sp-mk.wing::after { content: attr(data-n); position: absolute; left: 24px; top: 4px; font: 600 10px var(--mono); }
+#sp-brief .go2 { flex: none; } #sp-brief span { flex: 1 1 auto; min-width: 0; }

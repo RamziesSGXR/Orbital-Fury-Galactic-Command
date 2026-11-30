@@ -167,10 +167,12 @@ export class SpaceView {
     for (const v of this.ships.values()) this.world.remove(v.g); this.ships.clear();
     this.newSky(seed, world);
     for (const t of this.trails.values()) t.n = 0; this.trails.clear(); this.flashes.length = 0; this.tracers.length = 0; this.debris.length = 0;
-    // the camera behind our fleet and above it, looking across at theirs
-    const mine = b.ships.filter((s) => s.side === own), c = this._centre(mine);
-    const dir = c.z < 0 ? 1 : -1; this.controls.target.set(c.x, c.y, c.z + dir * 1800 * K);
-    this.camera.position.set(c.x + 380 * K, c.y + 420 * K, c.z - dir * 1100 * K);
+    // the camera behind our line and above it, close enough to see our biggest ship as a ship, the enemy as shapes against
+    // the world (docs/vision/space-battle.md: the opening frames ships, not icons)
+    const mine = b.ships.filter((s) => s.side === own), c = this._centre(mine), lead = mine.reduce((a, s) => (!a || SHIPS[s.key].L > SHIPS[a.key].L ? s : a), null);
+    const dir = c.z < 0 ? 1 : -1, L = lead ? SHIPS[lead.key].L : 200, at = lead ? new THREE.Vector3(lead.pos[0] * K, lead.pos[1] * K, lead.pos[2] * K) : c;
+    this.controls.target.set(at.x, at.y, at.z + dir * 1400 * K);
+    this.camera.position.set(at.x + L * 0.9 * K, at.y + L * 0.75 * K, at.z - dir * L * 2.2 * K);
     this.controls.update();
   }
   _centre(list) { const c = new THREE.Vector3(); if (!list.length) return c; for (const s of list) c.add(TMP.set(s.pos[0], s.pos[1], s.pos[2])); return c.multiplyScalar(K / list.length); }
@@ -417,6 +419,8 @@ export class SpaceView {
     this.debMesh.count = nd; this.debMesh.instanceMatrix.needsUpdate = true;
     this._syncAids();
   }
+  // (GC 0.99.1) the sides' colours: yours your livery's glow, theirs the side's own (docs/vision/README.md, calls 1 and 6)
+  setColours(own, foe) { SIDE_COL.a.set(own); SIDE_COL.b.set(foe); }
   _fac(side) { const s = this.b && this.b.ships.find((x) => x.side === side); return s ? s.faction : side === 'a' ? 'fed' : 'foundry'; }
 
   _syncAids() {
@@ -435,7 +439,7 @@ export class SpaceView {
     this.dropGeo.setDrawRange(0, n * 6); this.dropGeo.attributes.position.needsUpdate = true; this.dropGeo.attributes.color.needsUpdate = true;
     // range rings: the longest gun of each selected ship (up to 24)
     let rv = 0; const R = this.rangePos;
-    for (const s of sel.slice(0, 24)) { const D = SHIPS[s.key], rg = Math.max(...D.guns.map(([w]) => (WEAPONS[w] ? WEAPONS[w].range : 0))) * K, x = s.pos[0] * K, z = s.pos[2] * K;
+    for (const s of sel.length <= 2 ? sel : []) { const D = SHIPS[s.key],     /* (GC 0.99.1) rings for one or two ships: a whole fleet's are clutter */ rg = Math.max(...D.guns.map(([w]) => (WEAPONS[w] ? WEAPONS[w].range : 0))) * K, x = s.pos[0] * K, z = s.pos[2] * K;
       for (let i = 0; i < 64; i++) { const a0 = i / 64 * Math.PI * 2, a1 = (i + 1) / 64 * Math.PI * 2; R.set([x + Math.cos(a0) * rg, this.gridY, z + Math.sin(a0) * rg, x + Math.cos(a1) * rg, this.gridY, z + Math.sin(a1) * rg], rv * 3); rv += 2; } }
     this.rangeGeo.setDrawRange(0, rv); this.rangeGeo.attributes.position.needsUpdate = true;
     // selection rings

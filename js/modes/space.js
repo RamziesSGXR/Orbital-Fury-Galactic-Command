@@ -1,33 +1,68 @@
 // THE SPACE BATTLE (GC 0.99, docs/SPACE.md): the fourth game. A fleet battle in real time, with pause, in orbit over a world.
 // The rules are js/space/sim.js (a Battle, headless); the drawing js/space/view.js; this is the game round them: the HUD,
 // the orders, mouse and keyboard, touch, and the end of the battle.
+// (GC 0.99.1) The HUD as the vision guide drew it (docs/vision/space-battle.md, section 4 and img/space-battle/hud-layout.svg):
+// the top strip with both sides' strength; your fleet down the left, named, with the captains' callouts under it; the
+// target's schematic on the right, its parts as buttons; the selection card along the bottom in groups (orders, stance,
+// formation) with the abilities as round buttons with a cooldown ring and their key. It opens paused, on a one-line briefing.
+// The marks over the ships are framed in each side's shape (a shield for you, a block for the Foundry) and fade in with
+// distance: ships close, icons far. Your side's colour is your livery's glow.
 //
-// Controls (docs/SPACE.md): left click selects (drag a box; shift adds; double click takes every ship of that kind), right
-// click on an enemy attacks, on one of ours escorts, on empty space moves at the same height; M (or MOVE) puts down the move
-// disc: point on it, hold shift and move the mouse for height, click to go. Drag with the right or middle button to turn the
-// camera, WASD to pan, the wheel to zoom, F to focus, Tab to cycle, ctrl and a number to make a group, the number to pick it,
-// Q the ability, H hold, space pause, T the tactical marks, Esc to cancel. By touch: tap to select, tap an enemy to attack, one
-// finger turns the camera, two pan and zoom, press and hold then drag to box select, MOVE then a tap on the disc, the height
-// slider, GO. Nothing needs a hover.
+// Controls: left click selects (drag a box; shift adds; double click takes every ship of that kind), right click on an enemy
+// attacks, on one of ours escorts, on empty space moves at the same height; M (or MOVE) puts down the move disc: point on it,
+// hold shift and move the mouse for height, click to go. Drag with the right or middle button to turn the camera, the arrow
+// keys to pan, the wheel to zoom, F to focus, Tab to cycle, ctrl and a number to make a group, the number to pick it, Q W E R
+// the abilities, H hold, space pause, T the marks always on, Esc to cancel. By touch: tap to select, tap an enemy to attack,
+// one finger turns the camera, two pan and zoom, press and hold then drag to box select, MOVE then a tap on the disc, the
+// height slider, GO. Nothing needs a hover.
 import { SpaceView, K } from '../space/view.js';
 import { SHIPS, CRAFT, WEAPONS, ABILITIES, BATTLE, FACTIONS } from '../space/config.js';
+import { livery } from '../core/livery.js';
 
 let app, ui, audio, canvas, view = null, b = null, args = null, hud = null;
-let sel = new Set(), focusEnemy = null, tool = null, disc = null, groups = {}, held = new Set(), hudT = 0, tactical = false, overShown = false, lastTap = { id: null, t: 0 };
+let sel = new Set(), focusEnemy = null, tool = null, disc = null, groups = {}, held = new Set(), hudT = 0, tactical = false, overShown = false, overT = null, lastTap = { id: null, t: 0 };
+let names = new Map(), v0 = { a: 1, b: 1 }, calls = [], shieldWas = new Map(), torpT = -99, own = '#7fe9e0', briefed = false;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const pct = (v) => `${Math.round(Math.max(0, Math.min(1, v)) * 100)}%`;
 const mine = () => (b ? b.ships.filter((s) => s.side === 'a' && !s.dead && !s.gone) : []);
 const ship = (id) => b && b.ships.find((s) => s.id === id);
+const nameOf = (s) => (s ? names.get(s.id) || SHIPS[s.key].name : '');
 const GLYPH = { corvette: '◆', frigate: '▲', destroyer: '⬥', cruiser: '⬢', carrier: '▬', transport: '■' };
-const PART = { engine: 'ENGINES', turret: 'TURRET', artillery: 'SIEGE DRIVER', launcher: 'MISSILE CELLS', tube: 'TORPEDO TUBE', spinal: 'SPINAL DRIVER', pd: 'POINT DEFENCE', hangar: 'HANGAR', reactor: 'REACTOR', shieldgen: 'SHIELD GENERATOR' };
+const PART = { engine: 'ENGINES', turret: 'TURRETS', artillery: 'SIEGE DRIVERS', launcher: 'MISSILE CELLS', tube: 'TORPEDO TUBE', spinal: 'SPINAL DRIVER', pd: 'POINT DEFENCE', hangar: 'HANGARS', reactor: 'REACTOR', shieldgen: 'SHIELD GENERATOR' };
+const SHORT = { engine: 'ENG', turret: 'GUN', artillery: 'GUN', launcher: 'MSL', tube: 'TRP', spinal: 'GUN', pd: 'PD', hangar: 'HGR', reactor: 'RCT', shieldgen: 'SHD' };
+const ABKEYS = ['q', 'w', 'e', 'r'];
+const ABSHORT = { pdBoost: 'PD+', salvo: 'SALVO', torpSpread: 'SPREAD', flank: 'FLANK', strike: 'STRIKE', brace: 'BRACE', overcharge: 'CHARGE', swarm: 'SWARM' };
+// the sides' colours and shapes (docs/vision/README.md, calls 1, 6 and 7)
+const FOE_COL = { foundry: '#ff6a4d', molt: '#ff9a3d', talon: '#b58cff' };
+const SHAPE = { fed: 'shield', foundry: 'block', molt: 'blob', talon: 'blade' };
+const SHAPE_SVG = {
+  shield: '<path d="M2 2 H20 V11 C20 17 11 21 11 21 C11 21 2 17 2 11 Z"/>',
+  block: '<rect x="2" y="2" width="18" height="18"/>',
+  blob: '<path d="M11 2 C18 2 21 7 20 12 C19 18 14 21 9 20 C4 19 1 14 2 9 C3 4 6 2 11 2 Z"/>',
+  blade: '<path d="M11 1 L20 11 L11 21 L2 11 Z"/>',
+};
+// the names: ours plain words (the livery's command names them), theirs a machine's designation
+const FED_NAMES = ['Resolute', 'Kite', 'Vigilant', 'Harrow', 'Lantern', 'Meridian', 'Tenacity', 'Halberd', 'Sentinel', 'Bulwark', 'Warden', 'Arbiter', 'Steadfast', 'Ardent', 'Relentless', 'Constant', 'Ironside', 'Beacon', 'Gallant', 'Rampart', 'Tempest', 'Patience', 'Forbearance', 'Undaunted', 'Clarion', 'Bastille', 'Lodestar', 'Partisan', 'Vantage', 'Endeavour'];
+const WORLD_NAMES = ['Kessa', 'Varo', 'Halden', 'Merrow', 'Tessaly', 'Corran', 'Ostra', 'Vel', 'Brann', 'Ilium Reach', 'Sabe', 'Nadir', 'Thule', 'Arvin', 'Caddo', 'Perdue'];
+
+function hueOf(hex) { const n = parseInt(hex.slice(1), 16), r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, bl = (n & 255) / 255, mx = Math.max(r, g, bl), mn = Math.min(r, g, bl), d = mx - mn; if (!d) return -1;
+  const h = mx === r ? ((g - bl) / d) % 6 : mx === g ? (bl - r) / d + 2 : (r - g) / d + 4; return (h * 60 + 360) % 360; }
+// your livery's glow, unless it would read as an enemy's colour: then the default cyan (the war map's rule)
+function ownColour() {
+  let g = '#7fe9e0'; try { g = (livery().colours.glow || g).toLowerCase(); } catch { /* no livery yet */ }
+  const h = hueOf(g); if (h < 0) return g;
+  for (const c of Object.values(FOE_COL).concat(['#f5d547'])) { const e = hueOf(c), dd = Math.min(Math.abs(h - e), 360 - Math.abs(h - e)); if (dd < 28) return '#7fe9e0'; }
+  return g;
+}
 
 function buildHud() {
   hud = document.createElement('div'); hud.id = 'sp-hud'; hud.className = 'hidden';
-  hud.innerHTML = `<div id="sp-fleet" class="plate"></div><div id="sp-marks"></div><div id="sp-box" class="hidden"></div>
+  hud.innerHTML = `<div id="sp-left"><div id="sp-fleet" class="plate"></div><div id="sp-calls"></div></div><div id="sp-marks"></div><div id="sp-box" class="hidden"></div>
     <div id="sp-target" class="plate hidden"></div>
-    <div id="sp-height" class="plate hidden"><b>HEIGHT</b><input id="sp-hval" type="range" min="-3000" max="3000" step="50" value="0" orient="vertical"><span id="sp-hnum">0 m</span><button class="plate btn sm" data-sp="go">GO</button><button class="plate btn sm" data-sp="cancel">CANCEL</button></div>
+    <div id="sp-height" class="plate hidden"><b>HEIGHT</b><input id="sp-hval" type="range" min="-3000" max="3000" step="50" value="0"><span id="sp-hnum">0 m</span><button class="plate btn sm" data-sp="go">GO</button><button class="plate btn sm" data-sp="cancel">CANCEL</button></div>
     <div id="sp-orders" class="plate"></div>
+    <div id="sp-brief" class="plate hidden"></div>
     <div id="sp-tip"></div>`;
   $('th-stage').appendChild(hud);
   hud.addEventListener('click', onHudClick);
@@ -44,10 +79,14 @@ function startMove() {
   disc = { centre: c, point: [c[0], c[1], c[2] + 1], height: c[1] }; tool = 'move'; $('sp-hval').value = 0; $('sp-hnum').textContent = '0 m';
   $('sp-height').classList.remove('hidden'); tip('Point where to go on the disc; hold shift and move the mouse (or use the slider) for height; click (or GO) to go.'); drawHud(true);
 }
-function endTool() { tool = null; disc = null; view.showMove(null); $('sp-height').classList.add('hidden'); tip(''); drawHud(true); }
+function endTool() { tool = null; disc = null; if (view) view.showMove(null); const h = $('sp-height'); if (h) h.classList.add('hidden'); tip(''); drawHud(true); }
 function goMove() { if (!disc) return; orderSel({ k: 'move', to: [disc.point[0], disc.height, disc.point[2]] }); endTool(); }
-function attack(target, part) { if (orderSel(part == null ? { k: 'attack', target } : { k: 'attack', target, part })) { focusEnemy = target; ui.feed(`Attack: ${SHIPS[ship(target).key].name}${part != null ? ', ' + (PART[SHIPS[ship(target).key].parts[part].kind] || 'part') : ''}`); } }
+function attack(target, part) { const t = ship(target); if (!t) return; if (orderSel(part == null ? { k: 'attack', target } : { k: 'attack', target, part })) { focusEnemy = target; call(`Attack the ${nameOf(t)}${part != null ? ': ' + (PART[SHIPS[t.key].parts[part].kind] || 'part').toLowerCase() : ''}`, 'cmd'); } }
+function useAbility(i) { const ab = abilitiesOf([...sel].map(ship).filter(Boolean)); const k = ab[i]; if (!k) return; orderSel({ k: 'ability' }, [...sel].filter((id) => SHIPS[ship(id).key].ability === k)); }
+function abilitiesOf(S) { return [...new Set(S.map((s) => SHIPS[s.key].ability).filter(Boolean))]; }
 function tip(t) { const el = $('sp-tip'); if (el) { el.textContent = t; el.classList.toggle('hidden', !t); } }
+function call(text, tone = '') { calls.unshift({ text, tone, t: performance.now() }); calls.length = Math.min(calls.length, 5); drawCalls(); }
+function drawCalls() { const el = $('sp-calls'); if (!el) return; const now = performance.now(); el.innerHTML = calls.filter((c) => now - c.t < 14000).map((c, i) => `<div class="${c.tone}" style="opacity:${Math.max(0.35, 1 - i * 0.16)}">${esc(c.text)}</div>`).join(''); }
 
 // ---------------------------------------------------------------- pointer: mouse and touch
 let down = null;
@@ -88,7 +127,8 @@ function leftClick(x, y, shift, touch) {
     return goMove();
   }
   const id = view.pick(x, y), s = id != null ? ship(id) : null;
-  if (tool === 'attack') { if (s && s.side !== 'a') { attack(id); } endTool(); return; }
+  if (tool === 'attack') { if (s && s.side !== 'a') attack(id); endTool(); return; }
+  if (tool === 'escort') { if (s && s.side === 'a' && !sel.has(id)) { orderSel({ k: 'escort', target: id }); call(`Escort the ${nameOf(s)}`, 'cmd'); } endTool(); return; }
   if (!s) { if (!touch && !shift) select([]); return; }
   if (s.side === 'a') {
     const now = performance.now(), dbl = lastTap.id === id && now - lastTap.t < 350; lastTap = { id, t: now };
@@ -103,19 +143,19 @@ function rightClick(x, y) {
   if (tool) return endTool();
   if (!sel.size) return; const id = view.pick(x, y), s = id != null ? ship(id) : null;
   if (s && s.side !== 'a') return attack(id);
-  if (s && s.side === 'a' && !sel.has(id)) { orderSel({ k: 'escort', target: id }); ui.feed(`Escort: ${SHIPS[s.key].name}`); return; }
+  if (s && s.side === 'a' && !sel.has(id)) { orderSel({ k: 'escort', target: id }); call(`Escort the ${nameOf(s)}`, 'cmd'); return; }
   const c = centreOf([...sel]), p = view.planeHit(x, y, c[1]); if (p) orderSel({ k: 'move', to: p });
 }
 function onKey(e) {
   if (mode.off || !b) return; if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return; if (!$('modal').hidden || !$('menu').hidden) return;
   const k = e.key.toLowerCase();
-  if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) { held.add(k); e.preventDefault(); return; }
-  if (/^[0-9]$/.test(k)) { if (e.ctrlKey || e.metaKey) { groups[k] = [...sel]; ui.feed(`Group ${k}: ${sel.size} ship${sel.size === 1 ? '' : 's'}`); e.preventDefault(); } else if (groups[k]) { const g = groups[k].filter((id) => { const s = ship(id); return s && !s.dead; }); if (g.length) { const again = [...sel].join() === g.join(); select(g); if (again) view.focus(g); } } drawHud(true); return; }
+  if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) { held.add(k); e.preventDefault(); return; }
+  if (/^[0-9]$/.test(k)) { if (e.ctrlKey || e.metaKey) { groups[k] = [...sel]; call(`Group ${k}: ${sel.size} ship${sel.size === 1 ? '' : 's'}`, 'cmd'); e.preventDefault(); } else if (groups[k]) { const g = groups[k].filter((id) => { const s = ship(id); return s && !s.dead; }); if (g.length) { const again = [...sel].join() === g.join(); select(g); if (again) view.focus(g); } } drawHud(true); return; }
   if (k === ' ') { $('th-pause').click(); e.preventDefault(); return; }
   if (k === 'escape') { if (tool) endTool(); else select([]); return; }
+  if (ABKEYS.includes(k)) return useAbility(ABKEYS.indexOf(k));
   if (k === 'm') return startMove();
   if (k === 'h') return orderSel({ k: 'hold' });
-  if (k === 'q') return orderSel({ k: 'ability' });
   if (k === 'f') return view.focus(sel.size ? [...sel] : mine().map((s) => s.id));
   if (k === 't') { tactical = !tactical; return; }
   if (k === 'tab') { e.preventDefault(); const l = mine(); if (!l.length) return; const i = l.findIndex((s) => sel.has(s.id)); const n = l[(i + (e.shiftKey ? -1 : 1) + l.length) % l.length]; select([n.id]); view.focus([n.id]); return; }
@@ -123,86 +163,124 @@ function onKey(e) {
 
 // ---------------------------------------------------------------- the HUD
 function bar(v, cls = '') { return `<i class="spb ${cls}"><u style="width:${pct(v)}"></u></i>`; }
+const valueOf = (side) => b.ships.filter((s) => s.side === side && !s.dead && !s.gone).reduce((a, s) => a + SHIPS[s.key].cost * (s.hullMax ? Math.max(0, s.hull) / s.hullMax : 1), 0);
+function topStrip() {
+  const ya = valueOf('a') / v0.a, yb = valueOf('b') / v0.b, mm = Math.floor(b.t / 60), ss = Math.floor(b.t % 60);
+  const h = `<div class="sp-str own"><span>YOURS</span><i><u style="width:${pct(ya)}"></u></i></div><div class="sp-str foe"><span>THEIRS</span><i><u style="width:${pct(yb)}"></u></i></div><div class="sp-clock">${mm}:${String(ss).padStart(2, '0')}</div>`;
+  const el = $('th-stats'); if (el.innerHTML !== h) el.innerHTML = h;
+}
 function shipLine(s) {
-  const D = SHIPS[s.key], hf = s.hull / s.hullMax, down = (s.parts || []).filter((p) => !p.alive).map((p) => PART[p.kind] || p.kind), g = Object.keys(groups).find((k) => groups[k].includes(s.id));
-  return `<div class="sp-row${sel.has(s.id) ? ' on' : ''}" data-ship="${s.id}"><span class="gl">${GLYPH[D.cls] || '•'}</span><b>${esc(D.name.toUpperCase())}${g ? ` <em>${g}</em>` : ''}</b>${bar(hf, hf < 0.3 ? 'r' : hf < 0.6 ? 'a' : '')}${s.shieldMax ? bar(s.shield / s.shieldMax, 'c') : ''}${down.length ? `<small>${esc([...new Set(down)].join(', '))} DOWN</small>` : ''}${s.jump != null ? `<small>JUMP ${Math.ceil(s.jump)}</small>` : ''}</div>`;
+  const D = SHIPS[s.key], hf = s.hull / s.hullMax, down = [...new Set((s.parts || []).filter((p) => !p.alive).map((p) => SHORT[p.kind] || p.kind))], g = Object.keys(groups).find((k) => groups[k].includes(s.id));
+  return `<div class="sp-row${sel.has(s.id) ? ' on' : ''}" data-ship="${s.id}"><span class="gl">${GLYPH[D.cls] || '•'}</span><b>${esc(D.name)} ${esc(nameOf(s))}${g ? ` <em>${g}</em>` : ''}</b>${down.length ? `<small>${esc(down.join(' '))}</small>` : ''}${s.jump != null ? `<small>JUMP ${Math.ceil(s.jump)}</small>` : ''}${bar(hf, hf < 0.3 ? 'r' : hf < 0.6 ? 'a' : '')}${s.shieldMax ? bar(s.shield / s.shieldMax, 'c') : ''}</div>`;
+}
+// a ship from the side, stern to the left: its hull, and each part where it is, lit by how much is left of it
+function schematic(T) {
+  const D = SHIPS[T.key], W = 236, H = 78, x = (f) => 14 + (f + 1) / 2 * (W - 40), y = (u) => H / 2 - u * (H / 2 - 12), hx = x(-1), bx = x(1), ht = H / 2 - 14, hb = H / 2 + 14;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" class="sp-schem"><path class="hull" d="M${hx} ${ht} H${bx - 14} L${bx + 8} ${H / 2 - 6} V${H / 2 + 6} L${bx - 14} ${hb} H${hx} Z"/>`;
+  (T.parts || D.parts).forEach((p, i) => { const P = D.parts[i], alive = p.alive !== false, k = alive ? Math.max(0.25, (p.hp ?? 1) / (p.hpMax || 1)) : 0, cx = x(P.f), cy = y(P.u), r = P.kind === 'engine' || P.kind === 'reactor' ? 6 : P.kind === 'pd' ? 3 : 4.5;
+    svg += P.kind === 'engine' ? `<rect class="pt${alive ? '' : ' off'}" data-part="${i}" x="${cx - 6}" y="${H / 2 - 10}" width="10" height="20" style="opacity:${0.35 + 0.65 * k}"/>` : `<circle class="pt${alive ? '' : ' off'}" data-part="${i}" cx="${cx}" cy="${cy}" r="${r}" style="opacity:${0.35 + 0.65 * k}"/>`; });
+  return svg + '</svg>';
 }
 let sigF = '', sigO = '', sigT = '';
 function drawHud(force = false) {
   if (!b || !hud) return;
-  const A = b.ships.filter((s) => s.side === 'a'), B = b.ships.filter((s) => s.side === 'b'), la = A.filter((s) => !s.dead && !s.gone), lb = B.filter((s) => !s.dead && !s.gone);
-  const mm = Math.floor(b.t / 60), ss = Math.floor(b.t % 60);
-  ui.stats([{ k: 'YOUR FLEET', v: `${la.length}/${A.length}` }, { k: 'ENEMY', v: `${lb.length}/${B.length}`, tone: 'r' }, { k: 'TIME', v: `${mm}:${String(ss).padStart(2, '0')}`, tone: 'a' }]);
+  topStrip();
+  const la = mine();
   // the fleet, down the left
-  const f = la.map(shipLine).join('') + (b.wings || []).filter((w) => w.side === 'a' && w.n > 0).map((w) => `<div class="sp-row wing"><span class="gl">✕</span><b>${esc(CRAFT[w.key].name.toUpperCase())}</b><small>${w.n} UP</small></div>`).join('');
-  if (force || f !== sigF) { sigF = f; $('sp-fleet').innerHTML = `<h3>YOUR FLEET</h3>${f || '<p class="dim">Nothing left.</p>'}`; }
-  // the orders, along the bottom
-  const S = [...sel].map(ship).filter((s) => s && !s.dead && !s.gone); for (const id of [...sel]) { const s = ship(id); if (!s || s.dead || s.gone) sel.delete(id); }
+  const f = la.map(shipLine).join('') + (b.wings || []).filter((w) => w.side === 'a' && w.n > 0).map((w) => `<div class="sp-row wing"><span class="gl">✕</span><b>${esc(CRAFT[w.key].name)}</b><small class="up">${w.n} UP</small></div>`).join('');
+  if (force || f !== sigF) { sigF = f; $('sp-fleet').innerHTML = `<h3>YOUR FLEET</h3>${f || '<p class="dim">Nothing left.</p>'}<p class="hint">click: select · double click: focus</p>`; }
+  drawCalls();
+  // the selection card, along the bottom
+  for (const id of [...sel]) { const s = ship(id); if (!s || s.dead || s.gone) sel.delete(id); }
+  const S = [...sel].map(ship).filter(Boolean);
   let o;
-  if (!S.length) o = `<div class="sp-sum"><b>NO SHIPS SELECTED</b><span>Click a ship, or drag a box round several. By touch: tap, or hold and drag.</span></div><div class="sp-btns"><button class="plate btn sm" data-sp="all">ALL SHIPS</button><button class="plate btn sm${tactical ? ' on' : ''}" data-sp="tac">MARKS</button><button class="plate btn sm amber" data-sp="pull">PULL BACK</button></div>`;
+  if (!S.length) o = `<div class="sp-sum"><b>NO SHIPS SELECTED</b><span>Click a ship, or drag a box round several. By touch: tap, or hold and drag.</span></div><div class="sp-grp"><h4>FLEET</h4><div><button class="plate btn sm" data-sp="all">ALL SHIPS</button><button class="plate btn sm${tactical ? ' on' : ''}" data-sp="tac">MARKS <kbd>T</kbd></button><button class="plate btn sm warn" data-sp="pull">PULL BACK</button></div></div>`;
   else {
-    const kinds = {}; for (const s of S) kinds[SHIPS[s.key].name] = (kinds[SHIPS[s.key].name] || 0) + 1;
-    const st = S[0].stance || 'range', ab = [...new Set(S.map((s) => SHIPS[s.key].ability).filter(Boolean))], ready = (key) => S.some((s) => SHIPS[s.key].ability === key && !(s.ability && s.ability.cd > 0)), cd = (key) => Math.min(...S.filter((s) => SHIPS[s.key].ability === key).map((s) => (s.ability && s.ability.cd) || 0));
-    const ord = S[0].order ? { move: 'MOVING', attack: 'ATTACKING', escort: 'ESCORTING', hold: 'HOLDING' }[S[0].order.k] || '' : 'FIGHTING ON ITS OWN';
-    o = `<div class="sp-sum"><b>${S.length} SELECTED</b><span>${esc(Object.entries(kinds).map(([k, n]) => `${n} ${k.toUpperCase()}`).join(' · '))} · ${ord}</span></div>
-      <div class="sp-btns"><button class="plate btn sm${tool === 'move' ? ' on' : ''}" data-sp="move">MOVE</button><button class="plate btn sm${tool === 'attack' ? ' on' : ''}" data-sp="attack">ATTACK</button><button class="plate btn sm" data-sp="hold">HOLD</button><button class="plate btn sm" data-sp="focus">FOCUS</button>
-      <span class="sp-gap"></span>${['close', 'range', 'away'].map((v) => `<button class="plate btn sm${st === v ? ' on' : ''}" data-st="${v}">${v === 'close' ? 'CLOSE IN' : v === 'range' ? 'BEST RANGE' : 'KEEP AWAY'}</button>`).join('')}
-      <span class="sp-gap"></span>${S.length > 1 ? BATTLE.formations.map((v) => `<button class="plate btn sm" data-fm="${v}">${v.toUpperCase()}</button>`).join('') : ''}
-      <span class="sp-gap"></span>${ab.map((k) => `<button class="plate btn sm amber" data-ab="${k}" ${ready(k) ? '' : 'disabled'} title="${esc(ABILITIES[k].desc)}">${esc(ABILITIES[k].name.toUpperCase())}${ready(k) ? '' : ` ${Math.ceil(cd(k))}s`}</button>`).join('')}
-      <button class="plate btn sm${tactical ? ' on' : ''}" data-sp="tac">MARKS</button><button class="plate btn sm amber" data-sp="pull">PULL BACK</button></div>`;
+    const kinds = {}; for (const s of S) kinds[SHIPS[s.key].name.toLowerCase()] = (kinds[SHIPS[s.key].name.toLowerCase()] || 0) + 1;
+    const st = S[0].stance || 'range', ab = abilitiesOf(S);
+    const ord = S[0].order ? { move: 'moving', attack: 'attacking', escort: 'escorting', hold: 'holding' }[S[0].order.k] || '' : 'fighting on its own';
+    const kind = Object.entries(kinds).map(([k, n]) => (n > 1 ? `${n} ${k}s` : k)).join(' · ');
+    const ring = (k, i) => { const list = S.filter((s) => SHIPS[s.key].ability === k), cd = Math.min(...list.map((s) => (s.ability && s.ability.cd) || 0)), on = list.some((s) => s.ability && s.ability.on > 0), A = ABILITIES[k], frac = A.cool ? Math.max(0, Math.min(1, cd / A.cool)) : 0, C = 2 * Math.PI * 21;
+      return `<button class="sp-ab${cd > 0 ? ' cd' : ''}${on ? ' on' : ''}" data-ab="${k}" ${cd > 0 ? 'disabled' : ''} title="${esc(A.desc)}"><svg viewBox="0 0 48 48"><circle class="tr" cx="24" cy="24" r="21"/><circle class="fg" cx="24" cy="24" r="21" style="stroke-dasharray:${C};stroke-dashoffset:${C * frac}"/></svg><b>${esc(ABSHORT[k] || A.name.split(' ').slice(-1)[0].toUpperCase())}</b><kbd>${ABKEYS[i] ? ABKEYS[i].toUpperCase() : ''}</kbd>${cd > 0 ? `<small>${Math.ceil(cd)}s</small>` : ''}</button>`; };
+    o = `<div class="sp-sum"><b>${S.length} SELECTED</b><span>${esc(kind)} · ${ord}${st === 'close' ? ' · closing in' : st === 'away' ? ' · keeping away' : ' · at best range'}</span></div>
+      <div class="sp-grp"><h4>ORDERS</h4><div><button class="plate btn sm${tool === 'move' ? ' on' : ''}" data-sp="move">MOVE <kbd>M</kbd></button><button class="plate btn sm${tool === 'attack' ? ' on' : ''}" data-sp="attack">ATTACK</button><button class="plate btn sm" data-sp="hold">HOLD <kbd>H</kbd></button><button class="plate btn sm${tool === 'escort' ? ' on' : ''}" data-sp="escort">ESCORT</button></div></div>
+      <div class="sp-grp"><h4>STANCE</h4><div>${['close', 'range', 'away'].map((v) => `<button class="plate btn sm${st === v ? ' on' : ''}" data-st="${v}">${v.toUpperCase()}</button>`).join('')}</div></div>
+      ${S.length > 1 ? `<div class="sp-grp"><h4>FORMATION</h4><div>${BATTLE.formations.map((v) => `<button class="plate btn sm" data-fm="${v}">${v.toUpperCase()}</button>`).join('')}</div></div>` : ''}
+      ${ab.length ? `<div class="sp-grp ab"><h4>ABILITIES</h4><div>${ab.map(ring).join('')}</div></div>` : ''}
+      <div class="sp-grp end"><h4>&nbsp;</h4><div><button class="plate btn sm${tactical ? ' on' : ''}" data-sp="tac">MARKS <kbd>T</kbd></button><button class="plate btn sm warn" data-sp="pull">PULL BACK</button></div></div>`;
   }
   if (force || o !== sigO) { sigO = o; $('sp-orders').innerHTML = o; }
-  // the target: the enemy picked, its armour and its parts to aim at
+  // the target: its schematic, and its parts by kind to aim at
   const T = focusEnemy != null ? ship(focusEnemy) : null;
   let t = '';
   if (T && !T.dead && !T.gone) {
-    const D = SHIPS[T.key], ar = T.armour || {};
-    t = `<h3>TARGET</h3><b class="tn">${esc(D.name.toUpperCase())}</b><p class="dim">${esc(FACTIONS[D.faction] ? FACTIONS[D.faction].name : '')} · ${esc(D.role)}</p>
+    const D = SHIPS[T.key], kinds = []; (T.parts || []).forEach((p, i) => { const k = D.parts[i].kind; let g = kinds.find((q) => q.k === k); if (!g) kinds.push(g = { k, i: [], up: 0 }); g.i.push(i); if (p.alive !== false) g.up++; });
+    t = `<h3 class="tt">TARGET: ${esc(nameOf(T).toUpperCase())}</h3><p class="dim">${esc(D.name)} · ${esc(D.role)}</p>${schematic(T)}
       <div class="sp-kv"><span>HULL</span>${bar(T.hull / T.hullMax, 'r')}</div>${T.shieldMax ? `<div class="sp-kv"><span>SHIELD</span>${bar(T.shield / T.shieldMax, 'c')}</div>` : ''}
-      <div class="sp-arm">${['front', 'side', 'top', 'belly', 'rear'].map((k) => `<div><span>${k.toUpperCase()}</span>${bar(ar[k] ?? 1, 'a')}</div>`).join('')}</div>
-      <h3>AIM AT</h3><div class="sp-parts">${(T.parts || []).map((p, i) => `<button class="plate btn sm${p.alive === false ? ' dead' : ''}" data-part="${i}" ${p.alive === false || !sel.size ? 'disabled' : ''}>${esc(PART[p.kind] || p.kind)}${bar(p.hp / p.hpMax, 'r')}</button>`).join('') || '<p class="dim">Too small to aim at its parts.</p>'}</div>
-      ${sel.size ? `<button class="plate btn sm" data-sp="hit">ATTACK THE SHIP</button>` : '<p class="dim">Select ships of yours to give them this target.</p>'}`;
+      <div class="sp-parts">${kinds.map((g) => `<button class="plate btn sm${g.up ? '' : ' dead'}" data-kind="${g.k}" ${g.up && sel.size ? '' : 'disabled'}>${esc(PART[g.k] || g.k)}${g.i.length > 1 ? ` <small>${g.up}/${g.i.length}</small>` : ''}</button>`).join('')}</div>
+      <p class="dim">${sel.size ? 'Each part a button: aim at it. Or click a part on the drawing.' : 'Select ships of yours to give them this target.'}</p>${sel.size ? `<button class="plate btn sm" data-sp="hit">ATTACK THE SHIP</button>` : ''}`;
   }
-  if (force || t !== sigT) { sigT = t; $('sp-target').innerHTML = t + (t ? '<button class="sp-x" data-sp="untarget">×</button>' : ''); $('sp-target').classList.toggle('hidden', !t); }
+  if (force || t !== sigT) { sigT = t; $('sp-target').innerHTML = t + (t ? '<button class="sp-x" data-sp="untarget" aria-label="Close">×</button>' : ''); $('sp-target').classList.toggle('hidden', !t); }
 }
 function onHudClick(e) {
-  const el = e.target.closest('button,[data-ship]'); if (!el || !b) return;
+  const el = e.target.closest('button,[data-ship],[data-part]'); if (!el || !b) return;
   const d = el.dataset;
-  if (d.ship != null && !el.matches('button')) { const id = +d.ship; select([id], e.shiftKey); return; }
+  if (d.ship != null && !el.matches('button')) { select([+d.ship], e.shiftKey); return; }
+  if (d.part != null) { if (sel.size && focusEnemy != null) attack(focusEnemy, +d.part); return; }
   if (d.st) return orderSel({ k: 'stance', v: d.st });
   if (d.fm) return orderSel({ k: 'formation', v: d.fm });
   if (d.ab) return orderSel({ k: 'ability' }, [...sel].filter((id) => SHIPS[ship(id).key].ability === d.ab));
-  if (d.part != null) return attack(focusEnemy, +d.part);
+  if (d.kind) { const T = ship(focusEnemy); if (!T) return; const i = (T.parts || []).findIndex((p, j) => SHIPS[T.key].parts[j].kind === d.kind && p.alive !== false); if (i >= 0) attack(focusEnemy, i); return; }
   switch (d.sp) {
     case 'move': return tool === 'move' ? endTool() : startMove();
     case 'go': return goMove();
     case 'cancel': return endTool();
     case 'attack': tool = tool === 'attack' ? null : 'attack'; tip(tool ? 'Click (or tap) the enemy ship to attack.' : ''); return drawHud(true);
+    case 'escort': tool = tool === 'escort' ? null : 'escort'; tip(tool ? 'Click (or tap) the ship of yours to escort.' : ''); return drawHud(true);
     case 'hold': return orderSel({ k: 'hold' });
-    case 'focus': return view.focus([...sel]);
     case 'all': return select(mine().map((s) => s.id));
     case 'tac': tactical = !tactical; return drawHud(true);
     case 'hit': return attack(focusEnemy);
     case 'untarget': focusEnemy = null; return drawHud(true);
     case 'pull': return askPull();
+    case 'begin': if (ui.paused) $('th-pause').click(); return;
   }
 }
 function askPull() {
   if (b.ships.some((s) => s.side === 'a' && s.jump != null)) return app.toast('The jump drives are already spinning up.');
-  app.confirm ? app.confirm('Pull back?', `Every ship of yours spins up its jump drive and leaves in ${BATTLE.jump} seconds. Whatever is still alive then gets away; the battle is lost.`, 'PULL BACK', () => { b.pullBack('a'); ui.message('JUMP DRIVES SPINNING UP', 2400); })
-    : (b.pullBack('a'), ui.message('JUMP DRIVES SPINNING UP', 2400));
+  app.confirm ? app.confirm('Pull back?', `Every ship of yours spins up its jump drive and leaves in ${BATTLE.jump} seconds. Whatever is still alive then gets away; the battle is lost.`, 'PULL BACK', () => { b.pullBack('a'); call('Jump drives spinning up', 'warn'); })
+    : (b.pullBack('a'), call('Jump drives spinning up', 'warn'));
 }
 
-// markers over the ships: when they are small on the screen, or always with MARKS on
-const marks = new Map();
-function drawMarks() {
-  const box = $('sp-marks'); if (!box) return; const seen = new Set();
-  for (const s of b.ships) {
-    if (s.dead || s.gone) continue; const D = SHIPS[s.key], p = view.project(s.pos), small = view.pxSize(s.pos, D.L) < 26;
-    if (!p.in || !(tactical || small || sel.has(s.id) || focusEnemy === s.id)) continue;
-    let m = marks.get(s.id); if (!m) { m = document.createElement('div'); m.className = 'sp-mk ' + (s.side === 'a' ? 'own' : 'foe'); m.innerHTML = `<span>${GLYPH[D.cls] || '•'}</span><i><u></u></i>`; box.appendChild(m); marks.set(s.id, m); }
-    seen.add(s.id); m.style.transform = `translate(${p.x | 0}px, ${p.y | 0}px)`; m.classList.toggle('on', sel.has(s.id) || focusEnemy === s.id); m.lastChild.firstChild.style.width = pct(s.hull / s.hullMax);
+// the captains' callouts: what happened that matters, from the battle's events
+function hear(events) {
+  for (const e of events) {
+    if (e.t === 'partDown') { const s = ship(e.ship); if (!s) continue; const k = SHIPS[s.key].parts[e.part] && SHIPS[s.key].parts[e.part].kind, mineS = s.side === 'a';
+      const what = { engine: 'Engines down', reactor: 'Reactor hit', shieldgen: 'Shield generator out', hangar: 'Hangar out', spinal: 'Spinal driver out', tube: 'Torpedo tube out' }[k];
+      if (what) call(`${what} on the ${nameOf(s)}`, mineS ? 'bad' : 'good'); }
+    else if (e.t === 'kill') { const s = ship(e.ship); if (s) call(s.side === 'a' ? `The ${nameOf(s)} is lost` : `The ${nameOf(s)} is breaking up`, s.side === 'a' ? 'bad' : 'good'); }
+    else if (e.t === 'fire' && e.w === 'torpedo') { const s = ship(e.ship); if (s && s.side === 'a' && b.t - torpT > 8) { torpT = b.t; call('Torpedoes away'); } }
+    else if (e.t === 'jumpStart' && e.side === 'b') call('They are spinning up their jump drives', 'good');
   }
+  for (const s of mine()) { const was = shieldWas.get(s.id); if (s.shieldMax && was > 0 && s.shield <= 0) call(`Shields down on the ${nameOf(s)}`, 'bad'); shieldWas.set(s.id, s.shield); }
+}
+
+// marks over the ships, framed in each side's shape: they fade in as ships grow small (ships close, icons far); at close
+// range only the selected and the targeted keep a small one. Wings of craft: one mark, with a count.
+const marks = new Map();
+function mark(id, cls, shape, glyph) { let m = marks.get(id); if (!m) { m = document.createElement('div'); m.className = 'sp-mk ' + cls; m.innerHTML = `<svg viewBox="0 0 22 22">${SHAPE_SVG[shape] || SHAPE_SVG.block}</svg><span>${glyph}</span><i><u></u></i>`; $('sp-marks').appendChild(m); marks.set(id, m); } return m; }
+function drawMarks() {
+  if (!$('sp-marks')) return; const seen = new Set();
+  for (const s of b.ships) {
+    if (s.dead || s.gone) continue; const D = SHIPS[s.key], p = view.project(s.pos); if (!p.in) continue;
+    const px = view.pxSize(s.pos, D.L), key = s.id === focusEnemy || sel.has(s.id), a = tactical ? 1 : Math.max(key ? 0.75 : 0, Math.min(1, (70 - px) / 40));
+    if (a <= 0.02) continue;
+    const m = mark('s' + s.id, s.side === 'a' ? 'own' : 'foe', SHAPE[s.faction] || 'block', GLYPH[D.cls] || '•'); seen.add('s' + s.id);
+    m.style.transform = `translate(${p.x | 0}px, ${(p.y - Math.max(10, px * 0.35)) | 0}px)`; m.style.opacity = a.toFixed(2); m.classList.toggle('on', key); m.lastChild.firstChild.style.width = pct(s.hull / s.hullMax);
+  }
+  const byWing = new Map(); for (const c of b.craft) { if (c.dead || c.state === 'docked') continue; let w = byWing.get(c.wing); if (!w) byWing.set(c.wing, w = { n: 0, p: [0, 0, 0], side: c.side, key: c.key }); w.n++; for (let k = 0; k < 3; k++) w.p[k] += c.pos[k]; }
+  for (const [id, w] of byWing) { const pos = w.p.map((v) => v / w.n), p = view.project(pos); if (!p.in) continue; const fac = CRAFT[w.key].faction;
+    const m = mark('w' + id, (w.side === 'a' ? 'own' : 'foe') + ' wing', SHAPE[fac] || 'block', '✕'); seen.add('w' + id); m.style.transform = `translate(${p.x | 0}px, ${p.y | 0}px)`; m.style.opacity = '0.85'; m.lastChild.firstChild.style.width = '100%'; m.dataset.n = w.n; }
   for (const [id, m] of marks) if (!seen.has(id)) { m.remove(); marks.delete(id); }
 }
 
@@ -212,7 +290,7 @@ function showOver() {
   const lost = (side) => { const c = {}; for (const k of r[side].lost) c[SHIPS[k].name] = (c[SHIPS[k].name] || 0) + 1; return Object.entries(c).map(([n, k]) => `${k} ${n}`).join(', ') || 'nothing'; };
   const title = won ? 'VICTORY' : r.winner === 'b' ? (fled ? 'WITHDRAWN' : 'DEFEAT') : 'NO WINNER';
   const line = won ? 'The enemy fleet is gone. The news will call it decisive, which for once it was.' : r.winner === 'b' ? (fled ? 'The fleet jumped out. The news will call it a repositioning.' : 'The fleet is lost. The news will call it a sacrifice, which is a word for it.') : 'Neither side could finish it.';
-  $('modal').innerHTML = `<div class="plate mbox sp-end"><h2>${title}</h2><p>${esc(line)}</p><p class="dim">${Math.floor(r.t / 60)} min ${Math.floor(r.t % 60)} s.</p>
+  $('modal').innerHTML = `<div class="plate mbox sp-end"><h2>${title}</h2><p>${esc(line)}</p><p class="dim">${esc(args.title || 'The battle')} · ${Math.floor(r.t / 60)} min ${Math.floor(r.t % 60)} s.</p>
     <table class="sp-res"><tr><td>YOU LOST</td><td>${esc(lost('a'))}</td></tr><tr><td>THEY LOST</td><td>${esc(lost('b'))}</td></tr></table>
     <div class="row"><button class="plate btn go" data-x="again">FIGHT AGAIN</button><button class="plate btn" data-x="menu">MAIN MENU</button></div></div>`;
   $('modal').hidden = false;
@@ -224,15 +302,25 @@ function showOver() {
 // ---------------------------------------------------------------- a battle
 let Sim = null;
 async function start(a) {
-  args = a; overShown = false; sel = new Set(); focusEnemy = null; groups = {}; tool = null; disc = null; endTool();
+  args = a; overShown = false; clearTimeout(overT); overT = null; sel = new Set(); focusEnemy = null; groups = {}; tool = null; disc = null; calls = []; shieldWas = new Map(); torpT = -99; endTool();
   if (!Sim) Sim = await import('../space/sim.js');
   b = new Sim.Battle({ seed: a.seed || 1, a: a.a, b: a.b, ai: { a: false, b: true } });
+  // names: ours from the list, theirs a designation; the battle is named for the world
+  names = new Map(); let ni = (a.seed || 1) % FED_NAMES.length;
+  for (const s of b.ships) names.set(s.id, s.side === 'a' ? FED_NAMES[ni++ % FED_NAMES.length] : `${SHIPS[s.key].name} ${1 + ((s.id * 7 + (a.seed || 1)) % 9)}-${10 + ((s.id * 37 + (a.seed || 1) * 3) % 89)}`);
+  a.title = a.title && a.title !== 'FLEET BATTLE' ? a.title : `BATTLE AT ${WORLD_NAMES[(a.seed || 1) % WORLD_NAMES.length].toUpperCase()}`;
+  v0 = { a: Math.max(1, valueOf('a')), b: Math.max(1, valueOf('b')) };
+  own = ownColour(); view.setColours(own, FOE_COL[a.b.faction] || '#ff6a4d'); hud.style.setProperty('--sp-own', own); hud.style.setProperty('--sp-foe', FOE_COL[a.b.faction] || '#ff6a4d');
   await view.loadModels([...a.a.ships, ...a.b.ships, ...Object.keys(CRAFT)]);
   view.setBattle(b, { own: 'a', seed: a.seed || 1, world: a.world || null }); view.sel = sel;
   for (const m of marks.values()) m.remove(); marks.clear();
-  $('th-where').textContent = `AGAINST ${(FACTIONS[a.b.faction] ? FACTIONS[a.b.faction].name : 'THE ENEMY').toUpperCase().replace(/^THE /, 'THE ')}`;
-  ui.message(a.b.faction === 'foundry' ? 'FOUNDRY FLEET AHEAD' : 'ENEMY FLEET AHEAD', 2600);
-  ui.feed('Contact. Select your ships and give them orders, or let them fight on their own.');
+  $('th-where').textContent = a.title;
+  // it opens paused, on a one-line briefing
+  const theirs = {}; for (const s of b.ships.filter((x) => x.side === 'b')) theirs[SHIPS[s.key].name] = (theirs[SHIPS[s.key].name] || 0) + 1;
+  const foeName = FACTIONS[a.b.faction] ? FACTIONS[a.b.faction].name : 'The enemy';
+  $('sp-brief').innerHTML = `<b>${esc(a.title)}</b><span>${esc(foeName)}: ${esc(Object.entries(theirs).map(([n, k]) => `${k} ${n}${k > 1 ? 's' : ''}`).join(', '))}. Give your orders, then begin.</span><button class="plate btn sm go2" data-sp="begin">BEGIN <kbd>SPACE</kbd></button>`;
+  $('sp-brief').classList.remove('hidden'); briefed = false;
+  if (!ui.paused) $('th-pause').click();
   select(mine().map((s) => s.id)); drawHud(true);
 }
 
@@ -244,7 +332,8 @@ const mode = {
   },
   settings() {},
   async enter(a) {
-    mode.off = false; hud.classList.remove('hidden'); $('th-stage').classList.add('sp'); ui.speeds = [0.5, 1, 2, 4];
+    mode.off = false; hud.classList.remove('hidden'); $('th-stage').classList.add('sp'); ui.speeds = [1, 2, 4];
+    $('th-kind').textContent = 'FLEET BATTLE';
     view.resize(); await start(a.skirmish || a);
   },
   askLeave() {
@@ -253,16 +342,19 @@ const mode = {
     if (app.confirm) app.confirm('Leave the battle?', 'The battle ends here and counts as lost.', 'LEAVE', go); else go();
   },
   report() { return { space: true, result: b ? b.result() : null }; },
-  leave() { mode.off = true; hud.classList.add('hidden'); $('th-stage').classList.remove('sp'); endTool(); held.clear(); $('modal').hidden = true; b = null; },
+  leave() { mode.off = true; hud.classList.add('hidden'); $('th-stage').classList.remove('sp', 'paused'); clearTimeout(overT); overT = null; endTool(); held.clear(); $('modal').hidden = true; b = null; },
   frame(dt, now, real) {
     if (!b) return;
     if (dt > 0 && !b.over) { try { b.step(Math.min(dt, 0.25)); } catch (err) { console.error(err); } }     // (the battle runs every step owed: a long frame is clamped here)
-    view.drain(b.events); b.events.length = 0;
-    if (held.size) { const h = (k) => (held.has(k) ? 1 : 0); view.pan(h('d') + h('arrowright') - h('a') - h('arrowleft'), h('w') + h('arrowup') - h('s') - h('arrowdown'), real); }
+    hear(b.events); view.drain(b.events); b.events.length = 0;
+    if (held.size) { const h = (k) => (held.has(k) ? 1 : 0); view.pan(h('arrowright') - h('arrowleft'), h('arrowup') - h('arrowdown'), real); }
     view.sync(real); view.render();
     drawMarks();
+    // paused: the frame says so (tinted, the clock blinking); the briefing goes once the battle begins
+    $('th-stage').classList.toggle('paused', !!ui.paused);
+    if (!ui.paused && !briefed) { briefed = true; $('sp-brief').classList.add('hidden'); }
     if ((hudT -= real) <= 0) { hudT = 0.2; drawHud(); }
-    if (b.over && !overShown) setTimeout(() => { if (b && !overShown) showOver(); }, 1600);
+    if (b.over && !overShown && !overT) overT = setTimeout(() => { overT = null; if (b && !overShown) showOver(); }, 1600);
   },
   get battle() { return b; }, get view() { return view; },
 };

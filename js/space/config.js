@@ -83,11 +83,11 @@ export const SHIPS = {
                        guns: [['spinal', 1], ['pd', 2]], parts: [P('engine', 340, -0.9, 0, 0), P('spinal', 400, 0.9, 0, 0), P('pd', 120, -0.1, 0, 0.95)],
                        cost: 480, ability: 'overcharge', role: 'One long spinal gun down its length: it must face what it kills.' },
   foundry_destroyer: { faction: 'foundry', cls: 'destroyer', name: 'Breaker', L: 200, W: 40, H: 36, speed: 72, accel: 14, turn: 13, hull: 3900, armour: { rating: 0.62, wear: 1260 }, shield: 0,
-                       guns: [['mdHeavy', 1], ['mdHeavy', 2], ['pd', 3], ['pd', 4]], parts: [P('engine', 520, -0.92, 0, 0), P('turret', 440, 0.45, 0, 0.95), P('turret', 440, -0.1, 0, 0.95), P('pd', 140, 0.6, 0.9, 0.3), P('pd', 140, 0.6, -0.9, 0.3), P('reactor', 640, -0.4, 0, 0)],
+                       guns: [['mdHeavy', 1], ['mdHeavy', 2], ['pd', 3], ['pd', 4]], parts: [P('engine', 520, -0.92, 0, 0), P('turret', 440, 0.35, 0, 0.95), P('turret', 440, 0.1, 0, -0.95),     /* (GC 0.99.1, Ramzies: guns one after another are a bad idea in space) top and belly */ P('pd', 140, 0.6, 0.9, 0.3), P('pd', 140, 0.6, -0.9, 0.3), P('reactor', 640, -0.4, 0, 0)],
                        cost: 820, ability: 'brace', role: 'Two heavy turrets behind a slab of armour.' },
   foundry_cruiser:   { faction: 'foundry', cls: 'cruiser', name: 'Bastion', L: 320, W: 70, H: 60, speed: 46, accel: 8, turn: 7, hull: 10200, armour: { rating: 0.75, wear: 2700 }, shield: 0,
                        guns: [['artillery', 1], ['artillery', 2], ['mdHeavy', 3], ['mdHeavy', 4], ['mdHeavy', 5], ['pd', 6], ['pd', 7], ['pd', 8]],
-                       parts: [P('engine', 920, -0.93, 0, 0), P('artillery', 600, 0.5, 0, 0.95), P('artillery', 600, 0.15, 0, 0.98), P('turret', 520, -0.3, 0, 0.95), P('turret', 520, 0.4, 0.9, 0), P('turret', 520, 0.4, -0.9, 0),
+                       parts: [P('engine', 920, -0.93, 0, 0), P('artillery', 600, 0.4, 0, 0.95), P('artillery', 600, 0.4, 0, -0.95), P('turret', 520, -0.4, 0.7, 0.7), P('turret', 520, 0.35, 0.9, 0), P('turret', 520, 0.35, -0.9, 0),     /* (GC 0.99.1) round the hull: top, belly, an upper corner, both flanks */
                                P('pd', 160, 0.75, 0, 0.6), P('pd', 160, -0.5, 0.9, 0.3), P('pd', 160, -0.5, -0.9, 0.3), P('reactor', 1280, -0.3, 0, 0)],
                        cost: 1900, ability: 'brace', role: 'A fortress that moves: siege drivers at long range, armour everywhere.' },
   foundry_carrier:   { faction: 'foundry', cls: 'carrier', name: 'Drone Tender', L: 300, W: 80, H: 56, speed: 44, accel: 8, turn: 7, hull: 8700, armour: { rating: 0.6, wear: 2100 }, shield: 0,

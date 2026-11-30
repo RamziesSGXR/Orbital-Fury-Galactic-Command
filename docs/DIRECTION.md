@@ -3,6 +3,15 @@
 Where the game is going, as set by Ramzies on 22 November 2026. This is the record of intent; the README says what is built.
 Items marked **(built)** exist; everything else is to come.
 
+**The other docs** (30 November 2026):
+- **docs/vision/** (start at its README.md): one vision guide per game, agreed with Ramzies, and the calls made between
+  them. They are the authority on **how each game looks and feels**; this file stays the authority on **what each game
+  does in the war and the order of work**. Before working on a game, read its guide's section 9 and the hub's calls; if
+  a priority below would break a guide, ask Ramzies first.
+- **docs/CAMPAIGN.md** and **docs/SPACE.md**: the designs of the new campaign and the space battle.
+- **docs/ASSETS.md**: every model, what makes it and which games use it. One model for one thing: look there before
+  making a model.
+
 ## How the games fit together (Ramzies, 29 November 2026: this comes first, and every feature is checked against it)
 
 Each mini-game is a game of its own, played alone from PLAY. The Galactic Campaign plays all three together as one war.
@@ -185,6 +194,45 @@ also why they are so capable and so well equipped: a great deal has been spent o
 - The galactic campaign's style of play (a different one may be tried).
 - Story reasons for the war.
 - The credits still name SESF and the old prototypes; the tutorial planet is still `mars` inside the code.
+
+## Now, next, later (30 November 2026: this is the working order; the longer list below is the detail behind it)
+
+Ramzies, 30 November 2026: "we're changing much so we'll have to do plenty more bug fixes later"; his worries: "creating
+assets that aren't shared, and also doing so much that we've lost track of the new direction". So: one short list, the
+vision guides for the look, docs/ASSETS.md for the models.
+
+**Now**
+1. **The fleet battle to its guide** (docs/vision/space-battle.md section 9). *Done:* 0.99 (the battle, built); the HUD as
+   drawn, the marks in the sides' shapes and colours, the paused briefing (0.99.1). *Under way:* the Foundry remodelled
+   in direction E, "spine and blocks" (Ramzies' pick from the design board), with the guns round the hull, not in a row
+   ("the gun right after each other seems like a bad idea in space"). *Then:* the Federation as thrust towers (renders to
+   Ramzies first), sound, effects, the light touch of thrust, light by the orbit, arriving and leaving.
+2. **One model for one thing** (docs/ASSETS.md, "To merge"): the space battle's ships become the ships everywhere (the
+   map, the ground fight's ship overhead, the station's yard); the strike craft settled; the station's own model in
+   the battle.
+3. **The new war map**, CAMPAIGN.md step 2, to docs/vision/war-map.md.
+
+**Next** (CAMPAIGN.md's steps, each with its guide): bases and stations on the map (step 3; fob-commander.md,
+station.md); the Vanguard teams and the STORE as their armoury (step 4); clearance, the Molt and the Talon in every game,
+medium and large maps (step 5); the old campaign retired, and publicity with it (step 6).
+
+**Later:** bug rounds across every game, as many as it takes; then the passes (fun, smoothness, graphics and style).
+
+**Agreed in the vision guides, to be built where they fall** (each guide's section 9 holds the detail; not copied here):
+- **Every game** (docs/vision/README.md, calls 1 to 13): your side's colour is your livery's glow; one set of side
+  colours and shapes; two currencies, never both in one place; the Talon as relic predators; each game's own debrief,
+  then the paused map; one model for one thing; the Vanguards downed, not dead; one list of world types; the station
+  in the space battle; the lab as a slot building.
+- **The war room's list** (above, in "Each game's list") is replaced by docs/vision/war-map.md section 6, and its "one
+  look across the games" (section 9, item 9) joins Look and feel.
+- **The space battle**: its list (docs/vision/space-battle.md section 6); the Federation as thrust towers; the light touch
+  of thrust (also for SPACE.md).
+- **The ground fight**: publicity out of it, the gunner's console, the six world types (docs/vision/ground-fight.md
+  section 9).
+- **FOB Commander**: daily life to housing and walks, one voice on the desk, the leaner interface, the land and its
+  sites (docs/vision/fob-commander.md section 9).
+- **The station**: the three kinds (Shipyard, Fortress, Harbour), its placement in place of the gravity plates, its list
+  (section 6), the station in the space battle (docs/vision/station.md section 9).
 
 ## Priority: the order to work in (set 29 November 2026, after the check above; each item one version; tick each off as it ships)
 

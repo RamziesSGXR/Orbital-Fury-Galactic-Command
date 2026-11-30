@@ -1,0 +1,241 @@
+# Assets: one model for one thing
+
+The register of every model in the game: what makes it, and which games use it. Started 30 November 2026, because the
+games were starting to grow models of their own for the same thing (Ramzies: "my main worry is creating assets that
+aren't shared"). The rule is the vision hub's call 8 (docs/vision/README.md): **one model for one thing, across all five
+games**. Each ship is one model on the map, in the space battle and in the station's yard; the ground fight's dropship,
+pod, trooper and field kit are FOB Commander's.
+
+## The rules
+
+1. **Look here before making a model.** If the thing exists, use it (or improve it, for every game at once). If it
+   doesn't, add its row here in the same change that adds the model.
+2. **Every model is made by a script in tools/blender/** (headless Blender, never by hand in the open scene), exported
+   to assets/models/ in the game's own format, so it can be rebuilt and restyled in one place.
+3. **Materials are named so the renderer knows them** (js/surface.js kindOf; lights named to glow, js/space/view.js).
+4. **A model serves a thing, not a game.** Name it for what it is (a Foundry cruiser, a trooper), not for where it is
+   used first.
+
+## To merge (the duplicates found on 30 November 2026)
+
+- **Warships.** The old one-per-side ships (`ship_fed`, `ship_foundry`, `ship_molt`, `ship_talon`, world.py) are drawn by
+  the war room, the ground fight's ship overhead and the station; the space battle has its own fleet (`sp_*`,
+  space.py), one model per class. Target: the space battle's classes everywhere (the map shows the fleet's lead class,
+  small; the ground fight's gunship is the fleet overhead; the station's yard and drydock build and mend `sp_*`), and
+  the old four retired. The Molt's and Talon's classes come with CAMPAIGN.md step 5.
+- **Strike craft.** The ground fight's air strikes and the station's craft use `veh_striker`; the space battle has
+  `sp_fed_fighter` and `sp_fed_bomber`. Decide whether the striker is the bomber (one craft that fights in orbit and
+  strikes the ground) or a craft of its own.
+- **The station in the space battle** (hub call 12): it must be the station game's own model (`station`, station.py),
+  not a new one.
+- **Transports and landers.** `sp_fed_transport` (space) and `veh_dropship` / `veh_shuttle` (ground, base, station) do
+  different jobs; keep them apart, but in one look, and the transport should carry the dropships it lands.
+- **Turrets.** The space battle's turrets (`sp_fed_turret`, `sp_foundry_turret`, ...) are for hulls; the ground's and the
+  base's guns (`prop_post_mg` and its gun, shared already) stay their own.
+
+## The register
+
+Generated from the code on 30 November 2026 (who names each file). "space battle" models are loaded by class name
+(`sp_<key>`), so the scan cannot see them; COLLECTION shows models on the menu.
+
+
+### People, buildings and the station
+
+| Model | Made by (tools/blender/) | Used by |
+|---|---|---|
+| `buildings` | base.py (packed) | ground fight, FOB Commander, COLLECTION |
+| `citizen_a` | people.py | ground fight, FOB Commander, station |
+| `citizen_b` | people.py | ground fight, FOB Commander, station |
+| `citizen_c` | people.py | ground fight, FOB Commander, station |
+| `crew` | people.py | ground fight, FOB Commander, station, war room |
+| `engineer` | people.py | ground fight, FOB Commander, station |
+| `inspector` | people.py | ground fight, FOB Commander, station, war room |
+| `medic` | people.py | ground fight, station, war room |
+| `pilot` | people.py | ground fight, station, war room |
+| `soldier` | people.py | ground fight, FOB Commander, station, war room |
+| `station` | station.py | ground fight, station, war room, COLLECTION |
+| `vanguard` | people.py | ground fight, FOB Commander, war room |
+
+### Warships (old)
+
+| Model | Made by (tools/blender/) | Used by |
+|---|---|---|
+| `ship_fed` | world.py | ground fight, station, war room |
+| `ship_foundry` | world.py | ground fight |
+| `ship_molt` | world.py | ground fight |
+| `ship_talon` | world.py | ground fight |
+
+### Space battle
+
+| Model | Made by (tools/blender/) | Used by |
+|---|---|---|
+| `sp_fed_bomber` | space.py | space battle |
+| `sp_fed_carrier` | space.py | space battle |
+| `sp_fed_corvette` | space.py | space battle |
+| `sp_fed_cruiser` | space.py | space battle |
+| `sp_fed_destroyer` | space.py | space battle |
+| `sp_fed_fighter` | space.py | space battle |
+| `sp_fed_frigate` | space.py | space battle |
+| `sp_fed_transport` | space.py | space battle |
+| `sp_fed_turret` | space.py | space battle |
+| `sp_fed_turret_light` | space.py | space battle |
+| `sp_foundry_artillery` | space.py | space battle |
+| `sp_foundry_carrier` | space.py | space battle |
+| `sp_foundry_corvette` | space.py | space battle |
+| `sp_foundry_cruiser` | space.py | space battle |
+| `sp_foundry_destroyer` | space.py | space battle |
+| `sp_foundry_drone` | space.py | space battle |
+| `sp_foundry_frigate` | space.py | space battle |
+| `sp_foundry_turret` | space.py | space battle |
+| `sp_pd` | space.py | space battle |
+
+### Vehicles and craft
+
+| Model | Made by (tools/blender/) | Used by |
+|---|---|---|
+| `veh_drone` | vehicles.py | ground fight |
+| `veh_dropship` | vehicles.py | ground fight, FOB Commander, station |
+| `veh_lrv` | vehicles.py | ground fight, FOB Commander |
+| `veh_mech` | vehicles.py | ground fight |
+| `veh_shuttle` | vehicles.py | ground fight, COLLECTION |
+| `veh_striker` | vehicles.py | ground fight, station |
+| `veh_uav` | vehicles.py | ground fight |
+
+### Enemy dropships
+
+| Model | Made by (tools/blender/) | Used by |
+|---|---|---|
+| `drop_foundry` | craft.py | ground fight, FOB Commander |
+| `drop_talon` | craft.py | ground fight, FOB Commander |
+
+### The Molt
+
+| Model | Made by (tools/blender/) | Used by |
+|---|---|---|
+| `molt_H` | molt.py | ground fight, COLLECTION |
+| `molt_L` | molt.py | ground fight, COLLECTION |
+| `molt_M` | molt.py | ground fight, COLLECTION |
+| `molt_elder` | molt_more.py | ground fight, COLLECTION |
+| `molt_leaper` | molt_more.py | ground fight, FOB Commander, COLLECTION |
+| `molt_shellback` | molt_more.py | ground fight, COLLECTION |
+
+### The Foundry
+
+| Model | Made by (tools/blender/) | Used by |
+|---|---|---|
+| `foundry_H` | foundry.py | ground fight, COLLECTION |
+| `foundry_L` | foundry.py | ground fight, COLLECTION |
+| `foundry_M` | foundry.py | ground fight, COLLECTION |
+| `foundry_foreman` | foundry_more.py | ground fight, COLLECTION |
+| `foundry_rocketeer` | foundry_more.py | ground fight, FOB Commander, COLLECTION |
+| `foundry_siege` | foundry_more.py | ground fight, COLLECTION |
+
+### The Talon
+
+| Model | Made by (tools/blender/) | Used by |
+|---|---|---|
+| `talon_H` | talon.py | ground fight, COLLECTION |
+| `talon_L` | talon.py | ground fight, COLLECTION |
+| `talon_M` | talon.py | ground fight, COLLECTION |
+| `talon_bombardier` | talon_more.py | ground fight, FOB Commander, COLLECTION |
+| `talon_herd` | talon_more.py | ground fight, COLLECTION |
+| `talon_thunder` | talon_more.py | ground fight, COLLECTION |
+
+### Props and field kit
+
+| Model | Made by (tools/blender/) | Used by |
+|---|---|---|
+| `prop_aturret` | world.py | ground fight |
+| `prop_banner` | world.py | ground fight |
+| `prop_bridge` | vehicles.py | ground fight |
+| `prop_bughole` | world.py | ground fight |
+| `prop_camp` | enemy.py, world.py | ground fight |
+| `prop_cannon` | enemy.py, world.py | ground fight, COLLECTION |
+| `prop_cover0` | vehicles.py | ground fight, FOB Commander |
+| `prop_cover1` | vehicles.py | ground fight, FOB Commander |
+| `prop_cover2` | vehicles.py | ground fight, FOB Commander |
+| `prop_crate` | world.py | ground fight |
+| `prop_crater` | world.py | ground fight |
+| `prop_fab` | enemy.py, world.py | ground fight, COLLECTION |
+| `prop_flag` | world.py | ground fight |
+| `prop_fortwall` | world.py | ground fight, FOB Commander |
+| `prop_hesco` | works.py | ground fight, FOB Commander |
+| `prop_hive` | enemy.py, world.py | ground fight |
+| `prop_lz` | vehicles.py | ground fight |
+| `prop_mine` | vehicles.py | ground fight |
+| `prop_node` | enemy.py, world.py | ground fight |
+| `prop_pillar` | world.py | ground fight, COLLECTION |
+| `prop_post_arty` | fleet.py, world.py | ground fight, COLLECTION |
+| `prop_post_lookout` | fleet.py, world.py | ground fight, FOB Commander, COLLECTION |
+| `prop_post_mg` | fleet.py, world.py | ground fight, FOB Commander, COLLECTION |
+| `prop_post_mggun` | fleet.py, world.py | ground fight, FOB Commander |
+| `prop_post_sam` | fleet.py, world.py | ground fight |
+| `prop_post_tower` | fleet.py, world.py | ground fight |
+| `prop_ramp` | works.py | ground fight, FOB Commander |
+| `prop_rock` | world.py | ground fight, COLLECTION |
+| `prop_rock_b` | world.py | ground fight |
+| `prop_rock_spire` | world.py | ground fight, COLLECTION |
+| `prop_ruin_bugs` | world.py | ground fight |
+| `prop_ruin_lizards` | world.py | ground fight |
+| `prop_shieldgen` | vehicles.py | ground fight, FOB Commander, COLLECTION |
+| `prop_shroom` | world.py | ground fight |
+| `prop_shroom_glow` | world.py | ground fight |
+| `prop_slab_corner` | works.py | ground fight, FOB Commander |
+| `prop_slab_side` | works.py | ground fight, FOB Commander |
+| `prop_slab_top_a` | works.py | ground fight, FOB Commander |
+| `prop_slab_top_b` | works.py | ground fight, FOB Commander |
+| `prop_slab_top_c` | works.py | ground fight, FOB Commander |
+| `prop_slab_top_d` | works.py | ground fight, FOB Commander |
+| `prop_spire` | world.py | ground fight |
+| `prop_totem` | world.py | ground fight |
+| `prop_tree_cactus` | world.py | ground fight, COLLECTION |
+| `prop_tree_dead` | world.py | ground fight |
+| `prop_tree_jungle` | world.py | ground fight, COLLECTION |
+| `prop_tree_leaf` | world.py | ground fight, COLLECTION |
+| `prop_tree_pine` | world.py | ground fight, COLLECTION |
+| `prop_trench` | vehicles.py | ground fight, FOB Commander |
+| `prop_turret` | world.py | ground fight |
+| `prop_turret_bots` | enemy.py | ground fight |
+| `prop_turret_bugs` | enemy.py | ground fight |
+| `prop_turret_lizards` | enemy.py | ground fight |
+| `prop_up_bags` | world.py | ground fight |
+| `prop_up_flag` | world.py | ground fight |
+| `prop_up_kit` | world.py | ground fight |
+| `prop_up_plates` | world.py | ground fight |
+| `prop_wire` | fleet.py, vehicles.py | ground fight, FOB Commander |
+| `prop_worksite` | vehicles.py | ground fight |
+
+### Sites (ground fight)
+
+| Model | Made by (tools/blender/) | Used by |
+|---|---|---|
+| `poi_battery_bots` | enemy.py | ground fight |
+| `poi_battery_bugs` | enemy.py | ground fight |
+| `poi_battery_lizards` | enemy.py | ground fight |
+| `poi_broadcast` | sites.py | ground fight |
+| `poi_broadcast_bots` | enemy.py | ground fight |
+| `poi_broadcast_bugs` | enemy.py | ground fight |
+| `poi_broadcast_lizards` | enemy.py | ground fight |
+| `poi_cache` | sites.py | ground fight |
+| `poi_cache_bots` | enemy.py | ground fight |
+| `poi_cache_bugs` | enemy.py | ground fight |
+| `poi_cache_lizards` | enemy.py | ground fight |
+| `poi_relay` | sites.py | ground fight |
+| `poi_relay_bots` | enemy.py | ground fight |
+| `poi_relay_bugs` | enemy.py | ground fight |
+| `poi_relay_lizards` | enemy.py | ground fight |
+| `poi_spore` | sites.py | ground fight |
+| `side_jam_bots` | sites.py | ground fight |
+| `side_jam_bugs` | sites.py | ground fight |
+| `side_jam_lizards` | sites.py | ground fight |
+| `side_radio` | sites.py | ground fight |
+| `side_redoubt` | sites.py | ground fight |
+| `site_charge` | sites.py | ground fight |
+| `site_crash` | sites.py | ground fight, COLLECTION |
+| `site_derrick` | sites.py | ground fight, COLLECTION |
+| `site_pad` | fleet.py, sites.py | ground fight, FOB Commander, COLLECTION |
+| `site_silo` | sites.py | ground fight, FOB Commander, COLLECTION |
+| `site_uplink` | fleet.py | ground fight |
+| `site_wreck` | sites.py | ground fight |
+
+Also: `index.json` (the list the ground fight preloads) and `sp_parts.json` (each space-battle ship's parts as built, from space.py).

@@ -2,6 +2,11 @@
 
 Step 1 of the new campaign (docs/CAMPAIGN.md): the fourth game. A design to agree before it is built (29 November 2026).
 
+**The look and feel** are docs/vision/space-battle.md's (agreed with Ramzies, 30 November 2026): "think the Expanse
+series", no gravity magic; a light touch of thrust in how ships move (flip and burn to brake, drift after a hard turn,
+thruster puffs); the light set by where in the orbit the fleets meet; sound through the hull and the captains'
+callouts; the arrival on a burn; the station commanded in the fight, and a station raid played alone as this battle.
+
 ## What it is
 
 A fleet battle in real time, with pause, in orbit over a world. **Alone**, from PLAY: pick a fleet and an enemy and fight.

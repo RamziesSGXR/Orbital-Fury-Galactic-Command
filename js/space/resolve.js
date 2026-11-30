@@ -29,7 +29,7 @@ export const RES = {
   exposure: { bomber: 0.5, strafer: 0.4, fighter: 0.12 },   // how much of their time craft spend under enemy point defence
   sortie: 75,            // s for a bomber's round trip and rearming
   strafe: 0.45,          // the share of a drone wing's time spent on ships
-  uptime: { carrier: 0.05, corvette: 0.34, out: 0.02, guided: 0.92, long: 0.9, heavy: 0.62 },
+  uptime: { carrier: 0.05, corvette: 0.34, out: 0.02, guided: 0.7, long: 0.9, heavy: 0.62 },
   kite: { lo: 0.6, span: 0.8, min: 0.45 },   // a gun shorter than the range the enemy keeps fires less, unless its ship is fast enough to close
   backline: 0.3,         // carriers and transports are kept back: they draw this share of the fire a ship of their size would
 };
