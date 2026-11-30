@@ -133,9 +133,9 @@ export function battleHtml(g, b, odds, o = {}) {
   const line = pickLine(land ? (ours ? HC.landFed : HC.landFoe) : HC.space, b.id).replace('{w}', w.name);
   let h = `<div class="plate wm-bp"><p class="wm-hc">${esc(line)}</p><h2>${land ? 'LANDING' : 'BATTLE'} AT ${esc(w.name.toUpperCase())}</h2>`;
   if (!land) {
-    const S = g.sides(b);
-    h += `<div class="wm-sides"><div><h4 class="own">YOURS</h4><ul>${sideList(S.fed.map((s) => s.key), 'fed')}</ul><p class="dim sm">hulls ${Math.round(S.fed.reduce((a, s) => a + s.hull, 0) / Math.max(1, S.fed.length) * 100)}%</p></div>
-      <div><h4 class="foe">THE FOUNDRY</h4><ul>${sideList(S.foundry.map((s) => s.key), 'foundry')}</ul><p class="dim sm">${w.station && w.owner === 'foundry' ? `their station, level ${w.station}, stays out of it for now` : '&nbsp;'}</p></div></div>`;
+    const S = g.sides(b), st = (side) => (w.owner === side && w.station > 0 ? `<li class="wm-stn">${shape(side)}<b>S${w.station}</b> ${side === 'fed' ? 'our' : 'their'} station, level ${w.station}</li>` : '');
+    h += `<div class="wm-sides"><div><h4 class="own">YOURS</h4><ul>${sideList(S.fed.map((s) => s.key), 'fed')}${st('fed')}</ul><p class="dim sm">hulls ${Math.round(S.fed.reduce((a, s) => a + s.hull, 0) / Math.max(1, S.fed.length) * 100)}%</p></div>
+      <div><h4 class="foe">THE FOUNDRY</h4><ul>${sideList(S.foundry.map((s) => s.key), 'foundry')}${st('foundry')}</ul></div></div>`;
   } else {
     const L = g.landing(b), att = b.attacker;
     h += `<div class="wm-sides"><div><h4 class="${att === 'fed' ? 'own' : 'foe'}">GOING DOWN</h4><ul><li>${shape(att)}<b>${L.troops.toFixed(1)}</b> companies of ${att === 'fed' ? 'troops' : 'Foundry troops'}</li><li>${shape(att)}the fleet overhead's guns: <b>+${Math.round(L.support)}</b></li></ul><p class="dim sm">strength ${Math.round(L.A)}</p></div>
@@ -144,7 +144,7 @@ export function battleHtml(g, b, odds, o = {}) {
   const p = odds ? odds.win : 0.5;
   h += `<div class="wm-odds"><span>ODDS IF RESOLVED</span><i><u style="width:${Math.round(p * 100)}%"></u></i><p>${esc(oddsWords(p, land ? null : odds && odds.lostFed))}</p></div>`;
   const fight = o.fight || {};
-  h += `<div class="wm-bb"><button class="plate btn go" data-act="fight" ${fight.ok ? '' : 'disabled'} title="${esc(fight.why || '')}">${esc(fight.label || 'FIGHT IT')} <kbd>F</kbd>${fight.ok ? '' : `<small>${esc(fight.why || '')}</small>`}</button><button class="plate btn" data-act="resolve">RESOLVE <kbd>R</kbd></button>`;
+  h += `<div class="wm-bb"><button class="plate btn go" data-act="fight" ${fight.ok ? '' : 'disabled'} title="${esc(fight.why || fight.note || '')}">${esc(fight.label || 'FIGHT IT')} <kbd>F</kbd>${fight.ok ? (fight.note ? `<small>${esc(fight.note)}</small>` : '') : `<small>${esc(fight.why || '')}</small>`}</button><button class="plate btn" data-act="resolve">RESOLVE <kbd>R</kbd></button>`;
   if (!land) { const c = g.pullBackCost(b.id); h += `<button class="plate btn" data-act="pull" ${c && c.to != null ? '' : 'disabled'}>PULL BACK <kbd>P</kbd><small>${c && c.to != null ? `to ${esc(g.W(c.to).name)} · every ship hit${c.lost.length ? ` · ${c.lost.length} lost` : ''}` : 'nowhere to go'}</small></button>`; }
   else if (ours) h += '<button class="plate btn" data-act="calloff">CALL IT OFF <kbd>P</kbd><small>the troops stay aboard</small></button>';
   return h + '</div></div>';

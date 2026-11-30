@@ -119,7 +119,9 @@ function fight(b) {
   if (b.kind === 'land') return fightGround(b, w);
   const S = g.sides(b), est = odds ? odds.lostFed : null;
   pending = { id: b.id, est }; store(); closeBattle();
-  app.door('space', { system: { id: 9003, name: `BATTLE AT ${w.name.toUpperCase()}` }, skirmish: { campaign: true, seed: b.seed, title: `BATTLE AT ${w.name.toUpperCase()}`, world: TYPES[w.type].paint, level: g.level,
+  // (step 3, hub call 12) the station over the world goes in with it: for the fleet battle to put in the fight as built
+  const station = w.owner && w.station > 0 ? { side: w.owner === 'fed' ? 'a' : 'b', faction: w.owner, level: w.station, world: w.id, name: `${w.name} Station`, save: w.post && w.post.orbit ? `ofgc.warmap.site.orbit.${postId(w)}` : null } : null;
+  app.door('space', { system: { id: 9003, name: `BATTLE AT ${w.name.toUpperCase()}` }, skirmish: { campaign: true, seed: b.seed, title: `BATTLE AT ${w.name.toUpperCase()}`, world: TYPES[w.type].paint, level: g.level, station,
     a: { faction: 'fed', ships: S.fed.map((s) => ({ key: s.key, hull: s.hull })) }, b: { faction: 'foundry', ships: S.foundry.map((s) => ({ key: s.key, hull: s.hull })) } } });
 }
 function openBattle(id) {
@@ -128,7 +130,8 @@ function openBattle(id) {
   if (!ui.paused) $('th-pause').click();
   swoop(b.world); selectWorld(b.world, false);
   const w0 = g.W(b.world), hold = b.kind === 'land' && b.attacker === 'foundry' && w0.post && w0.post.base;
-  $('wm-battle').innerHTML = P.battleHtml(g, b, odds, { fight: { ...fightOk(b), label: hold ? 'HOLD THE BASE' : null } }); $('wm-battle').classList.remove('hidden'); hud.classList.add('dim');
+  const stn = b.kind === 'space' && w0.owner && w0.station > 0;     // (until the fleet battle has the station, only the resolve counts it)
+  $('wm-battle').innerHTML = P.battleHtml(g, b, odds, { fight: { ...fightOk(b), label: hold ? 'HOLD THE BASE' : null, note: stn ? 'the station is not in the fleet battle yet' : null } }); $('wm-battle').classList.remove('hidden'); hud.classList.add('dim');
   tip('');
 }
 function closeBattle() { battleOpen = null; odds = null; $('wm-battle').classList.add('hidden'); $('wm-battle').innerHTML = ''; hud.classList.remove('dim'); }

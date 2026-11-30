@@ -43,6 +43,9 @@ export const BONUS = {
 export const STATION = {
   cost: [0, 500, 900, 1400, 2000, 2800], days: [0, 4, 6, 8, 10, 12],
   needs: { corvette: 1, frigate: 1, transport: 1, destroyer: 2, cruiser: 3, carrier: 4 },
+  // (step 3) a station is in the battle over its world (hub call 12). Until the fleet battle has the station itself, the
+  // resolve counts its guns as these of its side's ships, by level: they soak that side's first losses and are never shown
+  guns: [[], ['corvette'], ['corvette', 'frigate'], ['frigate', 'destroyer'], ['destroyer', 'frigate', 'frigate'], ['cruiser', 'destroyer', 'frigate']],
 };
 // the fleet cap: command points
 export const CAP = { capital: 10, perStation: 2, cls: { corvette: 1, frigate: 2, transport: 1, destroyer: 3, cruiser: 5, carrier: 6 } };
