@@ -100,7 +100,6 @@ const ORDERS = [
   ['Reach the FOB charter', 'Be granted a Forward Operating Base charter (STANDING, then the charter\'s terms)', (s) => s.stage >= 1],
   ['Reach the Fort charter', 'Be granted a Fort: more land, permanent buildings', (s) => s.stage >= 2],
   ['Reach a Major Base', 'Be granted a Major Base', (s) => s.stage >= 3],
-  ['Score 60 in an inspection', 'Score 60 or more in a Publicity Office inspection', (s) => s.inspection && s.inspection.score >= 60],
   ['Reach 1st place', 'Reach 1st place in the standings', (s) => s.rank === 0],
 ];
 
@@ -155,7 +154,7 @@ export function makeHud(o) {
       <button class="fbig debt" data-info="debt" data-fb="o:bud:loans"><b id="fr-debt">0</b><span>OWED</span><i id="fr-debt-d"></i></button>
       <div class="fres">${[['troops', 'TROOPS', 'trp', 'pop'], ['morale', 'MORALE', 'mrl', 'hap'], ['power', 'POWER', 'pw', 'eff'], ['rations', 'RAT', 'rations', 'bud:trade'], ['fuel', 'FUEL', 'fuel', 'bud:trade'], ['ammo', 'AMMO', 'ammo', 'bud:trade'], ['ready', 'READY', 'ready', 'ops']].map(([k, n, id, t]) => `<span class="ri${t ? ' go' : ''}" data-info="${k}"${t ? ` data-fb="o:${t}"` : ''}><i>${n}</i><b id="fr-${id}"></b></span>`).join('')}</div>
       <button class="plate btn sm" id="fr-buy" data-fb="buy" title="Buy 100 supplies with credits">BUY SUPPLIES</button>
-      <button class="fweek" data-info="week" data-fb="o:bud:budget"><b id="fw-title">DAY 1</b><span class="wbar"><span id="fw-fill"></span><span id="fw-insp" title="The Publicity Office's inspection"></span></span><span id="fw-rank"></span></button></div>`;
+      <button class="fweek" data-info="week" data-fb="o:bud:budget"><b id="fw-title">DAY 1</b><span class="wbar"><span id="fw-fill"></span></span><span id="fw-rank"></span></button></div>`;
   }
   function readouts() {
     const s = sim(), r = s.rates(), sg = (v) => (v >= 0 ? '+' : '−') + fmt(Math.abs(v)), set = (id, v) => { const el = $(id); if (el && el.textContent !== String(v)) el.textContent = v; };
@@ -173,7 +172,7 @@ export function makeHud(o) {
     for (const g of GKEYS) { const n = Math.floor(s.amount(g)), el = $('fr-' + g); if (!el) continue; set('fr-' + g, n); el.parentElement.classList.toggle('bad', use[g] > 0 && n < use[g] * 0.5); }
     const ready = s.shippable().length, rec = s.troops.filter((t) => t.train < 100).length;
     set('fr-ready', `${ready}/${rec}`);
-    set('fw-title', `DAY ${s.time.cday || 1}`); $('fw-fill').style.width = (s.wt / C.WEEK * 100) + '%'; $('fw-insp').style.left = (C.INSPECT_AT * 100) + '%';
+    set('fw-title', `DAY ${s.time.cday || 1}`); $('fw-fill').style.width = (s.wt / C.WEEK * 100) + '%';
     set('fw-rank', s.campaign ? `${C.STAGES[s.stage || 0].name.toUpperCase()} · WAR CREDITS` : `${ORD[s.rank] || ''} OF ${s.rivals.length + 1} · ALLOCATION IN ${dur(C.WEEK - s.wt).toUpperCase()}`);
     // the clock
     const hh = Math.floor(s.time.hour), mm = Math.floor((s.time.hour - hh) * 60);
@@ -212,7 +211,7 @@ export function makeHud(o) {
       const ready = s.troops.filter((x) => x.train >= 100 && x.state !== 'patrol').length, rec = s.troops.filter((x) => x.train < 100), od = s.orders[0];
       return t(`READY ${ready} · IN TRAINING ${rec.length}`, row('Training places', s.b.filter((b) => b.done && B[b.type].train).reduce((a, b) => a + s.cap(b, 'slots'), 0), '') + row('Average progress', rec.length ? Math.round(rec.reduce((a, x) => a + x.train, 0) / rec.length) + '%' : '—', '') + (od ? row('Deployment order', `${od.sent} of ${od.n}, by day ${calDay(od.due)}`, od.sent < od.n && od.due - s.time.day <= 1 ? 'down' : '') : ''), 'At 100 points a recruit is a trooper. Transports leave the pad at 16:00.');
     }
-    if (k === 'week') return t(`DAY ${s.time.cday || 1} · ${ORD[s.rank] || ''} OF ${s.rivals.length + 1}`, row('Allocation at this rank', `~${fmt(Math.round(C.ALLOC.base * C.ALLOC.mult[s.rank] * (1 + (C.STAGES[s.stage || 0].alloc || 0))))} SUP`, '') + row('Inspection', s.inspected ? 'done today' : 'later today', '') + row('Charter', C.STAGES[s.stage || 0].name, ''), 'Tap for the budget: the allocation by rank, and what the base makes and loses.');
+    if (k === 'week') return t(`DAY ${s.time.cday || 1} · ${ORD[s.rank] || ''} OF ${s.rivals.length + 1}`, row('Allocation at this rank', `~${fmt(Math.round(C.ALLOC.base * C.ALLOC.mult[s.rank] * (1 + (C.STAGES[s.stage || 0].alloc || 0))))} SUP`, '') + row('Charter', C.STAGES[s.stage || 0].name, ''), 'Tap for the budget: the allocation by rank, and what the base makes and loses.');
     return '';
   }
 

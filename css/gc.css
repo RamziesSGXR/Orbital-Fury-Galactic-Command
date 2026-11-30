@@ -894,7 +894,7 @@ button.twho:hover .twn small, button.twho.on .twn small { color: var(--amber); }
 #fr-buy { min-height: 30px; align-self: center; font-size: 10px; white-space: nowrap; }
 .fweek { appearance: none; border: 0; background: none; font: inherit; color: var(--dim); cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 2px 6px; flex: 0 1 170px; min-width: 100px; overflow: hidden; }
 .fweek:hover { background: rgba(245, 213, 71, 0.08); } .fweek b { font: 600 12px var(--head); color: var(--amber); letter-spacing: 3px; }
-.fweek .wbar { position: relative; width: 100%; max-width: 160px; height: 3px; background: var(--empty); } #fw-fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--amber); } #fw-insp { position: absolute; top: -3px; width: 2px; height: 9px; background: var(--cyan); }
+.fweek .wbar { position: relative; width: 100%; max-width: 160px; height: 3px; background: var(--empty); } #fw-fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--amber); }
 #fw-rank { font-size: 9.5px; letter-spacing: 0.6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 @media (max-width: 1250px) { #fr-buy { display: none; } } @media (max-width: 1150px) { .fres { display: none; } } @media (max-width: 1020px) { .fbig.debt { display: none; } }
 /* the task board */
