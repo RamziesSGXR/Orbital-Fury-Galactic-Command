@@ -139,12 +139,12 @@ export function battleHtml(g, b, odds, o = {}) {
   } else {
     const L = g.landing(b), att = b.attacker;
     h += `<div class="wm-sides"><div><h4 class="${att === 'fed' ? 'own' : 'foe'}">GOING DOWN</h4><ul><li>${shape(att)}<b>${L.troops.toFixed(1)}</b> companies of ${att === 'fed' ? 'troops' : 'Foundry troops'}</li><li>${shape(att)}the fleet overhead's guns: <b>+${Math.round(L.support)}</b></li></ul><p class="dim sm">strength ${Math.round(L.A)}</p></div>
-      <div><h4 class="${att === 'fed' ? 'foe' : 'own'}">HOLDING ${esc(w.name.toUpperCase())}</h4><ul><li>${shape(w.owner)}garrison <b>${Math.round(L.D)}</b></li>${w.slots.includes('defences') ? `<li>${shape(w.owner)}defences: ${w.slots.filter((k) => k === 'defences').length}</li>` : ''}</ul><p class="dim sm">strength ${Math.round(L.D)}</p></div></div>`;
+      <div><h4 class="${att === 'fed' ? 'foe' : 'own'}">HOLDING ${esc(w.name.toUpperCase())}</h4><ul><li>${shape(w.owner)}garrison <b>${Math.round(L.D)}</b></li>${w.slots.includes('defences') ? `<li>${shape(w.owner)}defences: ${w.slots.filter((k) => k === 'defences').length}</li>` : ''}${w.post && w.post.base && w.owner === 'fed' ? `<li>${shape(w.owner)}Fort ${esc(w.name)}: defence <b>${Math.round(w.post.base.def)}</b></li>` : ''}</ul><p class="dim sm">strength ${Math.round(L.D)}</p></div></div>`;
   }
   const p = odds ? odds.win : 0.5;
   h += `<div class="wm-odds"><span>ODDS IF RESOLVED</span><i><u style="width:${Math.round(p * 100)}%"></u></i><p>${esc(oddsWords(p, land ? null : odds && odds.lostFed))}</p></div>`;
   const fight = o.fight || {};
-  h += `<div class="wm-bb"><button class="plate btn go" data-act="fight" ${fight.ok ? '' : 'disabled'} title="${esc(fight.why || '')}">FIGHT IT <kbd>F</kbd>${fight.ok ? '' : `<small>${esc(fight.why || '')}</small>`}</button><button class="plate btn" data-act="resolve">RESOLVE <kbd>R</kbd></button>`;
+  h += `<div class="wm-bb"><button class="plate btn go" data-act="fight" ${fight.ok ? '' : 'disabled'} title="${esc(fight.why || '')}">${esc(fight.label || 'FIGHT IT')} <kbd>F</kbd>${fight.ok ? '' : `<small>${esc(fight.why || '')}</small>`}</button><button class="plate btn" data-act="resolve">RESOLVE <kbd>R</kbd></button>`;
   if (!land) { const c = g.pullBackCost(b.id); h += `<button class="plate btn" data-act="pull" ${c && c.to != null ? '' : 'disabled'}>PULL BACK <kbd>P</kbd><small>${c && c.to != null ? `to ${esc(g.W(c.to).name)} · every ship hit${c.lost.length ? ` · ${c.lost.length} lost` : ''}` : 'nowhere to go'}</small></button>`; }
   else if (ours) h += '<button class="plate btn" data-act="calloff">CALL IT OFF <kbd>P</kbd><small>the troops stay aboard</small></button>';
   return h + '</div></div>';

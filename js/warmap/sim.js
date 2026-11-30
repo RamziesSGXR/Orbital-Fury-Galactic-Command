@@ -398,9 +398,9 @@ export class War {
     const out = { kind: 'land', world: w.id, winner: won ? att : FOE[att], attacker: att, how, est };
     this.events.push({ t: 'result', ...out });
     // fought, it says what the odds were if it had been resolved
-    const vs = how === 'played' && est != null ? ` Resolved, the odds were ${Math.round(est * 100)} in 100.` : '';
-    if (won) { this.take(w, att, 'landing'); if (vs) this.note(`The ground fight at ${w.name}: ${att === 'fed' ? 'won' : 'lost'}.${vs}`, { world: w.id, tone: att === 'fed' ? 'good' : 'bad', kind: 'land' }); }
-    else if (vs) { w.hurt = Math.min(this.garrison(w) - 1, w.hurt + L.A * 0.5); this.note(`The ground fight at ${w.name}: ${att === 'fed' ? 'the landing was thrown back; the troops are lost' : 'their landing was thrown back'}.${vs}`, { world: w.id, tone: att === 'fed' ? 'bad' : 'good', kind: 'land' }); }
+    const fought = how === 'played' || how === 'wave', vs = fought && est != null ? ` Resolved, the odds were ${Math.round(est * 100)} in 100.` : '', at = how === 'wave' ? `The wave at Fort ${w.name}` : `The ground fight at ${w.name}`;
+    if (won) { this.take(w, att, 'landing'); if (fought) this.note(`${at}: ${att === 'fed' ? 'won' : how === 'wave' ? 'the base was overrun' : 'lost'}.${vs}`, { world: w.id, tone: att === 'fed' ? 'good' : 'bad', kind: 'land' }); }
+    else if (fought) { w.hurt = Math.min(this.garrison(w) - 1, w.hurt + L.A * 0.5); this.note(`${at}: ${att === 'fed' ? 'the landing was thrown back; the troops are lost' : 'held; their landing was thrown back'}.${vs}`, { world: w.id, tone: att === 'fed' ? 'bad' : 'good', kind: 'land' }); }
     else {
       w.hurt = Math.min(this.garrison(w) - 1, w.hurt + L.A * 0.5);
       this.note(att === 'fed' ? `The landing at ${w.name} was thrown back${how === 'resolved' ? ' (resolved)' : ''}. The troops are lost.` : `The Foundry's landing at ${w.name} was thrown back${how === 'resolved' ? ' (resolved)' : ''}.`, { world: w.id, tone: att === 'fed' ? 'bad' : 'good', kind: 'land' });

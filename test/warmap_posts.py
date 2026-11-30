@@ -52,6 +52,29 @@ with sync_playwright() as pw:
     assert sb['post'] and sb['open'] and not sb['raise'], 'the station\'s level does not follow the station game'
     assert sb['station'] == lv0, f"the station's level fell from {lv0} to {sb['station']} when it was first opened"
     pg.screenshot(path=f'{out}/warmap-station-back.png')
+    # a Foundry landing on the capital, where the base is: HOLD THE BASE opens FOB Commander with the map's wave coming
+    G(f"""for (const f of g.fleetsAt('fed', {cap})) {{ f.at = g.neighbours({cap})[0]; }}
+      g.mkFleet('foundry', {cap}, [{{ key: 'foundry_cruiser', hull: 1, troops: 1 }}, {{ key: 'foundry_cruiser', hull: 1, troops: 1 }}]);
+      g.startBattle('land', {cap}, 'foundry'); return 1;""")
+    pg.click('#th-pause'); pg.wait_for_selector('#wm-battle:not(.hidden) [data-act=fight]', timeout=15000); pg.wait_for_timeout(800)
+    label = pg.inner_text('#wm-battle [data-act=fight]'); print('landing on the base:', label.replace('\n', ' '))
+    assert 'HOLD THE BASE' in label, 'a landing on a world with a base does not offer to hold it'
+    pg.screenshot(path=f'{out}/warmap-hold.png')
+    pg.click('#wm-battle [data-act=fight]')
+    pg.wait_for_function("gc.state === 'base' && document.getElementById('trans').hidden && gc.mode.sim", timeout=90000); pg.wait_for_timeout(1500)
+    r = pg.evaluate("(() => { const s = gc.mode.sim; return { raid: s.raid && { map: s.raid.map, size: s.raid.size, k: s.raid.k }, foe: s.foe() }; })()")
+    print('the wave:', r)
+    assert r['raid'] and r['raid']['map'] and r['foe'] == 'bots', 'the base did not get the map\'s wave'
+    # the countdown, then the wave (stepped here at speed), then it is beaten off at once (no one through): HELD
+    pg.evaluate("(() => { const s = gc.mode.sim; for (let i = 0; i < 4000 && !s.wave; i++) s.step(0.1); })()"); pg.wait_for_timeout(2500)
+    pg.screenshot(path=f'{out}/warmap-wave.png')
+    pg.evaluate("gc.mode.sim.waveEnd()")
+    pg.wait_for_selector('#modal [data-x=map]', timeout=15000); card = pg.inner_text('#modal h2'); print('card:', card)
+    pg.screenshot(path=f'{out}/warmap-held.png')
+    pg.click('#modal [data-x=map]'); pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden", timeout=60000); pg.wait_for_timeout(1200)
+    h = G(f"return {{ owner: g.W({cap}).owner, waiting: !!g.waiting(), last: g.log.slice(-2).map(l => l.text).join(' | ') }};")
+    print('after the wave:', h)
+    assert card == 'HELD' and h['owner'] == 'fed' and not h['waiting'] and 'The wave at Fort' in h['last'], 'the base\'s wave did not decide the landing'
     # the posts alone are untouched; the war map's posts have their own saves
     keys = pg.evaluate("[localStorage.getItem('ofgc.solo.base'), localStorage.getItem('ofgc.solo.orbit'), Object.keys(localStorage).filter(k => k.startsWith('ofgc.warmap.site.')).sort()]")
     print('saves:', keys)

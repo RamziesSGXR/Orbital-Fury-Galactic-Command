@@ -127,7 +127,8 @@ function openBattle(id) {
   battleOpen = id; odds = g.odds(b);
   if (!ui.paused) $('th-pause').click();
   swoop(b.world); selectWorld(b.world, false);
-  $('wm-battle').innerHTML = P.battleHtml(g, b, odds, { fight: fightOk(b) }); $('wm-battle').classList.remove('hidden'); hud.classList.add('dim');
+  const w0 = g.W(b.world), hold = b.kind === 'land' && b.attacker === 'foundry' && w0.post && w0.post.base;
+  $('wm-battle').innerHTML = P.battleHtml(g, b, odds, { fight: { ...fightOk(b), label: hold ? 'HOLD THE BASE' : null } }); $('wm-battle').classList.remove('hidden'); hud.classList.add('dim');
   tip('');
 }
 function closeBattle() { battleOpen = null; odds = null; $('wm-battle').classList.add('hidden'); $('wm-battle').innerHTML = ''; hud.classList.remove('dim'); }
@@ -279,12 +280,23 @@ function openPost(kind) {
 // the fleet overhead gives our Vanguards more lives, the defences more troopers at the landing zone.
 function fightGround(b, w) {
   const L = g.landing(b), atk = b.attacker === 'fed', est = odds ? odds.win : null;
+  if (!atk && w.post && w.post.base) return fightBase(b, w, L, est);
   const level = Math.max(1, Math.min(10, Math.round((atk ? L.D : L.A) / 8) + 1 + (LEVEL_ADJ[g.level] || 0)));
   const support = atk ? { lives: Math.min(6, Math.round(L.support / 4)), garrison: 0 } : { lives: 0, garrison: w.slots.filter((k) => k === 'defences').length * 2 };
   // one purse (hub call 3): the ground fight's armoury spends the war's credits, and its kit is kept with the war
   const camp = app.camp; if (g.kit) camp.kit = g.kit; else g.kit = camp.kit; camp.wallet.bal = Math.floor(g.credits.fed);
   pending = { id: b.id, est, land: true }; store(); closeBattle();
   app.door('ground', { system: { id: 9005, name: `LANDING AT ${w.name.toUpperCase()}` }, warmap: { side: atk ? 'atk' : 'def', faction: 'foundry', biome: GROUND_OF[w.type] || 'grass', place: w.name, seed: b.seed, level, support } });
+}
+// (step 3) the Foundry landing on a world with a base of ours: FOB Commander's wave (docs/vision/fob-commander.md section 6):
+// the base opens with the wave coming from a side after a short countdown, its size the landing's; HELD throws the landing
+// back, LOST and the world's ground falls with the base
+const WAVE_PER = 7, WAVE_COUNTDOWN = 75;
+function fightBase(b, w, L, est) {
+  const size = Math.max(1, Math.min(6, Math.round(L.A / WAVE_PER)));
+  pending = { post: 'base', world: w.id, wave: true, id: b.id, est }; store(); closeBattle();
+  app.door('base', { system: { id: postId(w), name: w.name, worlds: [{ name: w.name, type: w.type }], key: 0, kind: w.capital ? 'capital' : 'colony' },
+    warmap: { credits: Math.floor(g.credits.fed), world: w.id, level: w.station, wave: { size, dir: b.seed % 4, countdown: WAVE_COUNTDOWN } } });
 }
 // back from a fight in another game: its debrief has been read; the map, still paused, shows what changed and says it plainly
 function back(out) {
@@ -295,11 +307,17 @@ function back(out) {
     const w = g.W(p.world);
     if (w.owner === 'fed') {
       if (out.credits != null && Number.isFinite(out.credits)) g.credits.fed = Math.max(0, out.credits);
-      if (p.post === 'base') { w.post.base = { level: out.level || 1, charter: out.charter || '', def: out.def || 0, troops: out.troops || 0, day: g.day }; ui.message(`FORT ${w.name.toUpperCase()}: DEFENCE ${Math.round(out.def || 0)}`, 3600); }
+      if (p.post === 'base') { w.post.base = { level: out.level || 1, charter: out.charter || '', def: out.def || 0, troops: out.troops || 0, day: g.day }; if (!p.wave) ui.message(`FORT ${w.name.toUpperCase()}: DEFENCE ${Math.round(out.def || 0)}`, 3600); }
       else { if (w.sBuild) g.cancelStation(w.id); w.station = Math.max(1, out.level || 1); w.post.orbit = { level: w.station, tier: out.tier || '', day: g.day }; ui.message(`${w.name.toUpperCase()} STATION: ${String(out.tier || '').toUpperCase()}`, 3600); }
     }
+    // the landing's wave: held, the landing is thrown back; overrun, the world falls; left before the end, it is resolved on the map
+    if (p.wave && g.B(p.id)) {
+      if (out.wave === 'repelled' || out.wave === 'held') res = g.applyLand(p.id, false, 'wave', p.est);
+      else if (out.wave === 'overrun') res = g.applyLand(p.id, true, 'wave', p.est);
+      else { res = g.resolveBattle(p.id); g.note(`The wave at ${w.name} was left before it ended: resolved on the map.`, { world: w.id, tone: 'warn', kind: 'land' }); }
+    }
     swoop(w.id); selectWorld(w.id, false); drawPanels(true); store();
-    if (g.waiting()) openBattle(g.waiting().id);
+    if (res) settled(res); else if (g.waiting()) openBattle(g.waiting().id);
     return;
   }
   if (p && g.B(p.id) && out.space && out.result) res = g.applySpace(p.id, out.result, 'played', p.est);
