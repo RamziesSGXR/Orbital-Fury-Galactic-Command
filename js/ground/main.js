@@ -27,6 +27,7 @@ import { hbFilling, tapDemoCharge } from './sim/ops.js';
 import { note, remember } from '../core/career.js';
 import { squad } from '../core/roster.js';
 import { setOwn, FOE_SIDE } from './data/side.js';
+import { applyFleet, SIZES as FLEET_SIZES, forLevel, fromShips, grown as growFleet, otherFire } from './data/fleet.js';
 import { shapeSvg } from '../core/sides.js';
 import { worldOf } from '../core/worlds.js';
 // any world id from the war (the six types, or an older one: highlands, steppe, ash, Mars) as the ground that draws it
@@ -125,7 +126,7 @@ function gcStart() {
   // what the war sends down with you: reinforcements from a station or the fleet, a garrison from a base
   if (GCX.support) { if (GCX.support.garrison > 0) { C.infantry.defendChance = 1; C.infantry.defendN += GCX.support.garrison | 0; C.infantry.garrisonLz = true; } }
   session = S.newSession(GCX.callsign, GCX.level, GCX.op);
-  session.kit = GCX.kit; session.wallet = GCX.wallet; session.noSave = true; session.feed = 3; session.difficulty = clampLevel(GCX.level);
+  session.kit = JSON.parse(JSON.stringify(GCX.kit)); session.wallet = GCX.wallet;     // (item 3: the fleet makes this fight's kit; the war's own is not touched) session.noSave = true; session.feed = 3; session.difficulty = clampLevel(GCX.level);
   session.next = { op: GCX.op, faction: GCX.faction, biome: groundOf(GCX.biome), seed: GCX.seed, obj: GCX.obj, bump: 0, side: GCX.side || null, place: GCX.place || '' };
   lastRes = null;
   goShop();
@@ -287,9 +288,11 @@ const resumable = (s) => !!(s && s.missions && (s.missions.length || s.held));
 function drawDiff() {
   UI.buildDiff(chosenDiff(), null, pickDiff);
   UI.buildEnemy(settings.enemy || 'random', pickEnemy);
+  UI.buildFleet(settings.fleet || 'medium', pickFleet);
 }
 // The enemy for the session's missions (0.18): random, or one faction. Changed in Settings later, it counts from the next mission.
 function pickEnemy(e) { audio.unlock(); audio.click(); settings.enemy = e; S.save('settings', settings); UI.buildEnemy(e, pickEnemy); }
+function pickFleet(k) { audio.unlock(); audio.click(); settings.fleet = k; S.save('settings', settings); UI.buildFleet(k, pickFleet); }     // (item 3)
 
 // ---------------- input hooks ----------------
 document.body.classList.add('rts');     // (0.20: the HUD as an RTS, css)
@@ -455,6 +458,10 @@ const buildMenu = (on) => setTac(on);     // (older name, still used by tests)
 const gunArmed = () => armed && mission && mission.player.slots[mission.player.weapon] && mission.player.slots[mission.player.weapon].type === 'gun';
 function arm(i) {
   if (!act()) return;
+  // (item 3) pressed again while armed: the class's other fire (the frigates' guided missile, the cruiser's walking fire,
+  // the carrier's bomber), on the same reload
+  if (armed && mission.player.weapon === i) { const s = mission.player.slots[i], alt = s && s.type === 'orb' ? otherFire(i, s.id) : null;
+    if (alt) { s.id = alt; s.level = session.kit.owned[alt] || s.level; audio.click(); hud.weaponTip(i); return; } }
   // (0.62.4) the ship gun stays armed after it fires, and a touch screen has no Esc: its own card, tapped again, puts it away
   if (input.touch && gunArmed() && mission.player.weapon === i) { disarm(); audio.click(); return; }
   if (placing && placing.startsWith('build:')) setPlacing(null);
@@ -855,7 +862,7 @@ hud.onMerge = (L) => {
 
 // ---------------- orders: Infantry drop and Infantry orders ----------------
 // Why a call or a purchase was refused: deny.<reason> in the language tables.
-const DENY_KEYS = new Set(['onbase', 'artyrange', 'nocoverage', 'nearlz', 'cooldown', 'full', 'noinfantry', 'nohd', 'noallies', 'nomark', 'funds', 'between', 'maxed', 'locked', 'novisual', 'gundry',
+const DENY_KEYS = new Set(['nolift', 'onbase', 'artyrange', 'nocoverage', 'nearlz', 'cooldown', 'full', 'noinfantry', 'nohd', 'noallies', 'nomark', 'funds', 'between', 'maxed', 'locked', 'novisual', 'gundry',
   'short', 'water', 'jammed', 'nocrew', 'nogarrison', 'strikerfull', 'strikerempty', 'nostriker', 'boxnone', 'boxnosquad', 'noweapon', 'picksquad', 'postfull', 'nosight', 'nospan', 'merge', 'planfull', 'shielded', 'rearm', 'nodemo', 'jamsite', 'coin']);
 const deny = (r) => (DENY_KEYS.has(r) ? t('deny.' + r) : '');
 function setPlacing(kind) {
@@ -1054,6 +1061,7 @@ function beginSession(resume, key = 'session') {
     session = S.newSession(cs, chosenDiff(), S.opName($('op-name').value));     // (0.45: the name typed, or a rolled one if blank)
     session.feed = 1;     // (0.43) a new operation: the community feed hears of it at its first drop
     session.opId = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e9).toString(36)}`;     // (0.48.1) posted once per id
+    session.fleet = (FLEET_SIZES[settings.fleet] || FLEET_SIZES.medium).slice();     // (item 3) the fleet overhead the set-up picked
   }
   goShop();
 }
@@ -1080,10 +1088,27 @@ function goNext() {
   });
 }
 // The armory: before every mission. Buy and equip orbitals, UAV, INFANTRY and squad upgrades with the session's credits.
+// (item 3) the fleet this mission has overhead: the war map's ships at the landing, the operation's own alone, or one by the
+// fight's level (the old war room); the kit's strike slots, levels, hangar and troop drops are made from it (data/fleet.js)
+function fleetNow() {
+  if (GCX) return GCX.fleet ? fromShips(GCX.fleet) : forLevel(GCX.level || 3);
+  if (!session.fleet) session.fleet = FLEET_SIZES[settings.fleet || 'medium'].slice();
+  return session.fleet;
+}
+function fleetKit() { applyFleet(session.kit, fleetNow()); }
 function goShop(focus = false, note) {
   if (GCX && session && session.missions.length) return gcDone();     // one mission: after it, back to the war room
   if (briefCtl) { briefCtl.cancel(); briefCtl = null; }
   if (session && session.pend && !session.tutorial) { nextAfter = { focus, note }; goNext(); return; }     // (0.51) the choices come first
+  // (the ground fight's guide, item 3) no armory between missions: the fleet overhead is the arsenal. The kit is made from it
+  // and the operation goes straight on to its next drop (saving itself first, as the armory's DEPLOY did)
+  if (!session.tutorial) {
+    fleetKit();
+    state = 'shop'; mission = null; paused = false; audio.humStop(); hud.reset(); setPlacing(null); setHideUi(false); $('s-pause').classList.remove('out');
+    UI.hideOverlays();
+    if (!autoSlot()) { openSaves('auto'); return; }
+    persist(); goBrief(); return;
+  }
   state = 'shop'; mission = null; paused = false; audio.humStop(); hud.reset(); setPlacing(null); setHideUi(false); $('s-pause').classList.remove('out');
   UI.hideOverlays(); UI.showScreen('s-shop');
   const n = session.missions.length + 1;
@@ -1486,6 +1511,7 @@ function finishMission() {
   // MISSION saves it back (the run keeps its slot number), so a retried mission is still kept.
   // (0.51) what comes next: a commendation to pick (while there is room for one) and the next mission's offers, kept with the run
   // so a reload asks the same; the bot takes the first of each
+  if (S.carriesOn(res.outcome) && !session.tutorial && !GCX && session.fleet) session.fleet = growFleet(session.fleet);     // (item 3) a ship more for each mission won
   if (S.carriesOn(res.outcome) && !session.tutorial && !GCX) {     // (GC 0.98.1) a campaign fight is one mission: no commendation or offers to roll
     session.pend = { perks: perkRoom(session.kit) ? rollPerks() : [], offers: S.rollOffers(session, Math.random, settings.enemy) };
     if (BOT) { if (session.pend.perks.length) addPerk(session.kit, session.pend.perks[0]); session.next = session.pend.offers[0]; session.pend = null; }
@@ -1697,6 +1723,7 @@ function drawArm(note) {
 }
 function openArmory(from) {
   if (state !== 'play' || !mission || mission.over) return;
+  if (!session.tutorial) { hud.toast && hud.toast(t('fleet.noArmory')); return; }     // (item 3) no armory: the fleet overhead is the arsenal
   if (UI.isOn('s-armory')) { closeArmory(); return; }
   if (UI.anyOverlay() && !UI.isOn('s-pause')) return;
   armFrom = from === 'pause' || UI.isOn('s-pause') ? 'pause' : soft ? 'soft' : paused ? 'pause' : 'play';

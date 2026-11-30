@@ -2836,10 +2836,13 @@ body.rts.hud2.console #hud::before { content: ''; position: absolute; inset: 3px
 #team-acts .btn { flex: 1 1 0; min-height: 0; height: 26px; padding: 0 6px; font-size: 9.5px; letter-spacing: 1px; }
 #team-acts .btn kbd { font-size: 8px; color: var(--g-dim); border: 0; background: none; padding: 0; margin-left: 3px; }
 #team-acts .btn.on { color: var(--yellow); border-color: var(--yellow); }
+/* (item 3) no armory: the fleet overhead is the arsenal */
+#tactical .tct[data-tab="armory"], #btn-shop, #btn-armory-m { display: none !important; }
 /* the fleet overhead, under the objective */
 #fleet { flex-direction: column; gap: 1px; padding: 4px 8px; font-size: 9.5px; letter-spacing: 1px; color: rgba(230, 234, 220, 0.78); }
 #fleet .fl-h { font-size: 8.5px; letter-spacing: 2px; color: rgba(230, 234, 220, 0.5); }
-#fleet .fl-r { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 6px; align-items: baseline; }
+#fleet .fl-r { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 6px; align-items: baseline; }
+#fleet .fl-r small { font-size: 8.5px; color: rgba(230, 234, 220, 0.55); letter-spacing: 0.5px; }
 #fleet .fl-r b { color: var(--blue); } #fleet .fl-r span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #fleet .fl-r i { font-style: normal; color: var(--yellow); letter-spacing: 1px; }
 /* the radio as subtitles: low in the middle, over the arsenal */

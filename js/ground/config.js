@@ -45,6 +45,10 @@ export const CONFIG = {
   // second (up to three at once); seekR: how far a teammate goes to get them; reviveR: close enough to work on them;
   // reviveSec: the work it takes (medicMul: how much faster a Combat medic does it); reviveHp: the health they get up with;
   // carry: the carrier's speed with them on a shoulder, once the dropship is called.
+  // (item 3) the fleet overhead (sim/fleet.js): field works charges per transport and the seconds one takes to come back
+  // (shared by the transports); point defence: one corvette fires every pdEvery seconds at an enemy drop within pdReach metres
+  // of the squad, for pdDmg (a Foundry dropship has 1100, a Talon barge 1700 behind a 1400 shield)
+  fleet: { worksPer: 3, worksSec: 60, pdEvery: 6, pdReach: 150, pdDmg: 450, cannonSilence: 20 },     // (cannonSilence: seconds a ship the Foundry's cannon hits is silent)
   downed: { bleedSec: 90, downHp: 0.6, finishR: 4, finishDps: 45, seekR: 70, reviveR: 2.6, reviveSec: 8, medicMul: 2, reviveHp: 0.35, carry: 0.6 },
   // The Vanguard kit. Primary: the service rifle (CONFIG.combat.vanguard). Secondary: the Hand Cannon, a slow-loading, short-range,
   // heavy-penetration pistol that hits very hard. Four stims (heal over a few seconds and a burst of speed), three

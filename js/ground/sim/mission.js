@@ -42,6 +42,7 @@ import { boardingNow } from './extract.js';
 import { initReinf, updateReinf, damageDrop, callReinforcements } from './reinforce.js';
 import { updateExtract } from './extract.js';
 import { updateDowned, leaveDowned } from './downed.js';
+import { initFleet, updateFleet, useWork } from './fleet.js';
 import { hurtCiv, updateCivs } from './civilians.js';
 import { initSupply, updateSupply } from './supply.js';
 import { initBoss, updateBoss } from './boss.js';
@@ -91,7 +92,8 @@ const STAGES = [
   ['bridges', (m) => { if (m.bridgeQ.length) m._bridges(); }],
   ['plan', updatePlan],
   ['squad', updateSquad],
-  ['downed', updateDowned],     // (piece 4) the downed: got up, carried, bleeding out or finished (downed.js)
+  ['downed', updateDowned],
+  ['fleet', updateFleet],     // (item 3) the fleet overhead: point defence, the works' charges (sim/fleet.js)     // (piece 4) the downed: got up, carried, bleeding out or finished (downed.js)
   ['vanguards', updateVanguards],
   ['evade', updateEvade],
   ['allies', updateAllies],
@@ -201,6 +203,7 @@ export class Mission {
     this.bag = [];
     this.ups = { ...(opts.ups || {}) };     // (GC 0.69) the STORE's upgrades for the ground (core/roster.js; none since piece 4)
     this.vg = { lives: 0, max: 0 };     // (piece 4: no lives, no replacements; only the unreachable last stand still counts them)
+    initFleet(this);     // (item 3) the fleet overhead, from the kit data/fleet.js made
     this.wiped = false;
     this.infantry = initInfantry();
     this.support = { spawnT: 0, lastSpawn: -99, scanT: 0, near: 0 };
@@ -501,12 +504,11 @@ export class Mission {
     // (0.39.2) concertina wire is free and strung on the spot, like a foxhole: no crate comes down for it
     if (!crate && what === 'wire') { crate = { id: this.nextId++, what, x, y, landed: true, used: false, lay: true, prog: 0, born: this.t, face }; this.crates.push(crate); }
     if (!crate) {
-      if (this.wallet.bal < st.cost) return this._deny('funds');
-      this.wallet.bal -= st.cost; this.wallet.spent += st.cost;     // paid now: a cargo dropship brings the crate
-      crate = { id: this.nextId++, what, x, y, landed: false, used: false, prog: 0, born: this.t, span, face, shape, paid: st.cost };
+      if (!useWork(this)) return this._deny('nolift');     // (item 3) a transport's works charge, not credits: a cargo dropship brings the crate
+      crate = { id: this.nextId++, what, x, y, landed: false, used: false, prog: 0, born: this.t, span, face, shape, paid: 0 };
       this.crates.push(crate);
       callCargo(this, x, y, crate);
-      this.notice(tr('n.crateIn', { what: tr('build.' + what), cr: st.cost }), 'info');
+      this.notice(tr('n.crateInW', { what: tr('build.' + what), n: this.fleet ? this.fleet.works.n : 0 }), 'info');
     }
     const q = diggers ? diggers[0] : sq.slice().sort((a, b) => Math.hypot(a.cx - x, a.cy - y) - Math.hypot(b.cx - x, b.cy - y))[0];
     if (span && !crate.span) crate.span = span;
@@ -546,12 +548,11 @@ export class Mission {
     const span = this.terrain.findSpan(x, y, st.span, ref ? ref.x : this.hx, ref ? ref.y : this.hy);
     if (!span) return this._deny('nospan');
     if (this.bridgeQ.some((b) => Math.hypot((b.span.x1 + b.span.x2) / 2 - (span.x1 + span.x2) / 2, (b.span.y1 + b.span.y2) / 2 - (span.y1 + span.y2) / 2) < 12)) return this._deny('nospan');
-    if (this.wallet.bal < st.cost) return this._deny('funds');
-    this.wallet.bal -= st.cost; this.wallet.spent += st.cost;
+    if (!useWork(this)) return this._deny('nolift');     // (item 3) a works charge
     const at = this.t + C.build.bridge.dropSec, mx = (span.x1 + span.x2) / 2, my = (span.y1 + span.y2) / 2;
     this.bridgeQ.push({ at, span, lvl });
     this.markers.push({ type: 'bridge', x: mx, y: my, r: 6, span, start: this.t, end: at });
-    this.notice(tr('n.bridgeIn', { s: C.build.bridge.dropSec, cr: st.cost }), 'info');
+    this.notice(tr('n.bridgeInW', { s: C.build.bridge.dropSec }), 'info');
     this.emit('bridge_call', { x: mx, y: my, at });
     return { ok: true, at, span };
   }
@@ -1241,7 +1242,7 @@ export class Mission {
     }
     // every Infantry trooper lost is replaced for the next mission, each one dearer than the last
     const lost = this.stats.lostS || 0, L = C.infantry;
-    const rep = Math.round(lost * L.lifeCost + (L.lifeStep * lost * (lost - 1)) / 2), paid = Math.min(rep, Math.max(0, this.wallet.bal));
+    const rep = 0, paid = 0;     // (item 3: no credits in the ground fight; the transports bring the next troops)
     this.wallet.bal -= paid; this.cr.infantryLives = paid;
     if (paid) this.notice(tr('n.infantryLives', { n: lost, cr: paid }), 'warn');
     this.radio(outcome === 'victory' ? COMMS.victory : outcome === 'complete' ? COMMS.complete : outcome === 'timeout' ? COMMS.timeout : COMMS.defeat, 'end', 0);

@@ -72,8 +72,8 @@ with sync_playwright() as pw:
     pg.wait_for_function('!sgs.ui.show && !sgs.ui.anims.length', timeout=30000); pg.wait_for_timeout(300)
     pg.click('[data-a=ground]'); pg.wait_for_function("gc.state === 'ground' && document.getElementById('trans').hidden", timeout=60000)
     f = [x for x in pg.frames if 'ground.html' in x.url][0]
-    f.wait_for_function("window.__game && __game.state === 'shop'", timeout=30000); pg.wait_for_timeout(500)
-    f.click('#shop-go'); f.wait_for_function("__game.state === 'brief'", timeout=20000); pg.wait_for_timeout(1200)
+    f.wait_for_function("window.__game && (__game.state === 'shop' || __game.state === 'brief')", timeout=30000); pg.wait_for_timeout(500)
+    (f.click('#shop-go') if f.evaluate("__game.state") == 'shop' else None); f.wait_for_function("__game.state === 'brief'", timeout=20000); pg.wait_for_timeout(1200)
     go = "(() => { const b = [...document.querySelectorAll('#s-brief button')].find(x => /DEPLOY|DROP|CONTINUE|LAUNCH/i.test(x.textContent) && !x.disabled && x.offsetParent); if (b) b.click(); })()"
     f.evaluate(go)
     for i in range(40):
