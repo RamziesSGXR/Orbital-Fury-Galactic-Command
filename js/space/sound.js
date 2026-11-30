@@ -3,16 +3,18 @@
 // thud through the hull, felt more than heard; point defence as a fast buzz; hull hits as dull metal clangs; a reactor
 // going as a long low boom with crackle; and from the sensors, a rising hiss for a shell passing close, a lock tone and a
 // warning chirp for torpedoes coming. A ship dying far off is a sensor report, not a roar. The captains' callouts are
-// spoken, short and plain. Music, low and percussive, rises as the lines meet and falls away after. In the tactical view
+// short bursts of the ground fight's radio voice (js/core/voice.js: the sound of someone talking, not words; Ramzies, 30
+// November 2026), each captain their own pitch, the line itself on screen. Music, low and percussive, rises as the lines meet and falls away after. In the tactical view
 // (zoomed far out, or T) the guns fade and the sensor room's quiet takes over.
 //
 // Everything is made in the browser, on the game's one sound engine (js/ground/audio.js) and its buses, so the AUDIO
 // options (effects, ambience, voices, music, the master and mute) apply here as everywhere.
 //
 //   const snd = new FleetSound(audio); snd.start(); ... each frame: snd.update(battle, events, view, real, { paused, tactical });
-//   snd.say('Torpedoes away', shipId)   a captain's callout, spoken;   snd.stop() on leaving;   snd.info() for the tests
+//   snd.say('Torpedoes away', shipId)   a captain's callout, on the radio;   snd.stop() on leaving;   snd.info() for the tests
 import { SHIPS, WEAPONS } from './config.js';
 import { K } from './view.js';
+import { radio } from '../core/voice.js';
 
 const R2 = 700 * 700;                 // how far (m) a sound carries before it halves, with the camera's distance added in
 const HEAVY = { mdHeavy: 1, spinal: 1.5, artillery: 1.3 }, GUIDED = { missile: 1, torpedo: 1, torpCraft: 1 };
@@ -20,7 +22,7 @@ const STEP = 60 / 80 / 4;             // the score: 80 beats a minute, in sixtee
 
 export class FleetSound {
   constructor(audio) {
-    this.A = audio; this.on = false; this.n = {}; this.said = 0; this.q = []; this.speaking = false;
+    this.A = audio; this.on = false; this.n = {}; this.said = 0; this.q = []; this.busy = 0;
     this.ear = { x: 0, y: 0, z: 0, h: 800 }; this.far = 0; this.pd = 0; this.heat = 0; this.met = false; this.chirpT = 0; this.last = {}; this.torpCall = -99;
     this.score = new Score(this);
   }
@@ -42,8 +44,7 @@ export class FleetSound {
     return true;
   }
   start() {
-    this.on = true; this.n = {}; this.said = 0; this.q = []; this.heat = 0; this.met = false; this.pd = 0; this.last = {}; this.torpCall = -99; this.spin = null; this.n0 = null;
-    this._cancelSpeech();
+    this.on = true; this.n = {}; this.said = 0; this.q = []; this.heat = 0; this.met = false; this.pd = 0; this.last = {}; this.torpCall = -99; this.spin = null; this.n0 = null; this.busy = 0;
     if (!this._build()) return;      // (no sound yet: it starts on the first frame after the browser lets it)
     this._startLoops();
   }
@@ -72,7 +73,7 @@ export class FleetSound {
     this.score.start();
   }
   stop() {
-    this.on = false; this._cancelSpeech(); this.q = [];
+    this.on = false; this.q = [];
     this.score.stop();
     const c = this.ctx; if (!c || !this.bus) { this.loops = null; return; }
     const t = c.currentTime, L = this.loops; this.loops = null;
@@ -257,9 +258,9 @@ export class FleetSound {
     }
   }
 
-  // ---------------------------------------------------------------- the captains: short, plain callouts, spoken
-  // A line is said only if it is still fresh when its turn comes; a captain keeps one voice (by the ship), the flagship's
-  // for what the whole fleet sees. A radio click before and after. Speech goes by the VOICES and master volumes.
+  // ---------------------------------------------------------------- the captains: short callouts on the radio
+  // Not words: the sound of a captain talking, a click either side, the line itself in the feed. Each captain keeps their
+  // own pitch (by the ship); the flagship's for what the whole fleet sees. One at a time, and only while still fresh.
   say(text, who = null, pri = 1) {
     if (!this.on || !text) return;
     const now = performance.now();
@@ -268,23 +269,13 @@ export class FleetSound {
     this._pump();
   }
   _pump() {
-    const S = typeof window !== 'undefined' && window.speechSynthesis; if (!S || this.speaking || !this.q.length) return;
-    const A = this.A, vol = A.muted || A._bg ? 0 : Math.max(0, Math.min(1, (A.volume ?? 0.6) * (A.voice ?? 1) * 1.25));
-    const now = performance.now(); this.q = this.q.filter((x) => now - x.at < 3500); const x = this.q.shift(); if (!x) return;
-    if (vol < 0.02) return;
-    try {
-      const vs = (this._voices = this._voices && this._voices.length ? this._voices : (S.getVoices() || []).filter((v) => /^en/i.test(v.lang)).sort((a, b) => (b.localService ? 1 : 0) - (a.localService ? 1 : 0)));
-      const u = new SpeechSynthesisUtterance(x.text), id = x.who == null ? 0 : x.who, lv = vs.filter((v) => v.localService); const pool = lv.length ? lv : vs;
-      if (pool.length) u.voice = pool[id % pool.length];
-      u.rate = 1.08; u.pitch = 0.82 + ((id * 37) % 9) * 0.03; u.volume = vol;
-      this.speaking = true; this._click();
-      const done = () => { if (!this.speaking) return; this.speaking = false; this._click(); setTimeout(() => this._pump(), 250); };
-      u.onend = done; u.onerror = done; setTimeout(done, 1200 + x.text.length * 90);      // (some browsers never say they finished)
-      S.speak(u); this.said++;
-    } catch { this.speaking = false; }
+    if (!this.q.length || !this._ready() || !this.bus) return;
+    const now = performance.now(); if (now < this.busy) return;
+    this.q = this.q.filter((x) => now - x.at < 3500); const x = this.q.shift(); if (!x) return;
+    const c = this.ctx, id = x.who == null ? 0 : x.who, pitch = x.who == null ? 112 : 92 + ((id * 37) % 74), syll = 3 + Math.min(6, (x.text.length / 6) | 0);
+    const t = c.currentTime + 0.02, end = radio(c, this.A.noiseBuf, this._out(this.bus.voice, 1, 0), t, { syll, pitch, vol: 0.2 });
+    this.busy = now + (end - t) * 1000 + 300; this.said++;
   }
-  _click() { if (!this._ready() || !this.bus) return; const t = this.ctx.currentTime, o = this._out(this.bus.voice, 0.5, 0); this._nz(o, t, 0.05, 0.12, 2600, 2600, 'bandpass', 2, 0.001); this._nz(o, t + 0.03, 0.12, 0.03, 1800, 1800, 'bandpass', 0.8, 0.01); }
-  _cancelSpeech() { this.speaking = false; try { if (typeof window !== 'undefined' && window.speechSynthesis) window.speechSynthesis.cancel(); } catch { /* no speech */ } }
 
   info() { return { on: this.on, built: !!this.bus, loops: !!this.loops, played: { ...this.n }, said: this.said, far: +this.far.toFixed(2), heat: +this.heat.toFixed(2), music: this.score.info() }; }
 }

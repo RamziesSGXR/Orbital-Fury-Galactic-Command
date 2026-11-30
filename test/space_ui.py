@@ -11,7 +11,6 @@ with sync_playwright() as pw:
     br = pw.chromium.launch(executable_path=os.environ.get('CHROME', '/usr/bin/google-chrome'), args=['--no-sandbox', '--use-gl=angle', '--use-angle=' + os.environ.get('ANGLE', 'swiftshader'), '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--mute-audio'])
     pg = br.new_page(viewport={'width': 1280, 'height': 720})
     pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
-    pg.add_init_script("try { speechSynthesis.speak = (u) => setTimeout(() => u.onend && u.onend(), 300); } catch (e) {}")     # (the captains' voices: not out of the speakers while testing)
     pg.on('console', lambda m: errs.append('console: ' + m.text) if m.type == 'error' and 'fonts.g' not in m.text and 'ERR_' not in m.text and '404' not in m.text else None)
     pg.goto(os.environ.get('BASE', 'http://localhost:8080') + '/?seed=7'); pg.wait_for_timeout(400); pg.evaluate('localStorage.clear()'); pg.reload(); pg.wait_for_timeout(500)
     pg.click('#t-tabs [data-tab=play]'); pg.wait_for_timeout(250)

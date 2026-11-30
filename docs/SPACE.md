@@ -5,7 +5,8 @@ Step 1 of the new campaign (docs/CAMPAIGN.md): the fourth game. A design to agre
 **The look and feel** are docs/vision/space-battle.md's (agreed with Ramzies, 30 November 2026): "think the Expanse
 series", no gravity magic; a light touch of thrust in how ships move (flip and burn to brake, drift after a hard turn,
 thruster puffs); the light set by where in the orbit the fleets meet; sound through the hull and the captains'
-callouts; the arrival on a burn; the station commanded in the fight, and a station raid played alone as this battle.
+callouts (the ground fight's babbled radio voice with the line on screen, no spoken words: Ramzies, 30 November 2026);
+the arrival on a burn; the station commanded in the fight, and a station raid played alone as this battle.
 
 ## What it is
 
@@ -153,9 +154,10 @@ as dull clangs, on our shields as a fizz; a part knocked out as a clunk with the
 for ours); a torpedo through as a deep blow; a reactor as a long low boom with crackle (far off, muffled, with the
 sensors' report). The sensors: a rising hiss for an enemy shell passing close, a lock tone when a torpedo is fired at one
 of ours and a warning chirp that quickens as it nears; the jump drives' whine climbing through the count. Only our own
-guns are felt; theirs are heard by what they do. The captains' callouts are spoken (the browser's own voices; one voice
-for each captain, the flagship's for what the whole fleet sees), short and plain, a radio click either side, only while
-still fresh: "Kite, engines down", "Torpedoes away", "Torpedoes inbound", "Target destroyed", "We've lost the Kite".
+guns are felt; theirs are heard by what they do. The captains' callouts: a short burst of the ground fight's radio voice
+(`js/core/voice.js`, the sound of someone talking, not words), a click either side, each captain their own pitch and the
+flagship's for what the whole fleet sees, only while still fresh; the line itself is in the feed on screen: "Engines down
+on the Kite", "Torpedoes away", "Torpedoes inbound on the Kite", "The Picket 3-45 is breaking up", "The Kite is lost".
 The score: a low drone, a pulse as the fleets close, drums and ticking metal as they meet (with a swell the first time),
 a bass figure when it is thick; easing off when one side is nearly gone, and falling away after.
 
