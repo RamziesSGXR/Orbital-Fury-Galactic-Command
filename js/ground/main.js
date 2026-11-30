@@ -24,8 +24,8 @@ import * as UI from './ui.js';
 import { sunAt, todName, todClock } from './render/sky.js';
 import { acceptSupply, declineSupply, fillSupply, launchSupply, supplyFilling } from './sim/supply.js';
 import { hbFilling, tapDemoCharge } from './sim/ops.js';
-import { note } from '../core/career.js';
-import { squad, upgrade } from '../core/roster.js';
+import { note, remember } from '../core/career.js';
+import { squad } from '../core/roster.js';
 import { setOwn, FOE_SIDE } from './data/side.js';
 import { shapeSvg } from '../core/sides.js';
 import { worldOf } from '../core/worlds.js';
@@ -121,7 +121,7 @@ function lookStart(src) {
 function gcStart() {
   lookStart(GCX);
   // what the war sends down with you: reinforcements from a station or the fleet, a garrison from a base
-  if (GCX.support) { C.vanguards.bonus = GCX.support.lives | 0; if (GCX.support.garrison > 0) { C.infantry.defendChance = 1; C.infantry.defendN += GCX.support.garrison | 0; C.infantry.garrisonLz = true; } }
+  if (GCX.support) { if (GCX.support.garrison > 0) { C.infantry.defendChance = 1; C.infantry.defendN += GCX.support.garrison | 0; C.infantry.garrisonLz = true; } }
   session = S.newSession(GCX.callsign, GCX.level, GCX.op);
   session.kit = GCX.kit; session.wallet = GCX.wallet; session.noSave = true; session.feed = 3; session.difficulty = clampLevel(GCX.level);
   session.next = { op: GCX.op, faction: GCX.faction, biome: groundOf(GCX.biome), seed: GCX.seed, obj: GCX.obj, bump: 0, side: GCX.side || null, place: GCX.place || '' };
@@ -1118,7 +1118,7 @@ function persist() {
 // milestone that makes. The tutorial has the whole armory.
 // (GC 0.69) the Vanguards' roles and personalities from the STORE (core/roster.js); the tutorials keep the standard four
 const rosterFor = () => (session && session.tutorial ? null : squad());
-const upsFor = () => (session && session.tutorial ? null : { lives: upgrade('reserve'), policy: upgrade('policy') });
+const upsFor = () => null;     // (piece 4: the STORE has no upgrades for the ground left; Reserve contracts and Better policy went with the lives)
 const doneN = (s) => (s && s.missions ? s.missions.filter((r) => S.carriesOn(r.outcome)).length : 0);
 // (0.26) the tutorial is one mission: its ranks come with kills
 const killsN = () => (mission && mission.stats ? mission.stats.kills.L + mission.stats.kills.M + mission.stats.kills.H : 0);
@@ -1454,7 +1454,9 @@ function noteCareer(res) {
   if (st.bosses) met.push(['foe', f + '.boss', st.bossKills || 0]);
   if (!Object.keys(st.met || {}).length) met.push(['foe', f + '.L', 0]);      // (met, even with nothing killed)
   note(tut ? {} : { missions: 1, won: won ? 1 : 0, kills: res.kills || 0, objectives: (res.objectives || []).filter((o) => o.done).length, starsLost: st.lostH || 0, troopsLost: st.lostS || 0,
-    insurance: cr.insurance || 0, contracts: cr.contracts || 0, skill: cr.skill || 0, groundCr: cr.total || 0, groundSec: Math.round(res.t || 0) }, met);
+    downsH: st.downsH || 0, upsH: st.upsH || 0, skill: cr.skill || 0, groundCr: cr.total || 0, groundSec: Math.round(res.t || 0) }, met);
+  // (piece 4) the memorial wall: who is gone for good, by name, where and how
+  if (!tut) remember((res.team || []).filter((q) => q.state === 'gone').map((q) => ({ name: q.name || q.code, where: info.place || t('biome.' + info.biome), foe: f, cause: q.cause })));
 }
 
 function finishMission() {

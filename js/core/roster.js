@@ -18,7 +18,6 @@
 //   heal, healR                     a medic: health a second given to the most hurt ally within healR metres
 //   cheer, cheerR                   Infantry within cheerR metres fight this much harder
 //   nerve                           pulls back at this share of the usual health (lower: stays in longer)
-//   pay, sign                       the insurance: what the policy pays out on a death, and what the replacement's contract costs
 import { career } from './career.js';
 
 const KEY = 'ofgc.roster';
@@ -43,8 +42,6 @@ export const PERSONAS = {
     fx: { gun: { dmg: 1.05 }, nerve: 0.6 } },
   stoic:      { name: 'The Stoic', tag: 'STOIC', cost: 400, icon: 'shield', line: 'Says nothing, shrugs off what would floor anyone else.',
     fx: { armor: 0.88 } },
-  heartthrob: { name: 'The Heartthrob', tag: 'IDOL', cost: 600, icon: 'heart', line: 'The face on the recruiting posters. The policy pays well on a death; signing the next face costs more.',
-    fx: { pay: 1.6, sign: 1.35 } },
   prepper:    { name: 'The Prepper', tag: 'PREP', cost: 350, icon: 'crate', line: 'Packs for the end of the world: a stim and a grenade more than anyone else.',
     fx: { stims: 1, gren: 1 } },
   comedian:   { name: 'The Comedian', tag: 'JOKE', cost: 450, icon: 'mic', line: 'Keeps the troopers laughing: Infantry close by fight harder.',
@@ -58,14 +55,15 @@ export const KIND = { role: ROLES, persona: PERSONAS };
 // only into what is started after it was bought (a new campaign, a new base or station; every fight on the ground).
 export const UPGRADES = {
   chest:   { name: 'War chest', where: 'WAR ROOM', icon: 'coin', costs: [300, 600, 1000], line: 'A new campaign opens with more in the armoury\'s purse.', per: 150, say: (n) => `+${n * 150} credits to start a campaign` },
-  reserve: { name: 'Reserve contracts', where: 'GROUND', icon: 'pod', costs: [400, 800, 1300], line: 'Stars kept on retainer: more Vanguard lives in every fight.', per: 1, say: (n) => `+${n} Vanguard li${n > 1 ? 'ves' : 'fe'} a fight` },
-  policy:  { name: 'Better policy', where: 'GROUND', icon: 'doc', costs: [250, 500, 900], line: 'A better insurer: more paid out on every Vanguard who falls.', per: 0.15, say: (n) => `+${Math.round(n * 15)}% insurance payout` },
   seed:    { name: 'Seed money', where: 'FOB COMMANDER', icon: 'crate', costs: [300, 600, 1000], line: 'A new base starts with more credits and supplies.', per: 1, say: (n) => `+${n * 200} credits, +${n * 600} supplies` },
   grant:   { name: 'Docking grant', where: 'STATION', icon: 'dock', costs: [300, 600, 1000], line: 'A new station starts with more credits in its account.', per: 600, say: (n) => `+${n * 600} credits` },
 };
 // Upgrades taken out of the STORE: what was spent on them goes back, once, the first time the roster is read after (their
-// prices, level by level). The Network deal went with publicity (the ground fight's guide, item 1).
-const RETIRED = { network: [300, 600, 1000] };
+// prices, level by level). The Network deal went with publicity (the ground fight's guide, piece 1); Reserve contracts and
+// Better policy with the shared lives and the insurance (piece 4: the Vanguards are downed, not dead). So did the Heartthrob,
+// whose only effect was the insurance: it is paid back too, and whoever wore it is "just a soldier".
+const RETIRED = { network: [300, 600, 1000], reserve: [400, 800, 1300], policy: [250, 500, 900] };
+const RETIRED_P = { heartthrob: 600 };
 export const upLevel = (id, r = roster()) => Math.max(0, Math.min(UPGRADES[id] ? UPGRADES[id].costs.length : 0, (r.up && r.up[id]) | 0));
 // what an upgrade adds now: its level times its step
 export const upgrade = (id) => upLevel(id) * (UPGRADES[id] ? UPGRADES[id].per : 0);
@@ -93,11 +91,12 @@ export function roster() {
   try { r = JSON.parse(localStorage.getItem(KEY)); } catch { r = null; }
   if (!r || r.v !== 1) return blank();
   const b = blank();
+  let backP = 0; for (const id in RETIRED_P) if (r.own && r.own.persona && r.own.persona.includes(id)) backP += RETIRED_P[id];
   r.own = { role: [...new Set(['rifle', ...((r.own && r.own.role) || [])])].filter((k) => ROLES[k]), persona: [...new Set(['none', ...((r.own && r.own.persona) || [])])].filter((k) => PERSONAS[k]) };
   r.slots = SLOTS.map((_, i) => { const s = (r.slots && r.slots[i]) || {}; return { role: r.own.role.includes(s.role) ? s.role : 'rifle', persona: r.own.persona.includes(s.persona) ? s.persona : 'none' }; });
   r.spent = Math.max(0, +r.spent || 0); r.up = r.up && typeof r.up === 'object' ? r.up : {};
   let back = 0; for (const id in RETIRED) { const n = r.up[id] | 0; if (n > 0) back += RETIRED[id].slice(0, n).reduce((a, c) => a + c, 0); delete r.up[id]; }
-  if (back) { r.spent = Math.max(0, r.spent - back); keep(r); }
+  if (back || backP) { r.spent = Math.max(0, r.spent - back - backP); keep(r); }
   return { ...b, ...r };
 }
 const keep = (r) => { try { localStorage.setItem(KEY, JSON.stringify(r)); } catch { /* no storage: nothing is kept */ } return r; };
@@ -155,7 +154,5 @@ export function fxLines(fx) {
   if (fx.heal) L.push([`heals ${fx.heal} a second within ${fx.healR} m`, true]);
   if (fx.cheer) L.push([`${pc(fx.cheer)} Infantry damage within ${fx.cheerR} m`, true]);
   if (fx.nerve) L.push(['pulls back later', fx.nerve < 1]);
-  if (fx.pay) L.push([`${pc(fx.pay)} insurance payout`, true]);
-  if (fx.sign) L.push([`${pc(fx.sign)} to sign a replacement`, false]);
   return L;
 }

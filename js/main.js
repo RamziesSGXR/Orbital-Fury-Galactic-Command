@@ -267,7 +267,7 @@ function pageCareer() {
   const CR = ' <small>CR</small>', num = (v) => (v || 0).toLocaleString(), mins = Math.round((n.groundSec || 0) / 60);
   const stat = (label, v, sub = '') => `<div class="cstat"><i>${label}</i><b>${v}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
   const ground = [stat('FIGHTS', num(n.missions), `${num(n.won)} won`), stat('KILLS', num(n.kills)), stat('OBJECTIVES DONE', num(n.objectives)), stat('VANGUARDS LOST', num(n.starsLost), `${num(n.troopsLost)} Infantry`),
-    stat('INSURANCE CLAIMED', num(n.insurance) + CR, `${num(n.contracts)} CR on new contracts`), stat('SKILL BONUSES', num(n.skill) + CR), stat('CREDITS EARNED', num(n.groundCr) + CR), stat('TIME ON THE GROUND', mins >= 60 ? `${Math.floor(mins / 60)}H ${mins % 60}M` : `${mins}M`)].join('');
+    stat('MEMORIAL WALL', num((c.wall || []).length), (c.wall || []).slice(-3).map((w) => esc(w.name)).join(' · ') || 'nobody yet'), stat('VANGUARDS DOWNED', num(n.downsH), `${num(n.upsH)} got back up`), stat('SKILL BONUSES', num(n.skill) + CR), stat('CREDITS EARNED', num(n.groundCr) + CR), stat('TIME ON THE GROUND', mins >= 60 ? `${Math.floor(mins / 60)}H ${mins % 60}M` : `${mins}M`)].join('');
   const post = [stat('BUILDINGS PUT UP', num(n.built)), stat('BASE DAYS', num(n.baseDays), `${num(n.baseFirst)} ranked first`), stat('STATION PARTS BUILT', num(n.parts)), stat('STATION WEEKS', num(n.stationWeeks), n.stationTier ? `best tier ${n.stationTier}` : '')].join('');
   const col = KINDS.map(([k, name]) => { const m = c.met[k] || {}, got = cat[k].filter((e) => m[e.id]).length; return stat(name, `${got}/${cat[k].length}`); }).join('');
   return `<div class="crow car">${panel('On the ground', `<div class="cstats">${ground}</div>`)}${panel('At the base and the station', `<div class="cstats two">${post}</div>`)}</div>
@@ -467,7 +467,7 @@ function how(then) {
       <div><b>THE BASE</b>Trains your troops and digs up materials.</div>
     </div>
     <p class="dim">Lose a system and the enemy takes its station and base too.</p>
-    <p class="dim">Your Vanguards are the war's celebrities: elite soldiers and the stars of the evening broadcast, each one a fortune spent on training and on film. When one falls the insurance pays out, and the next star costs more to sign.</p>
+    <p class="dim">Your Vanguards are few, and they are someone. One who falls goes down, not dead: a teammate gets them up or carries them out. Killed while down, or left behind, they are gone for good.</p>
     <button class="plate btn go" data-x="close">${then ? 'TO THE WAR ROOM' : 'CLOSE'}</button>`);
   $('modal').querySelector('[data-x=close]').onclick = () => { $('modal').hidden = true; audio.click(); if (then) then(); };
 }

@@ -7,6 +7,7 @@ import { coverMul } from './cover.js';
 import { crewCover } from './posts.js';
 import { alertGroup, noise } from './enemies.js';
 import { medicNear, goDown } from './infantry.js';
+import { goDownVg, hurtDowned } from './downed.js';
 
 // ---------- hits from behind and critical hits ----------
 // The multiplier for one hit on tgt coming from (fx, fy): more from behind (the back of every unit is its weak side, and a heavy's
@@ -235,9 +236,12 @@ export function hurtAlly(m, a, rawDmg, by, raw = false, src = null, fx, fy) {
   let dmg = absorb(m, a.x, a.y, rawDmg * (raw ? 1 : ALLY[a.type].armor * (a.armorMul || 1)));
   if (dmg <= 0) return;
   if (a.type === 'H' && by === 'enemy' && !raw) dmg = Math.min(dmg, a.maxHp * C.vg.maxHit);     // nothing kills a healthy Vanguard in one hit
+  if (a.type === 'H' && a.down && !m.ls) { hurtDowned(m, a, dmg, by === 'player' ? 'player' : 'enemy'); return; }     // (piece 4) down: it comes off what they have left
   a.hp -= dmg;
   if (a.hp <= 0) {
     const who = by === 'player' ? 'player' : 'enemy';
+    // (piece 4, call 9) a Vanguard goes down, not dead: a teammate can get them up (downed.js)
+    if (a.type === 'H' && !a.down && !m.ls) { goDownVg(m, a, who, a.lastSrc); return; }
     // (0.26) an Infantry trooper with a Medic in reach goes down instead (infantry.js); hit again while down, he is gone
     if (a.type === 'S' && !a.down && medicNear(m, a)) { goDown(m, a, who, a.lastSrc); return; }
     if (a.down) a.down = null;

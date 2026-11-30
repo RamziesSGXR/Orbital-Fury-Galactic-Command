@@ -21,7 +21,7 @@ import { situation, tipsFor } from './data/tips.js';
 import { t, tl, getLang, LANGS } from './i18n.js';
 import { postIcon } from './render/posts.js';
 import { squadColor } from './render/squads.js';
-import { LEVELS, levelFactors, reward, levelName, livesAt } from './difficulty.js';
+import { LEVELS, levelFactors, reward, levelName } from './difficulty.js';
 
 const $ = (id) => document.getElementById(id);
 const SCREENS = ['s-title', 's-glass', 's-shop', 's-brief', 's-debrief', 's-final', 's-next'];
@@ -885,13 +885,13 @@ export class Hud {
       if (m.ls.stage !== 'lessons') this.hot($('mbox'), 2500);
     }
     $('hud').classList.toggle('ls', !!m.ls);
-    // (0.19.5) the Vanguards' lives beside the credits: the mission is lost when they are gone (red with a quarter or less left)
-    const lv = Math.max(0, m.vg.lives), lmax = m.vg.max || lv || 1;
+    // (piece 4) where the lives were: the Vanguards on their feet, out of the team (the mission is lost when none are)
+    const lv = m.vgAlive.length, lmax = m.teams.length || 4;
     if (this.last.lives !== lv) {
       const d = this.last.lives === undefined ? 0 : lv - this.last.lives;
-      this.last.lives = lv; $('lives-v').textContent = String(lv);
-      $('lives').classList.toggle('low', lv <= Math.max(2, Math.ceil(lmax * 0.25)));
-      $('lives').classList.toggle('out', lv <= 0);
+      this.last.lives = lv; $('lives-v').innerHTML = `${lv}<small>/${lmax}</small>`;
+      $('lives').classList.toggle('low', lv <= Math.max(1, Math.floor(lmax / 2)) && m.t > (m.dropAt || 0) + 5);
+      $('lives').classList.toggle('out', lv <= 0 && m.t > (m.dropAt || 0) + 5);
       if (d) { const e = $('lives-d'); e.textContent = (d > 0 ? '+' : '−') + Math.abs(d); e.className = d > 0 ? 'up' : 'down'; void e.offsetWidth; e.classList.add('go'); this.hot($('lives'), 3000); }
     }
     if (this.last.bigcr !== m.wallet.bal) {
@@ -929,7 +929,13 @@ export class Hud {
       const r = this.rr[i]; if (!r) return;
       const a = tm.vg && !tm.vg.dead ? tm.vg : null;
       let name, st = '', sts = '', f = 0, cls = '';
-      if (a) {
+      if (a && a.down) {     // (piece 4) down: how long they have, or who is getting them up, or carrying them
+        name = m.tag(a); f = Math.max(0, a.down.hp / Math.max(1, a.maxHp * C.downed.downHp)); cls = 'down';
+        const by = m.vgAlive.find((h) => h.helping === a || h.carrying === a), left = Math.max(0, Math.ceil(a.down.until - m.t));
+        if (a.carriedBy) { st = t('hud.r.carried', { by: m.tag(a.carriedBy) }); sts = '⇡'; }
+        else if (by && a.down.rev > 0) { st = t('hud.r.getting', { by: m.tag(by), p: Math.round(100 * a.down.rev / C.downed.reviveSec) }); sts = `✚ ${Math.round(100 * a.down.rev / C.downed.reviveSec)}%`; }
+        else { st = t(by ? 'hud.r.downComing' : 'hud.r.down', { s: left, by: by ? m.tag(by) : '' }); sts = `✚ ${left}S`; }
+      } else if (a) {
         name = m.tag(a);
         const mech = a.mech && a.mech.hp > 0 ? a.mech : null;
         f = mech ? mech.hp / mech.maxHp : a.hp / a.maxHp;
@@ -943,8 +949,8 @@ export class Hud {
         // (0.27.3) a phone held upright shows the chip short: an arrow and the time (minutes past a minute), the words in the open row
         const mmss = (n) => (n >= 60 ? `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}` : `${n}S`);
         if (pod) { const n = Math.ceil(Math.max(0, pod.landAt - m.t)); st = t('hud.r.drop', { n }); sts = `▼ ${mmss(n)}`; cls = 'drop'; }
-        else if (m.vg.lives <= 0) { st = sts = t('hud.r.lost'); cls = 'lost'; }
-        else { const n = Math.ceil(Math.max(0, tm.respawnAt - m.t)); st = t('hud.r.call', { n }); sts = `◷ ${mmss(n)}`; cls = 'wait'; }
+        else if (tm.boarded) { st = sts = t('hud.r.aboard'); cls = 'aboard'; }
+        else { st = sts = t('hud.r.lost'); cls = 'lost'; }     // (piece 4: gone for good; nobody comes in their place)
       }
       const ship = tm.ship, hc = this.hc && this.hc[i];
       if (hc) { const k = `${Math.round(f * 30)}|${cls}`; if (hc.key !== k) { hc.key = k; hc.u.style.width = `${Math.max(0, Math.min(1, f)) * 100}%`; hc.el.className = 'hc ' + cls; } }
@@ -980,13 +986,13 @@ export class Hud {
   }
   _supply(m) {
     this._alert(m);
-    const sf = m.countAlly('S'), pods = m.pendingPods('S'), st = infantryStats(m.kit), lives = m.vg.lives, up = m.infantry.reserve.length;
-    const key = `${lives}|${m.vg.max}|${sf}|${pods}|${st.max}|${up}|${getLang()}`;
+    const sf = m.countAlly('S'), pods = m.pendingPods('S'), st = infantryStats(m.kit), lives = m.vgAlive.length, up = m.infantry.reserve.length;
+    const key = `${lives}|${m.teams.length}|${sf}|${pods}|${st.max}|${up}|${getLang()}`;
     if (this.last.supply === key) return;
     this.last.supply = key;
     // (0.20) Infantry on the ground, out of the most there can be, on the resource bar (0.39: and ▲ those aboard the ship)
     $('infantryc-v').innerHTML = `${sf}<small>/${st.max}</small>${pods ? ` <i>+${pods}</i>` : ''}${up ? ` <i class="up">▲${up}</i>` : ''}`;
-    $('supply').innerHTML = `<span>${t('hud.lives')} <b class="lives${lives <= 4 ? ' low' : ''}">${lives}</b></span><span>Infantry <b>${sf}</b>/${st.max}${pods ? ` <i>+${pods}</i>` : ''}</span>`;
+    $('supply').innerHTML = `<span>${t('hud.lives')} <b class="lives${lives < m.teams.length ? ' low' : ''}">${lives}</b>/${m.teams.length}</span><span>Infantry <b>${sf}</b>/${st.max}${pods ? ` <i>+${pods}</i>` : ''}</span>`;
   }
 
   // Cooldown fill and state for each call-in, grouped by Vanguard.
@@ -1308,8 +1314,8 @@ export class Hud {
       } else {
         const pod = m.pods.find((p) => p.type === 'H' && p.team === i);
         if (pod) { sub = t('hud.r.drop', { n: Math.ceil(Math.max(0, pod.landAt - m.t)) }); cls = ' wait'; }
-        else if (m.vg.lives <= 0) { sub = t('hud.r.lost'); cls = ' empty'; }
-        else { sub = t('hud.r.call', { n: Math.ceil(Math.max(0, tm.respawnAt - m.t)) }); cls = ' wait'; }
+        else if (tm.boarded) { sub = t('hud.r.aboard'); cls = ' wait'; }
+        else { sub = t('hud.r.lost'); cls = ' empty'; }
       }
       const key = `${name}|${sub}|${cls}`;
       if (b.key === key) return;
@@ -1479,7 +1485,7 @@ export function runBriefing({ info, mission, touch, onContinue, onEnd, onCancel,
     + (pre.defenders ? `<br><b class="r-def">${esc(t('brief.defenders', { n: pre.defenders.n, place: t('place.' + (pre.defenders.type === 'nuke' ? 'launch' : pre.defenders.type === 'vip' ? 'pickup' : pre.defenders.type)) }))}</b>` : '');   // (0.18) Infantry already holding the site
   const dl = pre.difficulty || LEVELS, st = pre.start || dl;      // (0.19) the level climbs each mission from where the session started
   $('r-diff').innerHTML = `<span class="r-k">${t('brief.diff')}</span> <b>${dl} · ${esc(t(...levelName(dl)).toUpperCase())}</b> <span class="r-long" style="color:var(--g-dim)">· ${esc(t('brief.pay', { x: reward(dl).toFixed(2) }))}</span><span class="r-short" style="color:var(--g-dim)">· ${esc(t('nx.pay', { x: reward(dl).toFixed(2) }))}</span>${pre.opBonus > 1 ? ` <span class="r-opb">· ${esc(t('brief.opBonus', { n: pre.opDone, x: pre.opBonus.toFixed(1) }))}</span>` : ''} <span class="lockchip">${esc(t(dl > st ? 'brief.climbed' : 'brief.climbs', { n: st }))}</span>`;
-  $('r-fail').innerHTML = `<span class="r-k">${esc(t('brief.fail'))}</span> <b class="r-long">${esc(t('brief.failIf', { n: pre.lives || C.vanguards.lives }))}</b><b class="r-short">${esc(t('brief.failShort', { n: pre.lives || C.vanguards.lives }))}</b>`;
+  $('r-fail').innerHTML = `<span class="r-k">${esc(t('brief.fail'))}</span> <b class="r-long">${esc(t('brief.failIf'))}</b><b class="r-short">${esc(t('brief.failShort'))}</b>`;
 
   // The squad's twelve call-ins appear group by group while the mission loads.
   const box = $('b-callins'), chips = [];
@@ -2021,9 +2027,14 @@ function deathList(res) {
   if (d.length > 140) rows.push(`<div class="d-none">${esc(t('deb.more', { n: d.length - 140 }))}</div>`);
   return rows.join('');
 }
-// (0.53.12) the Fire-Support Ship each group flew from, and how many of its Vanguards were lost
+// (piece 4) the team, each by name: back, wounded (went down and came back) or gone (and how); before it, (0.53.12) the
+// Fire-Support Ship each group flew from
 function shipLine(res) {
   const tms = (res.teams || []).filter((tm) => tm.ship);
+  if (res.team && res.team.length) {
+    const col = { back: '#9dffb8', wounded: '#ffd24a', gone: '#ff8a6a' };
+    return `<br><span class="d-ships d-team">${esc(t('deb.x.team'))} ` + res.team.map((q) => `<b>${esc(q.name ? `${q.letter} ${q.name}` : q.code)}</b> <span style="color:${col[q.state]}">${esc(t('deb.x.' + q.state))}${q.state === 'gone' && q.cause ? ` <small>(${esc(q.cause)})</small>` : ''}</span>`).join(' · ') + '</span>';
+  }
   if (!tms.length) return '';
   return `<br><span class="d-ships">${esc(t('deb.x.ships'))} ` + tms.map((tm, i) => `<b style="color:${TEAM_COLOR[i] || '#fff'}">${esc(tm.letter)}</b> ${esc(tm.ship)}`
     + (tm.deaths ? ` <small>(${esc(t('deb.x.shipLost', { n: tm.deaths }))})</small>` : '')).join(' · ') + '</span>';
@@ -2067,7 +2078,7 @@ export function fillDebrief(info, res, session, block = '', startCr = null) {
   $('d-credits').innerHTML = tbl([
     [t('deb.c.kills'), c.kills], [t('deb.c.bases'), c.bases], [t('deb.c.pois'), c.pois], [t('deb.c.sides'), c.sides || 0], [t('deb.r.clear'), c.clear || 0], [t('deb.c.breaches'), c.breaches],
     [t('deb.c.drops'), c.drops || 0], [t('deb.c.civ'), c.civ || 0], [t('deb.c.boss'), c.boss || 0], [t('deb.c.site'), c.site || 0], [t('deb.c.objective'), c.objective], [t('deb.c.extraction'), c.extraction], [t('deb.c.skill'), c.skill || 0],
-    [res.opBonus > 1 ? t('deb.c.earnedB', { x: res.opBonus.toFixed(1) }) : t('deb.c.earned'), c.total, 'sum'], [t('deb.c.spent'), -c.spent], [t(res.leftS ? 'deb.c.infantryLivesLeft' : 'deb.c.infantryLives', { n: c.infantryLost || 0, k: res.leftS || 0 }), -(c.infantryLives || 0)], [t('deb.c.insurance', { n: c.starsLost || 0 }), c.insurance || 0], [t('deb.c.contracts', { n: c.starsLost || 0 }), -(c.contracts || 0)], [t('deb.c.balance'), c.balance, 'sum', true],
+    [res.opBonus > 1 ? t('deb.c.earnedB', { x: res.opBonus.toFixed(1) }) : t('deb.c.earned'), c.total, 'sum'], [t('deb.c.spent'), -c.spent], [t(res.leftS ? 'deb.c.infantryLivesLeft' : 'deb.c.infantryLives', { n: c.infantryLost || 0, k: res.leftS || 0 }), -(c.infantryLives || 0)], [t('deb.c.balance'), c.balance, 'sum', true],
   ].filter(([, v, , keep]) => v !== 0 || keep));
   $('d-deaths').innerHTML = deathList(res);
   const top = Object.entries(s.callinBy).sort((a, q) => q[1] - a[1]).slice(0, 3).map(([id, n]) => `${CALLINS[id].name} x${n}`).join(', ');
@@ -2272,7 +2283,7 @@ export function buildDiff(cur, saved, onPick) {
 // (0.37) NEW OPERATION: what QUICK PLAY asks before it starts (callsign, squad names, the starting level, the enemy, and how an
 // operation works); the tutorial only asks the callsign. mode: 'quick' or 'tut'; o: { level, replaces (a saved run goes) }
 export function fillLock(mode, o = {}) {
-  const tut = mode === 'tut', level = o.level || 3, lives = tut ? C.vanguards.lives : livesAt(level);     // (GC 0.62) the lives the level gives
+  const tut = mode === 'tut', level = o.level || 3, lives = C.downed.bleedSec;     // (piece 4: no lives; how long a downed Vanguard lasts)
   $('lock-eyebrow').textContent = t(tut ? 'lock.eyebrowTut' : 'lock.eyebrowQuick');
   $('lock-h').textContent = t(tut ? 'title.tutName' : 'lock.title');
   let sub = '';

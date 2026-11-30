@@ -31,6 +31,7 @@ import { todAt, skyTint } from './sky.js';
 import { Lighting, ambient, washKey, bakeWash } from './light.js';
 import { propCols } from './terrain.js';
 import { OWN, sideMark } from '../data/side.js';
+import { ACT } from '../../core/sides.js';
 
 const SIZE = C.world.size;
 export const MINI_Q = 0.9;      // the share of the round minimap's width the (round) area of operations fills
@@ -1332,17 +1333,17 @@ export class Renderer {
       return { x, y };
     };
     // ---- tags ----
-    for (const a of m.vgAlive) {
+    for (const a of m.vgAlive.length && m.vgDown.length ? [...m.vgAlive, ...m.vgDown] : m.vgDown.length ? m.vgDown : m.vgAlive) {     // (piece 4: the downed too, with how long they have)
       const { x, y } = spot(a);
       if (x < -40 || y < -40 || x > W + 40 || y > H + 40) continue;
-      const tm = m.teams[a.team], text = m.tag(a), ty = y + Math.max(15 * d, (VIEW.ts ? 0.9 : 4.5) * scale + 11 * d);     // (0.55) at true scale the tag sits just under his feet, however close the view (it hung 4.5 m below him)
+      const tm = m.teams[a.team], text = a.down ? `${m.tag(a)} ${tr('lab.down')} ${a.carriedBy ? '⇡' : Math.max(0, Math.ceil(a.down.until - t)) + 'S'}` : m.tag(a), ty = y + Math.max(15 * d, (VIEW.ts ? 0.9 : 4.5) * scale + 11 * d);     // (0.55) at true scale the tag sits just under his feet, however close the view (it hung 4.5 m below him)
       ctx.font = `bold ${mono(11)}`;
       const w = ctx.measureText(text).width + 8 * d;
       let off = 0, r = { l: x - w / 2, r: x + w / 2, t: ty - 11 * d, b: ty + 4 * d };
       for (let k = 0; k < 5 && hit(r); k++) { off += 16 * d; r = { l: r.l, r: r.r, t: r.t + 16 * d, b: r.b + 16 * d }; }   // a crowded squad: stack the tags downward
       placed.push(r);
       ctx.fillStyle = 'rgba(0,0,0,0.62)'; ctx.fillRect(r.l, r.t, w, r.b - r.t);
-      ctx.fillStyle = tm ? tm.color : OWN.col; ctx.fillText(text, x, ty + off);
+      ctx.fillStyle = a.down ? ACT : tm ? tm.color : OWN.col; ctx.fillText(text, x, ty + off);
     }
     if (scale / d >= 1.35 && !document.body.classList.contains('touch')) {   // phones: squad labels stand in for the individual Infantry name tags
       ctx.font = mono(8.5);
@@ -1991,6 +1992,8 @@ export class Renderer {
       if (g) { g.tags.push(m.tag(a)); g.cols.push(col); } else hg.push({ x: a.x, y: a.y, tags: [m.tag(a)], cols: [col] });
     }
     for (const g of hg) items.push({ x: g.x, y: g.y, col: g.cols[0], label: g.tags.join(' '), team: true, shape: 'shield' });
+    // (piece 4) a downed Vanguard off screen: the act-now yellow, and how long they have
+    for (const a of m.vgDown) if (!a.dead && a.down) items.push({ x: a.x, y: a.y, col: ACT, label: `${m.tag(a)} ${tr('lab.down')} ${Math.max(0, Math.ceil(a.down.until - m.t))}S`, team: true, shape: 'shield', obj: true });
     const sq = new Map();
     for (const a of m.infantryAlive) { const q = sq.get(a.sq) || { x: 0, y: 0, n: 0 }; q.x += a.x; q.y += a.y; q.n++; sq.set(a.sq, q); }
     const many = sq.size > 1 || m.infantry.sel >= 0;
@@ -2385,6 +2388,13 @@ export class Renderer {
       sideMark(c, 'shield', x, y, r + 1.2, col, 'rgba(0,0,0,0.9)', 2.4);     // (piece 2: ours, a shield)
       c.fillStyle = '#ffffff'; c.beginPath(); c.arc(x, y - r * 0.15, r * 0.32, 0, TAU); c.fill();
       if (big && tm) { c.font = 'bold 11px ui-monospace, Menlo, Consolas, monospace'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,0.85)'; c.strokeText(tm.letter, x, y - r - 5); c.fillStyle = col; c.fillText(tm.letter, x, y - r - 5); c.textAlign = 'left'; }
+    }
+    // (piece 4) the downed: a shield flashing the act-now yellow, with a cross, until someone gets them up
+    for (const a of m.vgDown) {
+      if (a.dead || !a.down) continue;
+      const x = a.x * k, y = a.y * k, r = big ? 5 : 6, on = (t * 2) % 1 < 0.6;
+      sideMark(c, 'shield', x, y, r + 1.2, on ? ACT : 'rgba(40,40,40,0.9)', ACT, 1.6);
+      c.strokeStyle = on ? '#14171a' : ACT; c.lineWidth = 1.6; c.beginPath(); c.moveTo(x - r * 0.45, y - r * 0.1); c.lineTo(x + r * 0.45, y - r * 0.1); c.moveTo(x, y - r * 0.55); c.lineTo(x, y + r * 0.35); c.stroke();
     }
   }
 

@@ -167,7 +167,7 @@ function choose(m) {
     if (!tasks.length) return null;
     // a full clear only with lives to spare and the time to finish it and still get out
     const tour = tourTime(m, here, tasks), need = tour.sec + extractTime(m, tour.end);
-    const lives = m.vg.lives > P.clearLives, pl = m.plan;
+    const lives = teamFit(m), pl = m.plan;     // (piece 4: no lives; the whole team on its feet)
     let nearest = null, nd = Infinity;
     let cd = Infinity, curOk = null;
     for (const { k, s } of byLine(here, tasks)) {
@@ -350,6 +350,8 @@ function updateAsk(m) {
   if (q && m.t >= q.until) answerTime(m, false);     // no answer is a no
 }
 
+// (piece 4) fit for a full clear: more than clearLives of the team on their feet, and nobody down
+const teamFit = (m) => m.vgAlive.length > Math.min(PL().clearLives, m.teams.length - 1) && !m.vgDown.length;
 export function updatePlan(m, dt) {
   const pl = m.plan;
   if (pl && pl.ask && (m.over || m.phase === 'extract')) pl.ask = null;
@@ -375,8 +377,8 @@ export function updatePlan(m, dt) {
   }
   const cur = pl.task;
   const stale = !cur || (cur.kind === 'main' ? (cur.ref.done || activeObjective(m) !== cur.ref) : !taskOpen(cur) || (m.phase === 'objective' && mainBusy(m)));
-  // a full clear is called off as soon as the lives run down to clearLives: the squad breaks off and goes for extraction
-  const abort = m.phase === 'clear' && !!cur && m.vg.lives <= PL().clearLives;
+  // a full clear is called off as soon as someone is down or gone (piece 4): the squad breaks off and goes for extraction
+  const abort = m.phase === 'clear' && !!cur && !teamFit(m);
   // (0.37) a Demolition Charge under way for a side objective: that is the task (even if they were passing it on the way somewhere else),
   // and nobody leaves it until it has gone off (or been called off)
   const hb = m.democharge;

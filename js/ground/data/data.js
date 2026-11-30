@@ -82,7 +82,8 @@ export const COMMS = {
   get infantryLine() { return t('c.infantryLine'); },
   get infantryRing() { return t('c.infantryRing'); },
   get vgDown() { return t('c.vgDown'); },
-  get noLives() { return t('c.noLives'); },
+  get vgLost() { return t('c.vgLost'); },     // (piece 4) gone for good
+  get allDown() { return t('c.allDown'); },
   get infantryDown() { return t('c.infantryDown'); },
   get friendly() { return t('c.friendly'); },
   reinforcements: (dir) => t('c.reinforcements', { dir }),

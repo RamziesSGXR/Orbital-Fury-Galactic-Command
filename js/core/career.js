@@ -24,6 +24,14 @@ export function note(adds, met) {
   try { localStorage.setItem(KEY, JSON.stringify(c)); } catch { /* no storage: the career is not kept */ }
   return c;
 }
+// (the ground fight's guide, piece 4; call 9) the memorial wall: a Vanguard gone for good (killed while down, bled out, left
+// behind), by name, where and how. c.wall: [{ name, where, foe, cause, at }], newest last, the last 200 kept.
+export function remember(list) {
+  if (!list || !list.length) return career();
+  const c = career(); c.wall = (c.wall || []).concat(list.map((x) => ({ name: String(x.name || '').slice(0, 24), where: String(x.where || '').slice(0, 40), foe: x.foe || '', cause: String(x.cause || '').slice(0, 40), at: Date.now() }))).slice(-200);
+  try { localStorage.setItem(KEY, JSON.stringify(c)); } catch { /* no storage: the career is not kept */ }
+  return c;
+}
 
 // the biggest of a total so far: best({ bestStreak: 5 })
 export function best(vals) {
