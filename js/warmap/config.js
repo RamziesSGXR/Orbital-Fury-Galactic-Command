@@ -31,6 +31,7 @@ export const WORLD = {
   income: { base: 14, perSize: 6, capital: 30 },     // credits a day
   garrison: { base: 3, perSize: 1.5, capital: 14, foundry: 1.3 },     // ground strength with no buildings; the Foundry's worlds are fortresses
   heal: 1,                                          // a garrison hurt in a landing mends this much a day
+  baseDef: 0.25,                                    // a base's defence strength (FOB Commander's) counts this much toward the garrison
 };
 export const BONUS = {
   yard:     { name: 'Shipyard', text: 'Ships built here cost a fifth less.', ship: 0.8 },
@@ -42,6 +43,9 @@ export const BONUS = {
 export const STATION = {
   cost: [0, 500, 900, 1400, 2000, 2800], days: [0, 4, 6, 8, 10, 12],
   needs: { corvette: 1, frigate: 1, transport: 1, destroyer: 2, cruiser: 3, carrier: 4 },
+  // (step 3) a station is in the battle over its world (hub call 12). Until the fleet battle has the station itself, the
+  // resolve counts its guns as these of its side's ships, by level: they soak that side's first losses and are never shown
+  guns: [[], ['corvette'], ['corvette', 'frigate'], ['frigate', 'destroyer'], ['destroyer', 'frigate', 'frigate'], ['cruiser', 'destroyer', 'frigate']],
 };
 // the fleet cap: command points
 export const CAP = { capital: 10, perStation: 2, cls: { corvette: 1, frigate: 2, transport: 1, destroyer: 3, cruiser: 5, carrier: 6 } };
@@ -71,6 +75,9 @@ export const TROOPS = {
 
 // moving: a lane takes `days` (1 to 3) at speed 1; a fleet goes at its slowest ship's pace
 export const SPEED = { cls: { corvette: 1.25, frigate: 1.1, transport: 0.95, destroyer: 1, cruiser: 0.85, carrier: 0.85 }, faction: { fed: 1, foundry: 0.85 } };
+// (step 3) a post you have played keeps running while you are away, at half its pace (Ramzies; DIRECTION rule 5): when it is
+// opened again it first runs that many of its own days, up to maxDays (a day on the map is a day at the post)
+export const POSTS = { away: 0.5, maxDays: 15 };
 export const PULLBACK = { hit: 0.15, lostBelow: 0.16 };     // each ship loses this much of its hull; one left under lostBelow is lost
 
 export const LEVELS = {

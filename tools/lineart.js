@@ -1,6 +1,7 @@
 // The game's models as line art (see lineart.html). Each scene is a few models placed and a camera; every model is drawn
 // as black faces (so its far side is hidden) with its sharp edges in white over them.
 import * as THREE from '../js/vendor/three.js';
+import { fleetGeo } from '../js/fleet3d.js';
 
 const qs = new URLSearchParams(location.search);
 const b64 = (s) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
@@ -13,16 +14,23 @@ function geo(d, frame = 'stand') {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); return g;
 }
 const fill = new THREE.MeshBasicMaterial({ color: 0x000000, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
-async function put(scene, { model, part, frame, at = [0, 0, 0], turn = 0, scale = 1, angle = 28, opacity = 1 }) {
-  let d = await file(model); if (part) d = d[part];
-  const g = geo(d, frame), o = new THREE.Group();
+// fleet: a ship of the fleet by its class (js/fleet3d.js: the hull with its turrets), nose to +X, drawn `len` long whatever its shape
+async function fleetShape(key, len = 1) {
+  const src = await fleetGeo(key, '../assets/models/'); if (!src) throw new Error('no model for ' + key);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', src.getAttribute('position').clone()); g.rotateY(Math.PI / 2); g.computeBoundingBox();
+  const k = len / (g.boundingBox.max.x - g.boundingBox.min.x); g.scale(k, k, k); return g;
+}
+async function put(scene, { model, fleet, len, part, frame, at = [0, 0, 0], turn = 0, scale = 1, angle = 28, opacity = 1 }) {
+  let g;
+  if (fleet) g = await fleetShape(fleet, len); else { let d = await file(model); if (part) d = d[part]; g = geo(d, frame); }
+  const o = new THREE.Group();
   o.add(new THREE.Mesh(g, fill));
   o.add(new THREE.LineSegments(new THREE.EdgesGeometry(g, angle), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: opacity < 1, opacity })));
   o.position.set(...at); o.rotation.y = turn; o.scale.setScalar(scale); scene.add(o); return o;
 }
 // the scenes: what is in each picture, and where the camera stands
 const SCENES = {
-  war: { cam: [7, 2.2, 9], look: [0, 0.3, 0], fov: 26, fit: 0.6, items: [{ model: 'ship_fed', turn: 0.85, scale: 1.7 }, { model: 'ship_fed', at: [-5.5, 2.2, -7], turn: 0.85, scale: 1.0, opacity: 0.6 }, { model: 'ship_fed', at: [4.5, 3.2, -11], turn: 0.85, scale: 0.85, opacity: 0.45 }] },
+  war: { cam: [7, 2.2, 9], look: [0, 0.3, 0], fov: 26, fit: 0.6, items: [{ fleet: 'fed_cruiser', len: 5.6, turn: 0.85 }, { fleet: 'fed_destroyer', len: 3.4, at: [-5.5, 2.2, -7], turn: 0.85, opacity: 0.6 }, { fleet: 'fed_frigate', len: 2.3, at: [4.5, 3.2, -11], turn: 0.85, opacity: 0.45 }] },     // (GC 0.99.1) the fleet by class: a cruiser, a destroyer and a frigate, in proportion
   fury: { cam: [3.4, 1.3, 2.4], look: [0, 1.0, 0], fov: 30, fit: 0.9, items: [{ model: 'vanguard', frame: 'aim', turn: -0.2 }] },
   base: { cam: [10, 7.5, 12], look: [0, 0.8, 0], fov: 30, fit: 0.72, items: [{ model: 'buildings', part: 'warroom', turn: 0 }, { model: 'buildings', part: 'lookout', at: [-5.2, 0, 1.5], turn: 0 }, { model: 'buildings', part: 'comms', at: [4.6, 0, -3.5], turn: 0, opacity: 0.8 }] },
   orbit: { cam: [7, 2.4, 9], look: [0, 0, 0], fov: 30, fit: 0.7, items: [{ model: 'station', part: 'reactor', scale: 1.5, at: [0, -0.8, 0] }, { model: 'station', part: 'bigring' }, { model: 'station', part: 'lance', at: [0, 1.0, 0], scale: 0.8 }] },

@@ -239,5 +239,35 @@ try {
   if (craft < 120) fault(`speed: only ${craft} craft were out to measure with`);
 } catch (e) { fault('speed check threw: ' + e.message + ' ' + String(e.stack).split('\n')[1]); }
 
+// ---------------------------------------------------------------- (GC 0.99.5) a station of ours in the fight
+// built from the station game's own parts (a stand-in of each level): it has guns, point defence, targets and a squadron; it
+// never moves and never jumps; its power to the guns makes them fire faster than its power to the shields; the result carries
+// it for the war map (its hull, each part by the station game's id, the parts lost, destroyed or not)
+try {
+  const { standIn, stationDef, registerStation, STATION_KEY } = await import('../js/space/station.js');
+  for (const lv of [1, 3, 5]) {
+    const def = stationDef(await standIn(lv, 7), { level: lv }); registerStation(def);
+    const ids = new Set(def.partIds), where = `station level ${lv}`;
+    if (!def.guns.length || !def.parts.length || ids.size !== def.parts.length) fault(`${where}: guns ${def.guns.length}, targets ${def.parts.length}, ids ${ids.size}`);
+    if (lv >= 3 && !def.wings.length) fault(`${where}: no squadron`);
+    const A = ['fed_cruiser', 'fed_frigate', 'fed_frigate', 'fed_corvette', STATION_KEY], B = fleet('foundry', 7, lv);
+    const b = new Battle({ seed: 31 + lv, a: { faction: 'fed', ships: A }, b: { faction: 'foundry', ships: B }, ai: { a: true, b: true } });
+    const st = b.ships.find((s) => s.cls === 'station'), p0 = st.pos.slice();
+    while (!b.over && b.t < 1900) { b.step(DT); b.events.length = 0; }
+    finite(b, where);
+    const r = b.result(), moved = Math.hypot(st.pos[0] - p0[0], st.pos[1] - p0[1], st.pos[2] - p0[2]);
+    say({ check: 'station', level: lv, size: [def.L, def.W, def.H], hull: def.hull, guns: def.guns.length, targets: def.parts.length, wings: def.wings, over: b.over, t: Math.round(b.t), station: r.station && { hull: +r.station.hull.toFixed(2), lost: r.station.lost.length, destroyed: r.station.destroyed } });
+    if (moved > 0.5 || st.gone) fault(`${where}: the station moved ${moved.toFixed(1)} m or left`);
+    if (!r.station || r.station.parts.length !== def.parts.length || r.station.parts.some((p) => !ids.has(p.id) || !(p.hp >= 0 && p.hp <= 1))) fault(`${where}: the result's station is wrong: ${JSON.stringify(r.station).slice(0, 160)}`);
+    if (r.station && r.station.destroyed !== !!st.dead) fault(`${where}: destroyed ${r.station.destroyed} but dead ${st.dead}`);
+  }
+  // power: the same fight for a minute and a half, all to the guns against all to the shields
+  const shotsAt = (pw) => { const b = new Battle({ seed: 9, a: { faction: 'fed', ships: ['fed_frigate', STATION_KEY] }, b: { faction: 'foundry', ships: F('foundry_cruiser,foundry_destroyer') }, ai: { a: false, b: true } });
+    const st = b.ships.find((s) => s.cls === 'station'); b.order([st.id], { k: 'power', v: pw }); let n = 0; run(b, 90, (e) => { if (e.t === 'fire' && e.ship === st.id) n++; }); return n; };
+  const hi = shotsAt(1), lo = shotsAt(0);
+  say({ check: 'station power', gunsFirst: hi, shieldsFirst: lo });
+  if (!(hi > lo)) fault(`station power: all to the guns fired ${hi}, all to the shields ${lo}`);
+} catch (e) { fault('station check threw: ' + e.message + ' ' + String(e.stack).split('\n')[1]); }
+
 console.log(bad.length ? 'FAULTS:\n  ' + bad.join('\n  ') : 'no faults found');
 process.exit(bad.length ? 1 : 0);

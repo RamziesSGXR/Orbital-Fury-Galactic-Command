@@ -112,6 +112,18 @@ When the battle is over a station, the station is in it: a huge ship that cannot
 defence and hull built on it in the station game, each a part the enemy can aim at. In the campaign, what happens to it
 here happens to the station. (This comes with step 3 of the campaign, bases and stations on the map.)
 
+**Built (0.99.5; `js/space/station.js`), a station of ours.** It is the station game's own: its parts as its save has them
+(the war map passes the save's key), or for a station on paper a stand-in of its level made of the same parts, built in
+the station game's own shapes, its rings and drums turning. It stands behind its fleet and never moves or jumps. Its
+gun mounts, batteries and lance are its guns, its flak turrets its point defence, its hangars its squadron (up to four
+wings), its reactors and arrays its power, its emitters its shield (a light one, as our ships'); those and its docks are
+the parts an enemy aims at, and a part dark in the station game is dark here. Its hull is its structure. Selected, its card
+commands it: its guns (a target, a part, or at will), its power (shields, even, guns: the share to the guns sets how fast
+they reload, the rest how fast the shield comes back, both less as its power parts are knocked out), its squadron (launch,
+recall) and its strike. The Foundry's big ships lay siege to it. Alone from PLAY: a small or large one of ours, or your
+own saved station. The result carries it for the map: `station: { hull, parts: [{ id, hp 0..1 }], lost: [ids], destroyed }`.
+A Foundry station waits for its own model (Blender renders to Ramzies first); until then the map resolves it.
+
 ## The enemies
 
 Each fights its own way, so each wants a different fleet:
@@ -160,6 +172,22 @@ flagship's for what the whole fleet sees, only while still fresh; the line itsel
 on the Kite", "Torpedoes away", "Torpedoes inbound on the Kite", "The Picket 3-45 is breaking up", "The Kite is lost".
 The score: a low drone, a pulse as the fleets close, drums and ticking metal as they meet (with a swell the first time),
 a bass figure when it is thick; easing off when one side is nearly gone, and falling away after.
+
+**Built in 0.99.3 to 0.99.4** (docs/vision/space-battle.md section 9, items 4 to 8; drawn only, the rules unchanged):
+- *The ships:* the Federation as thrust towers (tools/blender/space.py), worn realistic greys, the livery as lit bands, hull
+  numbers and an emblem, painted in the player's livery in the game; the fighter and bomber as lifting bodies; the Drone
+  Tender's launch tubes. The cruiser's two forward turrets on its upper corners, the frigate's missile cells on its flanks.
+- *Effects* (`js/space/fx.js`): muzzle flashes and recoil; missiles and torpedoes on drive plumes; the torpedo warning ring;
+  our shield a skin flaring where hit; holes, scorch, dark parts, flicker and venting on the hull; big ships dying in stages
+  and breaking into pieces that drift on and stay; small ships flash and scatter; shards, not boxes. Punchy: a white core
+  in every hit, a heavy hit's light on the hulls near it, a ring out of a reactor going.
+- *Movement:* the flip and burn to brake at the end of a move, thruster puffs as a ship turns, the drive flaring as it pushes,
+  and burning hard under the jump count.
+- *Light and field:* where in the orbit (a setup choice: day side, terminator, the world's shadow), the sun by the world,
+  the world's cities on its night face, a few satellites and a blinking beacon.
+- *Arriving and leaving:* the fleets arrive flipped on a hard burn (five seconds; space or a click ends it), then the paused
+  briefing; at the end the camera holds on the field a few seconds, then the debrief: lost, hurt (and what is down), what you
+  did well (ships crippled before they were killed, their parts knocked out, not a ship lost).
 
 ## The first version
 

@@ -402,8 +402,15 @@ const mode = {
     let loaded = null; try { loaded = saved ? Station.load(saved) : null; } catch (err) { console.error(err); }
     if (saved && !loaded && app.siteBad) app.siteBad('orbit', sys.id, saved);     // (GC 0.98.2) set aside, not written over
     st = loaded || new Station(1000 + sys.id * 37 + ((app.camp.war && app.camp.war.seed) || app.camp.soloSeed || 0) % 1000, 'run');
-    if (!loaded && !app.tutorial) st.credits += upgrade('grant');     // (GC 0.69) the STORE's docking grant
+    if (!loaded && !app.tutorial && !a.warmap) st.credits += upgrade('grant');     // (GC 0.69) the STORE's docking grant (not in a campaign: one purse)
     st.faction = stationFaction(sys); st._noAdvice = !app.settings.hints || app.tutorial; st.foe = foeOf(sys);     // (0.76) the divisions' advice, on the comms, follows HINTS
+    // (the war map) opened from the new map: its credits are the war's (one purse), its enemy the Foundry, and its attacks come
+    // from the map as space battles (hub call 12), not from its own raid timer
+    if (a.warmap) { st.credits = a.warmap.credits; st.foe = 'foundry'; st.noRaids = true; st.raid = null;
+      // a station first opened from the map keeps the level it was raised to there (its permit; what was built is the station game's)
+      if (!loaded && a.warmap.level > 1) { st.tier = Math.min(C.tiers.length - 1, a.warmap.level - 1); st.radius = C.tiers[st.tier].radius; }
+      // a station you have played kept working while you were away, at its slower pace: those days run now
+      if (loaded && a.warmap.catchUp > 0) { const T = a.warmap.catchUp * C.time.daySec; for (let t = 0; t < T; t += 1) { st.step(1); st.events.length = 0; } st._away = a.warmap.catchUp; } }
     await ensureLogo(st.faction.logo);
     if (!view) { view = new View(canvas, st); bind(); }
     view.setQuality(app.settings.quality || 'auto');     // (GC 0.75) GRAPHICS, in OPTIONS
@@ -423,10 +430,10 @@ const mode = {
     tut0 = st.parts.size; tut = app.tutorial || (!loaded && app.settings.hints && !guideSeen(TUT_KEY)) ? makeGuide(TUT, { key: TUT_KEY, tutorial: app.tutorial, words, audio, exit: () => app.leavePost() }) : null; if (tut) tut.tick(); else { const co = $('th-coach'); if (co) co.hidden = true; }
     if (!loaded) { const gr = app.grant('s_grant'); if (gr) st.credits += gr; }
     if (!loaded) { ui.message('A NEW STATION', 2600); P.radio('office', `Welcome aboard, Commander. ${st.faction.station} is yours, with an Outpost permit and ${Math.round(st.credits).toLocaleString('en-US')} CR. Start with a gun from FIRE SUPPORT, a Docking Port, and somewhere to put the cargo.`); P.radio('office', 'Lay the station out, then let your people at it. They will change it to suit themselves, and only trouble will reach your desk. The accounts are under COMMANDER.', { dim: true }); }
-    else P.radio('office', `Welcome back, Commander. Week ${st.week()}, day ${st.dow()}.`);
+    else P.radio('office', `Welcome back, Commander. Week ${st.week()}, day ${st.dow()}.${st._away >= 0.5 ? ` The station kept working while you were away: ${Math.round(st._away)} day${Math.round(st._away) === 1 ? '' : 's'} of it, at half pace.` : ''}`); st._away = 0;
   },
   store() { if (st && args) app.siteSave('orbit', args.system.id, st.save()); },
-  report() { let net = 0; try { net = st.ledger().credits.net; } catch { /* no accounts yet */ } return { air: Math.min(5, [...st.parts.values()].filter((p) => p.state !== 'building' && C.parts[p.type] && C.parts[p.type].group === 'comms').length), profit: (st.t || 0) >= 60 ? net > 0.05 : null, net, level: Math.min(4, st.tier + 1), tier: C.tiers[st.tier].name, cap: st.capability() }; },
+  report() { let net = 0; try { net = st.ledger().credits.net; } catch { /* no accounts yet */ } return { ...(args && args.warmap ? { credits: st.credits } : {}), air: Math.min(5, [...st.parts.values()].filter((p) => p.state !== 'building' && C.parts[p.type] && C.parts[p.type].group === 'comms').length), profit: (st.t || 0) >= 60 ? net > 0.05 : null, net, level: Math.min(4, st.tier + 1), tier: C.tiers[st.tier].name, cap: st.capability() }; },
   leave() {
     mode.store(); mode.off = true; if (tut) tut.hide(); tut = null; tool = null; hot = null; hotFit = null; view.showPorts(null); view.setGhost(null, null, 0);
     if (edit) { view.editPart(null); edit = null; } person = 0; follow = 0; held.clear(); P.show(false); ui.speeds = [1, 2, 4]; $('th-sel').classList.remove('ocard'); $('th-desk').classList.remove('op-comms');

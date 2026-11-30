@@ -114,7 +114,7 @@ export class FleetSound {
         case 'hit': {
           const s = b.get(e.ship); if (!s) break; const H = this._heard(e.at);
           if (/torp/i.test(e.w || '') && !e.shield) { take('blow', s.side === 'a' ? 0.45 + 0.55 * H.g : 0.3 + 0.6 * H.g, H.pan); break; }     // a torpedo through: a deep blow you feel
-          if (s.side !== 'a') break;
+          if (s.side !== 'a') { take('impact', H.g * Math.min(1.2, 0.4 + e.dmg / 80), H.pan); break; }
           if (e.shield) take('fizz', H.g, H.pan); else take('clang', H.g * Math.min(1.4, 0.5 + e.dmg / 60), H.pan, { big: e.dmg > 50 });
           break;
         }
@@ -128,12 +128,12 @@ export class FleetSound {
       if (e.t === 'fire') this.heat += 0.025; else if (e.t === 'hit') this.heat += 0.04; else if (e.t === 'partDown') this.heat += 0.3;
     }
     // the guns and the hull, near, fade as the view goes far out; sensor reports keep their floor
-    for (const k in hit) { const x = hit[k]; this._play(k, x.v * (/^(heavy|light|missile|torpOut|clang|fizz|hangar)$/.test(k) ? near : 1), x.pan, x); }
+    for (const k in hit) { const x = hit[k]; this._play(k, x.v * (/^(heavy|light|missile|torpOut|clang|fizz|hangar|impact)$/.test(k) ? near : 1), x.pan, x); }
     // point defence: a held buzz as loud as our mounts firing near the camera
     this.pd = this.pd * Math.exp(-real * 7) + pdNow * 0.12;
     L.pd.gain.setTargetAtTime(Math.min(0.32, this.pd) * near, t, 0.05); L.pdOsc.frequency.setTargetAtTime(92 + Math.min(30, this.pd * 40), t, 0.1);
     // the drive under the hum: our ships near the camera under thrust
-    let drv = 0, nd = 0; for (const s of b.ships) { if (s.side !== 'a' || s.dead || s.gone) continue; const g = this._g(s.pos); if (g < 0.08) continue; drv += g * Math.min(1, Math.hypot(s.vel[0], s.vel[1], s.vel[2]) / SHIPS[s.key].speed); nd++; }
+    let drv = 0, nd = 0; for (const s of b.ships) { if (s.side !== 'a' || s.dead || s.gone || !SHIPS[s.key].speed) continue;     /* (a station has no drive) */ const g = this._g(s.pos); if (g < 0.08) continue; drv += g * Math.min(1, Math.hypot(s.vel[0], s.vel[1], s.vel[2]) / SHIPS[s.key].speed); nd++; }
     L.drive.g.gain.setTargetAtTime(Math.min(0.09, 0.012 + drv * 0.05) * near, t, 0.6);
     if (!o.paused && !b.over) this._sensors(b, real);
     // the score: how close the lines are, and how hot the fighting
@@ -175,6 +175,11 @@ export class FleetSound {
     if (lock) { this._play('lock', 1, 0); if (b.t - this.torpCall > 12) { this.torpCall = b.t; this.onTorp && this.onTorp(lock); } }
     if (tti < 1e9) { this.chirpT -= real; if (this.chirpT <= 0) { this.chirpT = Math.max(0.2, Math.min(1.1, tti / 9)); this._play('chirp', tti < 6 ? 1 : 0.7, 0); } }
   }
+  // the fleet arriving on its burn: the flagship's drive felt through the hull, a long low rumble that eases as it slows into place
+  arrive(sec = 5) {
+    if (!this._ready() || !this.bus) return; const c = this.ctx, t = c.currentTime + 0.05, o = this._out(this.bus.hull, 0.7, 0);
+    this._nz(o, t, sec, 0.5, 260, 70, 'lowpass', 0.9, 0.4); this._t(o, t, 44, 30, sec, 0.45, 'sine', 0.5); this._t(o, t + sec - 1.2, 90, 40, 1.2, 0.25, 'triangle', 0.05);
+  }
   // the jump drives spinning up: a whine that climbs for the count
   _spinUp() {
     const c = this.ctx; if (!c || this.spin || !this.bus) return; const t = c.currentTime;
@@ -205,7 +210,7 @@ export class FleetSound {
   }
   _play(k, v, pan = 0, x = {}) {
     if (!this.bus || v < 0.03) return;
-    const GAP = { heavy: 0.09, light: 0.16, missile: 0.25, torpOut: 0.4, clang: 0.2, fizz: 0.15, blow: 0.35, partOurs: 0.3, partTheirs: 0.3, reactor: 0.5, small: 0.2, hangar: 0.6, ability: 0.3, theirJump: 3, jumped: 0.3, pass: 0.3, lock: 1.2, chirp: 0.15 };
+    const GAP = { heavy: 0.09, light: 0.16, impact: 0.11, missile: 0.25, torpOut: 0.4, clang: 0.2, fizz: 0.15, blow: 0.35, partOurs: 0.3, partTheirs: 0.3, reactor: 0.5, small: 0.2, hangar: 0.6, ability: 0.3, theirJump: 3, jumped: 0.3, pass: 0.3, lock: 1.2, chirp: 0.15 };
     if (!this._gap(k, GAP[k] || 0.1)) return;
     this.n[k] = (this.n[k] || 0) + 1;
     const c = this.ctx, t = c.currentTime + 0.01, B = this.bus, r = () => 0.92 + Math.random() * 0.16;
@@ -224,8 +229,9 @@ export class FleetSound {
         this._nz(o, t, 0.12, 0.35, 2400, 500, 'bandpass', 0.9, 0.001); if (x.big) this._t(o, t, 80, 40, 0.4, 0.4);
         break;
       }
+      case 'impact': { const o = this._out(B.hull, Math.min(0.8, v) * 0.6, pan); this._t(o, t, 120 * r(), 48, 0.22, 0.4); this._nz(o, t, 0.16, 0.3, 700, 140); break; }     // (theirs hit, felt far off)
       case 'fizz': { const o = this._out(B.sensor, v * 0.5, pan); this._nz(o, t, 0.22, 0.18, 2600, 4200, 'bandpass', 2, 0.002); this._t(o, t, 980, 620, 0.16, 0.05); break; }
-      case 'blow': { const o = this._out(B.hull, Math.min(1, v), pan); this._t(o, t, 58, 22, 1.4, 0.75); this._t(o, t, 110, 40, 0.5, 0.3); this._nz(o, t, 1.2, 0.45, 600, 50); break; }
+      case 'blow': { const o = this._out(B.hull, Math.min(0.8, v) * 0.8, pan); this._t(o, t, 58, 22, 1.4, 0.75); this._t(o, t, 110, 40, 0.5, 0.3); this._nz(o, t, 1.2, 0.45, 600, 50); break; }
       case 'partTheirs': {    // a part of theirs knocked out: a distinct clunk, and the sensors' confirmation
         const o = this._out(B.hull, v, pan); this._t(o, t, 140, 70, 0.18, 0.4, 'square'); this._nz(o, t, 0.14, 0.4, 700, 150);
         const s = this._out(B.sensor, 0.6, 0); this._t(s, t + 0.16, 660, 660, 0.09, 0.07, 'triangle'); this._t(s, t + 0.27, 990, 990, 0.14, 0.07, 'triangle');
@@ -237,7 +243,7 @@ export class FleetSound {
         break;
       }
       case 'reactor': {   // a reactor going: a long low boom with crackle; far off, the sensors' report and a muffled thump
-        const g = Math.min(1, v * 1.4), o = this._out(B.hull, 0.18 + 0.82 * g, pan), lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 250 + 1600 * g; lp.connect(o);
+        const g = Math.min(1, v * 1.4), o = this._out(B.hull, 0.14 + 0.6 * g, pan), lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 250 + 1600 * g; lp.connect(o);
         this._t(lp, t, 52, 19, 2.8, 0.8); this._t(lp, t + 0.05, 95, 30, 1.6, 0.35, 'triangle'); this._nz(lp, t, 3.2, 0.55, 900, 40, 'lowpass', 0.7, 0.02);
         for (let i = 0; i < 26; i++) this._nz(lp, t + 0.15 + Math.random() * 2.2, 0.03 + Math.random() * 0.05, 0.25 * Math.random() * (0.3 + g), 1800 + Math.random() * 2400, 900, 'bandpass', 2, 0.002);
         const s = this._out(B.sensor, 0.55, 0); this._t(s, t + 0.1, x.ours ? 520 : 880, x.ours ? 330 : 1320, 0.5, 0.06, 'triangle');

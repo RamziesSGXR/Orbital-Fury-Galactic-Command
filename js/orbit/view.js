@@ -1137,8 +1137,8 @@ export class View {
     else if (e.sys === 'orbital') { beam(0.16, 14, 0xfff0c0, 0.9, 0, 200); flash(0.9, 0xffe0a0); }
     else if (e.sys === 'classified') { beam(0.5, 900, 0x9fe8ff, 1.8); beam(0.18, 900, 0xffffff, 1.8); flash(1.6, 0x9fe8ff); }
     else if (e.sys === 'striker') { const s = modelCraft(buildStriker(), 'striker'); s.scale.setScalar(C.shipScale.striker); craft(s, 6); }     // (GC 0.99.1: the carrier's bomber, at its size on the pad)
-    else if (e.sys === 'infantry') { const s = modelCraft(buildShip('shuttle'), 'shuttle'); s.scale.setScalar(C.shipScale.shuttle); craft(s, 7); }
-    else if (e.sys === 'uav') { const g = new THREE.Group(), c = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.7, 4).rotateZ(-Math.PI / 2)); c.userData.role = 'hull'; const w = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.02, 0.9)); w.userData.role = 'hull'; g.add(c, w); craft(g, 6); }
+    else if (e.sys === 'infantry') { const s = modelCraft(buildShip('shuttle'), 'dropship'); s.scale.setScalar(C.shipScale.shuttle); craft(s, 7); }
+    else if (e.sys === 'uav') { const g = new THREE.Group(), c = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.7, 4).rotateZ(-Math.PI / 2)); c.userData.role = 'hull'; const w = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.02, 0.9)); w.userData.role = 'hull'; g.add(c, w); craft(modelCraft(g, 'uav'), 6); }     // (GC 0.99.1: the ground fight's UAV)
     else { const g = new THREE.Group(), c = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5)); c.userData.role = 'pod'; g.add(c); craft(g, 6); }
   }
   _shots(dt) {

@@ -34,6 +34,9 @@ const KEY = 'ofgc.campaign', SET_KEY = 'ofgc.settings';
 // command's name, crest and colours are kept once and worn in every way of playing
 const PROFILE = 'ofgc.profile', SOLO = { base: 'ofgc.solo.base', orbit: 'ofgc.solo.orbit' }, SOLO_META = 'ofgc.solo.meta';
 const qs = new URLSearchParams(location.search);
+// where a post's own save is kept: the campaign's by system; a post alone in its one slot; (war map) the new map's posts by
+// world, apart from both (a base opened from the war map must never load or write over FOB Commander played alone)
+const siteKey = (kind, pid) => (solo === 'warmap' ? `ofgc.warmap.site.${kind}.${pid}` : solo ? SOLO[kind] : `ofgc.site.${kind}.${pid}`);
 
 // ---------------------------------------------------------------- settings and sound
 const settings = { volume: 0.6, muted: false, hints: true, hintsDone: false, ...read(SET_KEY, {}) };     // (0.39) hints: the coach's cards, on or off
@@ -102,11 +105,11 @@ export const app = {
   endCampaign() { drop(KEY); for (const k of Object.keys(localStorage)) if (k.startsWith('ofgc.site.')) drop(k); camp = null; toTitle(); },
   theatre: (kind, args) => enterTheatre(kind, args),
   // a theatre's own saved state, kept apart from the campaign so one big base cannot crowd out the rest
-  siteLoad: (kind, pid) => tutorial ? null : read(solo ? SOLO[kind] : `ofgc.site.${kind}.${pid}`, null),
-  siteSave: (kind, pid, data) => { if (!tutorial && !write(solo ? SOLO[kind] : `ofgc.site.${kind}.${pid}`, data)) full(); },
+  siteLoad: (kind, pid) => tutorial ? null : read(siteKey(kind, pid), null),
+  siteSave: (kind, pid, data) => { if (!tutorial && !write(siteKey(kind, pid), data)) full(); },
   // (GC 0.98.2) a save that would not load is set aside, not written over by the new post that replaces it
-  siteBad: (kind, pid, raw) => { if (tutorial) return; try { localStorage.setItem((solo ? SOLO[kind] : `ofgc.site.${kind}.${pid}`) + '.bad', JSON.stringify(raw)); } catch { /* no room */ } app.toast('This save could not be read. It has been set aside, and a new one begun.', 6000); },
-  siteDrop: (kind, pid) => { if (!tutorial) drop(solo ? SOLO[kind] : `ofgc.site.${kind}.${pid}`); },
+  siteBad: (kind, pid, raw) => { if (tutorial) return; try { localStorage.setItem(siteKey(kind, pid) + '.bad', JSON.stringify(raw)); } catch { /* no room */ } app.toast('This save could not be read. It has been set aside, and a new one begun.', 6000); },
+  siteDrop: (kind, pid) => { if (!tutorial) drop(siteKey(kind, pid)); },
   get tutorial() { return tutorial; },
   leavePost() { if (mode) leaveTheatre(mode.report ? mode.report() : {}); },
   // (the war map) a game entered from the war map: it is played as itself, and leaving it comes back to the map with its
@@ -620,7 +623,7 @@ export const frameUi = {
     if (kind !== 'ground' && !solo) this._wt = setInterval(() => { /* (GC 0.98.1) a post alone gives no war */ try { const g = War.war(); if (!mode || !mode.report || !g || (state !== 'orbit' && state !== 'base')) return; const r = mode.report(), key = state === 'orbit' ? 'station' : 'base'; this.war(g.postGives(args.system.id, key, Math.max(1, Math.min(r.level || 1, (args.system[key] || 0) + 1)), !!r.profit, r.air || 0)); } catch (err) { /* the post is still opening */ } }, 700);
     $('th-where').textContent = args.system.name; $('th-stats').innerHTML = ''; this._sig = ''; $('th-bar').innerHTML = ''; $('th-tabs').innerHTML = '';     // (0.78: the numbers are drawn afresh, or a post reopened just as it was left showed none)
     $('th-feed').innerHTML = ''; $('th-desk').innerHTML = ''; $('th-msg').classList.remove('show'); $('th-side').classList.add('hidden'); $('th-sel').classList.add('hidden'); $('th-tip').classList.add('hidden');
-    $('th-pause').textContent = 'II'; $('th-speed').textContent = '1×'; $('th-leave').textContent = kind === 'ground' ? 'ABORT' : solo ? 'MAIN MENU' : 'TO THE MAP';
+    $('th-pause').textContent = 'II'; $('th-speed').textContent = '1×'; $('th-leave').textContent = kind === 'ground' ? 'ABORT' : solo && !door ? 'MAIN MENU' : 'TO THE MAP';     // (war map: a post opened from it goes back to it)
     $('th-speed').classList.toggle('hidden', kind === 'ground');
     app.crest($('crest-th'));
   },

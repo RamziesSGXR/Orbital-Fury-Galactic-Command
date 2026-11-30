@@ -29,6 +29,7 @@ const isSlabT = (t) => !!t && t.startsWith('slab:'), isRoad = (t) => !!ROADS[t];
 let app, ui, audio, canvas, view = null, sim = null, life = null, args = null;
 let acc = 0, tool = null, rot = 0, sel = 0, hudT = 0, saveT = 25;
 let roadDrag = null, slabDrag = null, slabLv = 0, drag = null, pinch = null; const ptrs = new Map(), held = new Set();
+let mapWave = null;     // (the war map) a Foundry landing on this world, fought here as its wave: { out, text } once it is over
 let hover = null, tut = null, zsel = null, hud = null;     // zsel: (GC 0.79) the zone picked, by key (GC 0.87: no zones; always null)
 const TUT_KEY = 'ofgc.guide.base';
 
@@ -210,6 +211,15 @@ function forWar() {
   return { ...r, gives };
 }
 
+// (the war map) the landing's wave is over: one card, HELD or LOST, then TO THE MAP (docs/vision/fob-commander.md section 6)
+function mapResult() {
+  if (mode.off || !mapWave || !mapWave.out) return;
+  const held = mapWave.out !== 'overrun', w = args.system.name;
+  $('modal').innerHTML = `<div class="plate mbox"><h2>${held ? 'HELD' : 'LOST'}</h2><p>${held ? `The Foundry's landing at ${w} is thrown back.` : `The Foundry has taken the ground at ${w}, and the base with it.`}</p><p class="dim">${String(mapWave.text || '').replace(/[&<>"]/g, '')}</p><button class="plate btn go" data-x="map">TO THE MAP</button></div>`;
+  $('modal').hidden = false; audio[held ? 'win' : 'lose']();
+  $('modal').querySelector('[data-x=map]').onclick = () => { $('modal').hidden = true; audio.click(); app.leavePost(); };
+}
+
 // ---------------------------------------------------------------- the mode
 const mode = {
   off: true,
@@ -221,7 +231,16 @@ const mode = {
     let loaded = null; try { if (saved) loaded = new Sim({ state: saved }); } catch (err) { console.error(err); }
     if (saved && !loaded && app.siteBad) app.siteBad('base', sys.id, saved);     // (GC 0.98.2) set aside, not written over
     sim = loaded || new Sim({ faction: f, diff: 'recruit', seed: 5000 + sys.id * 101 + (((app.camp.war && app.camp.war.seed) || app.camp.soloSeed || 0) % 997) });
-    if (!loaded && !app.tutorial) { const n = upgrade('seed'); sim.credits += n * 200; sim.supplies += n * 600; }     // (GC 0.69) the STORE's seed money
+    if (!loaded && !app.tutorial && !a.warmap) { const n = upgrade('seed'); sim.credits += n * 200; sim.supplies += n * 600; }     // (GC 0.69) the STORE's seed money (not in a campaign: one purse)
+    // (the war map) opened from the new map: its credits are the war's (one purse, hub call 3), and its attacks come from the
+    // map (a Foundry landing is its wave), not from its own threat meter
+    if (a.warmap) { sim.credits = a.warmap.credits; sim.noRaids = true; if (sim.raid && !sim.raid.map) sim.raid = null; }
+    // (the war map) a base you have played kept working while you were away, at its slower pace: those days run now
+    let away = 0; if (a.warmap && loaded && a.warmap.catchUp > 0) { const T = a.warmap.catchUp * C.WEEK; for (let t = 0; t < T; t += 1) { sim.step(1); sim.drain(); } away = a.warmap.catchUp; }
+    // (the war map) the Foundry is landing here: its wave, from the side the map names, after a short countdown to make ready
+    mapWave = null;
+    if (a.warmap && a.warmap.wave) { const W = a.warmap.wave, k = W.size <= 2 ? 'raiders' : W.size <= 4 ? 'swarm' : 'assault';
+      sim.foeK = 'bots'; sim.lastRaid = null; sim.raid = { k, size: W.size, week: sim.week, wt: sim.wt + W.countdown, dir: W.dir % 4, map: true }; mapWave = { out: null }; }
     sim.faction = { ...sim.faction, ...f };
     await ensureLogo(sim.faction.logo);
     if (!view) { view = new View(canvas); bind(); watchView(); }
@@ -239,10 +258,10 @@ const mode = {
     hud.reset(); if (tut) tut.tick(); else { const co = $('th-coach'); if (co) co.hidden = true; }
     if (!loaded) { const gr = app.grant('b_grant'); if (gr) sim.supplies += gr; }
     if (!loaded) { ui.message('A NEW BASE', 2600); ui.feed('BASE: The command post is down. Draw a road from it, put the groundwork up along it as tents, then lay foundations (FOUNDATIONS) for anything better.', 'radio'); }
-    else ui.feed(`BASE: Welcome back, Commander. Day ${(sim.time && sim.time.cday) || 1}.`, 'radio');     // (GC 0.79: the day the top bar shows)
+    else ui.feed(`BASE: Welcome back, Commander. Day ${(sim.time && sim.time.cday) || 1}.${away >= 0.5 ? ` The base kept working while you were away: ${Math.round(away)} day${Math.round(away) === 1 ? '' : 's'} of it, at half pace.` : ''}`, 'radio');     // (GC 0.79: the day the top bar shows)
   },
   store() { if (sim && args) { try { app.siteSave('base', args.system.id, sim.save()); } catch (err) { console.error(err); } } },
-  report() { const s = sim.stage || 0, r = sim.rates(), net = r.crNet + r.supNet; return { air: Math.min(5, sim.b.filter((b) => b.done && !b.off && SHOWS.has(b.type)).length), profit: sim.flow.days.length > 0 ? net > 0 : null, net,     /* (GC 0.98.1) null: no day closed yet, too soon to say */ level: Math.min(4, s + 1), charter: C.STAGES[s].name, troops: sim.troops.length }; },
+  report() { const s = sim.stage || 0, r = sim.rates(), net = r.crNet + r.supNet; return { ...(args && args.warmap ? { credits: sim.credits, def: sim.raidStrength(), troops: sim.troops.length, wave: mapWave ? mapWave.out || 'unfinished' : null } : {}), air: Math.min(5, sim.b.filter((b) => b.done && !b.off && SHOWS.has(b.type)).length), profit: sim.flow.days.length > 0 ? net > 0 : null, net,     /* (GC 0.98.1) null: no day closed yet, too soon to say */ level: Math.min(4, s + 1), charter: C.STAGES[s].name, troops: sim.troops.length }; },
   leave() { mode.store(); mode.off = true; held.clear(); if ($('wavebar')) $('wavebar').hidden = true; if (hud) hud.show(false); if (tut) tut.hide(); tut = null; if (view) { view.setGhost(null); view.showLine(null); view.showPlots(null); view.setSlabGhost(null); } },
   frame(dt, now, real) {
     if (!sim) return;
@@ -271,6 +290,7 @@ const mode = {
         else if (ev.t === 'shieldDown') { audio.siren(); ui.message('SHIELD DOWN', 2200); }
         else if (ev.t === 'dropLand' && ev.inside) ui.message('DROPSHIP INSIDE THE WALL', 2400);
         else if (ev.t === 'waveEnd') ui.message(ev.out === 'repelled' ? 'WAVE BROKEN' : ev.out === 'held' ? 'WAVE BEATEN OFF' : 'OVERRUN', 3200);
+        else if (ev.t === 'raid' && ev.wave && mapWave && !mapWave.out) { mapWave.out = ev.out; mapWave.text = ev.text; setTimeout(mapResult, 2200); }     // (the war map) the landing's wave is over
       }
       life.update(dt);
     }

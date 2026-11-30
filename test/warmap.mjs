@@ -138,6 +138,24 @@ say({ check: 'wars', ...tally, medianDay: days.length ? Math.round(days.sort((a,
   say({ check: 'landing', odds: ps, taken: w.owner === 'fed' });
 }
 
+// ---------------------------------------------------------------- (step 3) a station fights for its owner, and is crippled when its side loses
+{
+  const g = new War({ seed: 33 }), w = g.capitalOf('fed');
+  g.mkFleet('foundry', w.id, ['foundry_frigate', 'foundry_frigate', 'foundry_destroyer', 'foundry_cruiser'].map((key) => ({ key, hull: 1, troops: 0 })));
+  const b = g.startBattle('space', w.id, 'foundry'), lv = w.station;
+  const withS = g.odds(b, 15).win; w.station = 0; const without = g.odds(b, 15).win; w.station = lv;
+  if (withS < without) fault(`a station of ours made the odds worse (${withS} against ${without} without it)`);
+  const S = g.sides(b), h = War.load(JSON.stringify(g.save())), hb = h.waiting();
+  h.applySpace(hb.id, { a: { lost: S.fed.map((s) => s.key), left: [] }, b: { lost: [], left: S.foundry.map((s) => ({ key: s.key, hull: 0.8 })) }, winner: 'b' }, 'played');
+  if (h.W(w.id).station !== lv - 1) fault(`a station whose side lost is still level ${h.W(w.id).station} (was ${lv})`);
+  if (h.fleetsAt('fed', w.id).length) fault('our ships are still there after losing');
+  // the resolve: the station's guns never come back as ships
+  const r = War.load(JSON.stringify(g.save())), n0 = r.fleets.filter((f) => f.side === 'fed').reduce((a, f) => a + f.ships.length, 0); r.resolveBattle(r.waiting().id);
+  const n1 = r.fleets.filter((f) => f.side === 'fed').reduce((a, f) => a + f.ships.length, 0);
+  if (n1 > n0) fault(`the resolve gave us ships (${n0} -> ${n1}): the station's guns came back as ships`);
+  say({ check: 'station', level: lv, oddsWith: +withS.toFixed(2), oddsWithout: +without.toFixed(2), afterLoss: h.W(w.id).station, shipsBefore: n0, shipsAfter: n1 });
+}
+
 // ---------------------------------------------------------------- the fleet cap holds at the yard
 {
   const g = new War({ seed: 8 }), cap = g.capitalOf('fed'); g.credits.fed = 1e6; cap.station = 5;
