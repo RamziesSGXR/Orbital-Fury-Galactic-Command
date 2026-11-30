@@ -81,7 +81,7 @@ export function updateEvade(m, dt) {
   const list = m.danger, t = m.t, bm = m.biome.speed;
   if (!list || !list.length) return;
   for (const a of m.alive) {
-    if (a.dead || a.mounted) continue;
+    if (a.dead || a.mounted || a.down) continue;     // (the downed cannot run from a strike: put it down close and it is on them)
     let worst = null, wd = 0;
     for (const s of list) {
       if (s.t0 !== undefined && t - s.t0 < C.ff.react) continue;     // (0.58) half a second to see it coming

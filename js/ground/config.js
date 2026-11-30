@@ -35,15 +35,17 @@ export const CONFIG = {
   // Late in a session (secondObjectiveAtMin session minutes) a mission can carry a second objective.
   mission:  { secondObjectiveAtMin: 60 },      // (0.19: was 40; the climbing level makes the later missions harder)
 
-  // Four Vanguards, one per call-in group. When one dies a replacement pod is called in by itself and costs one life.
-  // When the last one falls with no lives left the mission is lost: there is no free recall.
+  // Four Vanguards, one per call-in group, and no replacements: the shared lives, the replacement pods and the insurance went
+  // with the ground fight's guide, piece 4 (call 9). The whole team down at once and the mission is lost.
   // countdown (0.18): seconds of real time the player gets before the Vanguards drop (the game runs; DEPLOY NOW sends them early)
-  vanguards: { start: 4, max: 4, lives: 20, reinforceSec: 8, dropDelaySec: 5, initialDropSec: 3, podRadius: 10, podDmg: 500, countdown: 30 },
-  // (GC 0.62) THE VANGUARDS ARE STARS. Their lives are the difficulty's first lever: livesAt[level - 1] lives at levels 1 to 10, and
-  // livesBeyond fewer a level past 10, never under livesMin (`lives` above is only the tutorial's now). Every one who falls is
-  // an insurance claim: the policy pays `payout`, and signing the star who takes their place costs `contract`, so each death is
-  // `contract - payout` out of pocket, settled at the end of the mission.
-  stars: { livesAt: [30, 28, 26, 24, 22, 20, 18, 16, 14, 12], livesBeyond: 1, livesMin: 6, payout: 120, contract: 180 },
+  vanguards: { start: 4, max: 4, dropDelaySec: 5, initialDropSec: 3, podRadius: 10, podDmg: 500, countdown: 30 },
+  // (piece 4) A Vanguard who takes the last of their health goes down (sim/downed.js). bleedSec: how long they last with nobody
+  // working on them (Ramzies: a slow bleed-out); downHp: what a downed Vanguard can still take, as a share of their health,
+  // before a hit finishes them; finishR, finishDps: an enemy standing over them (within finishR metres) takes that much a
+  // second (up to three at once); seekR: how far a teammate goes to get them; reviveR: close enough to work on them;
+  // reviveSec: the work it takes (medicMul: how much faster a Combat medic does it); reviveHp: the health they get up with;
+  // carry: the carrier's speed with them on a shoulder, once the dropship is called.
+  downed: { bleedSec: 90, downHp: 0.6, finishR: 4, finishDps: 45, seekR: 70, reviveR: 2.6, reviveSec: 8, medicMul: 2, reviveHp: 0.35, carry: 0.6 },
   // The Vanguard kit. Primary: the service rifle (CONFIG.combat.vanguard). Secondary: the Hand Cannon, a slow-loading, short-range,
   // heavy-penetration pistol that hits very hard. Four stims (heal over a few seconds and a burst of speed), three
   // heavy-penetration grenades (six to kill a medium), and a dodge that comes round every so often. A resupply restocks all of it.

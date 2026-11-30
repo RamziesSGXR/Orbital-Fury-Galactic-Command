@@ -1,10 +1,11 @@
 // Ship names, callsigns and the helpers for the lines Vanguards and Infantry call out. All text here is the game's own.
 // Ship names and callsigns are never translated.
 
-// Fire-Support Ship names. The fleet is its own brand, and it names its ships the way a network names its shows.
-const SHIP_NAMES = ['Prime Time', 'Breaking News', 'Front Page', 'Top Story', 'Late Edition', 'Special Report', 'Season Finale', 'Opening Night',
-  'Final Cut', 'Standing Ovation', 'Crowd Pleaser', 'Sweeps Week', 'Good Publicity', 'Press Release', 'No Comment', 'Off The Record',
-  'Target Audience', 'Viewer Discretion', 'Word From Our Sponsors', 'Slow News Day', 'Exclusive Footage', 'Headline Act', 'Encore', 'Live At Five'];
+// Fire-Support Ship names: plain warship names, as the fleet battle's (js/modes/space.js). (Their TV names went with
+// publicity: the ground fight's guide, item 1. When the fleet overhead becomes the arsenal, the names come from its ships.)
+const SHIP_NAMES = ['Resolute', 'Vigilant', 'Harrow', 'Lantern', 'Meridian', 'Tenacity', 'Halberd', 'Sentinel', 'Bulwark', 'Warden',
+  'Arbiter', 'Steadfast', 'Ardent', 'Relentless', 'Constant', 'Ironside', 'Beacon', 'Gallant', 'Rampart', 'Tempest', 'Undaunted',
+  'Clarion', 'Lodestar', 'Vantage'];
 export function shipNames(rng, n = 4) {
   const out = [], used = new Set();
   while (out.length < n) {
@@ -16,7 +17,9 @@ export function shipNames(rng, n = 4) {
 }
 
 export const LETTERS = ['A', 'B', 'C', 'D'];
-export const TEAM_COLOR = ['#ffcc33', '#4de3ff', '#ff7ad9', '#a6ff4d'];
+// (the ground fight's guide, piece 2) every Vanguard wears our side's colour (data/side.js setOwn fills this), told apart by
+// letter and name; no colour each, and never the yellow that means "act now"
+export const TEAM_COLOR = ['#7fe9e0', '#7fe9e0', '#7fe9e0', '#7fe9e0'];
 
 const SURNAMES = ['HOLLIS', 'KESSLER', 'MARLOWE', 'OKAFOR', 'BRANDT', 'VASQUEZ', 'TANAKA', 'LINDQVIST', 'REYES', 'DURAN', 'IBARRA', 'NOVAK',
   'WHITAKER', 'CASTELLAN', 'PETROV', 'ADEYEMI', 'MOREAU', 'SATO', 'QUINN', 'BARLOW', 'FONTAINE', 'KOWALSKI', 'ABARA', 'THORNE', 'DELACROIX',

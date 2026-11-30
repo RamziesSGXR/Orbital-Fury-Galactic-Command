@@ -1,14 +1,16 @@
 import { CONFIG as C } from '../config.js';
 import { t } from '../i18n.js';
+import { SIDE } from '../../core/sides.js';
 
-// Faction traits. Blue is reserved for allies. Bugs are orange, bots red, lizards purple.
+// Faction traits. The colours are the sides' own, the same in every game (js/core/sides.js; calls 6 and 7): the Molt
+// amber-orange, the Foundry red, the Talon violet; ours is the livery's glow (data/side.js). They mark, never paint.
 // sight = how far they notice allies (always shorter than ally sight). Attack ranges and damage live in
 // CONFIG.combat.atk, per faction and per size.
 // Names (name, full, baseName, heavy) come from the language tables: fac.<id>, fac.<id>.full, fac.<id>.base, kind.<id>.H.
 export const FACTIONS = {
-  bugs:   { id: 'bugs',   color: '#FF7A1A', speed: 1.4, sight: 55, spread: 15 },
-  bots:   { id: 'bots',   color: '#FF3B3B', speed: 0.8, sight: 75, spread: 4 },
-  lizards: { id: 'lizards', color: '#B05CFF', speed: 1.0, sight: 65, spread: 8 },
+  bugs:   { id: 'bugs',   color: SIDE.molt.col, shape: SIDE.molt.shape, speed: 1.4, sight: 55, spread: 15 },
+  bots:   { id: 'bots',   color: SIDE.foundry.col, shape: SIDE.foundry.shape, speed: 0.8, sight: 75, spread: 4 },
+  lizards: { id: 'lizards', color: SIDE.talon.col, shape: SIDE.talon.shape, speed: 1.0, sight: 65, spread: 8 },
 };
 for (const f of Object.values(FACTIONS)) {
   Object.defineProperties(f, {
@@ -33,17 +35,21 @@ export const ALLY = {
 function pick(o) { return { dps: o.dps, burst: o.burst, acc: o.acc, mult: o.mult, range: o.range }; }
 
 // Biomes. speed applies to every unit, ping is the visibility multiplier for sight, splash is the player's weapon splash.
+// The grounds: the six world types, one list for every game (js/core/worlds.js; hub call 11), each drawn as one of these.
+// `type` is the world type it is; the desert has a red variant, the Mars look (once Mars of its own, the last stand's), which
+// is rolled as a desert, never on its own (session.js). The city outskirts come up in every operation now, not only for
+// the defence gun.
 export const BIOMES = {
-  ice:    { id: 'ice',    speed: 0.85, ping: 1.0, splash: 1.0 },
-  grass:  { id: 'grass',  speed: 1.0,  ping: 0.8, splash: 1.0 },
-  desert: { id: 'desert', speed: 1.0,  ping: 1.2, splash: 1.0 },
-  jungle: { id: 'jungle', speed: 1.0,  ping: 0.7, splash: 1.0 },
-  moon:   { id: 'moon',   speed: 1.15, ping: 1.0, splash: 1.2 },
-  // (0.19) Mars: rust, dust and old craters. Only the last stand (sim/laststand.js) is fought there: not in the session's pool.
-  mars:   { id: 'mars',   speed: 1.0,  ping: 1.1, splash: 1.1, pool: false },
-  // (0.53) the capital's outskirts: city blocks. The defence gun's ground (some offers against lizards)
-  city:   { id: 'city',   speed: 1.0,  ping: 0.9, splash: 1.0, pool: false },
+  ice:    { id: 'ice',    type: 'ice',    speed: 0.85, ping: 1.0, splash: 1.0 },
+  grass:  { id: 'grass',  type: 'grass',  speed: 1.0,  ping: 0.8, splash: 1.0 },
+  desert: { id: 'desert', type: 'desert', speed: 1.0,  ping: 1.2, splash: 1.0 },
+  jungle: { id: 'jungle', type: 'jungle', speed: 1.0,  ping: 0.7, splash: 1.0 },
+  moon:   { id: 'moon',   type: 'moon',   speed: 1.15, ping: 1.0, splash: 1.2 },
+  mars:   { id: 'mars',   type: 'desert', variant: 'red', speed: 1.0,  ping: 1.1, splash: 1.1, pool: false },
+  city:   { id: 'city',   type: 'city',   speed: 1.0,  ping: 0.9, splash: 1.0 },
 };
+export const typeOf = (b) => (BIOMES[b] ? BIOMES[b].type : b);
+export const RED_DESERT = 1 / 3;     // (how often a desert comes up red)
 for (const b of Object.values(BIOMES)) Object.defineProperty(b, 'name', { get: () => t(`biome.${b.id}`), enumerable: true });
 
 // The nuclear strike is the only ship weapon that is not bought: it appears once the launch site is armed.
@@ -76,7 +82,8 @@ export const COMMS = {
   get infantryLine() { return t('c.infantryLine'); },
   get infantryRing() { return t('c.infantryRing'); },
   get vgDown() { return t('c.vgDown'); },
-  get noLives() { return t('c.noLives'); },
+  get vgLost() { return t('c.vgLost'); },     // (piece 4) gone for good
+  get allDown() { return t('c.allDown'); },
   get infantryDown() { return t('c.infantryDown'); },
   get friendly() { return t('c.friendly'); },
   reinforcements: (dir) => t('c.reinforcements', { dir }),

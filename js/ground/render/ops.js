@@ -10,6 +10,7 @@ import { drawDemoCharge } from './sites.js';
 import { raise } from './relief.js';
 import { VIEW } from './view.js';
 import { jammerBody, radioBody, redoubtBody, howitzerBody } from './sideart.js';
+import { OWN } from '../data/side.js';
 const RAISE_S = { wall: 0.56, live: true };     // (0.62.8) the side objectives stand up like every other building
 
 const TAU = Math.PI * 2;
@@ -239,19 +240,19 @@ export function drawBeacons(ctx, m, now, px, labels, scale, placingInfantry) {
   const B = C.beacons, t = m.t;
   for (const b of m.beacons || []) {
     if (b.post) {     // a propaganda tower draws itself (render/posts.js); its drop ring shows while a drop is being placed
-      if (placingInfantry) { ctx.setLineDash([px(6), px(5)]); ctx.strokeStyle = 'rgba(61,169,255,0.85)'; ctx.lineWidth = px(2); ring(ctx, b.x, b.y, B.r); ctx.stroke(); ctx.setLineDash([]); }
+      if (placingInfantry) { ctx.setLineDash([px(6), px(5)]); ctx.strokeStyle = `rgba(${OWN.rgb},0.85)`; ctx.lineWidth = px(2); ring(ctx, b.x, b.y, B.r); ctx.stroke(); ctx.setLineDash([]); }
       continue;
     }
     const lit = b.relit || t < B.darkSec, R = B.r;
     ctx.save(); ctx.translate(b.x, b.y);
-    ctx.strokeStyle = lit ? 'rgba(61,169,255,0.9)' : 'rgba(140,150,150,0.45)'; ctx.lineWidth = px(1.6);
+    ctx.strokeStyle = lit ? `rgba(${OWN.rgb},0.9)` : 'rgba(140,150,150,0.45)'; ctx.lineWidth = px(1.6);
     ctx.lineWidth = px(2.2);
     ctx.beginPath(); ctx.moveTo(0, px(9)); ctx.lineTo(0, -px(14)); ctx.moveTo(-px(8), px(9)); ctx.lineTo(0, -px(3)); ctx.lineTo(px(8), px(9)); ctx.moveTo(-px(10), px(9)); ctx.lineTo(px(10), px(9)); ctx.stroke();
     if (lit) {
       const p = (now * 0.8 + b.id * 0.13) % 1;
-      ctx.fillStyle = Math.floor(now * 2 + b.id) % 2 ? '#7fd8ff' : 'rgba(61,169,255,0.5)'; ring(ctx, 0, -px(14), px(2.2)); ctx.fill();
-      ctx.strokeStyle = `rgba(61,169,255,${0.7 * (1 - p)})`; ctx.lineWidth = px(1.6); ctx.beginPath(); ctx.arc(0, -px(14), px(4 + 12 * p), -2.4, -0.7); ctx.stroke();
-      ctx.setLineDash([px(6), px(5)]); ctx.strokeStyle = placingInfantry ? 'rgba(61,169,255,0.85)' : 'rgba(61,169,255,0.35)'; ctx.lineWidth = px(placingInfantry ? 2 : 1.2);
+      ctx.fillStyle = Math.floor(now * 2 + b.id) % 2 ? '#7fd8ff' : `rgba(${OWN.rgb},0.5)`; ring(ctx, 0, -px(14), px(2.2)); ctx.fill();
+      ctx.strokeStyle = `rgba(${OWN.rgb},${0.7 * (1 - p)})`; ctx.lineWidth = px(1.6); ctx.beginPath(); ctx.arc(0, -px(14), px(4 + 12 * p), -2.4, -0.7); ctx.stroke();
+      ctx.setLineDash([px(6), px(5)]); ctx.strokeStyle = placingInfantry ? `rgba(${OWN.rgb},0.85)` : `rgba(${OWN.rgb},0.35)`; ctx.lineWidth = px(placingInfantry ? 2 : 1.2);
       ring(ctx, 0, 0, R); ctx.stroke(); ctx.setLineDash([]);
     }
     ctx.restore();

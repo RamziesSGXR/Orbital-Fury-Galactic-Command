@@ -49,7 +49,7 @@ export function initCallin(m, loadout, keepOrder = false) {
 }
 
 // Who calls this call-in: the Vanguard who owns its group, or nobody if that Vanguard is down.
-export function callinOwner(m, g) { const t = m.teams[g.team]; return t && t.vg && !t.vg.dead ? t.vg : null; }
+export function callinOwner(m, g) { const t = m.teams[g.team]; return t && t.vg && !t.vg.dead && !t.vg.down ? t.vg : null; }     // (piece 4: a downed Vanguard calls nothing)
 export function callinOnline(m, id) {
   const g = m.callin.groups[id];
   if (!g) return false;
@@ -391,7 +391,7 @@ function land(m, it) {
     placeAsset(m, it.sid, newAsset(m, 'drone', it.sid, it.x, it.y, { hp: D.hp, maxHp: D.hp, until: t + D.life, life: D.life, cool: 0.5, name: d.name, r: 2.2 }));
   } else if (it.type === 'weapon') {
     const owner = m.teams[it.team] && m.teams[it.team].vg;
-    let best = owner && !owner.dead && !owner.sw && !owner.mounted && !(owner.mech && owner.mech.hp > 0) ? owner : null, bd = Infinity;
+    let best = owner && !owner.dead && !owner.down && !owner.sw && !owner.mounted && !(owner.mech && owner.mech.hp > 0) ? owner : null, bd = Infinity;
     if (!best) {
       for (const a of m.vgAlive) {
         if (a.sw || a.mounted || (a.mech && a.mech.hp > 0)) continue;
@@ -406,7 +406,7 @@ function land(m, it) {
     }
   } else if (it.type === 'mech') {
     const owner = m.teams[it.team] && m.teams[it.team].vg;
-    let best = owner && !owner.dead && !owner.mech && !owner.mounted ? owner : null, bd = Infinity;
+    let best = owner && !owner.dead && !owner.down && !owner.mech && !owner.mounted ? owner : null, bd = Infinity;
     if (!best) {
       for (const a of m.vgAlive) {
         if (a.mech || a.mounted) continue;
