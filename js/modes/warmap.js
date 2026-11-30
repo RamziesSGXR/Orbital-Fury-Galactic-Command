@@ -259,7 +259,7 @@ function showOver() {
 }
 
 // ---------------------------------------------------------------- a war
-function store() { if (!g || g.over) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify(g.save())); } catch { /* full: the war goes on unsaved */ } }
+function store() { if (!g || g.over) return; try { g.savedAt = Date.now(); localStorage.setItem(SAVE_KEY, JSON.stringify(g.save())); } catch { /* full: the war goes on unsaved */ } }
 function start(a) {
   closeBattle(); overShown = false; sel = null; fleet = null; tool = null; pick = new Set(); slot = null; seenBattles = new Set(); sigL = sigW = '';
   g = null;
@@ -367,7 +367,7 @@ const mode = {
   settings() {},
   enter(a) {
     mode.off = false; hud.classList.remove('hidden'); ui.speeds = TIME.speeds; $('th-stage').classList.add('wm');
-    $('th-kind').textContent = 'WAR MAP · PREVIEW';
+    $('th-kind').textContent = 'GALACTIC CAMPAIGN';
     view.resize();
     const w = a.warmap || { mode: 'new' };
     if (w.mode === 'back' && g) return back(w.out || {});

@@ -11,9 +11,11 @@ with sync_playwright() as pw:
     pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
     pg.on('console', lambda m: errs.append('console: ' + m.text) if m.type == 'error' and 'fonts.g' not in m.text and 'ERR_' not in m.text and '404' not in m.text else None)
     pg.goto(BASE + '/?seed=7'); pg.wait_for_timeout(400); pg.evaluate('localStorage.clear()'); pg.reload(); pg.wait_for_timeout(600)
-    for size, n in (('medium', 24), ('large', 40)):
+    for slot, (size, n) in enumerate((('medium', 24), ('large', 40))):
         pg.click('#t-tabs [data-tab=play]'); pg.wait_for_timeout(300)
-        pg.click('#t-page .gcard[data-g=warmap]'); pg.wait_for_selector('.wm-setup', timeout=10000)
+        pg.click('#t-page .gcard[data-g=war]'); pg.wait_for_timeout(400)
+        if slot: pg.click(f'#t-page [data-act=slot][data-g=war][data-n="{slot}"]')     # (a campaign is saved already: a new one in the next save slot)
+        pg.wait_for_function("gc.state === 'found' || !!document.querySelector('.wm-setup')", timeout=10000); pg.evaluate("gc.state") == 'found' and pg.click('#f-go'); pg.wait_for_selector('.wm-setup', timeout=10000)
         assert pg.locator('.wm-setup [data-g=size]').count() == 3, 'the setup does not offer three map sizes'
         pg.click(f'.wm-setup [data-g=size][data-k={size}]'); pg.wait_for_timeout(200); pg.click('.wm-setup [data-g=new]')
         pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden && gc.mode.war", timeout=90000); pg.wait_for_timeout(1500)

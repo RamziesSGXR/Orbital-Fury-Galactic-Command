@@ -14,8 +14,8 @@ export function openSetup({ audio, modal }, go, capital = 'Solace') {
   function draw() {
     const sv = savedWar();
     modal.innerHTML = `<div class="plate mbox wm-setup">
-      <h2>THE WAR MAP <small>PREVIEW</small></h2>
-      <p>The new campaign: worlds on lanes, in real time with pause. Build at your stations and on the ground, send your fleets down the lanes, and take <b>Crucible</b>, the Foundry's capital, before it takes yours. Every battle stops the map: fight it, resolve it, or pull back.</p>
+      <h2>GALACTIC CAMPAIGN</h2>
+      <p>Worlds on lanes, in real time with pause. Build at your stations and on the ground, send your fleets down the lanes, and take <b>Crucible</b>, the Foundry's capital, before it takes yours. Every battle stops the map: fight it, resolve it, or pull back.</p>
       ${sv ? `<div class="wm-cont"><div><b>YOUR WAR</b><span>Day ${Math.floor(sv.day) + 1} · ${MAPS[sv.size] ? MAPS[sv.size].name : ''} · ${LEVELS[sv.level] ? LEVELS[sv.level].name : ''} · you hold ${sv.fed} of ${sv.of} worlds</span></div><button class="plate btn go" data-g="continue">CONTINUE</button></div>` : ''}
       <h3>A NEW WAR: THE MAP</h3><div class="row wrap">${Object.entries(MAPS).map(([k, m]) => `<button class="plate btn sm${S.size === k ? ' on' : ''}" data-g="size" data-k="${k}" title="${m.text}">${m.name} <small>${m.n} WORLDS</small></button>`).join('')}</div>
       <p class="dim">${MAPS[S.size].text}</p>

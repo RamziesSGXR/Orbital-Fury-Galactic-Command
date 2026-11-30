@@ -30,6 +30,9 @@ import { keysPanel, bindKeysPanel } from './core/keys-ui.js';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
 const KEY = 'ofgc.campaign', SET_KEY = 'ofgc.settings';
+// (step 6) the Galactic Campaign is the war map: its save, and its posts' saves beside it (js/warmap; the old turn-based
+// campaign's KEY and ofgc.site.* are deleted once, below)
+const CAMP = 'ofgc.warmap', CAMP_SITES = 'ofgc.warmap.site.';
 // (0.39) a single post played on its own (FOB Commander, Orbital Commander) keeps its own save, apart from the war's; the
 // command's name, crest and colours are kept once and worn in every way of playing
 const PROFILE = 'ofgc.profile', SOLO = { base: 'ofgc.solo.base', orbit: 'ofgc.solo.orbit' }, SOLO_META = 'ofgc.solo.meta';
@@ -128,10 +131,10 @@ if (!hasLivery()) { const c = read(KEY, null), old = read(PROFILE, null) || (c &
 const ago = (t) => { if (!t) return ''; const m = Math.max(0, Math.round((Date.now() - t) / 60000)); return m < 1 ? 'saved just now' : m < 60 ? `saved ${m} min ago` : m < 1440 ? `saved ${Math.round(m / 60)} h ago` : `saved ${Math.round(m / 1440)} d ago`; };
 // What is saved in each way of playing, in a line or two (the save in hand; the other slots keep theirs, below).
 function saves() {
-  const c = read(KEY, null), okC = c && c.v === 2 && c.faction, meta = read(SOLO_META, {}) || {}; let f = null; try { f = JSON.parse(localStorage.getItem('ofs.session') || 'null'); } catch { f = null; }
+  const w = read(CAMP, null), okW = w && Array.isArray(w.worlds) && !w.over, meta = read(SOLO_META, {}) || {}; let f = null; try { f = JSON.parse(localStorage.getItem('ofs.session') || 'null'); } catch { f = null; }
   const okF = f && Array.isArray(f.missions);
   return {
-    war: okC ? { title: c.faction.name, text: `Round ${(c.war && c.war.round) || 1}${c.stats && c.stats.ground ? ` · ${c.stats.groundWon || 0} of ${c.stats.ground} ground fights won` : ''}`, at: c.at } : null,
+    war: okW ? { title: `${String(w.size || 'small').toUpperCase()} MAP · ${String(w.level || 'normal').toUpperCase()}`, text: `Day ${Math.floor(w.day || 0) + 1} · you hold ${w.worlds.filter((x) => x.owner === 'fed').length} of ${w.worlds.length} worlds`, at: w.savedAt } : null,
     fury: okF ? { title: f.op || 'Operation', text: `Mission ${f.missions.length + 1} · difficulty ${f.difficulty ?? 1}${f.score ? ` · score ${f.score}` : ''}`, at: f.savedAt || f.startedAt } : null,
     base: read(SOLO.base, null) ? { title: (meta.base && meta.base.name) || 'Your base', text: meta.base ? `${meta.base.charter || 'Charter'} · ${meta.base.troops || 0} troops${meta.base.profit ? ' · in profit' : ''}` : 'A base under way', at: meta.base && meta.base.at } : null,
     orbit: read(SOLO.orbit, null) ? { title: (meta.orbit && meta.orbit.name) || 'Your station', text: meta.orbit ? `${meta.orbit.tier || 'Tier'}${meta.orbit.profit ? ' · in profit' : ''}` : 'A station under way', at: meta.orbit && meta.orbit.at } : null,
@@ -140,18 +143,18 @@ function saves() {
 // ---- (0.60) three saves for each game. One of the three is "in hand": it lives where the game has always kept its save, so
 // nothing else in the game knows about slots. The other two are parked, whole, under ofgc.slot.<game>.<n>, with a line
 // about each kept in ofgc.slots; choosing a slot parks the one in hand and brings the chosen one out.
-const GAMES = { war: { name: 'GALACTIC CAMPAIGN', over: 'THE CAMPAIGN', text: 'Hold the galaxy against three enemies. Fleets, fronts, stations, bases and the fights on the ground, all in one war.' },
+const GAMES = { war: { name: 'GALACTIC CAMPAIGN', over: 'THE CAMPAIGN', text: 'Worlds on lanes in real time: build, send your fleets, take the Foundry’s worlds. Every battle stops the map: fight it in orbit or on the ground, or resolve it.' },     // (step 6) the war map
   fury: { name: 'ORBITAL FURY', over: 'THE GROUND', text: 'Mission after mission against the enemy you pick, covering your Vanguards from orbit.' },
   base: { name: 'FOB COMMANDER', over: 'THE BASE', text: 'Lay the roads, zone the ground and keep a forward base running in profit.' },
   orbit: { name: 'ORBITAL COMMANDER', over: 'THE STATION', text: 'Build a station part by part, house its people and keep it in profit.' },
-  space: { name: 'FLEET BATTLE', over: 'THE FLEET', text: 'Command a fleet in orbit, in full 3D: corvettes, frigates, destroyers, cruisers and carriers against the Foundry. New, and growing.' },
-  warmap: { name: 'WAR MAP', over: 'THE NEW CAMPAIGN · PREVIEW', text: 'The new campaign, small: twelve worlds in real time with pause, your fleets on the lanes and the Foundry coming. Every battle stops the map.' } };     // (war map) CAMPAIGN.md step 2, beside the old campaign     // (GC 0.99) the fourth game (docs/SPACE.md)
+  space: { name: 'FLEET BATTLE', over: 'THE FLEET', text: 'Command a fleet in orbit, in full 3D: corvettes, frigates, destroyers, cruisers and carriers against the Foundry. New, and growing.' }
+};     // (GC 0.99) the fourth game (docs/SPACE.md)
 const SLOTS = 'ofgc.slots', LAST = 'ofgc.last', parkKey = (g, n) => `ofgc.slot.${g}.${n}`;
 const slots = () => { const v = read(SLOTS, null) || {}; v.cur = v.cur || {}; v.sum = v.sum || {}; for (const g in GAMES) { v.cur[g] = v.cur[g] || 0; v.sum[g] = v.sum[g] || [null, null, null]; } return v; };
 function keysOf(g) {
   if (g === 'fury') return ['ofs.session', 'ofs.slots'];
   if (g !== 'war') return [SOLO[g]];
-  const out = [KEY]; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('ofgc.site.')) out.push(k); } } catch { /* no storage */ } return out;
+  const out = [CAMP]; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(CAMP_SITES)) out.push(k); } } catch { /* no storage */ } return out;
 }
 function clearHand(g) { for (const k of keysOf(g)) drop(k); if (SOLO[g]) { const m = read(SOLO_META, {}) || {}; delete m[g]; write(SOLO_META, m); } }
 // makes slot n the save in hand; false if the browser has no room left to park the other
@@ -180,11 +183,13 @@ function delSlot(g, n) {
 function playSlot(g, n) {
   audio.click();
   if (!useSlot(g, n)) return confirmBox('No room to switch saves', 'This browser has no storage left to set the other save aside. Delete a save you no longer want, then try again.', 'OK', () => {});
-  if (g !== 'war' || read(KEY, null)) write(LAST, { g, n });     // (GC 0.98.2) a campaign only once it is founded (f-go)
-  if (g === 'war') return read(KEY, null) ? warContinue() : toFound('war');
+  if (g !== 'war' || read(CAMP, null)) write(LAST, { g, n });     // (GC 0.98.2) a campaign only once it is begun
+  if (g === 'war') return read(CAMP, null) ? enterWarmap({ mode: 'continue' }) : campaignNew();
   if (g === 'fury') return enterFury(false);
   soloGo(g, false);
 }
+// (step 6) a new campaign: the war map's setup (a command is founded first if there is none yet)
+function campaignNew() { if (!identity()) return toFound('war'); warmapSetup(); }
 async function warContinue() { camp = read(KEY, null); if (!camp) return toTitle(); camp.kit = fixKit(camp.kit);     // (0.77: call-ins renamed)
   write(LAST, { g: 'war', n: slots().cur.war }); await ensureLogo(app.faction.logo); toWar({ saved: camp.war, tutorial: settings.hints && !settings.hintsDone && !qs.has('seed') }); }
 function warNew() { if (read(KEY, null)) return confirmBox('Start a new campaign?', 'The campaign in this save, with its stations and bases, will be lost. (To keep it, start the new one in another save on the PLAY tab.)', 'START A NEW CAMPAIGN', () => toFound('war')); toFound('war'); }
@@ -234,8 +239,8 @@ function slotRows(g) {
     return `<div class="slot${n === v.cur[g] && i ? ' cur' : ''}"><i>SAVE ${n + 1}</i><div>${i ? `<b>${esc(i.title)}</b>${esc(i.text)}${i.at ? ' · ' + ago(i.at) : ''}` : 'Empty'}</div>${i ? `<button class="plate btn x" data-act="del" data-g="${g}" data-n="${n}" aria-label="Delete save ${n + 1}" title="Delete this save">×</button>` : ''}<button class="plate btn${i ? ' go' : ''}" data-act="slot" data-g="${g}" data-n="${n}">${i ? 'LOAD' : 'NEW'}</button></div>`; }).join('');
 }
 function gameCard(g, still = false) {
-  const d = GAMES[g], n = [0, 1, 2].filter((k) => slotInfo(g, k)).length, tut = g === 'space' || g === 'warmap' ? '' : `<button class="plate btn" data-act="tut" data-g="${g}">${g === 'war' ? 'HOW IT FITS' : 'TUTORIAL'}</button>`;     // (GC 0.99: the fleet battle has no tutorial yet)
-  return `<div class="gcard${g === 'war' ? ' main' : ''}${still ? ' still' : ''}" ${still ? '' : `role="button" tabindex="0" data-act="game" data-g="${g}"`}><div class="gart">${SHOT(g)}</div><em>${d.over}</em><b>${d.name}</b><span>${d.text}</span><div class="gfoot"><i>${g === 'war' ? '1 PLAYER · THE CAMPAIGN' : g === 'space' ? '1 PLAYER · SKIRMISH' : g === 'warmap' ? '1 PLAYER · PREVIEW' : '1 PLAYER · ENDLESS PLAY'}</i><i class="${n ? 'has' : ''}">${n ? `${n} OF 3 SAVES` : g === 'space' || g === 'warmap' ? 'NEW' : 'NEW GAME'}</i>${still ? '' : tut}</div></div>`;
+  const d = GAMES[g], n = [0, 1, 2].filter((k) => slotInfo(g, k)).length, tut = g === 'space' ? '' : `<button class="plate btn" data-act="tut" data-g="${g}">${g === 'war' ? 'HOW IT FITS' : 'TUTORIAL'}</button>`;     // (GC 0.99: the fleet battle has no tutorial yet)
+  return `<div class="gcard${g === 'war' ? ' main' : ''}${still ? ' still' : ''}" ${still ? '' : `role="button" tabindex="0" data-act="game" data-g="${g}"`}><div class="gart">${SHOT(g)}</div><em>${d.over}</em><b>${d.name}</b><span>${d.text}</span><div class="gfoot"><i>${g === 'war' ? '1 PLAYER · THE CAMPAIGN' : g === 'space' ? '1 PLAYER · SKIRMISH' : '1 PLAYER · ENDLESS PLAY'}</i><i class="${n ? 'has' : ''}">${n ? `${n} OF 3 SAVES` : g === 'space' ? 'NEW' : 'NEW GAME'}</i>${still ? '' : tut}</div></div>`;
 }
 function pagePlay() {
   if (playGame) { const g = playGame;
@@ -389,7 +394,6 @@ $('t-me').onclick = () => setTab('livery');
 $('t-page').onclick = (e) => {
   const b = e.target.closest('[data-act]'); if (!b) return; const d = b.dataset, g = d.g, n = +d.n;
   if (g === 'space' && /^(game|slot|tut)$/.test(d.act)) { audio.click(); return spaceSetup(); }     // (GC 0.99) a skirmish: no saves, it starts from its setup
-  if (g === 'warmap' && /^(game|slot|tut)$/.test(d.act)) { audio.click(); return warmapSetup(); }     // (war map) one save of its own, chosen in its setup
   if (d.act === 'slot') return playSlot(g, n);
   if (d.act === 'game' && !hasSave(g)) return playSlot(g, 0);     // nothing saved: there is nothing to choose, so it starts
   audio.click();
@@ -398,8 +402,8 @@ $('t-page').onclick = (e) => {
   if (d.act === 'c-kind') { colKind = d.k; colSel = null; return drawTitle(); }
   if (d.act === 'c-sel') { colSel = d.id; return drawTitle(); }
   if (d.act === 'back') { playGame = null; return drawTitle(); }
-  if (d.act === 'war-continue') warContinue();
-  else if (d.act === 'war-new') warNew();
+  if (d.act === 'war-continue') { if (read(CAMP, null)) enterWarmap({ mode: 'continue' }); else campaignNew(); }
+  else if (d.act === 'war-new') campaignNew();
   else if (d.act === 'news') { War.modal(`<h2>Update ${VERSION}</h2><p>${esc(NEWS.title)}.</p><ul class="nws">${NEWS.lines.map((x) => `<li>${esc(x)}</li>`).join('')}</ul><button class="plate btn go" data-x="close">CLOSE</button>`); $('modal').querySelector('[data-x=close]').onclick = () => { $('modal').hidden = true; audio.click(); }; }
   else if (d.act === 'jump') { const l = read(LAST, null); if (l && GAMES[l.g] && slotInfo(l.g, l.n)) playSlot(l.g, l.n); else { setTab('play'); if (l && GAMES[l.g]) { playGame = l.g; drawTitle(); } } }     // (GC 0.98.2)
   else if (d.act === 'credits') credits();
@@ -428,6 +432,7 @@ async function enterSpace(setup) {
 function warmapSetup() { import('./warmap/setup.js').then((m) => m.openSetup({ audio, modal: $('modal') }, enterWarmap, (identity() || draft).capital || GC.names.capital)).catch((err) => { console.error(err); app.toast('The war map could not be opened. ' + (err && err.message ? err.message : ''), 5000); }); }
 async function enterWarmap(setup) {
   const me = identity() || draft; solo = 'warmap'; tutorial = false;
+  if (setup && setup.mode !== 'back') write(LAST, { g: 'war', n: slots().cur.war });     // (step 6) the campaign: JUMP IN comes back to it
   soloCamp = { v: 2, faction: me, war: null, kit: newKit(), wallet: newWallet(), sites: {}, stats: {}, solo: true };
   await ensureLogo(app.faction.logo);
   enterTheatre('warmap', { system: { id: 9004, name: 'THE WAR MAP' }, warmap: setup }, true);
@@ -462,14 +467,15 @@ function enterFury(training = false) {
 function leaveFury() { if (fury) { fury.remove(); fury = null; } window.gcFury = null; toTitle(); }
 
 function how(then) {
-  War.modal(`<h2>One war, four jobs</h2><p>You run a private fleet. Three enemies are coming for your worlds. Win the war, and look good doing it.</p>
+  War.modal(`<h2>One war, five fronts</h2><p>You run the Federation's war under contract. The Foundry is coming for your worlds. Take its capital before it takes yours; the invoices can wait.</p>
     <div class="how">
-      <div><b>THE WAR ROOM</b>The map. Each round you move your fleets, attack or defend. Battles are fought with cards.</div>
-      <div><b>THE GROUND</b>Or fight a battle yourself: cover your squad from orbit with the ship's guns. One fight a round is on camera.</div>
-      <div><b>THE STATION</b>Builds your ships and repairs them.</div>
-      <div><b>THE BASE</b>Trains your troops and digs up materials.</div>
+      <div><b>THE WAR MAP</b>The campaign: worlds on lanes, in real time. Build, send fleets, take worlds. Every battle stops the map.</div>
+      <div><b>THE FLEET BATTLE</b>Every fight in orbit, fought in 3D or resolved on the odds.</div>
+      <div><b>THE GROUND</b>Every landing: you are the gunner over your Vanguards, the fleet overhead your guns.</div>
+      <div><b>THE BASE</b>FOB Commander on your worlds. A landing on it is its wave: hold the wall.</div>
+      <div><b>THE STATION</b>Your stations: their yards build the fleet, their guns fight over their worlds.</div>
     </div>
-    <p class="dim">Lose a system and the enemy takes its station and base too.</p>
+    <p class="dim">Lose a world and its base and station go with it. High Command will call it a strategic consolidation; the list on the map says what happened.</p>
     <p class="dim">Your Vanguards are few, and they are someone. One who falls goes down, not dead: a teammate gets them up or carries them out. Killed while down, or left behind, they are gone for good.</p>
     <button class="plate btn go" data-x="close">${then ? 'TO THE WAR ROOM' : 'CLOSE'}</button>`);
   $('modal').querySelector('[data-x=close]').onclick = () => { $('modal').hidden = true; audio.click(); if (then) then(); };
@@ -534,6 +540,7 @@ $('f-go').onclick = () => {
   const me = asFaction(livery(), draft);
   write(PROFILE, JSON.parse(JSON.stringify(me)));
   if (foundFor !== 'war') return enterSolo(foundFor, JSON.parse(JSON.stringify(me)));
+  if (foundFor === 'war') { toTitle(); return warmapSetup(); }     // (step 6) the campaign is the war map: its setup next
   app.endCampaignQuiet();
   camp = { v: 2, faction: JSON.parse(JSON.stringify(me)), war: null, kit: newKit(), wallet: newWallet(), sites: {}, stats: { ground: 0, groundWon: 0 }, at: Date.now() };
   write(LAST, { g: 'war', n: slots().cur.war });
@@ -542,7 +549,19 @@ $('f-go').onclick = () => {
   // the opening they were written for
   how(() => { const hints = settings.hints && !settings.hintsDone && !qs.has('seed'); toWar({ seed: qs.has('seed') ? Number(qs.get('seed')) : hints ? SEED : Date.now() % 100000, tutorial: hints }); });
 };
-app.endCampaignQuiet = () => { drop(KEY); try { for (const k of Object.keys(localStorage)) if (k.startsWith('ofgc.site.')) drop(k); } catch { /* no storage */ } };
+app.endCampaignQuiet = () => { drop(CAMP); try { for (const k of Object.keys(localStorage)) if (k.startsWith(CAMP_SITES)) drop(k); } catch { /* no storage */ } };
+// (step 6) the old turn-based campaign is retired (Ramzies: its saves deleted): its save in hand, its posts, and any parked
+// in a save slot, once
+(function retireOldCampaign() {
+  try {
+    if (localStorage.getItem('ofgc.oldCampaignGone')) return;
+    drop(KEY); for (const k of Object.keys(localStorage)) if (k.startsWith('ofgc.site.')) drop(k);
+    const v = read(SLOTS, null);
+    for (const n of [0, 1, 2]) { const raw = localStorage.getItem(parkKey('war', n)); if (raw && raw.includes('"ofgc.campaign"')) { drop(parkKey('war', n)); if (v && v.sum && v.sum.war) v.sum.war[n] = null; } }
+    if (v) write(SLOTS, v);
+    localStorage.setItem('ofgc.oldCampaignGone', '1');
+  } catch { /* no storage */ }
+})();
 
 // ---------------------------------------------------------------- the war room
 function toWar(o = {}) {
