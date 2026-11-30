@@ -22,6 +22,7 @@ import { words } from './core/words.js';
 import { career } from './core/career.js';
 import { catalogue, KINDS, FACTION_ABOUT } from './core/collection.js';
 import { keysPanel, bindKeysPanel } from './core/keys-ui.js';
+import { advert, ticker } from './core/front.js';     // (GC 0.99) HOME's Federation advert and the FRONT ticker
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
@@ -196,8 +197,6 @@ function playSlot(g, n) {
 function campaignNew() { if (!identity()) return toFound('war'); warmapSetup(); }
 
 // ---- the pictures: line art for each game, drawn here so the menu needs no image files for them
-// (0.61) each game's picture: its own models drawn as glowing line art (tools/lineart.html, test/lineart.py)
-const PIC = (g) => `<img src="assets/menu/art-${g}.png" alt="" draggable="false">`;
 // (GC 0.75, Ramzies: "the play menu images don't really show what each game is about") each game's card shows the game itself: a 16:9 picture taken in it
 const SHOT = (g) => `<img src="assets/menu/play-${g}.jpg" alt="${GAMES[g] ? GAMES[g].name : ''}" draggable="false">`;
 const ART = {
@@ -221,15 +220,19 @@ const KEYS = {
   orbit: [['Drag', 'Turn the view'], ['Mouse wheel', 'Zoom'], ['Click a part, then a green ring', 'Build it there'], ['Click a part', 'What it is and does'], ['Esc', 'The menu']],
 };
 const panel = (title, body, cls = '') => `<section class="tpan ${cls}"><h3>${title}</h3>${body}</section>`;
+// (GC 0.99) HOME in the menu's new look ("the contractor's terminal", Ramzies' pick): the campaign as the contract in hand,
+// three tiles under it (jump back in, what's new, about the game); a Federation advert at the right and the FRONT ticker
+// along the foot (js/core/front.js). The daily challenges, never built, are gone with the old page.
 function pageHome() {
   const S = saves(), w = S.war, last = read(LAST, null), li = last && GAMES[last.g] ? slotInfo(last.g, last.n) : null;
-  return `<div class="trow">${panel('News', `<div class="hgrid">
-      <button class="tile hot" style="background:linear-gradient(180deg,rgba(8,10,9,.2) 25%,rgba(8,10,9,.95)),url(assets/menu/warroom.jpg) 70% 60%/cover" data-act="news"><em>UPDATE ${VERSION}</em><b>WHAT'S NEW</b><span>${esc(NEWS.title)}</span></button>
-      <button class="tile" data-act="jump"><i class="tart">${PIC(last && GAMES[last.g] ? last.g : 'war')}</i><em>${last && GAMES[last.g] ? GAMES[last.g].name : 'NOTHING PLAYED YET'}</em><b>JUMP IN</b><span>${li ? `${esc(li.title)} · ${esc(li.text)}` : last && GAMES[last.g] ? 'Pick up where you left off' : 'Choose a game on the PLAY tab'}</span></button>
-      <button class="tile" data-act="credits"><i class="tart"><img src="assets/icon.svg" alt=""></i><em>ABOUT THE GAME</em><b>LEARN MORE</b><span>Credits, and how the war fits together</span></button></div>`)}
-    <div class="hcamp">${panel('Galactic campaign', `<p>${GAMES.war.text}</p><p class="msave${w ? '' : ' none'}" id="ms-war">${w ? `<b>${esc(w.title)}</b>${esc(w.text)}${w.at ? ' · ' + ago(w.at) : ''}` : 'No campaign in this save yet.'}</p>
-      ${w ? '<button class="plate btn go" id="b-continue" data-act="war-continue">CONTINUE</button>' : ''}<button class="plate btn${w ? '' : ' go'}" id="b-new" data-act="war-new" style="margin-top:6px">NEW CAMPAIGN</button>`, 'pcard main pic')}
-      ${panel('Daily challenges', `<div class="chal"><div><span>FIRST BLOOD<small>Win a ground fight</small></span><i>SOON</i></div><div><span>QUARTERMASTER<small>End a day at the base in profit</small></span><i>SOON</i></div><div><span>DOCKMASTER<small>Raise a station a tier</small></span><i>SOON</i></div></div>`, 'pic cons')}</div></div>`;
+  return `<div class="hlay">${panel(w ? 'Active contract · the Foundry war' : 'Open for tender · the Foundry war', `<b class="hhead">GALACTIC<br>CAMPAIGN</b><p>${GAMES.war.text}</p>
+      <p class="msave${w ? '' : ' none'}" id="ms-war">${w ? `${esc(w.title)}<i>//</i>${esc(w.text)}${w.at ? `<i>//</i>${ago(w.at)}` : ''}` : 'No campaign in this save yet.'}</p>
+      ${w ? '<button class="plate btn go" id="b-continue" data-act="war-continue">CONTINUE</button>' : ''}<button class="plate btn${w ? '' : ' go'}" id="b-new" data-act="war-new">NEW CAMPAIGN</button>`, 'hcon')}
+    <div class="htiles">
+      <button class="tile" data-act="jump"><em>${last && GAMES[last.g] ? GAMES[last.g].name : 'NOTHING PLAYED YET'}</em><b>JUMP IN</b><span>${li ? `${esc(li.title)} · ${esc(li.text)}` : last && GAMES[last.g] ? 'Pick up where you left off' : 'Choose a game on the PLAY tab'}</span></button>
+      <button class="tile" data-act="news"><em>UPDATE ${VERSION}</em><b>WHAT'S NEW</b><span>${esc(NEWS.title)}</span></button>
+      <button class="tile" data-act="credits"><em>ABOUT THE GAME</em><b>LEARN MORE</b><span>Credits, and how the war fits together</span></button></div></div>
+    ${advert()}${ticker(read(CAMP, null))}`;
 }
 // PLAY: a picture card for each game. A game with nothing saved starts straight away; one with a save shows its three
 // saves first (playGame), to load one or start another beside it.
