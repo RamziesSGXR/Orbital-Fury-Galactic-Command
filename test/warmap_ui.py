@@ -106,17 +106,23 @@ with sync_playwright() as pw:
     # a landing, fought: the ground fight opens with the map's enemy, ground and side; its result comes back and decides the world
     G("for (let q = 0; q < 2400 && !g.over; q++) { const w = g.waiting(); if (w && w.kind === 'land') break; if (w) { g.resolveBattle(w.id); continue; } g.step(0.25); if (q % 2 === 0) window.__bot(g, 'fed'); } return 1;")
     pg.wait_for_selector('#wm-battle:not(.hidden) [data-act=fight]:not([disabled])', timeout=15000); pg.wait_for_timeout(600)
-    land = G("const b = g.waiting(), w = g.W(b.world); return { world: w.id, name: w.name, type: w.type, attacker: b.attacker, owner: w.owner, credits: Math.floor(g.credits.fed) };")
+    # (the ground fight's item 3) a squadron of ours in orbit over the world for the landing (taken off again after it), so the
+    # hand-over of the fleet overhead is checked with ships in it
+    G("const w = g.W(g.waiting().world); window.__testFleet = g.mkFleet('fed', w.id, [{ key: 'fed_frigate', hull: 1, troops: 0 }, { key: 'fed_destroyer', hull: 1, troops: 0 }]).id; return 1;")
+    land = G("const b = g.waiting(), w = g.W(b.world); return { world: w.id, name: w.name, type: w.type, attacker: b.attacker, owner: w.owner, credits: Math.floor(g.credits.fed), fleet: g.shipsAt('fed', w.id).map((s) => s.key).sort() };")
     pg.screenshot(path=f'{out}/warmap-landing.png')
     pg.click('#wm-battle [data-act=fight]')
     pg.wait_for_function("gc.state === 'ground' && !!document.getElementById('g-frame') && !!window.gcGround", timeout=90000); pg.wait_for_timeout(2500)
-    gx = pg.evaluate("(() => { const x = window.gcGround; return { faction: x.faction, biome: x.biome, side: x.side, place: x.place, level: x.level, op: x.op, wallet: x.wallet.bal }; })()")
+    gx = pg.evaluate("(() => { const x = window.gcGround; return { faction: x.faction, biome: x.biome, side: x.side, place: x.place, level: x.level, op: x.op, wallet: x.wallet.bal, fleet: x.fleet ? x.fleet.slice().sort() : null }; })()")
     print('landing:', land, '->', gx)
     assert gx['faction'] == 'bots' and gx['place'] == land['name'] and gx['side'] == ('atk' if land['attacker'] == 'fed' else 'def'), 'the ground fight did not get the landing'
+    # (the ground fight's item 3) the fleet over the world goes down with the landing: the gunner's arsenal
+    assert gx['fleet'] == land['fleet'] and 'fed_frigate' in gx['fleet'] and 'fed_destroyer' in gx['fleet'], f'the ground fight did not get the fleet in orbit: {gx["fleet"]} for {land["fleet"]}'
     assert gx['wallet'] == land['credits'], f"the ground fight's armoury has its own purse ({gx['wallet']}), not the war's ({land['credits']})"
     pg.screenshot(path=f'{out}/warmap-ground.png')
     pg.evaluate("window.gcGround.onResult({ outcome: 'victory', livesLeft: 6, livesMax: 10, minutes: 9, kills: 40 })")
     pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden", timeout=60000); pg.wait_for_timeout(1500)
+    G("g.fleets = g.fleets.filter((f) => f.id !== window.__testFleet); return 1;")
     lb = G(f"return {{ owner: g.W({land['world']}).owner, paused: document.getElementById('th-stage').classList.contains('paused'), last: g.log.slice(-2).map(l => l.text).join(' | ') }};")
     print('after the landing:', lb)
     assert lb['owner'] == 'fed' and lb['paused'] and 'Resolved, the odds were' in lb['last'], 'the ground fight\'s win did not decide the world'
