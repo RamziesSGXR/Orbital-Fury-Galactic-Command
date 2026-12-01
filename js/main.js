@@ -622,7 +622,7 @@ export const frameUi = {
     $('th-kind').textContent = solo ? SOLO_NAME[kind] : { ground: 'FIRE SUPPORT', orbit: 'STATION COMMAND', base: 'BASE COMMAND' }[kind]; this.war(null); clearInterval(this._wt);
     $('th-where').textContent = args.system.name; $('th-stats').innerHTML = ''; this._sig = ''; $('th-bar').innerHTML = ''; $('th-tabs').innerHTML = '';     // (0.78: the numbers are drawn afresh, or a post reopened just as it was left showed none)
     $('th-feed').innerHTML = ''; $('th-desk').innerHTML = ''; $('th-msg').classList.remove('show'); $('th-side').classList.add('hidden'); $('th-sel').classList.add('hidden'); $('th-tip').classList.add('hidden');
-    $('th-pause').textContent = 'II'; $('th-speed').textContent = '1×'; $('th-leave').textContent = kind === 'ground' ? 'ABORT' : solo && !door ? 'MAIN MENU' : door && door.from === 'orbit' ? 'TO THE STATION' : 'TO THE MAP';     // (war map: a post opened from it goes back to it)
+    $('th-pause').textContent = 'II'; $('th-pause').classList.remove('on'); $('th-speed').textContent = '1×';     // (not left lit from the game before: a raid fought from the station came back paused-looking) $('th-leave').textContent = kind === 'ground' ? 'ABORT' : solo && !door ? 'MAIN MENU' : door && door.from === 'orbit' ? 'TO THE STATION' : 'TO THE MAP';     // (war map: a post opened from it goes back to it)
     $('th-speed').classList.toggle('hidden', kind === 'ground');
     app.crest($('crest-th'));
   },
