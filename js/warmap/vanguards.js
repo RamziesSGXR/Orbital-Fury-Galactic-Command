@@ -94,7 +94,7 @@ export function raiseTeam(g, { fleet = null, world = null, xp = 0 } = {}) {
 export function setUp(g) {
   if (g.teams) { if (!g.stores) g.stores = {}; return; }     // (piece 4: a save from before the armoury has empty stores)
   g.vg = { rs: (g.seed ^ 0x5bd1e995) | 0, n: 0, m: 0 }; g.teams = []; g.wall = []; g.stores = {};
-  const cap = g.capitalOf('fed'), f = cap && g.fleets.find((x) => x.side === 'fed' && x.at === cap.id);
+  const cap = g.capitalOf('fed'), f = cap && g.fleets.find((x) => x.side === 'fed' && x.at === cap.id && x.guard == null);     // (not a station's guard: it never leaves)
   raiseTeam(g, { fleet: f ? f.id : null, world: cap ? cap.id : 0, xp: VG.firstXp });
 }
 // how many teams the war gives you: one for every VG.teams.perCap command points of ships in service, never fewer than min
@@ -122,7 +122,7 @@ export function nearestOwn(g, from, not = null) {
 // same orbit, or (piece 3) off in their own boat to the nearest world of ours
 export function fleetGone(g, f, heir = null) {
   const list = teamsWith(g, f.id); if (!list.length) return;
-  const to = heir || (f.at != null ? g.fleets.find((o) => o !== f && o.side === 'fed' && o.at === f.at && o.ships.length) : null);
+  const to = heir || (f.at != null ? g.fleets.find((o) => o !== f && o.side === 'fed' && o.at === f.at && o.ships.length && o.guard == null) : null);
   for (const t of list) {
     if (to) { t.fleet = to.id; t.world = null; continue; }
     const at = f.at != null ? f.at : f.lane ? f.lane.from : null, home = at != null ? nearestOwn(g, at) : null, cap = g.capitalOf('fed');
@@ -166,7 +166,7 @@ export function tripEta(g, t) {
 }
 // go aboard a fleet of ours in the same orbit (from the ground there, or from another fleet)
 export function board(g, teamId, fleetId) {
-  const t = g.teams.find((x) => x.id === teamId), f = g.F(fleetId); if (!t || !f || f.side !== 'fed' || f.at == null || t.trip) return false;
+  const t = g.teams.find((x) => x.id === teamId), f = g.F(fleetId); if (!t || !f || f.side !== 'fed' || f.at == null || t.trip || f.guard != null) return false;     // (not a station's guard: it never leaves)
   if (whereOf(g, t).world !== f.at || t.fleet === f.id || g.battles.some((b) => b.world === f.at)) return false;
   t.fleet = f.id; t.world = null; return true;
 }
@@ -187,7 +187,7 @@ function arrive(g, t) {
   if (T.path.length) { const n = T.path.shift(); t.trip = { from: T.to, to: n, t: 0, days: boatDays(g, T.to, n), path: T.path, goal: T.goal }; return; }
   t.trip = null; t.world = w.id;
   // a fleet of ours resting there: aboard it (sent to join it); none: on the ground of a world of ours, or home
-  const f = g.fleetsAt('fed', w.id).find((x) => !x.path.length && !x.lane);
+  const f = g.fleetsAt('fed', w.id).find((x) => !x.path.length && !x.lane && x.guard == null);
   if (f) { t.fleet = f.id; t.world = null; g.note(`Team ${t.n} ${t.name} is aboard the ${f.name} at ${w.name}.`, { world: w.id, kind: 'vanguard' }); return; }
   if (w.owner !== 'fed') {
     const home = nearestOwn(g, w.id);     // (the fleet it was going to has gone: home)

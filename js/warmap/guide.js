@@ -10,9 +10,9 @@
 import { SIDE } from './config.js';
 
 const listWords = (l) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`);
-const shipsOf = (g) => g.fleets.filter((f) => f.side === 'fed').reduce((a, f) => a + f.ships.length, 0);
+const shipsOf = (g) => g.fleets.filter((f) => f.side === 'fed' && f.guard == null).reduce((a, f) => a + f.ships.length, 0);
 const landable = (g) => g.worlds.find((w) => w.owner && w.owner !== 'fed' && g.shipsAt('fed', w.id).length && g.canLand(w.id).ok);
-const mainFleet = (g) => g.fleets.filter((f) => f.side === 'fed').sort((a, b) => g.value(b.ships) - g.value(a.ships))[0];
+const mainFleet = (g) => g.fleets.filter((f) => f.side === 'fed' && f.guard == null).sort((a, b) => g.value(b.ships) - g.value(a.ships))[0];
 // where to meet the enemy first: a world it is claiming that we can see, else its nearest world to our capital
 function target(g) {
   const cap = g.capitalOf('fed'), seen = g.worlds.filter((w) => g.visible(w.id) || w.seen), d = (w) => g.routeDays(cap.id, w.id);

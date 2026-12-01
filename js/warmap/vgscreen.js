@@ -67,7 +67,7 @@ function orders(g, t) {
   const W = whereOf(g, t), here = W.world, busy = here != null && g.battles.some((b) => b.world === here), off = busy ? ' disabled title="A battle is waiting there."' : '';
   if (W.trip) return `<div class="vg-move"><i>ORDERS</i><span>In its own boat: ${esc(days(tripEta(g, t)))} to ${esc(g.W(W.trip.goal).name)}. It goes aboard a fleet of ours resting there, or stays on the ground of a world of ours.</span></div>`;
   if (here == null) return `<div class="vg-move"><i>ORDERS</i><span>Its fleet is between worlds.</span></div>`;
-  const w = g.W(here), fleets = g.fleetsAt('fed', here).filter((f) => f.id !== t.fleet);
+  const w = g.W(here), fleets = g.fleetsAt('fed', here).filter((f) => f.id !== t.fleet && f.guard == null);
   const b = [...fleets.map((f) => `<button class="plate btn sm" data-vg="board" data-f="${f.id}"${off}>${W.fleet ? 'TO' : 'BOARD'} THE ${up(f.name)}</button>`)];
   if (W.fleet && w.owner === 'fed') b.push(`<button class="plate btn sm" data-vg="disembark"${off}>ONTO THE GROUND AT ${up(w.name)}</button>`);
   if (t.members.length) b.push(`<button class="plate btn sm" data-vg="send"${off}>SEND IN ITS OWN BOAT ›</button>`);

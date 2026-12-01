@@ -36,7 +36,7 @@ import { rand } from '../space/util.js';
 import { SHIPS } from '../space/config.js';
 import { resolve as spaceResolve } from '../space/resolve.js';
 import { stationGuard } from '../space/station.js';
-import { WM_VERSION, TIME, SIDE, ENEMIES, WORLD, BONUS, STATION, CAP, BUILD_DAYS, GROUND, TROOPS, SPEED, PULLBACK, LEVELS, START, AI, CLEARANCE, MAPS, MOLT, RAID, PACIFY } from './config.js';
+import { WM_VERSION, TIME, SIDE, ENEMIES, WORLD, BONUS, STATION, CAP, BUILD_DAYS, GROUND, TROOPS, SPEED, PULLBACK, LEVELS, START, AI, CLEARANCE, MAPS, MOLT, RAID, PACIFY, GUARD } from './config.js';
 import { makeMap } from './map.js';
 import { think } from './ai.js';
 import * as VGR from './vanguards.js';
@@ -89,6 +89,7 @@ export class War {
       // (and so do we: a transport with a corvette to see it there)
       for (let i = 0; i < (MAPS[this.size].columns || 0); i++) this.mkFleet(side, cols[(i + 1) % cols.length].id, S.column.map((key) => ({ key, hull: 1, troops: TROOPS.carry[key] || 0 })));
     }
+    for (const w of this.worlds) if (w.owner === 'fed' && w.station > 0) this.mkGuard(w, stationGuard(w.station));     // (a station's guard, built before the war)
     this._init();
     const caps = this.foes.map((s) => this.capitalOf(s));
     this.note(caps.length === 1 ? `The war begins. Take ${caps[0].name}, ${theName(this.foes[0])}'s capital; hold ${this.capitalOf('fed').name}.`
@@ -155,7 +156,7 @@ export class War {
   // the fleet cap: command points from the capital and every station
   cap(side) { return (this.capitalOf(side).owner === side ? CAP.capital : 0) + this.holds(side).reduce((a, w) => a + w.station * CAP.perStation, 0); }
   used(side) {
-    let n = 0; for (const f of this.fleets) if (f.side === side) for (const s of f.ships) n += CAP.cls[clsOf(s.key)] || 0;
+    let n = 0; for (const f of this.fleets) if (f.side === side && f.guard == null) for (const s of f.ships) n += CAP.cls[clsOf(s.key)] || 0;     // (a station's guard is its own)
     for (const w of this.worlds) if (w.owner === side) for (const q of w.yard) n += CAP.cls[clsOf(q.key)] || 0;
     return n;
   }
@@ -236,6 +237,7 @@ export class War {
       const hf = w.owner === 'fed' && this.teams ? VGR.helpOf(this, w.id) : 1;     // (step 4, piece 3) a Vanguard team waiting here helps
       if (w.sBuild && !blockaded && (w.sBuild.left -= dt * hf) <= 0) { w.station = w.sBuild.to; w.sBuild = null; this.events.push({ t: 'built', world: w.id, what: 'station' }); if (w.owner === 'fed') this.note(`The station at ${w.name} is level ${w.station}.`, { world: w.id, kind: 'built' }); }
       if (w.yard.length && !blockaded && (w.yard[0].left -= dt) <= 0) this.shipDone(w, w.yard.shift());
+      if (w.owner === 'fed' || w.guardT) this.guardTick(w, dt, blockaded);     // (the station's guard, built by itself)
       if (w.gBuild && (w.gBuild.left -= dt * hf) <= 0) { w.slots[w.gBuild.slot] = w.gBuild.kind; this.events.push({ t: 'built', world: w.id, what: w.gBuild.kind }); if (w.owner === 'fed') this.note(`${GROUND[w.gBuild.kind].name} built at ${w.name}.`, { world: w.id, kind: 'built' }); w.gBuild = null; }
       if (w.hurt > 0) w.hurt = Math.max(0, w.hurt - WORLD.heal * dt);
     }
@@ -376,11 +378,34 @@ export class War {
     const f = { id: this.nid++, side, name: side === 'fed' ? `${ORD(this.n[side])} Fleet` : `${SIDE[side].fleet || 'Column'} ${this.n[side] * 3 + 1}`, ships, at, lane: null, path: [], from: at };
     this.fleets.push(f); return f;
   }
+  // (the station's guide, section 9 item 6) a station's guard: its own small ships, in its orbit for good (config.js GUARD)
+  guardOf(w) { return this.fleets.find((f) => f.guard === w.id) || null; }
+  guardWant(w) { return w.owner === 'fed' && w.station > 0 ? stationGuard(w.station) : []; }
+  // the next ship the guard is short of (its level's list, against what it has), or null
+  guardNext(w) {
+    const f = this.guardOf(w), have = f ? f.ships.map((s) => s.key) : [];
+    for (const k of this.guardWant(w)) { const i = have.indexOf(k); if (i < 0) return k; have.splice(i, 1); }
+    return null;
+  }
+  guardEta(w) { return this.guardNext(w) ? Math.max(0, GUARD.every - (w.guardT || 0)) : Infinity; }
+  mkGuard(w, keys) {
+    const f = { id: this.nid++, side: 'fed', name: `${w.name} Guard`, ships: keys.map((key) => ({ key, hull: 1, troops: 0 })), at: w.id, lane: null, path: [], from: w.id, guard: w.id };
+    this.fleets.push(f); return f;
+  }
+  guardTick(w, dt, blockaded) {
+    const f = this.guardOf(w);
+    if (!(w.owner === 'fed' && w.station > 0)) { if (f) this.drop(f); w.guardT = 0; return; }     // (the station gone, or the world lost: its guard with it)
+    if (blockaded) return;
+    const k = this.guardNext(w); if (!k) { w.guardT = 0; return; }
+    if ((w.guardT = (w.guardT || 0) + dt) < GUARD.every - 1e-9) return;
+    w.guardT = 0; if (f) f.ships.push({ key: k, hull: 1, troops: 0 }); else this.mkGuard(w, [k]);
+    this.events.push({ t: 'built', world: w.id, what: k, guard: true });
+  }
   // a fleet goes: joined to `heir`, or lost (its Vanguard teams go with the heir, or get back on their own: js/warmap/vanguards.js)
   drop(f, heir = null) { if (f.side === 'fed' && this.teams) VGR.fleetGone(this, f, heir); this.fleets = this.fleets.filter((x) => x !== f); }
   // send a fleet to a world; on a lane, it finishes the hop it is on (or turns back, if the way is back)
   move(fid, to) {
-    const f = this.F(fid); if (!f || this.over || to == null || !this.worlds[to] || this.held(f)) return false;
+    const f = this.F(fid); if (!f || this.over || to == null || !this.worlds[to] || this.held(f) || f.guard != null) return false;     // (a station's guard stays with it)
     if (f.lane) {
       const a = this.route(f.lane.to, to), b = this.route(f.lane.from, to);
       const da = a ? f.lane.days - f.lane.t + this.routeDaysOf(f.lane.to, a) : Infinity, db = b ? f.lane.t + this.routeDaysOf(f.lane.from, b) : Infinity;
@@ -409,15 +434,15 @@ export class War {
     if (f.path.length) { this.hop(f); return; }
     if (f.raid && f.raid.stage === 'out' && f.raid.to === w) { this.raidAt(f, this.worlds[w]); return; }     // (step 5) the Talon's raid, there
     // come to rest: join a fleet of ours already resting here
-    const rest = this.fleetsAt(f.side, w).find((o) => o !== f && !o.path.length);
+    const rest = this.fleetsAt(f.side, w).find((o) => o !== f && !o.path.length && o.guard == null);
     if (rest) { rest.ships.push(...f.ships); this.drop(f, rest); }
   }
   split(fid, idx) {
-    const f = this.F(fid); if (!f || f.at == null || this.held(f) || !idx.length || idx.length >= f.ships.length) return null;
+    const f = this.F(fid); if (!f || f.at == null || this.held(f) || f.guard != null || !idx.length || idx.length >= f.ships.length) return null;
     const take = new Set(idx), ships = f.ships.filter((_, i) => take.has(i)); f.ships = f.ships.filter((_, i) => !take.has(i));
     return this.mkFleet(f.side, f.at, ships);
   }
-  merge(fid, into) { const f = this.F(fid), g = this.F(into); if (!f || !g || f === g || f.at == null || f.at !== g.at || f.side !== g.side) return false; g.ships.push(...f.ships); this.drop(f, g); return true; }
+  merge(fid, into) { const f = this.F(fid), g = this.F(into); if (!f || !g || f === g || f.at == null || f.at !== g.at || f.side !== g.side || f.guard != null || g.guard != null) return false; g.ships.push(...f.ships); this.drop(f, g); return true; }
 
   // ---------------------------------------------------------------- building
   canQueue(wid, key, side = 'fed') {
@@ -439,7 +464,7 @@ export class War {
   shipDone(w, q) {
     const side = w.owner, s = { key: q.key, hull: 1, troops: 0 };
     if (TROOPS.carry[q.key] && (side !== 'fed' || w.slots.includes('barracks'))) s.troops = TROOPS.carry[q.key];
-    const rest = this.fleetsAt(side, w.id).find((f) => !f.path.length && !f.lane);
+    const rest = this.fleetsAt(side, w.id).find((f) => !f.path.length && !f.lane && f.guard == null);
     if (rest) rest.ships.push(s); else this.mkFleet(side, w.id, [s]);
     this.events.push({ t: 'built', world: w.id, what: q.key });
     if (side === 'fed') this.note(`A ${shipName(q.key).toLowerCase()} is ready at ${w.name}.`, { world: w.id, kind: 'built' });
@@ -473,6 +498,7 @@ export class War {
   // ---------------------------------------------------------------- worlds changing hands
   take(w, side, how) {
     const was = w.owner, posts = w.post ? { base: !!w.post.base, orbit: !!w.post.orbit } : null; w.owner = side; w.claim = null; w.landT = 0; w.hurt = 0;
+    const gd = this.guardOf(w); if (gd) this.drop(gd); w.guardT = 0;     // (its station's guard is lost with it)
     w.yard = []; w.sBuild = null; w.gBuild = null; w.post = { base: null, orbit: null };     // its base and station are lost with it
     if (was) { w.station = Math.max(0, w.station - 1); w.slots = w.slots.map((k) => (k === 'defences' ? null : k)); }
     this.events.push({ t: 'owner', world: w.id, side, was, posts });
@@ -529,12 +555,23 @@ export class War {
   sides(b) { return { fed: this.listAt('fed', b.world), foe: this.listAt(b.foe, b.world) }; }
   listAt(side, w) { return this.fleetsAt(side, w).flatMap((f) => f.ships.map((s, i) => ({ fleet: f.id, i, key: s.key, hull: s.hull }))); }
   // (step 3) the station over a world fights for its owner: its guns, as its side's ships, for the resolve
-  stationGuns(w) { return w.owner && w.station > 0 ? (STATION.guns[Math.min(5, w.station)] || []).map((c) => `${w.owner}_${c}`).filter((k) => SHIPS[k]) : []; }
+  stationGuns(w) {
+    if (!(w.owner && w.station > 0)) return [];
+    const O = w.owner === 'fed' && w.post && w.post.orbit, list = O && O.def ? this.gunsOf(O.def, O.hurt || 0) : STATION.guns[Math.min(5, w.station)] || [];
+    return list.map((c) => `${w.owner}_${c}`).filter((k) => SHIPS[k]);
+  }
+  // (the station's guide, section 9) a station played in the station game: its own defences (config.js STATION.part), as ships
+  gunsOf(def, hurt = 0) {
+    let v = Object.entries(def || {}).reduce((a, [k, n]) => a + (STATION.part[k] || 0) * n, 0) * Math.max(0.25, 1 - STATION.hurt * hurt);
+    const out = [];
+    for (const c of ['cruiser', 'destroyer', 'frigate', 'corvette']) { const cost = SHIPS[`fed_${c}`].cost; while (v >= (c === 'cruiser' ? STATION.cruiserFrom : cost)) { out.push(c); v -= cost; } }
+    if (v >= SHIPS.fed_corvette.cost / 2) out.push('corvette');
+    return out;
+  }
   // what the resolve weighs: each side's ships at the world, then its station's guns
   fighters(b) {
     const S = this.sides(b), w = this.worlds[b.world], V = { fed: [], foe: [] };
     if (w.owner === 'fed') V.fed = this.stationGuns(w); else if (w.owner && w.owner === b.foe) V.foe = this.stationGuns(w);
-    if (b.raid && w.owner === 'fed' && w.station > 0) V.fed = [...V.fed, ...stationGuard(w.station)];     // (step 5) a raid: the station's guard is in it, as in the fleet battle
     const list = (k) => [...S[k].map((s) => ({ key: s.key, hull: s.hull })), ...V[k].map((key) => ({ key, hull: 1 }))];
     return { a: { faction: 'fed', ships: list('fed') }, b: { faction: b.foe, ships: list('foe') }, V };
   }
@@ -585,7 +622,7 @@ export class War {
     const w = this.worlds[b.world], S = this.sides(b), lost = { fed: this.losses(w.id, 'fed', r.a, (V && V.fed) || [], S.fed), foe: this.losses(w.id, b.foe, r.b, (V && V.foe) || [], S.foe) };
     this.battles = this.battles.filter((x) => x !== b);
     const winner = r.winner === 'a' ? 'fed' : r.winner === 'b' ? b.foe : null, loser = winner ? (winner === 'fed' ? b.foe : 'fed') : b.attacker;
-    if (this.shipsAt(loser, w.id).length) this.retreat(loser, w.id, false);
+    if (this.shipsAt(loser, w.id).length) this.retreat(loser, w.id, false, !!b.raid);     // (a raid's raiders go home, win or lose: the station's guard stays)
     // (step 5) a raid the raiders won: they take what they came for, and go
     if (b.raid && winner === b.foe && w.owner === 'fed') { this.loot(w, b.foe, true); for (const f of this.fleetsAt(b.foe, w.id)) this.raidHome(f); }
     // the station over the world, on the side that lost: crippled, a level down (one played in the station game keeps the
@@ -672,13 +709,14 @@ export class War {
   pullBackCost(id) {
     const b = this.B(id); if (!b || b.kind !== 'space') return null;
     const fs = this.fleetsAt('fed', b.world), lost = [];
-    for (const f of fs) for (const s of f.ships) if (s.hull - PULLBACK.hit < PULLBACK.lostBelow) lost.push(s.key);
-    const to = fs.length ? this.retreatTo('fed', b.world, fs[0]) : null;
+    for (const f of fs) for (const s of f.ships) if (f.guard != null || s.hull - PULLBACK.hit < PULLBACK.lostBelow) lost.push(s.key);     // (a station's guard covers it)
+    const go = fs.find((f) => f.guard == null), to = go ? this.retreatTo('fed', b.world, go) : null;
     return { lost, to };
   }
-  retreat(side, w, hit) {
+  retreat(side, w, hit, guardStays = false) {
     const lost = [];
     for (const f of this.fleetsAt(side, w)) {
+      if (f.guard != null) { if (!guardStays) { lost.push(...f.ships); this.drop(f); } continue; }     // (a station's guard does not leave it: it is lost covering the others)
       if (f.raid) f.raid.stage = 'home';     // (a raid caught and beaten goes home)
       if (hit) { for (const s of f.ships) { s.hull -= PULLBACK.hit; if (s.hull < PULLBACK.lostBelow) lost.push(s); } f.ships = f.ships.filter((s) => !lost.includes(s)); }
       const to = this.retreatTo(side, w, f);

@@ -6,9 +6,8 @@
 // the Talon), named by its own words (SIDE in config.js).
 // Plain HTML strings from the war's state; the mode (js/modes/warmap.js) puts them on screen and takes the clicks.
 import { SHIPS } from '../space/config.js';
-import { SIDE, NONE, TYPES, BONUS, STATION, CAP, BUILD_DAYS, GROUND, GROUND_LIST, CLASSES, TROOPS, CLEARANCE, MOLT, PACIFY } from './config.js';
+import { SIDE, NONE, TYPES, BONUS, STATION, CAP, BUILD_DAYS, GROUND, GROUND_LIST, CLASSES, TROOPS, CLEARANCE, MOLT, PACIFY, GUARD } from './config.js';
 import { countWords, shipName, theName, adjOf } from './sim.js';
-import { stationGuard } from '../space/station.js';
 import { teamsWith, fitToFight, teamsAt, fitOf, tripEta, helpOf } from './vanguards.js';
 import { VG } from './config.js';
 
@@ -87,8 +86,10 @@ function fleetCard(g, f, ui) {
   const where = f.lane ? `on the way to ${g.W(g.goal(f)).name}, ${days(g.eta(f))}` : f.path.length ? `leaving for ${g.W(g.goal(f)).name}` : 'in orbit';
   let h = `<div class="wm-fl${on ? ' on' : ''} ${f.side}" data-fleet="${f.id}"><div class="hd">${shape(f.side)}<b>${esc(mine ? f.name : `${adjOf(f.side)} ${f.name}`)}</b><small>${f.ships.length} ship${f.ships.length === 1 ? '' : 's'}${tr > 0.05 ? ` · ${tr.toFixed(1)} companies aboard` : ''} · ${esc(where)}</small></div>`;
   if (mine && g.teams) h += teamsWith(g, f.id).map((t) => teamLine(t, ' aboard')).join('');
+  // (the station's guide) a station's guard: its own, built by itself; it stays with the station
+  if (f.guard != null) return h + `<p class="dim sm">The station's own guard: it builds itself a ship every ${GUARD.every} days while the orbit is clear, and stays with the station.</p>${on ? `<div class="wm-ships">${f.ships.map((s) => `<label class="wm-sr"><span>${esc(shipName(s.key))}</span>${hullBar(s.hull)}</label>`).join('')}</div>` : ''}</div>`;
   if (mine && on) {     // (the orders first, then the ships: SEND was below the panel's fold)
-    h += `<div class="row"><button class="plate btn sm${ui.tool === 'send' ? ' on' : ''}" data-act="send">SEND <kbd>M</kbd></button><button class="plate btn sm" data-act="split" ${ui.pick && ui.pick.size && ui.pick.size < f.ships.length && f.at != null ? '' : 'disabled'}>SPLIT OFF</button>${f.at != null && g.fleetsAt('fed', f.at).length > 1 ? '<button class="plate btn sm" data-act="merge">JOIN THE OTHERS</button>' : ''}${f.lane || f.path.length ? '<button class="plate btn sm" data-act="stop">STOP</button>' : ''}</div>
+    h += `<div class="row"><button class="plate btn sm${ui.tool === 'send' ? ' on' : ''}" data-act="send">SEND <kbd>M</kbd></button><button class="plate btn sm" data-act="split" ${ui.pick && ui.pick.size && ui.pick.size < f.ships.length && f.at != null ? '' : 'disabled'}>SPLIT OFF</button>${f.at != null && g.fleetsAt('fed', f.at).filter((x) => x.guard == null).length > 1 ? '<button class="plate btn sm" data-act="merge">JOIN THE OTHERS</button>' : ''}${f.lane || f.path.length ? '<button class="plate btn sm" data-act="stop">STOP</button>' : ''}</div>
       <div class="wm-ships">${f.ships.map((s, i) => `<label class="wm-sr"><input type="checkbox" data-pick="${i}" ${ui.pick && ui.pick.has(i) ? 'checked' : ''}><span>${esc(shipName(s.key))}</span>${hullBar(s.hull)}${TROOPS.carry[s.key] ? `<small>${(s.troops || 0).toFixed(1)}</small>` : ''}</label>`).join('')}</div>`;
   } else if (!mine) h += `<p class="dim sm">${esc(countWords(f.ships.map((s) => s.key)))}</p>`;
   return h + '</div>';
@@ -116,6 +117,9 @@ export function worldHtml(g, id, ui) {
     if (!O && w.station < 5 && !w.sBuild) h += `<button class="plate btn sm wm-wide" data-act="raise" ${q.ok ? '' : 'disabled'} title="${esc(q.why || '')}">${w.station ? `RAISE TO LEVEL ${q.to}` : 'BUILD A STATION'} · ${q.cost} CR · ${q.days} DAYS <kbd>S</kbd></button>`;
     else if (w.sBuild) h += `<button class="plate btn sm wm-wide" data-act="unraise">CANCEL THE STATION WORK (REFUND)</button>`;
     if (blk) h += '<p class="wm-warn">The enemy is in orbit: the yard and the station wait.</p>';
+    // (the station's guide) its guard, built by itself: how far along, and the next ship
+    if (w.station > 0) { const gd = g.guardOf(w), want = g.guardWant(w).length, have = gd ? gd.ships.length : 0, nx = g.guardNext(w);
+      h += `<p class="dim sm wm-guard">Its guard: ${have} of ${want} ship${want === 1 ? '' : 's'}${nx ? `${blk ? ', waiting for a clear orbit' : `, a ${esc(shipName(nx).toLowerCase())} in ${esc(days(g.guardEta(w)))}`}` : ', at full strength'}. Built by the station itself, free; it stays with it.</p>`; }
     if (w.yard.length) h += `<div class="wm-yard">${w.yard.map((y, i) => `<span>${esc(shipName(y.key))} <small>${i === 0 ? days(y.left) : 'queued'}</small><button data-act="unqueue" data-i="${i}" aria-label="Cancel">×</button></span>`).join('')}</div>`;
     if (w.station) h += `<div class="wm-build">${CLASSES.map((c) => { const key = `fed_${c}`, q2 = g.canQueue(id, key), D = SHIPS[key], cl = CLEARANCE.ships[c] > g.clear.fed, lock = w.station < STATION.needs[c];
       return `<button class="plate btn sm" data-act="queue" data-key="${key}" ${q2.ok ? '' : 'disabled'} title="${esc(q2.ok ? `${D.role} ${BUILD_DAYS[c]} days, ${CAP.cls[c]} fleet cap.` : q2.why)}"><b>${esc(D.name.toUpperCase())}</b><small>${cl ? `CLEARANCE ${CLEARANCE.ships[c]}` : lock ? `STATION ${STATION.needs[c]}` : `${g.shipCost(w, key)} CR · ${BUILD_DAYS[c]}D · ${CAP.cls[c]} CAP`}</small><kbd>${KEYS[c]}</kbd></button>`; }).join('')}</div>`;
@@ -176,8 +180,7 @@ export function battleHtml(g, b, odds, o = {}) {
   let h = `<div class="plate wm-bp"><p class="wm-hc">${esc(line)}</p><h2>${land ? (b.rise ? 'THE MOLT RISING' : 'LANDING') : b.raid ? 'RAID' : 'BATTLE'} AT ${esc(w.name.toUpperCase())}</h2>`;
   if (!land) {
     const S = g.sides(b), st = (side) => (w.owner === side && w.station > 0 ? `<li class="wm-stn">${shape(side)}<b>S${w.station}</b> ${side === 'fed' ? 'our' : 'their'} station, level ${w.station}</li>` : '');
-    const guard = b.raid && w.owner === 'fed' && w.station > 0 ? `<li class="wm-stn">${shape('fed')}the station's guard: ${esc(countWords(stationGuard(w.station)))}, and its squadron</li>` : '';
-    h += `<div class="wm-sides"><div><h4 class="own">YOURS</h4><ul>${S.fed.length ? sideList(S.fed.map((s) => s.key), 'fed') : ''}${st('fed')}${guard}</ul><p class="dim sm">${S.fed.length ? `hulls ${Math.round(S.fed.reduce((a, s) => a + s.hull, 0) / Math.max(1, S.fed.length) * 100)}%` : 'no fleet of ours here: the station holds alone'}</p></div>
+    h += `<div class="wm-sides"><div><h4 class="own">YOURS</h4><ul>${S.fed.length ? sideList(S.fed.map((s) => s.key), 'fed') : ''}${st('fed')}</ul><p class="dim sm">${S.fed.length ? `hulls ${Math.round(S.fed.reduce((a, s) => a + s.hull, 0) / Math.max(1, S.fed.length) * 100)}%` : 'no fleet of ours here: the station holds alone'}</p></div>
       <div class="${b.foe}"><h4 class="foe">${esc(SIDE[b.foe].short)}</h4><ul>${sideList(S.foe.map((s) => s.key), b.foe)}${st(b.foe)}</ul></div></div>`;
   } else {
     const L = g.landing(b), att = b.attacker;
@@ -251,7 +254,7 @@ export function marks(g, view, ui) {
     if (!g.fleetSeen(f)) continue; const p = view.fleetScreen(f.id); if (!p || !p.in) continue;
     const tr = g.troopsOf(f.ships);
     const vgs = f.side === 'fed' && g.teams ? teamsWith(g, f.id).length : 0;     // (a team aboard: a V on its fleet's mark)
-    out.push({ key: 'f' + f.id, tag: 'button', cls: `wm-fc ${f.side}${ui.fleet === f.id ? ' on' : ''}`, inner: `${shape(f.side)}<b>${f.ships.length}</b>${tr > 0.05 ? '<i title="Troops aboard">▾</i>' : ''}${vgs ? `<em title="Vanguards aboard">V${vgs > 1 ? vgs : ''}</em>` : ''}`, x: p.x, y: p.y, data: { fleet: f.id } });
+    out.push({ key: 'f' + f.id, tag: 'button', cls: `wm-fc ${f.side}${f.guard != null ? ' guard' : ''}${ui.fleet === f.id ? ' on' : ''}`, inner: `${shape(f.side)}<b>${f.ships.length}</b>${tr > 0.05 ? '<i title="Troops aboard">▾</i>' : ''}${vgs ? `<em title="Vanguards aboard">V${vgs > 1 ? vgs : ''}</em>` : ''}`, x: p.x, y: p.y, data: { fleet: f.id } });
   }
   // (step 4, piece 3) a team not aboard a fleet: its badge (V, its five pips, its name), on the ground by its world or in its
   // own boat along the lane; it opens the Vanguards screen

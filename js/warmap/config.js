@@ -53,7 +53,25 @@ export const STATION = {
   // (step 3) a station is in the battle over its world (hub call 12). Until the fleet battle has the station itself, the
   // resolve counts its guns as these of its side's ships, by level: they soak that side's first losses and are never shown
   guns: [[], ['corvette'], ['corvette', 'frigate'], ['frigate', 'destroyer'], ['destroyer', 'frigate', 'frigate'], ['cruiser', 'destroyer', 'frigate']],
+  // (the station's guide, section 9; the hub, 1 December 2026: what the station game lets you build is what fights) a station
+  // of ours played in the station game fights a resolved battle with its own defences: each part that fights is worth these
+  // credits of ships (the fleet battle's js/space/station.js FIGHT: guns, flak, hangars, shields), and the sum is weighed as
+  // ships of ours, the biggest first (a cruiser only from `cruiserFrom`). The station game's stand-in of each level comes to
+  // about the level's `guns` above. Each time it was crippled since it was last opened takes `hurt` of it off.
+  part: { gunmount: 250, battery: 300, lance: 900, turret: 25, shield: 50, hangar: 250, strikerhangar: 200, dronebay: 100 },
+  cruiserFrom: 2700, hurt: 0.25,
 };
+// the parts of a station that fight, counted from the station game's parts (a part still being built, dark, or lost is not)
+export function stationDefOf(parts) {
+  const d = {}; for (const p of parts || []) if (p && STATION.part[p.type] && p.state !== 'building' && !p.fault && !p.lost && p.hp !== 0) d[p.type] = (d[p.type] || 0) + 1;
+  return d;
+}
+// (the station's guide, section 9 item 6, the yard; the hub, 1 December 2026: the station's defence as something you build)
+// every station of ours builds its own guard of small ships (js/space/station.js STATION_GUARD, by its level), one ship every
+// `every` days while its orbit is clear, free. The guard stays with its station: it cannot be sent, does not count toward
+// the fleet cap, and is lost covering a retreat from its orbit (it is built again once the orbit is clear). A station
+// standing when the war begins has its guard.
+export const GUARD = { every: 3 };
 // the fleet cap: command points
 export const CAP = { capital: 10, perStation: 2, cls: { corvette: 1, frigate: 2, transport: 1, destroyer: 3, cruiser: 5, carrier: 6 } };
 export const BUILD_DAYS = { corvette: 3, frigate: 4, transport: 3, destroyer: 6, cruiser: 9, carrier: 10 };

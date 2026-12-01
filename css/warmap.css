@@ -305,6 +305,9 @@
 .wm-sh.molt, .wm-sh.talon { fill: var(--wm-foe); }
 .wm-wl.molt, .wm-wl.talon { border-color: color-mix(in srgb, var(--wm-foe) 45%, transparent); }
 .wm-fc.molt, .wm-fc.talon { border-color: var(--wm-foe); }
+/* (the station's guide) a station's guard, its own: a dashed mark (it stays with the station) */
+.wm-fc.guard { border-style: dashed; opacity: 0.85; font-size: 10px; }
+.wm-guard { margin: 4px 0; }
 .wm-fl.molt, .wm-fl.talon { border-left-color: var(--wm-foe); }
 .wm-foe-b.foundry.on { border-color: #ff6a4d; color: #ffb3a3; } .wm-foe-b.molt.on { border-color: #ff9a3d; color: #ffc896; } .wm-foe-b.talon.on { border-color: #b58cff; color: #d9c4ff; }
 /* (step 5) the Molt's infestation: on a world's label, in the world panel */
