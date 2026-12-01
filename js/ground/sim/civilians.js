@@ -25,6 +25,16 @@ export function hurtCiv(m, c, dmg, by) {
   m.emit('civ_down', { x: c.x, y: c.y, by });
 }
 
+// (item 7) a civilian carried off by a Talon raid: lost, as one killed, but nothing is left where they stood (taken)
+export function takeCiv(m, c) {
+  if (c.dead || c.safe) return;
+  c.dead = true; c.taken = true; c.hp = 0;
+  const o = m.objectives.find((q) => q.type === 'evac');
+  if (o) o.lost++;
+  m.stats.civLost = (m.stats.civLost || 0) + 1; m.stats.civTaken = (m.stats.civTaken || 0) + 1;
+  m.sc.civ += C.score.civLost;
+  m.notice(tr('n.civTaken'), 'bad');
+}
 // Squad holding the site: a Vanguard within E.vgR of its centre.
 function held(m, o) {
   for (const a of m.vgAlive) if ((a.x - o.x) ** 2 + (a.y - o.y) ** 2 <= E.vgR * E.vgR) return true;

@@ -172,7 +172,7 @@ body.photo #showui { display: none !important; }</style>
       <div class="sg-h"><b data-t="sg.title">LOAD THE SUPPLY CANISTER</b><span id="sg-for"></span></div>
       <div class="sg-bars"><div class="sg-time"><i id="sg-time"></i></div><div class="sg-fast"><i id="sg-fast"></i><span id="sg-fast-t"></span></div></div>
       <div class="sg-pod">
-        <button class="sg-slot stims" data-i="0" type="button"><span class="sg-k">1</span><span class="sg-cells"></span><span class="sg-n" data-t="sg.stims">STIMS</span></button>
+        <button class="sg-slot stims" data-i="0" type="button"><span class="sg-k">1</span><span class="sg-cells"></span><span class="sg-n" data-t="sg.stims">MEDPACKS</span></button>
         <button class="sg-slot gren" data-i="1" type="button"><span class="sg-k">2</span><span class="sg-cells"></span><span class="sg-n" data-t="sg.gren">GRENADES</span></button>
         <button class="sg-slot ammo" data-i="2" type="button"><span class="sg-k">3</span><span class="sg-cells"></span><span class="sg-n" data-t="sg.ammo">AMMO</span></button>
       </div>
@@ -400,20 +400,20 @@ body.photo #showui { display: none !important; }</style>
   </section>
 
   <!-- Overlays -->
+  <!-- (GC 0.99.13) the one menu, as in every game: in the middle of the screen, the game's mark and PAUSED at its head, then
+       RESUME, the game's own page, SETTINGS, HELP, LIVERY, SAVE, MAIN MENU and the way out. ARMORY and RADIO LOG are MISSION INFO's -->
   <section id="s-pause" class="screen overlay">
-    <div class="card">
-      <button class="x-close" data-close="s-pause" data-ta="pause.close">✕</button>
-      <h2 data-t="pause.title">PAUSED</h2>
+    <div class="card gm-box" role="dialog" aria-labelledby="pm-title">
+      <header class="gm-head"><img src="assets/icon.svg" alt=""><div class="tname"><span data-t="pause.where">FIRE SUPPORT</span><b id="pm-title" data-t="pause.title">PAUSED</b></div></header>
       <div class="pm">
-        <button id="btn-resume-m" class="btn primary big pm-w"><span class="play-only" data-t="pause.resume">RESUME</span><span class="brief-only" data-t="ui.backBtn">BACK</span></button>
+        <button id="btn-resume-m" class="btn primary"><span class="play-only" data-t="pause.resume">RESUME</span><span class="brief-only" data-t="ui.backBtn">BACK</span></button>
         <button id="btn-info-m" class="btn play-only" data-t="ui.missionInfo">MISSION INFO</button>
-        <button id="btn-armory-m" class="btn play-only" data-t="hud.armory">ARMORY</button>
         <button id="btn-settings-m" class="btn" data-t="ui.settings">SETTINGS</button>
         <button id="btn-ctl-m" class="btn" type="button" data-t="pause.help">HELP</button>
-        <button id="btn-radio-m" class="btn play-only radio-only" type="button" data-t="radio.log">RADIO LOG</button>
-        <button id="btn-save-m" class="btn pm-w hidden" type="button" data-t="pause.save">SAVE GAME</button>
-        <button id="btn-home-m" class="btn pm-out" type="button" data-t="pause.home">MAIN MENU</button>
-        <button id="btn-abort" class="btn danger pm-out play-only" data-t="pause.retire">RETIRE</button>
+        <button id="btn-livery-m" class="btn hidden" type="button" data-t="pause.livery">LIVERY</button>
+        <button id="btn-save-m" class="btn hidden" type="button" data-t="pause.save">SAVE</button>
+        <button id="btn-home-m" class="btn" type="button" data-t="pause.home">MAIN MENU</button>
+        <button id="btn-abort" class="btn danger pm-out play-only" data-t="pause.retire">ABORT</button>
       </div>
       <p id="abort-confirm" class="fine hidden" data-t="pause.confirm"></p>
       <p id="home-confirm" class="fine hidden" data-t="pause.homeConfirm"></p>
@@ -483,7 +483,7 @@ body.photo #showui { display: none !important; }</style>
       <div class="eyebrow" id="info-eyebrow"></div>
       <h2 id="info-title"></h2>
       <div id="info-body"></div>
-      <div class="btns"><button id="info-close" class="btn primary big" data-t="ui.back">BACK TO THE MISSION</button></div>
+      <div class="btns"><button id="btn-armory-m" class="btn hidden" type="button" data-t="hud.armory">ARMORY</button><button id="btn-radio-m" class="btn hidden" type="button" data-t="radio.log">RADIO LOG</button><button id="info-close" class="btn primary big" data-t="ui.back">BACK TO THE MISSION</button></div>
     </div>
   </section>
 

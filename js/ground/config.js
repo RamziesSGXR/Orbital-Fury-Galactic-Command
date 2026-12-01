@@ -7,7 +7,7 @@ export const CONFIG = {
   // (0.62) Solid things (sim/solids.js): nobody walks through a boulder, a tree trunk or a building; they go round. rock: how much
   // of a rock's radius is solid, for rocks of rockMin metres and up; trunk: a tree's trunk as a share of its crown, between
   // trunkMin and trunkMax metres; base: how much of an enemy building's radius is solid. A mover held up for giveTicks steps
-  // without making giveDist metres is let through for thruSec seconds.
+  // without making giveDist metres plans its route again (GC 0.99.13: it used to be let through for thruSec seconds).
   // (0.62.10) Height you can see. size: how much bigger a thing is drawn on the highest ground, and smaller in the deepest
   // hollow, than at the middle height (the gunship looks straight down, so high ground is nearer). terrace: the ground is cut
   // into `bands` steps for the eye only; the edge of each is lit on the sun's side (lit) and shaded on the other (shade), over
@@ -320,8 +320,9 @@ export const CONFIG = {
                 // (the ground fight's guide, item 7: "the Talon raid ... hit the weak point (troops, civilians, a lone Vanguard), take what
                 // they came for and pull back under shields") a Talon party hunting weighs how far each of ours is by how weak a point it is
                 // (troops, civilians, a Vanguard with nobody of the team within loneR m; the team together counts for more than its distance);
-                // after `charges` charges it pulls back pullDist m for pullSec, not fighting, its shields coming back, then raids again
-                raid:  { troops: 0.45, civ: 0.35, lone: 0.55, team: 2.2, loneR: 30, charges: 2, pullSec: 14, pullDist: 140 },
+                // after `charges` charges it pulls back pullDist m for pullSec, not fighting, its shields coming back, then raids again;
+                // as it goes it takes what it came for, within takeR m: one of our supply crates on the ground, else a civilian
+                raid:  { troops: 0.45, civ: 0.35, lone: 0.55, team: 2.2, loneR: 30, charges: 2, pullSec: 14, pullDist: 140, takeR: 25 },
                 // (0.62.2) An enemy shooting a building of the player's walks into that building's own reach x closeIn, so a gun
                 // it is chipping at can shoot back: standing outside a turret nest's range and plinking it was free damage.
                 closeIn: 0.8,
@@ -370,6 +371,16 @@ export const CONFIG = {
     bots:   { id: 'rkt',  share: 0.3, hp: 1.15, speed: 0.8, n: 6, gap: 0.14, flight: 0.9, scatter: 4.5, atk: { range: 64, dmg: 7, splash: 4, every: 8, acc: 0.7 } },
     lizards: { id: 'mort', share: 0.2, hp: 1.2, speed: 0.8, flight: 1.6, scatter: 3, atk: { range: 62, dmg: 22, splash: 6, every: 6, acc: 0.7 } },
   },
+  // (the ground fight's guide, item 7) THE MOLT'S STRAINS (sim/strain.js): how far they have changed, 0 to 1, is how far the world
+  // is blighted on the war map; in a battle of its own, the difficulty's (none at level 1, byLevel at level 10 and on). With it,
+  // each light and medium as it comes: plates (health up to 1 + plates), acid (up to acid.share of them burst when killed: acid.r
+  // metres, acid.dmg to ours in it), spitters (up to spit.share of the lights spit from spit.range instead of biting), and the
+  // bodies apart (size up to look.size either way, a sicklier or darker cast up to look.tint). Past fly.from, fliers: up to
+  // fly.share of the lights (at a strain of 1) grow wings: fly.up metres up (bobbing fly.bob), fly.speed times as fast and fly.hp
+  // as tough, straight over walls and water; they spit from the air (fly.atk) and can be shot like anything else.
+  // tell: from this strain on, the team is told on landing what has changed
+  strain: { byLevel: 0.7, tell: 0.3, plates: 0.45, acid: { share: 0.5, r: 3.6, dmg: 14 }, spit: { range: 20, dmg: 6, every: 1.4, acc: 0.6, share: 0.4 }, look: { size: 0.14, tint: 0.22 },
+            fly: { from: 0.5, share: 0.3, up: 7, bob: 0.7, speed: 1.4, hp: 0.8, atk: { range: 12, dmg: 7, every: 1.6, acc: 0.65 } } },
   // (0.54) How a group moves while it is not yet in the fight (the fight itself is C.enemies.tactics). Each group draws one at spawn.
   //   bots   LINE (one long rank abreast of the way they face) or SQUARE (a block, ranks one behind the other); the mediums (the
   //          leaders) are always at the back.
@@ -480,7 +491,11 @@ export const CONFIG = {
   // (the ground fight's guide, item 7) the Foundry's forward posts (sim/forward.js): at most max standing; a hunting party of at least
   // party, between near and far metres from its quarry and gap from any other post, puts one up every everySec; it takes buildSec to
   // go up (and takes hits doubled meanwhile), then fires as a base's turret does (range, dmgMul of its damage)
-  forward:  { max: 4, everySec: 75, party: 3, near: 70, far: 240, gap: 60, r: 3.2, hp: 650, buildSec: 12, range: 58, dmgMul: 1 },
+  // wall: the two before each post (len metres long, thick, ahead of it, gap between them for its fire, hp each); asm: the
+  // assembler (once `after` posts stand; one standing; everySite between them; makes `pair` lights every everySec, `out` alive at most)
+  forward:  { max: 4, everySec: 75, party: 3, near: 70, far: 240, gap: 60, r: 3.2, hp: 650, buildSec: 12, range: 58, dmgMul: 1,
+              wall: { len: 6, thick: 1.1, ahead: 4.5, gap: 3.4, hp: 900 },
+              asm: { after: 2, everySite: 150, r: 4.2, hp: 1600, buildSec: 20, everySec: 28, pair: 2, out: 6 } },
   // The big base for the destroy-the-citadel objective.
   // Objective sites under siege (objectives.js siege): while the squad works an objective the enemy calls backup every `every`
   // seconds, down to `minEvery`, with up to `extra` more groups, over rampSec seconds at the site. A call waits (capWait s) while

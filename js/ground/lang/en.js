@@ -98,15 +98,17 @@ export default {
   'hud.r.falling': 'FALLING BACK',
   'hud.r.gun': 'GUN',
   'hud.r.kit': 'S{s} G{g} U{u}',
-  'hud.r.tip': 'Health {h}% · Stims {s} · Grenades {g} · Hand Cannon {u}',
-  'hud.r.gunTip': 'GUN: carrying a {w} · Stims {s} · Grenades {g} · Hand Cannon {u}',
+  'hud.r.tip': 'Health {h}% · Medpacks {s} · Grenades {g} · Hand Cannon {u}',
+  'hud.r.gunTip': 'GUN: carrying a {w} · Medpacks {s} · Grenades {g} · Hand Cannon {u}',
   'hud.r.drop': 'DROP {n}S',
   'hud.r.lost': 'GONE',
   'hud.r.down': 'DOWN · {s}S TO GET THEM UP', 'hud.r.downComing': 'DOWN · {by} COMING · {s}S', 'hud.r.getting': '{by} GETTING THEM UP · {p}%',
   'hud.r.carried': 'CARRIED BY {by}', 'hud.r.aboard': 'ABOARD', 'lab.down': 'DOWN',
   'n.medevac': '{who} LIFTED OUT  WOUNDED',     // (item 2) the medevac
-  'n.fwdBuild': 'THE FOUNDRY IS PUTTING UP A GUN POST', 'n.fwdDown': 'FOUNDRY GUN POST DOWN',     // (item 7) the Foundry build forward
+  'n.fwdBuild': 'THE FOUNDRY IS PUTTING UP A GUN POST', 'n.fwdDown': 'FOUNDRY GUN POST DOWN', 'n.asmBuild': 'THE FOUNDRY IS PUTTING UP AN ASSEMBLER', 'n.asmDown': 'FOUNDRY ASSEMBLER DOWN',     // (item 7) the Foundry build forward
   'n.raidPull': 'THE TALON STRIKE AND PULL BACK  THEY WILL COME AGAIN',     // (item 7) the Talon raid
+  'n.raidCrate': 'THE TALON TOOK A SUPPLY CRATE', 'n.civTaken': 'THE TALON CARRIED OFF A CIVILIAN',     // (item 7) what the Talon raid takes
+  'n.strain': 'THE MOLT HERE HAVE CHANGED: {what}', 'strain.plates': 'GROWN PLATES', 'strain.acid': 'ACID THAT BURSTS WHEN THEY DIE', 'strain.spit': 'SPITTERS', 'strain.fly': 'FLIERS',     // (item 7) the Molt's strains
   'ci.helmet': '{who} · HELMET CAM', 'ci.down': 'DOWN · {s}', 'ci.lost': 'SIGNAL LOST', 'ci.charge': 'CHARGE CAM', 'ci.fuse': 'CHARGE · {s}', 'ci.door': 'DROPSHIP · DOOR CAM', 'ci.aboard': '{n} ABOARD',     // (item 5) the cut-ins (cutin.js)
   'n.vgDown': '{who} DOWN  {s}S TO GET THEM UP', 'n.vgUp': '{who} GOT {what} BACK UP', 'n.vgCarried': '{who} CARRYING {what} TO THE DROPSHIP', 'n.vgGone': '{who} GONE  {cause}',
   'cause.bleed': 'NOBODY REACHED THEM', 'cause.left': 'LEFT BEHIND',
@@ -172,7 +174,7 @@ export default {
   'sg.title': 'LOAD THE SUPPLY CANISTER',
   'sg.for': 'FOR {who}',
   'sg.squad': 'THE SQUAD',
-  'sg.stims': 'STIMS',
+  'sg.stims': 'MEDPACKS',     // (GC 0.99.13: medpacks, not stims; the key's name kept, saves carry it)
   'sg.gren': 'GRENADES',
   'sg.ammo': 'AMMO',
   'sg.hint': 'Tap a compartment to load it. Full canister, full refill. Fast load, fired-up squad.',
@@ -561,8 +563,8 @@ export default {
   'pause.close': 'Close and resume',
   'pause.title': 'PAUSED',
   'pause.resume': 'RESUME',
-  'pause.retire': 'RETIRE',
-  'pause.confirm': 'Retiring fails the mission, even with the objective done: you can retry it or end the operation. Tap again to confirm.',
+  'pause.retire': 'ABORT', 'pause.where': 'FIRE SUPPORT', 'pause.livery': 'LIVERY',     // (GC 0.99.13, the one menu: the frame calls the way out ABORT too)
+  'pause.confirm': 'Aborting fails the mission, even with the objective done: you can retry it or end the operation. Tap again to confirm.',
   'set.close': 'Close settings',
   'set.done': 'DONE',
   'set.on': 'ON',
@@ -1019,7 +1021,7 @@ export default {
   'callin.mech': 'Assault Mech Suit', 'callin.mech.b': 'One Vanguard climbs in. Rockets and a gatling, until the ammo or the armor runs out.',
   'callin.jump': 'Sprint Boosters', 'callin.jump.b': 'The whole squad moves much faster for a while.',
   'callin.drone': 'Escort Drone', 'callin.drone.b': 'A robot companion that shoots anything close.',
-  'callin.resupply': 'Supply Canister', 'callin.resupply.b': 'A supply canister: stims, grenades, support weapon ammo.',
+  'callin.resupply': 'Supply Canister', 'callin.resupply.b': 'A supply canister: medpacks, grenades, support weapon ammo.',
   // ---------- what Vanguards and Infantry say ({n}: a call-in, a place) ----------
   'place.extract': 'extraction', 'place.citadel': 'the citadel', 'place.launch': 'the launch site', 'place.pickup': 'the uplink tower', 'place.vip': 'the wreck', 'place.evac': 'the evacuation site',
   'place.nearest': 'the nearest target', 'place.breach': 'THE BREACH',
@@ -1049,7 +1051,7 @@ export default {
   'vg.supask': ['Need supplies, gunner!', 'Running dry here!', 'Send us a canister!'],
   'vg.supdown': ['Supplies! Grab what you need.', 'Restocked. Back to it!', 'Good drop!'],
   'vg.resupply': ['Resupply incoming.', 'Restocking!'],
-  'vg.stim': ['Stim in!', 'Stimmed up, moving!', 'Pumping a stim!'],
+  'vg.stim': ['Medpack on!', 'Patched up, moving!', 'Patching myself up!'],
   'vg.retreat': ['Falling back!', 'Pulling out, cover me!', 'I need a minute, backing off!'],
   'vg.gren': ['Grenade out!', 'Frag, get down!', 'Throwing a grenade!'],
   'vg.grenAll': ['Emptying the pouch!', 'All my grenades, get down!', 'Every frag I have, incoming!', 'Fire in the hole, fire in the hole!'],
@@ -1179,7 +1181,7 @@ export default {
     'Hit enemies from behind for extra damage. The big ones take the most there.',
     'Watch the squad\'s backs too: Vanguards and Infantry hit from behind take extra damage.',
     'When a patrol fires a flare, kill whoever holds it before it burns out and no reinforcements come.',
-    'A full supply canister refills every stim and grenade. A half-loaded one gives half.',
+    'A full supply canister refills every medpack and grenade. A half-loaded one gives half.',
     'Every attack can crit, and your orbital strikes crit most often.',
     'High ground helps whoever holds it: units on a rise see farther and hit harder.',
     'Deep water stops everyone on foot. Mud, snow and sand slow everyone, the enemy too.',
@@ -1400,7 +1402,7 @@ export default {
   ],
   'man.l.session': [
     'An operation is mission after mission, each harder than the last. Credits, rank and everything you buy carry over.',
-    'A failed mission ends it, unless you retry. SAVE GAME in the pause menu keeps it; LOAD GAME on the title screen brings it back.',
+    'A failed mission ends it, unless you retry. SAVE in the pause menu keeps it; LOAD GAME on the title screen brings it back.',
     'Your score is what you earned on the way.',
   ],
   // ---------- 0.16: enemies, posts, the tactical menu, the four-corner HUD ----------
@@ -1539,7 +1541,7 @@ export default {
   'title.load': 'LOAD GAME',
   'title.loadSub': '{n} of {of} save slots in use',
   'title.loadNone': 'Your operations save themselves here after every mission',
-  'pause.save': 'SAVE GAME',
+  'pause.save': 'SAVE',
   'sv.close': 'Close',
   'sv.saveH': 'SAVE GAME',
   'sv.loadH': 'LOAD GAME',

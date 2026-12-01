@@ -2,7 +2,7 @@
 // The player runs the ship: a UAV scan, orbital call-ins from the armory, and Infantry pods and orders.
 // The five Vanguards (one per call-in group; the frame of five) fight on their own and are reinforced automatically from a pool of lives.
 import { buildCostMul } from '../data/perks.js';
-import { solids, keepOut } from './solids.js';
+import { solids, keepOut, clearSpot } from './solids.js';
 import { setupSite, updateSite, costSiteMul } from './sites.js';
 import { addSpawners, hitSpawners, liveSpawners } from './spawners.js';
 import { initAlert, updateAlert, alertRaise, alertClear } from './alert.js';
@@ -50,6 +50,7 @@ import { initSupply, updateSupply } from './supply.js';
 import { initBoss, updateBoss } from './boss.js';
 import { pickAO, aoX, aoY, aoScale, aoClamp } from './ao.js';
 import { applyDifficulty, appliedLevel, clampAny, reward, warMinutes, LEVELS } from '../difficulty.js';
+import { strainOf, acidBurst, updateStrain } from './strain.js';
 
 const SIZE = C.world.size;
 const ORDER_KINDS = ['auto', 'move', 'protect', 'attack', 'escort'];
@@ -89,6 +90,7 @@ const SLIDE = [0.5, -0.5, 1.0, -1.0, 1.5, -1.5];   // how far (radians) a blocke
 // (0.62.3) What a step does, in order. Each part is named, so a fault can say where it was.
 const STAGES = [
   ['danger', (m) => buildDanger(m)],
+  ['strain', updateStrain],     // (item 7) the Molt's strains: told once, on landing
   ['posts', updatePosts],
   ['site', updateSite],     // (0.52)
   ['sam', (m) => updateSam(m)],
@@ -145,6 +147,8 @@ export class Mission {
     this.srng = new RNG((this.seed ^ 0x2c1b3c6d) >>> 0);   // which mediums come out special (kept apart, so the map does not change)
     this.rrng = new RNG((this.seed ^ 0x6a09e667) >>> 0);   // (0.31) off-map patrols and how many places a call comes in at (kept apart too)
     this.faction = FACTIONS[opts.faction];
+    this.mrng = new RNG((this.seed ^ 0x3c6ef372) >>> 0);   // (item 7) the Molt's strains, Molt by Molt (kept apart: nothing else changes)
+    this.strain = strainOf(opts);     // (item 7) how far the Molt here have changed, 0 to 1 (strain.js)
     this.groupSize = C.enemies.group[opts.faction] || C.enemies.groupSize;
     this.biome = BIOMES[opts.biome];
     this.terrain = getTerrain(opts.biome, this.seed);   // the ground: height, water depth, soft going (see terrain.js)
@@ -904,6 +908,7 @@ export class Mission {
     const base = ALLY[type];
     let ax = x + jx, ay = y + jy;
     if (this.terrain.blocked(ax, ay)) { const l = this.terrain.nearestLand(ax, ay); ax = l.x; ay = l.y; }   // never lands in deep water
+    if (C.solids.on && !o.inside) { const c = clearSpot(this, ax, ay); if (!this.terrain.blocked(c.x, c.y)) { ax = c.x; ay = c.y; } }     // (GC 0.99.13) nor on a building
     const a = {
       id: this.nextId++, type, x: ax, y: ay, ox, oy, fx, fy, hp: base.hp, maxHp: base.hp, dead: false, atk: rng.next(),
       r: base.r, sight: 0, vision: 0, zone: 0, home: { x, y }, wx: x, wy: y, wT: 0,
@@ -1095,6 +1100,7 @@ export class Mission {
     this.stats.kills[e.kind]++;
     const who = e.sub || e.v || e.kind; (this.stats.met ||= {})[who] = (this.stats.met[who] || 0) + 1;     // (0.62) for the career's collection
     if (e.sub) this.stats.specials = (this.stats.specials || 0) + 1;
+    if (e.acid) acidBurst(this, e);     // (item 7) a strain with acid in it bursts
     const sh = this.shooter, stm = by !== 'player' && sh && sh.type === 'H' && sh.team >= 0 ? this.teams[sh.team] : null;     // (the war map's teams) a member's own kills
     if (stm) stm.kills = (stm.kills || 0) + 1;
     if (by === 'player') {
@@ -1334,6 +1340,7 @@ export class Mission {
   _snap() {
     for (const e of this.enemies) { e.px = e.x; e.py = e.y; }
     for (const a of this.alive) { a.px = a.x; a.py = a.y; }
+    for (const c of this.civs) { c.px = c.x; c.py = c.y; }     // (GC 0.99.13: civilians kept out of what is solid too)
     for (const g of this.groups) { g.pcx = g.cx; g.pcy = g.cy; }
     const sq = this.squad; sq.pax = sq.ax; sq.pay = sq.ay;
     for (const q of this.infantry.squads) { q.pax = q.ax; q.pay = q.ay; }
@@ -1437,17 +1444,18 @@ export class Mission {
     this._spread(dt);     // (0.62.2) bodies keep their distance
     // (0.62) and nobody walks through a boulder, a tree or a building: sim/solids.js
     const solid = C.solids.on && solids(this);
-    for (const e of this.enemies) if (!e.dead) { go(e.px, e.py, e.x, e.y, 1); if (solid && !e.boss && !e.air) { if (keepOut(this, e, e.px, e.py, R, null, e.kind === 'H') && tr.blocked(R.x, R.y)) { R.x = e.px; R.y = e.py; } } e.x = inX(R.x); e.y = inY(R.y); }
+    for (const e of this.enemies) if (!e.dead) { if (e.fly) { e.x = inX(e.x); e.y = inY(e.y); continue; }     /* (item 7: a flier is over it all) */ go(e.px, e.py, e.x, e.y, 1); if (solid && !e.boss && !e.air) { if (keepOut(this, e, e.px, e.py, R, null, e.kind === 'H') && tr.blocked(R.x, R.y)) { R.x = e.px; R.y = e.py; } } e.x = inX(R.x); e.y = inY(R.y); }
     // (allies keep to the square: a way round water can cut through a corner of it, outside the round area; 0.40: holding them to
     // the circle there left squads stuck against its edge, so a Vanguard pulling back is kept off the edge instead: vanguard.js)
     for (const a of this.alive) if (!a.mounted) {
       go(a.px, a.py, a.x, a.y, a.type === 'H' && jump ? 0 : 1);
-      if (solid && !(a.type === 'H' && jump) && !a.inside && !inDanger(this, a.px, a.py)) {     // (0.62.8: nobody is held at a wall with a blast coming: he runs straight out)
+      if (solid && !(a.type === 'H' && jump) && !a.inside) {     // (GC 0.99.13, Ramzies: nobody through a building, not even running from a blast: he goes round it)
         const own = a.post || (a.type === 'S' && a.sq >= 0 && this.infantry.squads[a.sq] && this.infantry.squads[a.sq].order.post) || null;
         if (keepOut(this, a, a.px, a.py, R, own) && tr.blocked(R.x, R.y)) { R.x = a.px; R.y = a.py; }
       }
       a.x = inX(R.x); a.y = inY(R.y);
     }
+    if (solid) for (const c of this.civs) if (!c.dead && !c.safe && c.px !== undefined) { R.x = c.x; R.y = c.y; if (keepOut(this, c, c.px, c.py, R, null) && tr.blocked(R.x, R.y)) { R.x = c.px; R.y = c.py; } c.x = inX(R.x); c.y = inY(R.y); }     // (GC 0.99.13) civilians too
     for (const g of this.groups) { go(g.pcx, g.pcy, g.cx, g.cy, 1); g.cx = inX(R.x); g.cy = inY(R.y); }
     const sq = this.squad;
     go(sq.pax, sq.pay, sq.ax, sq.ay, jump ? 0 : sq.mounted ? 0.5 : 1); sq.ax = inX(R.x); sq.ay = inY(R.y);

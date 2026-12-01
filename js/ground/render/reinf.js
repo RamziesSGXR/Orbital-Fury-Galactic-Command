@@ -286,7 +286,7 @@ export function drawEvac(ctx, m, now, px, labels, scale) {
   ctx.restore();
   }
   for (const c of m.civs) if (!c.dead && !c.safe) { if (VIEW.air) VIEW.air.push({ k: 'civ' + (c.id % 3), x: c.x, y: c.y, r: VIEW.ts ? TRUE.civ : Math.max(2.2, px(6)), face: c.face || 0, walk: m.t * 9 + c.id }); else drawCivBody(ctx, c, now, px); }     // (GC 0.27) in 3D the citizens are the game's own, walking
-  for (const c of m.civs) if (c.dead) { ctx.strokeStyle = 'rgba(255,90,90,0.55)'; ctx.lineWidth = px(1.2); const r = Math.max(1, px(3)); ctx.beginPath(); ctx.moveTo(c.x - r, c.y - r); ctx.lineTo(c.x + r, c.y + r); ctx.moveTo(c.x + r, c.y - r); ctx.lineTo(c.x - r, c.y + r); ctx.stroke(); }
+  for (const c of m.civs) if (c.dead && !c.taken) { ctx.strokeStyle = 'rgba(255,90,90,0.55)'; ctx.lineWidth = px(1.2); const r = Math.max(1, px(3)); ctx.beginPath(); ctx.moveTo(c.x - r, c.y - r); ctx.lineTo(c.x + r, c.y + r); ctx.moveTo(c.x + r, c.y - r); ctx.lineTo(c.x - r, c.y + r); ctx.stroke(); }
   if (!o.done) {
     labels.push({ x: o.sx, y: o.sy, dy: -26, text: tr(o.state === 'run' ? (o.open ? 'lab.shelterOpen' : 'lab.shelterShut') : 'lab.shelter'), col, pri: 2 });
     labels.push({ x: o.hx + ux * 12, y: o.hy + uy * 12, dy: -26, text: o.lastStand ? tr('lab.lsHangar', { saved: o.saved }) : tr(o.lost ? 'lab.hangarLost' : 'lab.hangar', { saved: o.saved, need: E.need, lost: o.lost }), col, pri: 2 });

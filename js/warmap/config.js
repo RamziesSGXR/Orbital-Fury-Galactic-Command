@@ -160,7 +160,7 @@ export const VG = {
 // (the Federation Arsenal's, cost 0) is free; the rest opens with clearance (CLEARANCE, step 5), from the makers that sell
 // to the Federation. The loadout makes the role: an item with a role makes whoever carries it that role (a tool's before
 // a weapon's). fx: what it does in the ground fight, in js/core/roster.js's words (gun { dmg, every, range, acc }, hp,
-// armor, speed, sight, stims, gren, grenDmg, bld, heal, healR, nerve); a member's are their items' and their rank's,
+// armor, speed, sight, stims (medpacks), gren, grenDmg, bld, heal, healR, nerve); a member's are their items' and their rank's,
 // merged. Issue gear splits the ground fight's roles between weapon, armour and tool, so a team in standard issue fights
 // as the roles always have. Something taken off goes into the war's stores, to fit again for nothing; implants stay for
 // good; a member not brought out is lost with everything they carried.
@@ -186,7 +186,7 @@ export const GEAR = {
   trauma:    { name: 'Trauma kit', maker: 'Federation Arsenal', slot: 'tool', role: 'medic', clear: 1, cost: 0, line: 'Patches up whoever is worst hurt close by.', fx: { stims: 2, heal: 16, healR: 24 } },
   charges:   { name: 'Breaching charges', maker: 'Federation Arsenal', slot: 'tool', role: 'sapper', clear: 1, cost: 0, line: 'Heavier grenades, and buildings come down.', fx: { gren: 2, grenDmg: 1.3, bld: 1.5 } },
   webbing:   { name: 'Grenade webbing', maker: 'Kestrel Arms', slot: 'tool', clear: 1, cost: 150, line: 'Two more grenades, and somewhere to put them.', fx: { gren: 2 } },
-  stimkit:   { name: 'Stim injector', maker: 'Orison', slot: 'tool', clear: 1, cost: 200, line: 'Side effects are listed inside the lid.', fx: { stims: 2 } },
+  stimkit:   { name: 'Medpack pouch', maker: 'Orison', slot: 'tool', clear: 1, cost: 200, line: 'Two more medpacks, sealed and dated.', fx: { stims: 2 } },     // (GC 0.99.13: medpacks, not stims; its key kept, saves carry it)
   surgical:  { name: 'Surgical rig', maker: 'Orison', slot: 'tool', role: 'medic', clear: 3, cost: 600, line: 'A medic, and a better one.', fx: { stims: 3, heal: 24, healR: 30 } },
   shaped:    { name: 'Shaped charges', maker: 'Halvorsen Defence', slot: 'tool', role: 'sapper', clear: 4, cost: 550, line: 'Whatever it was, it was load-bearing.', fx: { gren: 3, grenDmg: 1.5, bld: 2 } },
   // implants (fitted for good)

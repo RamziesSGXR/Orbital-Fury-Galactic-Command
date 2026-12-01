@@ -33,6 +33,7 @@ import { propCols } from './terrain.js';
 import { OWN, sideMark } from '../data/side.js';
 import { ACT } from '../../core/sides.js';
 import { CutIns } from './cutin.js';
+import { strainTint } from '../sim/strain.js';
 
 const SIZE = C.world.size;
 export const MINI_Q = 0.9;      // the share of the round minimap's width the (round) area of operations fills
@@ -61,6 +62,7 @@ function cityPick(b, i) {
   return (b._fob = { t: pick.t, s, hy: Math.min(s, 6), rot: (pick.turn ? Math.PI / 2 : 0) + (back ? Math.PI : 0) });     // (hy: never more than 6 m a storey-unit tall)
 }
 // (0.37) worn down: a unit or a building darkens and reddens as its health goes, so its state is read off the thing itself
+const xplLife = (r, nuke) => (nuke ? 16 : Math.min(9, 2.4 + Math.max(1.2, r) * 0.32) + Math.min(1.8, 0.45 + r * 0.07));     // (GC 0.99.13) how long an explosion's smoke lasts
 const WOUND = (o) => { const f = o.maxHp > 0 ? o.hp / o.maxHp : 1; return f > 0.8 ? null : f > 0.55 ? '#dcc4b6' : f > 0.3 ? '#bd8f7e' : '#9a5d4f'; };
 const TASK_LABEL = { base: 'lab.base', radio: 'lab.radio', propaganda: 'lab.prop', rescue: 'lab.rescue', arty: 'lab.artySite', jammer: 'lab.jam', spore: 'lab.spore' };
 const slotCd = (m, i) => { const st = slotStats(m, i); return st ? st.cd : 0; };
@@ -244,21 +246,23 @@ export class Renderer {
       case 'boom': {
         const black = this.settings.polarity === 'black', ecol = ev.acid ? '#b8ff6a' : ev.by === 'enemy' ? this.enemyColor(m) : ev.pod ? '#ffe600' : undefined;
         if (ev.stomp) this.shake = Math.min(8, this.shake + 3);
+        const x3 = !!(VIEW.p3 && this._g3 && this._g3.fx), sd = (Math.random() * 1e6) | 0;     // (GC 0.99.13, Ramzies: "Would love more realistic explosions")
+        if (x3 && ev.r >= 1.2) fx.push({ k: 'xpl', x: ev.x, y: ev.y, r: ev.r, t0: now, life: xplLife(ev.r, ev.nuke), nuke: !!ev.nuke, big: !!ev.big, seed: sd, dust: this._dustCol || '#8a7c66', a: flash });
         if (ev.nuke) {
-          fx.push({ k: 'nuke', x: ev.x, y: ev.y, r: ev.r, t0: now, life: 2.6, a: flash });
+          if (!x3) fx.push({ k: 'nuke', x: ev.x, y: ev.y, r: ev.r, t0: now, life: 2.6, a: flash });
           this.shake = Math.min(26, this.shake + 22);
           this._scorch(ev.x, ev.y, ev.r * 0.9, black); this._scorch(ev.x, ev.y, ev.r * 0.5, black);
           break;
         }
-        if (ev.r >= 1.5) fx.push({ k: 'flash', x: ev.x, y: ev.y, r: Math.max(2, ev.r), t0: now, life: 0.22 + ev.r * 0.012, a: flash, col: ecol });
-        if (ev.by === 'player' && ev.r >= 3 && fx.length < 260) {
+        if (ev.r >= 1.5) fx.push({ k: 'flash', x: ev.x, y: ev.y, r: Math.max(2, ev.r), t0: now, life: 0.22 + ev.r * 0.012, a: flash * (x3 ? 0.55 : 1), col: ecol, x3 });     // (in 3D: only the light it throws on the ground; the fire is the explosion's)
+        if (!x3 && ev.by === 'player' && ev.r >= 3 && fx.length < 260) {
           // an orbital shell: a shockwave, debris thrown out and a slow column of smoke
           fx.push({ k: 'shock', x: ev.x, y: ev.y, r: ev.r * 2.2, t0: now, life: 0.35, a: flash });
           const n = Math.min(10, 4 + Math.round(ev.r / 2));
           for (let i = 0; i < n; i++) { const ang = Math.random() * TAU, sp = ev.r * (1.2 + Math.random() * 1.6); fx.push({ k: 'debris', x: ev.x, y: ev.y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, t0: now, life: 0.5 + Math.random() * 0.4 }); }
           fx.push({ k: 'smoke', x: ev.x, y: ev.y, r: ev.r * 1.3, t0: now + 0.1, life: ev.big ? 4 : 2.6, drift: (Math.random() - 0.5) * 3 });
         }
-        if (ev.r >= 3.5) fx.push({ k: 'ring', x: ev.x, y: ev.y, r: ev.r * 1.4, t0: now, life: 0.55, a: flash, col: ecol });
+        if (ev.r >= 3.5 && !x3) fx.push({ k: 'ring', x: ev.x, y: ev.y, r: ev.r * 1.4, t0: now, life: 0.55, a: flash, col: ecol });
         if (ev.r >= 2.5) this._scorch(ev.x, ev.y, ev.r * (ev.r >= 6 ? 1 : 0.7), black);
         // (0.58) a crater. (0.62.10) It stays for the mission, as damage to the ground (the oldest go when there are more than craters.max); never in water
         // (GC 0.80, Ramzies: "craters ... pile needlessly up") a blast in an old crater deepens that one (a little wider, up to the
@@ -313,6 +317,8 @@ export class Renderer {
       case 'objective_done':
         fx.push({ k: 'ring', x: ev.x, y: ev.y, r: 90, t0: now, life: 1.6, a: 1, col: '#7dff9b' }); fx.push({ k: 'ring', x: ev.x, y: ev.y, r: 55, t0: now, life: 1.2, a: 1, col: '#ffe600' });
         break;
+      case 'acid': if (fx.length < 330) { fx.push({ k: 'smoke', x: ev.x, y: ev.y, r: ev.r * 1.4, t0: now, life: 1.4, drift: 0.4 }); fx.push({ k: 'ring', x: ev.x, y: ev.y, r: ev.r, t0: now, life: 0.5, a: 0.9 * flash, col: '#b6ff4a' }); } break;     // (item 7) a Molt strain bursts in acid
+      case 'raid_take': fx.push({ k: 'ring', x: ev.x, y: ev.y, r: 9, t0: now, life: 0.8, a: 0.9, col: '#b48cff' }); break;     // (item 7) the Talon took something of ours
       case 'leap_land': fx.push({ k: 'ring', x: ev.x, y: ev.y, r: 4, t0: now, life: 0.3, a: 0.5 * flash, col: '#fff3d0' }); break;
       case 'kill': fx.push({ k: 'ring', x: ev.x, y: ev.y, r: SUBTYPES[ev.kind].r * 2.2, t0: now, life: 0.3, a: 0.7, col: this.enemyColor(m) }); break;
       case 'ally_fire': fx.push({ k: 'line', x: ev.x, y: ev.y, x2: ev.tx, y2: ev.ty, t0: now, life: 0.1, col: '#bfe4ff' }); break;
@@ -525,7 +531,11 @@ export class Renderer {
       const f = Math.min(1, Math.max(0, (t - t0) / FALL)); return f * f;
     };
     const RUIN = '#8f8880';
-    for (const p of m.fwd || []) { if (!near(p)) continue; const f = fall(p, p.dead, tk); if (f === undefined) continue; out.push({ k: tk, x: p.x, y: p.y, s: Math.max(1.3, p.r * 1.1) * (p.build < 1 ? 0.55 + 0.45 * p.build : 1), rot: face(p.face), tint: f != null ? RUIN : hit(p) || (tk === 'turret' ? pal.enemy : null), flash: f == null && fl(p), fall: f }); }     // (item 7) the Foundry's forward posts
+    for (const p of m.fwd || []) { if (!near(p)) continue;
+      if (p.kind === 'wall') { if (VIEW.m3.has('prop_fortwall')) { const b = p.build < 1 ? p.build : 1; out.push({ k: 'fortwall', x: p.x, y: p.y, l: p.r * (0.3 + 0.7 * b), s: p.pr * 1.4, h: p.dead ? 0.5 : 1.7 * (0.4 + 0.6 * b), rot: -p.rot, tint: '#4a423c', dim: p.dead ? 0.6 : 1 }); } continue; }     // (the walls before a post: the Foundry's black slab, low)
+      const kk = p.kind === 'asm' ? fk : tk, f = fall(p, p.dead, kk); if (f === undefined) continue;
+      if (p.kind === 'asm') { out.push({ k: kk, x: p.x, y: p.y, s: Math.max(2.2, p.r * 1.1) * (p.build < 1 ? 0.45 + 0.55 * p.build : 1), rot: face(p.face), tint: f != null ? RUIN : hit(p), flash: f == null && fl(p), fall: f }); continue; }     // (an assembler: the Foundry's fabricator, smaller)
+      out.push({ k: tk, x: p.x, y: p.y, s: Math.max(1.3, p.r * 1.1) * (p.build < 1 ? 0.55 + 0.45 * p.build : 1), rot: face(p.face), tint: f != null ? RUIN : hit(p) || (tk === 'turret' ? pal.enemy : null), flash: f == null && fl(p), fall: f }); }     // (item 7) the Foundry's forward posts
     for (const b of m.bases || []) {
       if (!near(b)) continue;
       if (b.spawners) {
@@ -660,7 +670,7 @@ export class Renderer {
     const g3 = cam.g3d ? this._g3 : null; this._g3on = false; VIEW.p3 = !!(g3 && g3.props); { const RL = this._rl || (this._rl = []); RL.length = 0; this._rings = g3 && g3.fx ? RL : null; } VIEW.sh = !!(g3 && g3.units);     // (0.52) in 3D the sun's own shadows, always: at low quality their map is smaller, but the old drawn shadows never come back beside models     // (GC 0.38) sh: the sun throws real shadows this frame
     if (g3 && g3.gun && g3.at) { const dx = g3.gun.x - g3.at.camX, dy = g3.gun.z - g3.at.camY, l = Math.hypot(dx, dy); if (l > 1) { VIEW.sky.x = dx / l; VIEW.sky.y = dy / l; } }     // (GC 0.80) which way the ship hangs, for what comes down from it
     const U3 = this._u3 || (this._u3 = []); U3.length = 0; const u3 = g3 && g3.units ? U3 : null;
-    const D3 = this._d3 || (this._d3 = []), S3 = this._s3l || (this._s3l = []), B3 = this._b3 || (this._b3 = []); D3.length = S3.length = B3.length = 0; this._s3 = u3 ? S3 : null; const X3 = this._x3l || (this._x3l = []); X3.length = 0; this._x3 = u3 && g3.fx ? X3 : null; VIEW.air = u3; VIEW.drops = u3 ? D3 : null; const T3 = this._t3l || (this._t3l = []), O3 = this._o3l || (this._o3l = []), DM3 = this._dm3l || (this._dm3l = []); T3.length = O3.length = DM3.length = 0; this._t3 = this._x3 ? T3 : null; this._o3 = this._x3 ? O3 : null; this._dm3 = this._x3 ? DM3 : null; const SM3 = this._sm3l || (this._sm3l = []); SM3.length = 0; this._sm3 = this._x3 ? SM3 : null; VIEW.fx3 = this._x3 ? { orbs: O3, bolts: T3, puffs: SM3 } : null;     // (GC 0.25) the troops' fire, what is lobbed, the shields     // (GC 0.22) what falls, the ship's shells, the strobes     // (GC 0.20) who stands up in 3D this frame, and is not drawn on the sheet
+    const D3 = this._d3 || (this._d3 = []), S3 = this._s3l || (this._s3l = []), B3 = this._b3 || (this._b3 = []); D3.length = S3.length = B3.length = 0; { const F3 = this._f3l || (this._f3l = []), FB = this._fbl || (this._fbl = []), CH = this._chl || (this._chl = []); F3.length = FB.length = CH.length = 0; const on = g3 && g3.fx; this._f3 = on ? F3 : null; this._fb3 = on ? FB : null; this._ch3 = on ? CH : null; }     /* (GC 0.99.13) the flames, an explosion's fire and what it throws */ this._s3 = u3 ? S3 : null; const X3 = this._x3l || (this._x3l = []); X3.length = 0; this._x3 = u3 && g3.fx ? X3 : null; VIEW.air = u3; VIEW.drops = u3 ? D3 : null; const T3 = this._t3l || (this._t3l = []), O3 = this._o3l || (this._o3l = []), DM3 = this._dm3l || (this._dm3l = []); T3.length = O3.length = DM3.length = 0; this._t3 = this._x3 ? T3 : null; this._o3 = this._x3 ? O3 : null; this._dm3 = this._x3 ? DM3 : null; const SM3 = this._sm3l || (this._sm3l = []); SM3.length = 0; this._sm3 = this._x3 ? SM3 : null; VIEW.fx3 = this._x3 ? { orbs: O3, bolts: T3, puffs: SM3 } : null;     // (GC 0.25) the troops' fire, what is lobbed, the shields     // (GC 0.22) what falls, the ship's shells, the strobes     // (GC 0.20) who stands up in 3D this frame, and is not drawn on the sheet
     let real = null;
     if (cam.yaw || g3) { real = { ctx: this.ctx, W: this.W, H: this.H, focusY: this.focusY }; const S = this._sheet(real, g3 ? (this.quality === 'low' || this.perf.low ? 1536 : 2048) : 0); this._real = real; this.ctx = this._wx; this.W = S; this.H = S; this.focusY = 0.5; }
     let ctx = this.ctx, W = this.W, H = this.H;
@@ -735,8 +745,10 @@ export class Renderer {
     const sqBase = m.squad.base, tgBs = infantryTargets(m), nm0 = labels.length;
     for (const T of m.fwd || []) {     // (item 7) the Foundry's forward posts: a base's turret, put up where a war party stopped (flat; in 3D a model)
       const R = Math.max(T.r, px(5));
+      if (T.kind === 'wall') { if (!VIEW.p3) { const c = Math.cos(T.rot) * T.r, s = Math.sin(T.rot) * T.r; ctx.strokeStyle = T.dead ? 'rgba(40,40,40,0.6)' : '#4a423c'; ctx.lineWidth = Math.max(px(3), T.pr * 2); ctx.beginPath(); ctx.moveTo(T.x - c, T.y - s); ctx.lineTo(T.x + c, T.y + s); ctx.stroke(); } continue; }     // (the walls before a post)
       if (T.dead) { ctx.fillStyle = 'rgba(30,30,30,0.7)'; ctx.beginPath(); ctx.arc(T.x, T.y, R, 0, TAU); ctx.fill(); continue; }
-      if (!VIEW.p3) raise(ctx, T, T.x, T.y, R * 2.6, R * 0.7, (c) => drawTurretArt(c, T.x, T.y, T.face || 0, R * (T.build < 1 ? 0.55 + 0.45 * T.build : 1), pal.enemy, px, t - (T.hurtAt ?? -99) < 0.1, t - (T.firedAt ?? -9)), { ...RAISE_B, live: true, sig: Math.round((T.face || 0) * 12) * 4 + (t - (T.hurtAt ?? -99) < 0.1 ? 1 : 0) + (t - (T.firedAt ?? -9) < 0.12 ? 2 : 0) + Math.round(T.build * 8) * 64 });
+      if (T.kind === 'asm') { if (!VIEW.p3) { ctx.fillStyle = pal.enemy; ctx.globalAlpha = 0.85; ctx.fillRect(T.x - R * 0.8, T.y - R * 0.8, R * 1.6, R * 1.6); ctx.globalAlpha = 1; } }     // (an assembler, flat: a block)
+      else if (!VIEW.p3) raise(ctx, T, T.x, T.y, R * 2.6, R * 0.7, (c) => drawTurretArt(c, T.x, T.y, T.face || 0, R * (T.build < 1 ? 0.55 + 0.45 * T.build : 1), pal.enemy, px, t - (T.hurtAt ?? -99) < 0.1, t - (T.firedAt ?? -9)), { ...RAISE_B, live: true, sig: Math.round((T.face || 0) * 12) * 4 + (t - (T.hurtAt ?? -99) < 0.1 ? 1 : 0) + (t - (T.firedAt ?? -9) < 0.12 ? 2 : 0) + Math.round(T.build * 8) * 64 });
       if (T.build < 1 && !hideUi) { ctx.strokeStyle = 'rgba(255,120,80,0.8)'; ctx.lineWidth = px(2.4); ctx.beginPath(); ctx.arc(T.x, T.y, R * 1.6, -Math.PI / 2, -Math.PI / 2 + TAU * T.build); ctx.stroke(); }     // going up
     }
     for (const b of m.bases) {
@@ -877,7 +889,7 @@ export class Renderer {
         else raiseUnit(ctx, br * 0.34, wallE, (c) => drawBossBody(c, e, fid, br, pal.enemy, now, px, t - e.hurtAt < 0.06, t));
       }
       else if (u3) { if ((e.atk || 0) > (e._pa ?? 0) + 0.15) e._at = t; e._pa = e.atk || 0;     // (GC 0.31) its attack timer has just been wound again: it has just struck
-        u3.push({ k: fid + ':' + (e.sub || e.v || e.kind), alt: fid + ':' + e.kind, lod: far3.includes(e.kind), jump: !!e.air, atk: t - (e._at ?? -9) < 0.3, x: e.x, y: e.y, r: enemyR(e, SUBTYPES[e.kind], pxU) * 1.25 * KU, face: easeFace(e, e.face), tint: WOUND(e), flash: t - e.hurtAt < 0.1, dim: e.vis >= 2 ? 1 : 0.6, up: e.air ? e.air * 4 : 0, walk: !e.air && walking(e, (e.vx || 0) ** 2 + (e.vy || 0) ** 2) ? t * (fid === 'bugs' ? 15 : 10) + e.id : null }); }
+        u3.push({ k: fid + ':' + (e.fly ? 'fly' : e.sub || e.v || e.kind), alt: fid + ':' + e.kind, lod: far3.includes(e.kind), jump: !!e.air, atk: t - (e._at ?? -9) < 0.3, x: e.x, y: e.y, r: enemyR(e, SUBTYPES[e.kind], pxU) * 1.25 * KU * (e.look ? e.look.s : 1), face: easeFace(e, e.face), tint: WOUND(e) || strainTint(e), flash: t - e.hurtAt < 0.1, dim: e.vis >= 2 ? 1 : 0.6, up: e.air ? e.air * 4 : e.fly ? C.strain.fly.up + Math.sin(t * 2.3 + e.id) * C.strain.fly.bob : 0, walk: e.fly || (!e.air && walking(e, (e.vx || 0) ** 2 + (e.vy || 0) ** 2)) ? t * (fid === 'bugs' ? 15 : 10) + e.id : null }); }     // (item 7: a flier up in the air, its wings always beating)
       else drawEnemyBody(ctx, e, fid, enemyR(e, SUBTYPES[e.kind], px), pal.enemy, now, px, t - e.hurtAt < 0.06);
       if (up) dropUnit(ctx, up);
       ctx.globalAlpha = 1;
@@ -1035,10 +1047,10 @@ export class Renderer {
     }
     if (this._sm3) {
       // (0.55) top: how tall the model stands, so the smoke and the fire come off its roof and are not lost inside it
-      const smoke = (o, r, top = r) => { if (!(o.maxHp > 0) || o.hp > o.maxHp * 0.55) return; const bad = o.hp < o.maxHp * 0.3, n = bad ? 3 : 2;     // (0.52) under about half it smokes; under a third the smoke is black and it burns
+      const smoke = (o, r, top = r) => { if (!(o.maxHp > 0) || o.hp > o.maxHp * 0.55 || m.visLevel(o.x, o.y) <= 0) return;     /* (GC 0.99.13: not over what the squad cannot see) */ const bad = o.hp < o.maxHp * 0.3, n = bad ? 3 : 2;     // (0.52) under about half it smokes; under a third the smoke is black and it burns
         const id = Number.isFinite(Number(o.id)) ? Number(o.id) : o.x * 0.61 + o.y * 0.37;     // (0.49.1) a base turret's id is text ('3.t0'): as a number it was NaN, the puff had no age, and the 3D frame died on it
-        for (let k = 0; k < n; k++) { const q = ((t * (bad ? 0.5 : 0.36) + k / n + id * 0.37) % 1 + 1) % 1; this._sm3.push({ x: o.x + Math.sin(id * 3.1 + k * 2.4) * r * 0.3 + q * 1.5, y: o.y + Math.cos(id * 1.7 + k) * r * 0.3, r: r * (0.35 + 0.7 * q), up: top * 0.85 + q * (bad ? 11 : 8), p: 0.15 + q * 0.85, col: bad ? '#2c2c2c' : '#4a4e4a' }); }
-        if (bad && this._o3) for (let k = 0; k < 7; k++) { const fl = 0.55 + 0.45 * Math.sin(t * (8 + k * 1.9) + id + k * 2.1), a = id * 2.3 + k * 2.4, d = r * (0.12 + 0.36 * ((k * 0.37) % 1)); this._o3.push({ x: o.x + Math.sin(a) * d, y: o.y + Math.cos(a) * d, up: top * (0.74 + 0.05 * (k % 3)) + fl * 0.5, r: (0.22 + 0.3 * fl) * Math.min(1.6, Math.max(0.7, r / 4)), col: k % 3 === 0 ? '#ffd27a' : k % 3 === 1 ? '#ff8a2a' : '#e8521a' }); } };     // a cluster of small flames along the roof, each flickering on its own
+        for (let k = 0; k < n; k++) { const q = ((t * (bad ? 0.5 : 0.36) + k / n + id * 0.37) % 1 + 1) % 1; this._sm3.push({ x: o.x + Math.sin(id * 3.1 + k * 2.4) * r * 0.3 + q * 1.5, y: o.y + Math.cos(id * 1.7 + k) * r * 0.3, r: r * (0.35 + 0.7 * q), up: top * 0.85 + q * (bad ? 11 : 8), p: 0.15 + q * 0.85, col: bad ? '#2c2c2c' : '#4a4e4a', seed: Math.round(id * 7 + k) }); }
+        if (bad && this._f3) for (let k = 0; k < 2; k++) { const a = id * 2.3 + k * 3.1, d = r * (0.15 + 0.25 * k); this._f3.push({ x: o.x + Math.sin(a) * d, y: o.y + Math.cos(a) * d, up: top * 0.72, r: Math.min(3.2, Math.max(0.9, r * 0.4)) * (k ? 0.75 : 1), k: 1, seed: id + k * 5 }); } };     // (GC 0.99.13) it burns: tongues of fire on its roof (they were glowing balls)
       const hx = W / scale / 2, nearC = (o) => Math.abs(o.x - v.camX) < hx && Math.abs(o.y - v.camY) < hx;
       for (const b of m.bases || []) if (!b.destroyed) { for (const sp of b.spawners || []) if (!sp.dead && nearC(sp)) smoke(sp, sp.r || 5, (sp.r || 5) * 1.5); for (const T of b.turrets || []) if (!T.dead && nearC(T)) smoke(T, (T.r || 2) * 1.2, (T.r || 2) * 1.3); }
       for (const p of m.posts || []) if (!p.dead && !p.ghost && nearC(p)) smoke(p, 2.4, 2.6);
@@ -1051,7 +1063,7 @@ export class Renderer {
     if (real) {     // lay the turned world on the screen
       const wc = this._wc, S = this.W; this.ctx = real.ctx; this.W = real.W; this.H = real.H; this.focusY = real.focusY; this._real = null; ctx = this.ctx; W = this.W; H = this.H;
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
-      if (g3) { const t0 = performance.now(); g3.frame({ sheet: wc, S, scale, camX: v.camX, camY: v.camY, yaw: cam.yaw, tilt: cam.tilt || cam.passTilt, W, H, fy: this.focusY || 0.5, sun: this._sun, hue: this._hue, height: (x, y) => m.terrain.height(x, y), terrain: m.terrain, blocks: this._blocks(m, v.camX, v.camY, S / scale / 2), props: VIEW.p3 ? this._props(m, v.camX, v.camY, S / scale / 2, pal) : null, lit: 1, dark: this._dark > 0.005 ? this.light.mask : this.fog, haze: null, outN: this._ambN, ao: [m.ao.cx, m.ao.cy, m.ao.R || m.ao.size / 2], eyes: this._eyes(m, v.camX, v.camY, S / scale),     /* (0.92.4, Ramzies: "move the fog of war back to dark fog") */ /* (0.52) the models take the night from the same mask as the ground, light by light: not one dimmer for all of them */ dents: this._dents(v.camX, v.camY, S / scale / 2 + 20), units: U3, drops: D3, shells: S3, strobes: B3, blasts: X3, bolts: T3, orbs: O3, domes: DM3, puffs: SM3, hot: cam.sight === 'whot' || cam.sight === 'bhot', pixel: cam.pixel || 0, gunUp: VIEW.ts ? 1.4 : 3.6, rings: this._rings, sight: cam.sight, topo: !!cam.topo, det: ({ ice: 0.45, city: 0.6, desert: 0.8, moon: 0.85 })[m.biome.id] ?? 1, land: LAND[m.biome.id] ?? 8, biome: m.biome.id, ter: m.terrain, scans: !(this.quality === 'low' || this.perf.low), ground: this.groundCv, groundRev: this.groundRev || 0, size: SIZE, post: !(this.quality === 'low' || this.perf.low), ssao: !(this.quality === 'low' || this.perf.low), shadows: VIEW.sh, shadowRes: this.quality === 'low' || this.perf.low ? 1024 : (this.perf.tier || 0) >= 1 ? 2048 : 4096 });
+      if (g3) { const t0 = performance.now(); g3.frame({ sheet: wc, S, scale, camX: v.camX, camY: v.camY, yaw: cam.yaw, tilt: cam.tilt || cam.passTilt, W, H, fy: this.focusY || 0.5, sun: this._sun, hue: this._hue, height: (x, y) => m.terrain.height(x, y), terrain: m.terrain, blocks: this._blocks(m, v.camX, v.camY, S / scale / 2), props: VIEW.p3 ? this._props(m, v.camX, v.camY, S / scale / 2, pal) : null, lit: 1, dark: this._dark > 0.005 ? this.light.mask : this.fog, haze: null, outN: this._ambN, ao: [m.ao.cx, m.ao.cy, m.ao.R || m.ao.size / 2], eyes: this._eyes(m, v.camX, v.camY, S / scale),     /* (0.92.4, Ramzies: "move the fog of war back to dark fog") */ /* (0.52) the models take the night from the same mask as the ground, light by light: not one dimmer for all of them */ dents: this._dents(v.camX, v.camY, S / scale / 2 + 20), units: U3, drops: D3, shells: S3, strobes: B3, blasts: X3, bolts: T3, orbs: O3, domes: DM3, puffs: SM3, fires: this._f3, fireballs: this._fb3, chunks: this._ch3, hot: cam.sight === 'whot' || cam.sight === 'bhot', pixel: cam.pixel || 0, gunUp: VIEW.ts ? 1.4 : 3.6, rings: this._rings, sight: cam.sight, topo: !!cam.topo, det: ({ ice: 0.45, city: 0.6, desert: 0.8, moon: 0.85 })[m.biome.id] ?? 1, land: LAND[m.biome.id] ?? 8, biome: m.biome.id, ter: m.terrain, scans: !(this.quality === 'low' || this.perf.low), ground: this.groundCv, groundRev: this.groundRev || 0, size: SIZE, post: !(this.quality === 'low' || this.perf.low), ssao: !(this.quality === 'low' || this.perf.low), shadows: VIEW.sh, shadowRes: this.quality === 'low' || this.perf.low ? 1024 : (this.perf.tier || 0) >= 1 ? 2048 : 4096 });
         if (!g3.sighted) ctx.filter = cam.sight === 'whot' ? 'grayscale(1) brightness(1.3) contrast(1.15)' : cam.sight === 'bhot' ? 'grayscale(1) brightness(1.3) invert(1) contrast(1.12)' : 'none';     // (only where the graphics card could not put the sight on itself)
         const tc = performance.now(); ctx.drawImage(g3.cv, 0, 0); ctx.filter = 'none'; this._g3on = true; const t1 = performance.now(); this.t3 = (this.t3 || 0) + (t1 - t0 - (this.t3 || 0)) * 0.08; this.t3c = (this.t3c || 0) + (t1 - tc - (this.t3c || 0)) * 0.08; }     // (GC 0.80.1) t3c: the finished 3D picture copied onto the screen's canvas     // (the sight: infrared white-hot, black-hot, or plain colour)
       else { ctx.translate(v.px, v.py); ctx.rotate(cam.yaw); ctx.drawImage(wc, -S / 2, -S / 2); }
@@ -1691,7 +1703,8 @@ export class Renderer {
         if (p < 0.4) { ctx.fillStyle = `rgba(255,255,255,${1 - p / 0.4})`; ctx.beginPath(); ctx.arc(f.x, f.y, Math.max(px(3.2), 0.6), 0, TAU); ctx.fill(); }
         continue;
       }
-      if (this._x3 && f.r >= 2.5 && (f.k === 'fireball' || f.k === 'flash')) this._x3.push({ x: f.x, y: f.y, r: f.k === 'flash' ? f.r * 0.6 : f.r * 0.8, p, col: f.col || null });     // (GC 0.24) a blast is a ball of fire in the air, over its glow on the ground
+      if (f.k === 'xpl') { this._xpl(f, now); continue; }     // (GC 0.99.13) an explosion, in 3D
+      if (this._x3 && f.r >= 2.5 && !f.x3 && (f.k === 'fireball' || f.k === 'flash')) this._x3.push({ x: f.x, y: f.y, r: f.k === 'flash' ? f.r * 0.6 : f.r * 0.8, p, col: f.col || null });     // (GC 0.24) a blast is a ball of fire in the air, over its glow on the ground
       if (this._fx23(ctx, f, p, now, px)) continue;     // (0.23) the callins' own explosions
       if (f.k === 'flash') {
         const r = f.r * (0.6 + 0.6 * p);
@@ -1889,6 +1902,41 @@ export class Renderer {
     }
   }
 
+  // (GC 0.99.13, Ramzies: "Would love more realistic explosions") AN EXPLOSION, IN 3D, sized by what blew up (r: the blast's reach):
+  // the flash; a fireball of several lobes that rise and swell, white-hot to orange to a dull red, then gone into smoke; the smoke,
+  // dark and lit, climbing and spreading for seconds; the dust thrown out along the ground in a ring; chunks flung up on their
+  // arcs, falling and lying where they land. The light it throws on the ground is the flash's (above). The demolition charge
+  // (nuke) is the same, much bigger, its fire and smoke going up in a column. Worked out from its seed and its age alone.
+  _xpl(f, now) {
+    const T = now - f.t0, R = Math.max(1.2, f.r), nk = f.nuke, sd = f.seed || 1, H = (i) => { const v = Math.sin(sd * 0.0137 + i * 12.9898) * 43758.5453; return v - Math.floor(v); };
+    const FB = this._fb3, SM = this._sm3, CH = this._ch3;
+    const fireDur = nk ? 3.2 : Math.min(1.8, 0.45 + R * 0.07), smokeDur = nk ? 16 : Math.min(9, 2.4 + R * 0.32), n = nk ? 11 : Math.min(9, 3 + Math.round(R / 2.5));
+    // the flash: white, for an instant
+    if (FB && T < 0.16) FB.push({ x: f.x, y: f.y, up: R * 0.35, r: R * (0.45 + T * 3) * (nk ? 1.4 : 1), heat: 1, a: (1 - T / 0.16) * 1.6 * (f.a ?? 1), seed: sd + 7 });
+    for (let i = 0; i < n; i++) {
+      const ang = H(i) * 6.283, out = R * (0.15 + 0.45 * H(i + 31)) * (nk ? 0.7 : 1), rise = R * (nk ? 2.6 : 0.55 + 0.5 * H(i + 7)), lr = R * (0.28 + 0.22 * H(i + 13)) * (nk ? 1.3 : 1);
+      const ox = Math.cos(ang) * out, oy = Math.sin(ang) * out;
+      // the fire: lobe i swells and climbs, cooling as it goes
+      const q = T / fireDur;
+      if (FB && q < 1) { const e = 1 - (1 - q) * (1 - q); FB.push({ x: f.x + ox * e, y: f.y + oy * e, up: R * 0.25 + rise * e * (nk ? 1 : 0.8), r: lr * (0.5 + 0.9 * Math.sqrt(q)), heat: 1 - q * 1.15, a: (1 - q) ** 1.4 * 1.2 * (f.a ?? 1), seed: sd + i * 31 }); }
+      // the smoke: from where the lobe's fire ended, dark at first, climbing on and spreading, greying as it thins
+      const s = T - fireDur * 0.45;
+      if (SM && s > 0 && s < smokeDur) { const u = s / smokeDur, g = Math.round(42 + 60 * u), cl = '#' + [g, g - 3, g - 6].map((v) => Math.max(0, v).toString(16).padStart(2, '0')).join('');
+        SM.push({ x: f.x + ox * (1 + u * 0.6) + u * R * 0.5, y: f.y + oy * (1 + u * 0.6), up: R * 0.25 + rise * 0.8 + s * (nk ? 3.4 : 1 + R * 0.06), r: lr * (1.1 + 1.6 * Math.sqrt(u)) * (nk ? 1.2 : 1), p: Math.min(0.97, 0.12 + u * 0.88), col: cl, seed: sd + i * 101 }); }
+    }
+    // the dust: a ring of it thrown out along the ground
+    const qd = T / (nk ? 2.2 : 0.9);
+    if (SM && qd < 1 && R >= 2) { const m = nk ? 18 : Math.min(14, 6 + Math.round(R)), rr = R * (0.5 + (nk ? 2.4 : 1.6) * Math.sqrt(qd));
+      for (let i = 0; i < m; i++) { const a = (i / m) * 6.283 + H(i + 50) * 0.4; SM.push({ x: f.x + Math.cos(a) * rr, y: f.y + Math.sin(a) * rr, up: 0.1, r: R * (0.22 + 0.25 * qd) * (nk ? 1.6 : 1), p: 0.3 + qd * 0.68, col: f.dust, seed: sd + 900 + i }); } }
+    // the chunks: flung up and out, falling on their arcs, lying where they land (hot ones glow a moment)
+    if (CH && R >= 1.8) { const m = nk ? 40 : Math.min(18, 3 + Math.round(R * 1.2)), G = 19;
+      for (let i = 0; i < m; i++) {
+        const a = H(i + 200) * 6.283, vh = R * (1.1 + 1.8 * H(i + 300)) * (nk ? 1.4 : 1), vz = 5 + R * (0.5 + 0.9 * H(i + 400)) * (nk ? 1.3 : 1), tl = (2 * vz) / G, tt = Math.min(T, tl);
+        const up = Math.max(0, vz * tt - 0.5 * G * tt * tt), sp = (H(i + 500) - 0.5) * 14, fade = T > tl ? Math.max(0, 1 - (T - tl) / (smokeDur * 0.7)) : 1; if (fade <= 0) continue;
+        const sz = (0.18 + R * 0.05 * H(i + 600)) * (nk ? 1.6 : 1) * (0.4 + 0.6 * fade), hot = T < 0.5 && H(i + 700) < 0.35;
+        CH.push({ x: f.x + Math.cos(a) * vh * tt, y: f.y + Math.sin(a) * vh * tt, up, s: sz, ax: sp * tt, ay: H(i + 800) * 6, az: sp * 0.7 * tt, col: hot ? '#ff8a3a' : H(i + 900) < 0.5 ? '#3a332c' : '#5a5148' });
+      } }
+  }
   _drawTracer(ctx, f, now, px) {
     const tt = now - f.t0, hp = Math.min(1, tt / Math.max(0.001, f.fl)), black = this.settings.polarity === 'black';
     const dx = f.x2 - f.x, dy = f.y2 - f.y, d = f.d, sky = f.sky && this._s3;     // (GC 0.80) sky: a ship gun round, in 3D falling from the ship
