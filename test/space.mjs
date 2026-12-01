@@ -292,6 +292,53 @@ try {
   }
 } catch (e) { fault('station check threw: ' + e.message + ' ' + String(e.stack).split('\n')[1]); }
 
+// ---------------------------------------------------------------- (GC 0.99.8) a raid on our station, played alone
+// the station with its guard of small ships by its level and its squadron, against a raid of escorts sized to it: the guard and
+// the raid are what they say; a raid ends in a few minutes and can go either way; the station never moves; pulled back, the
+// guard leaves and the station stays and fights on
+try {
+  const { standIn, stationDef, registerStation, STATION_KEY, STATION_GUARD, stationGuard, raidBudget, raidFleet } = await import('../js/space/station.js');
+  for (let lv = 1; lv <= 5; lv++) {
+    const g = stationGuard(lv), want = STATION_GUARD[lv].reduce((a, [, n]) => a + n, 0);
+    if (g.length !== want || g.some((k) => !/^fed_(corvette|frigate)$/.test(k))) fault(`raid level ${lv}: the guard is ${g.join(',')}`);
+    if (lv > 1 && !(raidBudget(lv) > raidBudget(lv - 1))) fault(`raid level ${lv}: the raid ${raidBudget(lv)} is not bigger than level ${lv - 1}'s`);
+    for (const E of ['foundry', 'talon', 'molt']) for (const seed of [1, 2]) {
+      const B = raidFleet(E, raidBudget(lv), seed), spent = cost(B);
+      if (!B.length || spent > raidBudget(lv) || B.some((k) => !k.startsWith(E + '_') || /cruiser|carrier|station/.test(k))) fault(`raid level ${lv} ${E}: ${B.join(',')} (${spent} CR of ${raidBudget(lv)})`);
+    }
+  }
+  let held = 0, n = 0; const ts = [];
+  for (const lv of [2, 4]) {
+    registerStation(stationDef(await standIn(lv, 7), { level: lv }));
+    for (const E of ['foundry', 'talon', 'molt']) for (const seed of [3, 8]) {
+      const b = new Battle({ seed, a: { faction: 'fed', ships: [...stationGuard(lv), STATION_KEY] }, b: { faction: E, ships: raidFleet(E, raidBudget(lv), seed) }, ai: { a: true, b: true }, raid: true });
+      b.sides.a.retreatAt = 0;     // (an admiral who stays with the station)
+      const st = b.ships.find((s) => s.cls === 'station'), p0 = st.pos.slice(), where = `raid level ${lv} ${E} ${seed}`;
+      while (!b.over && b.t < 1500) { b.step(DT); b.events.length = 0; }
+      finite(b, where); n++; ts.push(Math.round(b.t)); if (b.over && b.over.winner === 'a') held++;
+      if (!b.over) fault(`${where}: not over in ${Math.round(b.t)} s`);
+      if (Math.hypot(st.pos[0] - p0[0], st.pos[1] - p0[1], st.pos[2] - p0[2]) > 0.5) fault(`${where}: the station moved`);
+      if (b.over && (b.over.winner === 'a') === !!st.dead) fault(`${where}: won by ${b.over.winner} with the station ${st.dead ? 'lost' : 'standing'}`);
+    }
+  }
+  ts.sort((x, y) => x - y);
+  say({ check: 'raid', held: `${held}/${n}`, t: ts });
+  if (held < 2 || held > n - 2) fault(`raid: the station held ${held} of ${n}: a raid should go either way`);
+  if (ts[ts.length >> 1] < 100 || ts[ts.length >> 1] > 420) fault(`raid: half the raids are over by ${ts[ts.length >> 1]} s`);
+  // pulled back: the guard jumps, the station stays and the raid goes on
+  registerStation(stationDef(await standIn(3, 7), { level: 3 }));
+  const b = new Battle({ seed: 5, a: { faction: 'fed', ships: [...stationGuard(3), STATION_KEY] }, b: { faction: 'foundry', ships: raidFleet('foundry', raidBudget(3), 5) }, ai: { a: false, b: true }, raid: true });
+  run(b, 20); b.pullBack('a'); run(b, 25);
+  const left = b.ships.filter((s) => s.side === 'a' && !s.dead);
+  say({ check: 'raid pulled back', ours: left.map((s) => s.cls), over: b.over });
+  if (left.length !== 1 || left[0].cls !== 'station' || b.over) fault(`raid pulled back: ours ${left.map((s) => s.cls).join(',')}, over ${JSON.stringify(b.over)}`);
+  // the station falls with its guard still there: the raid is lost; a save keeps the rule
+  const c = new Battle({ seed: 6, a: { faction: 'fed', ships: [...stationGuard(3), STATION_KEY] }, b: { faction: 'foundry', ships: ['foundry_corvette'] }, ai: { a: false, b: true }, raid: true });
+  run(c, 2); const c2 = Battle.load(c.save()), cs = c2.ships.find((s) => s.cls === 'station'); cs.hull = 0; cs.dead = true; run(c2, 1);
+  say({ check: 'raid lost with the station', over: c2.over, guard: c2.ships.filter((s) => s.side === 'a' && !s.dead).length });
+  if (!c2.raid || !c2.over || c2.over.winner !== 'b') fault(`raid lost with the station: over ${JSON.stringify(c2.over)}, raid ${c2.raid}`);
+} catch (e) { fault('raid check threw: ' + e.message + ' ' + String(e.stack).split('\n')[1]); }
+
 // ---------------------------------------------------------------- (GC 0.99.8) the Talon and the Molt
 // each fights its own way: AI against AI it ends, in a few minutes, with hits and kills (and beams, boarders); a strong
 // shield soaks a heavy shell whole and is gone with its generator; a beam strikes as it fires; a Talon whose shield is low

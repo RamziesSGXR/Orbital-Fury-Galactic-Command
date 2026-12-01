@@ -16,6 +16,13 @@ with sync_playwright() as pw:
     pg.click('#t-tabs [data-tab=play]'); pg.wait_for_timeout(250)
     assert pg.locator('#t-page .gcard[data-g=space]').count() == 1, 'PLAY has no fleet battle'
     pg.click('#t-page .gcard[data-g=space]'); pg.wait_for_selector('.sp-setup', timeout=10000)
+    # (GC 0.99.8) a raid on your station: no fleet to build, the station's guard and the raid sized to it; then back to a fleet
+    pg.click('.sp-setup [data-g=kind][data-k=raid]'); pg.wait_for_timeout(150)
+    r = pg.evaluate("(() => { const m = document.querySelector('.sp-setup'); return { build: m.querySelectorAll('.sp-build').length, stations: m.querySelectorAll('[data-g=rstation]').length, go: !m.querySelector('[data-g=go]').disabled, text: m.innerText }; })()")
+    print('raid setup:', {k: v for k, v in r.items() if k != 'text'})
+    assert r['build'] == 0 and r['stations'] == 3 and r['go'] and 'its guard of' in r['text'] and 'Their raid' in r['text'], f'the raid setup is wrong: {r}'
+    pg.click('.sp-setup [data-g=kind][data-k=fleet]'); pg.wait_for_timeout(150)
+    assert pg.locator('.sp-setup .sp-build').count() == 1, 'back to a fleet: no fleet to build'
     pg.click('.sp-setup [data-g=size][data-k=small]'); pg.click('.sp-setup [data-g=mix][data-k=balanced]')
     spent = pg.evaluate("document.querySelector('.sp-setup p.dim, .sp-setup p.warn').innerText")
     print('setup:', spent)

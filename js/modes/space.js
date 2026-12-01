@@ -281,7 +281,8 @@ function onHudClick(e) {
 }
 function askPull() {
   if (b.ships.some((s) => s.side === 'a' && s.jump != null)) return app.toast('The jump drives are already spinning up.');
-  app.confirm ? app.confirm('Pull back?', `Every ship of yours spins up its jump drive and leaves in ${BATTLE.jump} seconds. Whatever is still alive then gets away; the battle is lost.`, 'PULL BACK', () => { b.pullBack('a'); call('Jump drives spinning up', 'warn', 'Jump drives spinning up', null, 3); })
+  const st = b.ships.some((s) => s.side === 'a' && s.cls === 'station' && !s.dead);     // (GC 0.99.8) a station cannot jump: it stays and fights on alone
+  app.confirm ? app.confirm('Pull back?', `Every ship of yours spins up its jump drive and leaves in ${BATTLE.jump} seconds. Whatever is still alive then gets away; ${st ? 'the station cannot jump: it stays and fights on alone.' : 'the battle is lost.'}`, 'PULL BACK', () => { b.pullBack('a'); call('Jump drives spinning up', 'warn', 'Jump drives spinning up', null, 3); })
     : (b.pullBack('a'), call('Jump drives spinning up', 'warn', 'Jump drives spinning up', null, 3));
 }
 
@@ -331,7 +332,7 @@ function drawMarks() {
 function showOver() {
   overShown = true; const r = b.result(), won = r.winner === 'a', fled = b.over && b.over.why === 'jumped';
   const lost = (side) => { const c = {}; for (const k of r[side].lost) c[SHIPS[k].name] = (c[SHIPS[k].name] || 0) + 1; return Object.entries(c).map(([n, k]) => `${k} ${n}`).join(', ') || 'nothing'; };
-  const title = won ? 'VICTORY' : r.winner === 'b' ? (fled ? 'WITHDRAWN' : 'DEFEAT') : 'NO WINNER';
+  const raid = !!args.raid, title = won ? 'VICTORY' : r.winner === 'b' ? (fled && !raid ? 'WITHDRAWN' : 'DEFEAT') : 'NO WINNER';     // (GC 0.99.8: in a raid the station stays, so a loss is the station lost)
   // (GC 0.99.4) the debrief: our ships hurt and what is down on them; what you did well
   const SHORTP = { engine: 'engines', turret: 'a gun', launcher: 'missile cells', tube: 'the torpedo tube', pd: 'point defence', hangar: 'a hangar', reactor: 'the reactor', shieldgen: 'the shield' };
   const hurt = b.ships.filter((s) => s.side === 'a' && !s.dead && s.hull < s.hullMax * 0.97).map((s) => { const dn = [...new Set((s.parts || []).filter((p) => !p.alive).map((p) => SHORTP[p.kind] || p.kind))]; return `the ${nameOf(s)} ${Math.round(s.hull / s.hullMax * 100)}%${dn.length ? ` (${dn.join(', ')} down)` : ''}`; }).join('; ');
@@ -342,7 +343,8 @@ function showOver() {
   if (dbf.crippledKills) well.push(`You crippled ${dbf.crippledKills} ship${dbf.crippledKills > 1 ? 's' : ''} before killing ${dbf.crippledKills > 1 ? 'them' : 'it'}.`);
   if (dbf.partsOut) well.push(`${dbf.partsOut} of their parts knocked out.`);
   if (won && !r.a.lost.length) well.push('Not a ship lost.');
-  const line = won ? 'The enemy fleet is gone. The news will call it decisive, which for once it was.' : r.winner === 'b' ? (fled ? 'The fleet jumped out. The news will call it a repositioning.' : 'The fleet is lost. The news will call it a sacrifice, which is a word for it.') : 'Neither side could finish it.';
+  const line = raid ? (won ? (fled ? 'The raiders broke off and jumped out. The station is still yours.' : 'The raid is broken and the station still stands. The news will not mention it, which is how the station likes it.') : r.winner === 'b' ? 'The station is lost. The news will call it a regrettable incident in orbit.' : 'The raiders are still out there, and so is the station.')
+    : won ? 'The enemy fleet is gone. The news will call it decisive, which for once it was.' : r.winner === 'b' ? (fled ? 'The fleet jumped out. The news will call it a repositioning.' : 'The fleet is lost. The news will call it a sacrifice, which is a word for it.') : 'Neither side could finish it.';
   $('modal').innerHTML = `<div class="plate mbox sp-end"><h2>${title}</h2><p>${esc(line)}</p><p class="dim">${esc(args.title || 'The battle')} · ${Math.floor(r.t / 60)} min ${Math.floor(r.t % 60)} s.</p>
     <table class="sp-res"><tr><td>YOU LOST</td><td>${esc(lost('a'))}</td></tr><tr><td>THEY LOST</td><td>${esc(lost('b'))}</td></tr>${hurt ? `<tr><td>HURT</td><td>${esc(hurt)}</td></tr>` : ''}${stLine ? `<tr><td>${stS.side === 'a' ? 'THE STATION' : 'THEIR STATION'}</td><td>${esc(stLine)}</td></tr>` : ''}</table>
     ${well.length ? `<p class="sp-well">${well.map(esc).join(' ')}</p>` : ''}
@@ -373,13 +375,13 @@ async function start(a) {
   // Foundry's, the Talon's or the Molt's, by the station's faction, or the enemy's)
   let sideB = a.b;
   if (a.station && a.station.side === 'b') { const fac = a.station.faction || a.b.faction, key = enemyStationKey(fac); registerStation(enemyStationDef(fac, a.station.level || 3, a.station.name || null), key); sideB = { ...a.b, ships: [...a.b.ships, key] }; }
-  b = new Sim.Battle({ seed: a.seed || 1, a: sideA, b: sideB, ai: { a: false, b: true } });
+  b = new Sim.Battle({ seed: a.seed || 1, a: sideA, b: sideB, ai: { a: false, b: true }, raid: !!(a.raid && stDef) });     // (GC 0.99.8: a raid is lost with the station)
   if (stDef) { const st = b.ships.find((s) => s.cls === 'station'); if (st) for (const i of stDef.faults) { st.parts[i].alive = false; st.parts[i].hp = 0; } }     // (its dark parts do not work)
   // names: ours from the list, theirs a designation; the battle is named for the world
   names = new Map(); let ni = (a.seed || 1) % FED_NAMES.length;
   for (const s of b.ships) if (s.cls !== 'station') names.set(s.id, s.side === 'a' ? FED_NAMES[ni++ % FED_NAMES.length] : `${SHIPS[s.key].name} ${1 + ((s.id * 7 + (a.seed || 1)) % 9)}-${10 + ((s.id * 37 + (a.seed || 1) * 3) % 89)}`);
   for (const s of b.ships) if (s.cls === 'station') names.set(s.id, (a.station && a.station.name) || (s.side === 'a' ? 'Station' : SHIPS[s.key].name));
-  a.title = a.title && a.title !== 'FLEET BATTLE' ? a.title : `BATTLE AT ${WORLD_NAMES[(a.seed || 1) % WORLD_NAMES.length].toUpperCase()}`;
+  a.title = a.title && a.title !== 'FLEET BATTLE' ? a.title : `${a.raid ? 'RAID' : 'BATTLE'} AT ${WORLD_NAMES[(a.seed || 1) % WORLD_NAMES.length].toUpperCase()}`;     // (GC 0.99.8: a raid on our station)
   v0 = { a: Math.max(1, valueOf('a')), b: Math.max(1, valueOf('b')) };
   own = ownColour(); view.setColours(own, FOE_COL[a.b.faction] || '#ff6a4d'); hud.style.setProperty('--sp-own', own); hud.style.setProperty('--sp-foe', FOE_COL[a.b.faction] || '#ff6a4d');
   // (GC 0.99.3) our hulls in your livery: its trim colour on the bands, its accent on the emblem, your glow on the running lights
@@ -391,7 +393,7 @@ async function start(a) {
   // it opens paused, on a one-line briefing
   const theirs = {}; for (const s of b.ships.filter((x) => x.side === 'b')) theirs[SHIPS[s.key].name] = (theirs[SHIPS[s.key].name] || 0) + 1;
   const foeName = FACTIONS[a.b.faction] ? FACTIONS[a.b.faction].name : 'The enemy';
-  $('sp-brief').innerHTML = `<b>${esc(a.title)}</b><span>${esc(foeName)}: ${esc(Object.entries(theirs).map(([n, k]) => `${k} ${n}${k > 1 ? 's' : ''}`).join(', '))}. Give your orders, then begin.</span><button class="plate btn sm go2" data-sp="begin">BEGIN <kbd>SPACE</kbd></button>`;
+  $('sp-brief').innerHTML = `<b>${esc(a.title)}</b><span>${esc(foeName)}${a.raid ? ' raiders' : ''}: ${esc(Object.entries(theirs).map(([n, k]) => `${k} ${n}${k > 1 ? 's' : ''}`).join(', '))}. ${a.raid ? 'Hold the station till they break. ' : ''}Give your orders, then begin.</span><button class="plate btn sm go2" data-sp="begin">BEGIN <kbd>SPACE</kbd></button>`;
   briefed = false; briefPending = true; dbf = { crippled: new Set(), crippledKills: 0, partsOut: 0 };
   if (!ui.paused) $('th-pause').click();
   // (GC 0.99.4) the fleets arrive on a hard burn (five seconds; a click or space ends it), then the paused briefing

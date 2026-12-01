@@ -101,3 +101,22 @@ export function enemyStationDef(faction = 'foundry', level = 3, name = null) {
   return { ...S, name: name || S.name, hull, shield: Math.round((S.shield || 0) * k), armour: { ...S.armour, wear: Math.round(S.armour.wear * k) }, partIds: S.parts.map((p, i) => 'p' + i), faults: [], level };
 }
 export function foundryStationDef(level = 3, name = 'Foundry Station') { return enemyStationDef('foundry', level, name); }
+
+// (GC 0.99.8) A RAID ON THE STATION, played alone (docs/vision/space-battle.md section 6: "a raid on a station played alone opens
+// the space battle with just the station, its squadron and its satellites against the raiders"; docs/vision/station.md: every
+// station builds its own small defence, a squadron and small ships, Ramzies, 30 November 2026). The station fights with its guard
+// of small ships by its level and the squadron from its hangars; the raiders are escorts (no cruisers, no carriers). raidBudget
+// is the raid a station of that level holds about half the time, AI against AI at NORMAL (fit 30 November 2026: twelve raids a
+// level, the Foundry, the Talon and the Molt); the setup's HOW HARD scales it. Satellites wait on the hub's open question.
+export const STATION_GUARD = { 1: [['fed_corvette', 2]], 2: [['fed_corvette', 2], ['fed_frigate', 1]], 3: [['fed_corvette', 2], ['fed_frigate', 2]], 4: [['fed_corvette', 3], ['fed_frigate', 2]], 5: [['fed_corvette', 3], ['fed_frigate', 3]] };
+const lv5 = (level) => Math.max(1, Math.min(5, Math.round(level) || 3));
+export const stationGuard = (level = 3) => STATION_GUARD[lv5(level)].flatMap(([k, n]) => Array(n).fill(k));
+const RAID_BUDGET = { 1: 700, 2: 1650, 3: 2700, 4: 3250, 5: 4500 };
+export const raidBudget = (level = 3) => RAID_BUDGET[lv5(level)];
+const RAID_LISTS = [['frigate', 'corvette', 'destroyer', 'corvette', 'frigate', 'corvette'], ['destroyer', 'frigate', 'corvette', 'frigate', 'destroyer', 'corvette']];
+export function raidFleet(faction, budget, seed = 1) {
+  const list = RAID_LISTS[Math.abs(seed | 0) % RAID_LISTS.length], out = []; let left = budget, i = 0, miss = 0;
+  while (miss < list.length) { const k = `${faction}_${list[i % list.length]}`; i++; const D = SHIPS[k]; if (D && D.cost <= left) { out.push(k); left -= D.cost; miss = 0; } else miss++; }
+  if (!out.length) out.push(`${faction}_corvette`);
+  return out;
+}

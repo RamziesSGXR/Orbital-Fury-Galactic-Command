@@ -128,6 +128,14 @@ style E: a cross of girders round a bare reactor, the heaviest blocks toward the
 hives under its arms, radiators, station-keeping thrusters, a docking cradle; no windows). Attacked (the map's side 'b'):
 behind the Foundry's line, its hull by its level, 16 targets, 11 guns, four drone wings, all armour; it breaks like a big
 ship when it dies. Its result names its side, its parts p0, p1 ... Alone from PLAY: "the Foundry's: attack it".
+**A raid on the station (0.99.8)**, played alone (PLAY, THE BATTLE: A RAID ON YOUR STATION): no fleet of yours, only the
+station (a small one, level 2; a large one, level 4; or your own saved station) with its own defence: its squadron from its
+hangars and its guard of small ships by its level (`stationGuard`: two corvettes at level 1, up to three corvettes and three
+frigates at level 5; the station guide's "every station builds its own small defence"). The raiders are escorts (no
+cruisers, no carriers), sized to the station (`raidBudget`: the raid a station of its level holds about half the time, AI
+against AI at NORMAL), times HOW HARD. The guard does not arrive on a burn: it is there. The raid is lost when the station
+falls, whatever of the guard is left (`new Battle({ ..., raid: true })`); pulled back, the guard jumps and the station stays.
+Satellites wait on the hub's open question (parts of the station, or small craft).
 
 ## The enemies
 
@@ -160,8 +168,8 @@ Each fights its own way, so each wants a different fleet:
 ## Alone, from PLAY
 
 A skirmish: pick your fleet from a budget (or a ready-made one), the enemy, the world over which you fight, and the
-difficulty. Win and it pays into the STORE and CAREER like the other games. Later, a run of set battles and a station
-defence.
+difficulty. Win and it pays into the STORE and CAREER like the other games. Or a raid on your station (0.99.8, above).
+Later, a run of set battles.
 
 ## Resolving it
 
