@@ -33,7 +33,7 @@ It outranks the vision guides where they differ: a guide is a plan, this is what
 | "During initial campaign play it's unclear what is going on." | war map | on main, 83645d9: a new war opens paused on one card (who you are, what you hold, the three enemies, what wins, the first order) with SEND THE FLEET to give it |
 | "Moving ships from planet to planet works as expect but enemies somehow bypass allies in space, if they're moving along the same supply line that shouldn't happen." | war map | on main, 6d8c2d5: fleets at war on one lane meet, head-on or one catching the other, and fight |
 | "The Maps limit how strategic you can can be do to lane limits." | war map | on main, cc2752f: more lanes a world, every capital with at least three, no dead ends (three routes from our capital to an enemy's, where there was one) |
-| "It's hard to see what your selecting for orbits or planet or ship, the realistic scale for the campagin map can be done away with for visual ease" | war map | open |
+| "It's hard to see what your selecting for orbits or planet or ship, the realistic scale for the campagin map can be done away with for visual ease" | war map | on main, 060dbe3: no true scale; bigger worlds with their orbit drawn round them, the station on top, fleets on its sides, the pick framed in amber |
 
 ### FOB Commander
 
@@ -45,7 +45,7 @@ the start. At lease when it comes to resource gathering rts, but it's a wave as 
 
 | What he said | Who | Where it stands |
 |---|---|---|
-| "We still start with everything including the flag. I hate that. YOu even put it back to where I can't move it." | FOB session | open |
+| "We still start with everything including the flag. I hate that. YOu even put it back to where I can't move it." | FOB session | on main, 17e780a: a base begins with a landing, nothing placed; the Command Post in hand, R turns it, MOVE takes it elsewhere; the flag gone |
 | "Let's remove the roads mechanic it isn't helping and let's make the foundations 4 types, dirt, gravel, concrete, and let's say reinforced concrete, you build them out and then can place the right buildings on them, no need for the zone types, like living and logigistics and such." | FOB session | open |
 | "for some reason transformers and power grids are back, we don't need those. Let's just use the \"logic\" that the foundations transfer power to whaterver is on them." | FOB session | open |
 | "I think it might be best to move to more free form placement" / "We lost the manual abilty to rotate buildings." | FOB session | open |
