@@ -4,3 +4,4 @@ dist/
 tools/app/setup/game.zip
 __pycache__/
 /tools/app/bin/
+/test/_space_touch/
