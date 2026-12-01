@@ -56,6 +56,9 @@ export const WAVE = {
   steal: 25,        // supplies each raider that gets through and away carries off from the depots
   leapLate: 3,      // the Leapers wait to come down with the first of the rest at the wall, and this many seconds after
   ruin: 1,          // a breach is left a ruin: the engineers close this many a watch (C.DAY), each for its patch's supplies
+  // (the waves, the rest) our own artillery: a Mortar Pit, crewed and stocked, shells the thickest knot of the enemy in its
+  // reach (`min` to `range` tiles), every so often, a shell's `ammo` from its stock
+  mortar: { range: 16, min: 4, every: 4.2, dmg: 24, splash: 1.6, flight: 2.2, spread: 1.0, ammo: 0.6 },
 };
 const N8 = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]];
 
@@ -345,6 +348,16 @@ export const Waves = {
         if (f) { b.aim = Math.atan2(f.x - b.x - 0.5, f.z - b.z - 0.5); b.stock.ammo = Math.max(0, b.stock.ammo - T.ammo * dt);
           if (b.stock.ammo <= 0 && !w.dry) { w.dry = true; this.say('def', 'A turret has run dry. It is now an expensive lamp post. Ammunition to the wall.'); } }
       }
+      // (the waves, the rest) our own artillery: each Mortar Pit at the thickest knot of the enemy in its reach
+      for (const b of this.b) {
+        if (b.type !== 'mortar' || !b.done || b.off || !(b.stock?.ammo > 0) || ((b.cd = (b.cd || 0) - dt) > 0)) continue;
+        const M = WAVE.mortar, bx = b.x + b.w / 2, bz = b.z + b.d / 2; let best = null, bn = 0;
+        for (const f of targets) { if (f.hp <= 0) continue; const d = Math.hypot(f.x - bx, f.z - bz); if (d > M.range || d < M.min) continue; let n = 0; for (const g of targets) if (g.hp > 0 && Math.hypot(g.x - f.x, g.z - f.z) <= M.splash) n++; if (n > bn) { bn = n; best = f; } }
+        if (!best) continue;
+        b.cd = M.every * (0.85 + this.rng.next() * 0.3) / Math.max(0.3, Math.min(1, this.work?.(b) ?? 1)); b.stock.ammo = Math.max(0, b.stock.ammo - M.ammo);
+        w.shells.push({ x0: bx, z0: bz, x1: best.x + (this.rng.next() * 2 - 1) * M.spread, z1: best.z + (this.rng.next() * 2 - 1) * M.spread, t0: w.t, T: M.flight, src: 'b' + b.id, ours: true });
+        b.aim = Math.atan2(best.x - bx, best.z - bz);
+      }
       for (const [id, p] of w.posts) {
         const t = this.troop(id); if (!t || t.hurt > 0 || w.t < p.eta) continue;     // (until they have run to their posts)
         const T = WAVE.trooper; fire(p.x, p.z, T.r + (p.onWalk ? T.up : 0), T.dps, 't' + id, p.wall && !p.onWalk && !p.fence ? T.ground : 1, T.turn);     // (a fence is seen through)
@@ -366,6 +379,12 @@ export const Waves = {
     const w = this.wave, A = WAVE.art, N = this.N;
     for (let k = w.shells.length - 1; k >= 0; k--) {
       const s = w.shells[k]; if (w.t < s.t0 + s.T) continue; w.shells.splice(k, 1);
+      if (s.ours) {     // (a shell of ours: on the enemy, not on us)
+        const M = WAVE.mortar; w.booms.push({ k: 'shell', x: s.x1, z: s.z1, sh: null }); w.mortared = (w.mortared || 0) + 1;
+        for (const f of w.foes) { if (f.st === 'dead' || f.st === 'gone' || f.st === 'aboard' || f.delay > 0 || (f.st === 'leap' && f.air > 0.5)) continue; const d = Math.hypot(f.x - s.x1, f.z - s.z1); if (d > M.splash) continue;
+          f.hp -= M.dmg * (1 - d / M.splash * 0.5); if (f.hp <= 0) { f.st = 'dead'; f.deadT = w.t; w.dead++; w.byMortar = (w.byMortar || 0) + 1; } }
+        continue;
+      }
       const sh = this.shieldAt(s.x1, s.z1); if (sh) { this.hitShield(sh, A.dmg, s.x1, s.z1, 'shell'); continue; }
       w.booms.push({ k: 'shell', x: s.x1, z: s.z1, sh: null }); w.shelled = (w.shelled || 0) + 1;
       for (const b of this.b) { if (!b.done || b.type === 'slab') continue; const dx = Math.max(b.x - s.x1, 0, s.x1 - b.x - b.w), dz = Math.max(b.z - s.z1, 0, s.z1 - b.z - b.d); if (dx * dx + dz * dz <= A.splash * A.splash) { b.cond = Math.max(5, b.cond - A.dmg * 0.12); w.hits += A.dmg; } }
@@ -444,12 +463,13 @@ export const Waves = {
     if (stolen) text += ` They carried off ${stolen} supplies from the depots.`;
     if (this.ruins.length) text += ` ${this.ruins.length} breach${this.ruins.length > 1 ? 'es are' : ' is'} left in the wall: the engineers close one a watch.`;
     if (w.cut >= 20) text += ' The wire cut them up on the way in.';
+    if (w.byMortar) text += ` The mortars killed ${w.byMortar} before they reached the wall.`;
     if (w.wounded) text += ` ${w.wounded} trooper${w.wounded > 1 ? 's were' : ' was'} wounded at the wall.`;
     if (w.fled) text += ` ${w.fled} withdrew when the attack stalled.`;
     if (w.turned) text += ` The shield turned ${w.turned} dropship${w.turned > 1 ? 's' : ''} away.`;
     else if (w.landed && w.drops.some(d => !d.div)) text += ` Dropships landed inside the wall: a Shield Generator keeps them out.`;
     if (w.absorbed) text += ` It took ${Math.round(w.absorbed)} points of fire.`;
-    this.lastRaid = { out, k: r.k, week: this.week, n: total, killed, through, breaches: w.breach.size, patch, stolen, cut: Math.round(w.cut), wounded: w.wounded, drops: w.drops.length, turned: w.turned, absorbed: Math.round(w.absorbed), shelled: w.shelled || 0, leapt: w.leapt || 0 };
+    this.lastRaid = { out, k: r.k, week: this.week, n: total, killed, through, breaches: w.breach.size, patch, stolen, cut: Math.round(w.cut), mortared: w.mortared || 0, byMortar: w.byMortar || 0, wounded: w.wounded, drops: w.drops.length, turned: w.turned, absorbed: Math.round(w.absorbed), shelled: w.shelled || 0, leapt: w.leapt || 0 };
     this.say('def', text); this.events.push({ t: 'raid', out, text, wave: true }); this.events.push({ t: 'waveEnd', out }); this.roadsV = (this.roadsV || 0) + 1; this.recalc();
   },
 };

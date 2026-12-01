@@ -115,6 +115,12 @@ if (which === 'all' || which === 'base') {
       if (w) { const keepT = sim.troops; sim.troops = []; const sup0 = sim.supplies = Math.max(sim.supplies, 2000); let t = 0; while (sim.wave && t < 400) { sim.waveStep(0.05); t += 0.05; } sim.troops = keepT;
         const R = sim.lastRaid; if (R.through && !(R.stolen > 0 && R.stolen <= R.through * 25 && sim.supplies < sup0)) bad.push(`base: ${R.through} got through and stole ${R.stolen}`);
         console.log('STOLEN', JSON.stringify({ through: R.through, stolen: R.stolen, out: R.out })); } }
+    // (the waves, the rest) our own artillery: a Mortar Pit, crewed and stocked, shells the enemy in its reach
+    { sim.raid = { k: 'raiders', size: 4, week: sim.week, wt: sim.wt, dir: 2 }; sim.raidStep(); const w = sim.wave;
+      if (w) { const g = w.goal, mo = { id: 1e6 + 7, type: 'mortar', x: g[0] - 1, z: g[1] - 1, w: 2, d: 2, done: true, prog: 1, cond: 100, crew: 2, stock: { ammo: 20 } }; sim.b.push(mo);
+        let t = 0; while (sim.wave && t < 400) { sim.waveStep(0.05); t += 0.05; } sim.b = sim.b.filter((b) => b !== mo);
+        if (!(sim.lastRaid.mortared > 0) || !(mo.stock.ammo < 20)) bad.push(`base: the mortar did not fire (${sim.lastRaid.mortared} shells, ammo ${mo.stock.ammo})`);
+        console.log('MORTAR', JSON.stringify({ shells: sim.lastRaid.mortared, killed: sim.lastRaid.byMortar, ammoLeft: +mo.stock.ammo.toFixed(1), of: sim.lastRaid.n })); } }
     // a breach is left a ruin after the wave, open in the next, until the engineers close it (one a watch, for supplies)
     { const hq = sim.b.find((b) => b.type === 'hq'); if (hq) for (const k of ['wall', 'fence']) { const a0 = sim.snapLine({ x: hq.x - 6.5, z: hq.z - 8.5 }, 'free', k), b0 = sim.snapLine({ x: hq.x + 6.5, z: hq.z - 8.5 }, 'free', k, a0); if (sim.checkLine(a0, b0, k).ok && sim.drawLine(a0, b0, k)) break; }
       const wall = []; for (let i = 0; i < sim.N * sim.N && wall.length < 3; i++) if (sim.walls[i] === 1) wall.push(i);

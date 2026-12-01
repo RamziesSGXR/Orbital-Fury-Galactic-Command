@@ -167,7 +167,7 @@ export const GROUPS = [
   ['command', 'OPERATIONS', 'On an Operations foundation: patrols, command, medicine and records.', ['patrol', 'medbay', 'comms', 'mast', 'armory', 'vbay', 'command', 'warroom', 'vault', 'truth', 'hdbarracks', 'brig', 'cryo', 'eob'], 'ops'],
   ['industry', 'INDUSTRY', 'On an Industry foundation: the engineers and their plant, and whatever digs, pumps or makes. Noisy: keep it away from the bunks.', ['yard', 'batch', 'motorpool', 'extractor', 'mine', 'factory'], 'ind'],
   ['power', 'UTILITIES', 'On a Utilities foundation: power, water, sewage and fuel. They run through the foundations and the paved roads between them (dirt roads carry nothing): a building no power reaches goes dark, and bunks without water or sewage lose morale and fall sick.', ['gen', 'solar', 'substation', 'well', 'tower', 'rowpu', 'lagoon', 'treatment', 'fuelfarm'], 'util'],
-  ['defence', 'DEFENCE', 'Close the wall, watch it and light it. Inside a closed wall everything works 5% better and morale is +3; with a Lookout Tower, 10% and +6.', ['lookout', 'flood', 'turret', 'shelter', 'shield']],
+  ['defence', 'DEFENCE', 'Close the wall, watch it and light it. Inside a closed wall everything works 5% better and morale is +3; with a Lookout Tower, 10% and +6.', ['lookout', 'flood', 'turret', 'mortar', 'shelter', 'shield']],
   ['beauty', 'BEAUTY', 'How good the base looks lifts morale, where people can see it: within ten tiles of the bunks it counts in full, further off by half, and not at all on an Industry foundation. Trees go anywhere; the rest on any foundation. Gardens, fountains and parks are on air too.', ['tree', 'planter', 'garden', 'fountain', 'park']],     // (GC 0.84)
   ['truth', 'PROPAGANDA', 'Morale and propaganda: banners, loudspeakers, monuments. In a campaign they help pacify the world.', ['flag', 'banner', 'hdbanner', 'speaker', 'billboard', 'pool', 'plaque', 'statue', 'memorial', 'halls', 'partyhq', 'palace', 'monument']],
 ];
@@ -312,6 +312,9 @@ export const B = {
               desc: 'Luminite-core emitters that cut through fog, sandstorms and bio-acid haze. Lights the wall at night and watches seven tiles of it. Goes up on the wall itself, its searchlight sweeping the ground outside.' },
   shield:   { name: 'Shield Generator', group: 'military', w: 2, d: 2, cost: 380, up: 12, pw: -8, tech: 'fortworks',     // (GC 0.98)
               desc: 'A Luminite field projector on an Operations foundation. In a wave it throws a dome ten tiles round it: dropships cannot land under it, shells burst on it, Leapers bounce off. Every hit drains it; it recharges from the grid. Hungry for power.' },
+  // (FOB Commander's guide, section 9 item 8: our own artillery in the fight; decided by the direction, the hub, 1 December 2026)
+  mortar:   { name: 'Mortar Pit', group: 'military', w: 2, d: 2, cost: 260, up: 6, crew: 2, tech: 'fortworks', need: { ammo: 20 },
+              desc: 'Two tubes in a pit walled with barrier baskets, and a spotter\'s screen. In a wave it shells the thickest knot of the enemy between four and sixteen tiles out, over the wall. It eats ammunition.' },
   turret:   { name: 'Defence Turret', group: 'military', w: 1, d: 1, cost: 220, up: 8, pw: -2, guns: 6, atWall: true, tech: 'fortworks', need: { ammo: 15 },
               desc: 'An autonomous rotary gun on Mag-Coil torque and a Guidance Core. Arms six tiles of wall either way, from the ground or mounted on the wall. Walls deter; turrets destroy.' },
   eob:      { stage: 2, name: 'Emergency Operations Bunker', group: 'military', w: 4, d: 3, cost: 900, up: 24, pw: 5, crew: 2, unique: true, tech: 'fortworks', large: true, mor: 3, weekly: { def: 2 },
@@ -368,7 +371,7 @@ export const B = {
 // Crew is filled in this order when there aren't enough troops for everything.
 // (GC 0.78) the water purifier, the treatment plant, the Concrete Batch Plant and the Missile Silo were missing here, so they were
 // never crewed: no water, no sewage treated, no warheads. Anything crewed and not named here is crewed last (sim.js recalc)
-export const CREW_ORDER = ['gen', 'rowpu', 'treatment', 'motorpool', 'batch', 'factory', 'extractor', 'mine', 'mess', 'range', 'patrol', 'medbay', 'lookout', 'turret', 'flood', 'silo', 'command', 'warroom', 'eob', 'cryo', 'brig', 'vault', 'lab', 'vbay', 'armory', 'lecture', 'truth', 'hdbarracks', 'dome'];
+export const CREW_ORDER = ['gen', 'rowpu', 'treatment', 'motorpool', 'batch', 'factory', 'extractor', 'mine', 'mess', 'range', 'patrol', 'medbay', 'lookout', 'turret', 'mortar', 'flood', 'silo', 'command', 'warroom', 'eob', 'cryo', 'brig', 'vault', 'lab', 'vbay', 'armory', 'lecture', 'truth', 'hdbarracks', 'dome'];
 
 // Patrol missions the Operations Office offers. diff 1-5.
 export const MISSIONS = [
