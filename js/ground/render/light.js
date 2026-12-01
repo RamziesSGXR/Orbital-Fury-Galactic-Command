@@ -131,6 +131,7 @@ export class Lighting {
       else if (o.type === 'nuke') { this.add(o.x, o.y, 18, WARM, 0.7, 0.25); if (o.state === 'armed' || o.state === 'hold') this.add(o.x, o.y, 10, [255, 60, 40], Math.floor(now * 2) % 2 ? 0.9 : 0.3, 0.5); }
       else if (o.type === 'vip' && o.vip) this.add(o.vip.x, o.vip.y, 12, [255, 140, 60], 0.75 * fl(o.x), 0.4);
       else if (o.type === 'oil') this.add(o.x, o.y, 16, [255, 150, 60], 0.8 * fl(o.x, 7), 0.4);
+      else if (o.type === 'heart') this.add(o.x, o.y, 26, o.state === 'burn' || o.done ? [255, 140, 50] : [150, 200, 70], (o.state === 'burn' ? 0.6 + 0.6 * o.burn : 0.5) * fl(o.x, 7), 0.4);     // (item 7) its veins, then its fire
     }
     const ex = m.extraction;
     if (ex && ex.revealed) this.add(ex.x, ex.y, 18, ex.state === 'open' ? [120, 255, 150] : [255, 226, 90], 0.7, 0.3);

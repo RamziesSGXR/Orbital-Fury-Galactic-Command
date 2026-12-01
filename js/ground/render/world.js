@@ -308,6 +308,49 @@ export function drawMarkers(ctx, m, now, px, labels, scale, outlines = true) {
 }
 
 // ---------- objectives ----------
+// (the ground fight's guide, item 7) THE MOLT'S OWN: A HIVE'S HEART TO BURN while the creep closes in (sim/ops.js). The creep lies on
+// the land as a ring of dark wet growth closing in on the heart, lit sickly green along its veins and its edge; in 3D the heart is
+// the brood heart (poi_battery_bugs, the renderer's props) grown huge, burning: fire and smoke rise from it as it burns through.
+// Flat, the heart is drawn here: a great sac in a cradle of bone, its veins lit, on fire.
+function wobble(ctx, x, y, r, seed, amp) {
+  ctx.beginPath();
+  for (let i = 0; i <= 48; i++) { const a = i / 48 * TAU, k = 1 + amp * (Math.sin(a * 5 + seed) * 0.6 + Math.sin(a * 11 + seed * 1.7) * 0.4); ctx[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * r * k, y + Math.sin(a) * r * k); }
+  ctx.closePath();
+}
+function drawHeart(ctx, m, o, now, px, labels, scale, col, active) {
+  const K = O.heart, burning = !o.done && o.state === 'burn', seed = (o.face || 0) * 3;
+  if (!o.done && o.state !== 'travel') {     // the creep: everything out past its edge, to well beyond where it began
+    const R = o.creepR, Rout = K.creepOut + 40;
+    ctx.save(); ctx.fillStyle = 'rgba(34,40,22,0.55)'; ctx.beginPath(); ctx.arc(o.x, o.y, Rout, 0, TAU); wobble(ctx, o.x, o.y, R, seed, 0.06); ctx.fill('evenodd');
+    ctx.strokeStyle = `rgba(150,200,70,${0.45 + 0.2 * Math.sin(now * 2)})`; ctx.lineWidth = px(2.2); wobble(ctx, o.x, o.y, R, seed, 0.06); ctx.stroke();
+    ctx.strokeStyle = 'rgba(134,176,58,0.35)'; ctx.lineWidth = px(1.2);
+    for (let i = 0; i < 14; i++) { const a = i / 14 * TAU + seed, r0 = R * 1.04, r1 = Math.min(Rout, R + 40 + (i % 3) * 18); ctx.beginPath(); ctx.moveTo(o.x + Math.cos(a) * r0, o.y + Math.sin(a) * r0); ctx.quadraticCurveTo(o.x + Math.cos(a + 0.08) * (r0 + r1) / 2, o.y + Math.sin(a + 0.08) * (r0 + r1) / 2, o.x + Math.cos(a + 0.03) * r1, o.y + Math.sin(a + 0.03) * r1); ctx.stroke(); }
+    ctx.restore();
+  }
+  if (!(VIEW.p3 && VIEW.m3.has('poi_battery_bugs'))) {     // flat: the heart itself
+    const r = o.r * 0.9, beat = 1 + 0.04 * Math.sin(now * (burning ? 5 : 2.2));
+    ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(o.x + r * 0.2, o.y + r * 0.25, r * 1.1, r * 0.8, 0, 0, TAU); ctx.fill();
+    ctx.strokeStyle = '#837862'; ctx.lineWidth = Math.max(px(2), r * 0.09);
+    for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + seed; ctx.beginPath(); ctx.arc(o.x + Math.cos(a) * r * 0.9, o.y + Math.sin(a) * r * 0.9, r * 0.35, a + 1.6, a + 4.6); ctx.stroke(); }
+    ctx.fillStyle = o.done ? '#2a2218' : '#3e4a1e'; ctx.beginPath(); ctx.ellipse(o.x, o.y, r * beat, r * 0.86 * beat, 0, 0, TAU); ctx.fill();
+    if (!o.done) { ctx.strokeStyle = `rgba(184,232,78,${0.55 + 0.25 * Math.sin(now * 3)})`; ctx.lineWidth = Math.max(px(1.2), r * 0.04); for (let i = 0; i < 5; i++) { const a = i * 1.26 + seed; ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.quadraticCurveTo(o.x + Math.cos(a + 0.5) * r * 0.5, o.y + Math.sin(a + 0.5) * r * 0.5, o.x + Math.cos(a) * r * 0.9, o.y + Math.sin(a) * r * 0.9); ctx.stroke(); } }
+  }
+  if (burning || (o.done && m.t - (o.doneAt ?? 0) < 20)) {     // the fire: brighter as it burns through; smoke going up
+    const k = o.done ? Math.max(0, 1 - (m.t - o.doneAt) / 20) : 0.35 + 0.65 * o.burn;
+    if (VIEW.fx3) {
+      const F = VIEW.fx3;
+      for (let i = 0; i < 5; i++) { const a = i * 1.3 + now * 0.7, d = o.r * 0.45; F.orbs.push({ x: o.x + Math.cos(a) * d, y: o.y + Math.sin(a) * d, up: 3 + (i % 3) * 2.5 + Math.sin(now * 6 + i) * 0.8, r: (1.8 + 1.6 * k) * (0.8 + 0.4 * Math.sin(now * 9 + i * 2)), col: i % 2 ? '#ff8a2a' : '#ffc060' }); }
+      for (let i = 0; i < 6; i++) { const p = ((now * 0.18 + i / 6) % 1); F.puffs.push({ x: o.x + Math.sin(i * 2.1) * o.r * 0.3, y: o.y + Math.cos(i * 1.7) * o.r * 0.3, r: 4 + p * 14 * k, up: 6 + p * 46, p, col: '#2a2420' }); }
+    } else {
+      for (let i = 0; i < 7; i++) { const a = i * 0.9 + now * 2, d = o.r * (0.3 + 0.3 * ((i * 37) % 10) / 10), fr = o.r * (0.22 + 0.12 * Math.sin(now * 8 + i)) * (0.6 + 0.6 * k); const g = ctx.createRadialGradient(o.x + Math.cos(a) * d, o.y + Math.sin(a) * d, 0, o.x + Math.cos(a) * d, o.y + Math.sin(a) * d, fr); g.addColorStop(0, `rgba(255,210,120,${0.85 * k})`); g.addColorStop(1, 'rgba(255,90,20,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(o.x + Math.cos(a) * d, o.y + Math.sin(a) * d, fr, 0, TAU); ctx.fill(); }
+    }
+  }
+  ctx.strokeStyle = col; ctx.lineWidth = px(active ? 2.2 : 1.4);
+  ctx.setLineDash([px(8), px(6)]); ctx.lineDashOffset = -now * px(8); ring(ctx, o.x, o.y, o.r + 6); if (!VIEW.quiet) ctx.stroke(); ctx.setLineDash([]); ctx.lineDashOffset = 0;
+  if (burning) { ctx.strokeStyle = o.onHeart ? '#ff6a4a' : '#ffa040'; ctx.lineWidth = px(4); ctx.beginPath(); ctx.arc(o.x, o.y, o.r + 6 + px(6), -Math.PI / 2, -Math.PI / 2 + TAU * o.burn); ctx.stroke(); }
+  const txt = o.done ? tr('lab.heartDone') : burning ? tr(o.onHeart ? 'lab.heartOn' : 'lab.heartBurn', { p: Math.round(o.burn * 100) }) : tr('lab.heart');
+  labels.push({ x: o.x, y: o.y, dy: -Math.max((o.r + 6) * scale, 12) - 6, text: txt, col: o.done ? '#7dff9b' : o.onHeart ? '#ff6a4a' : '#ffe600', pri: 2 });
+}
 export function drawObjectives(ctx, m, now, px, labels, scale, pal) {
   const pulse = 0.5 + 0.5 * Math.sin(now * 4);
   for (const o of m.objectives) {
@@ -375,6 +418,8 @@ export function drawObjectives(ctx, m, now, px, labels, scale, pal) {
       if (VIEW.bars && g.hp < g.maxHp && !g.dead && !document.body.classList.contains('hide-ui')) { const w = Math.max(14, px(40)), f = Math.max(0, g.hp / g.maxHp); ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(o.x - w / 2, o.y + o.r + px(10), w, px(4)); ctx.fillStyle = f > 0.4 ? '#7dff9b' : '#ff4a4a'; ctx.fillRect(o.x - w / 2, o.y + o.r + px(10), w * f, px(4)); }
       const txt = o.done ? tr('lab.gunDone') : o.state === 'fire' ? tr('lab.gunFire', { n: o.shots + 1, of: o.need, p: Math.round(g.charge * 100) }) : tr('lab.gun');
       labels.push({ x: o.x, y: o.y, dy: -Math.max(o.r * scale, 12) - 6, text: txt, col: o.done ? '#7dff9b' : g.hp < g.maxHp * 0.4 ? '#ff6a4a' : '#ffe600', pri: 2 });
+    } else if (o.type === 'heart') {
+      drawHeart(ctx, m, o, now, px, labels, scale, col, active);
     } else if (o.type === 'oil') {
       if (!(VIEW.p3 && (VIEW.m3.has('bld') || VIEW.m3.has('site_derrick')))) raise(ctx, o, o.x, o.y, o.r * 1.5 + 6, 2.4, (c) => drawOilSite(c, o, now, px), RAISE_L);
       ctx.strokeStyle = col; ctx.lineWidth = px(active ? 2.2 : 1.4);

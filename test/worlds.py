@@ -4,7 +4,7 @@
 import os, sys
 from playwright.sync_api import sync_playwright
 BASE = os.environ.get('BASE', 'http://localhost:8080'); out = sys.argv[1] if len(sys.argv) > 1 else '/tmp/shots'
-RUNS = [('city', 'nuke', 'bugs'), ('city', 'vip', 'bots'), ('city', 'fortress', 'lizards'), ('city', 'evac', 'bugs'), ('city', 'oil', 'bugs'),
+RUNS = [('city', 'nuke', 'bugs'), ('city', 'vip', 'bots'), ('city', 'fortress', 'lizards'), ('city', 'evac', 'bugs'), ('city', 'heart', 'bugs'),
         ('mars', 'nuke', 'bots'), ('mars', 'vip', 'lizards'), ('mars', 'fortress', 'bugs'), ('mars', 'evac', 'bots'), ('mars', 'dome', 'lizards')]
 if len(sys.argv) > 2: RUNS = RUNS[:int(sys.argv[2])]
 bad = []

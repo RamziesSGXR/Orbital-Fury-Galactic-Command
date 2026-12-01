@@ -2493,9 +2493,9 @@ export function squadShort(m, i) {
 
 // The steps of each objective, in order; the text comes from info.<type>.<step>.
 const STEPS = { nuke: ['travel', 'hold', 'armed'], vip: ['travel', 'pick', 'carry', 'deliver'], fortress: ['travel', 'bomb'], evac: ['travel', 'run', 'done'],
-  oil: ['travel', 'pump', 'load'], cannon: ['travel', 'attack'], dome: ['travel', 'nodes', 'bases'], gun: ['travel', 'fire'] };
+  oil: ['travel', 'pump', 'load'], heart: ['travel', 'burn'], cannon: ['travel', 'attack'], dome: ['travel', 'nodes', 'bases'], gun: ['travel', 'fire'] };
 const ORDER = { nuke: ['travel', 'hold', 'armed', 'inbound', 'done'], vip: ['travel', 'pick', 'carry', 'deliver', 'done'], fortress: ['travel', 'bomb', 'done'], evac: ['travel', 'run', 'done'],
-  oil: ['travel', 'setup', 'pump', 'load', 'done'], cannon: ['travel', 'attack', 'done'], dome: ['travel', 'nodes', 'bases', 'done'], gun: ['travel', 'setup', 'fire', 'done'] };
+  oil: ['travel', 'setup', 'pump', 'load', 'done'], heart: ['travel', 'setup', 'burn', 'done'], cannon: ['travel', 'attack', 'done'], dome: ['travel', 'nodes', 'bases', 'done'], gun: ['travel', 'setup', 'fire', 'done'] };
 // The step an objective is on, for the list (a few are worked out rather than stored).
 const stepOf = (m, o) => (o.type === 'dome' && o.state !== 'travel' ? (o.dome.up ? 'nodes' : 'bases') : o.type === 'fortress' && m.democharge && m.democharge.o === o ? 'bomb' : o.state);
 export function fillMissionInfo(m, info) {

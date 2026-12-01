@@ -541,6 +541,10 @@ export class Renderer {
           if (Math.abs(o.sx - cx) < half + 30 && Math.abs(o.sy - cy) < half + 30) out.push({ k: 'bld:eob', key: 'evac-s', x: o.sx, y: o.sy, s: 4.2, rot: Math.PI / 2 - a });
           if (Math.abs(o.hx - cx) < half + 30 && Math.abs(o.hy - cy) < half + 30) out.push({ k: 'bld:vbay', key: 'evac-h', x: o.hx + ux * 12.5, y: o.hy + uy * 12.5, s: 8.4, rot: -Math.PI / 2 - a });
         }
+        else if (o.type === 'heart') {     // (item 7) the hive's heart: the brood heart grown huge; burned through, it falls in (world.js draws its fire and the creep)
+          const f = fall(o, o.done, 'poi_battery_bugs');
+          if (f !== undefined && M3.has('poi_battery_bugs') && Math.abs(o.x - cx) < half + 30 && Math.abs(o.y - cy) < half + 30) out.push({ k: 'poi_battery_bugs', x: o.x, y: o.y, s: o.r * 0.95, rot: turn(o), tint: f != null ? RUIN : hit(o), flash: f == null && fl(o), fall: f });
+        }
         else if (o.type === 'oil') {     // (0.52) the rig is what is solid (C.solids.oil), so whoever holds the site stands outside it. (GC 0.66) It is FOB Commander's Biofuel Extractor, the same footprint as the old derrick; the derrick stands in until the base's buildings have come
           const s2 = Math.max(8, (o.r || 12) * 0.45);
           if (Math.abs(o.x - cx) < half + 30 && Math.abs(o.y - cy) < half + 30) out.push({ k: 'bld:extractor', key: 'oil' + (o.id ?? 0), x: o.x, y: o.y, s: s2, rot: turn(o) });
@@ -2241,7 +2245,7 @@ export class Renderer {
       if (o.type === 'vip') { lab(o.vip.x, o.vip.y, tr('lab.vip'), '#ffe600'); lab(o.dx, o.dy, tr('lab.pickup'), '#ffe600'); }
       else if (o.type === 'evac') lab(o.x, o.y, tr('lab.evac'), '#ffe600');
       else if (o.type === 'nuke') lab(o.x, o.y, tr('lab.launchSite'), '#ffe600');
-      else if (o.type === 'oil' || o.type === 'cannon' || o.type === 'dome' || o.type === 'gun') lab(o.x, o.y, tr('lab.' + o.type), '#ffe600');
+      else if (o.type === 'oil' || o.type === 'heart' || o.type === 'cannon' || o.type === 'dome' || o.type === 'gun') lab(o.x, o.y, tr('lab.' + o.type), '#ffe600');
       else lab(o.x, o.y, tr('lab.citadel'), '#ffe600');
     }
     if (m.extraction.revealed) lab(m.extraction.x, m.extraction.y, tr(m.extraction.state === 'open' ? 'lab.extract' : 'lab.extractCalled'), '#ffe600');
@@ -2320,6 +2324,7 @@ export class Renderer {
         c.fillStyle = '#ffffff'; c.beginPath(); c.arc((sh.sx + (sh.x - sh.sx) * g) * k, (sh.sy + (sh.y - sh.sy) * g) * k, 2.5, 0, TAU); c.fill(); c.fillStyle = '#ffe600';
       }
       else if (o.type === 'oil') { c.beginPath(); c.arc(o.x * k, o.y * k, 5, 0, TAU); c.stroke(); c.fillRect(o.x * k - 1, o.y * k - 5, 2, 5); }
+      else if (o.type === 'heart') { c.beginPath(); c.arc(o.x * k, o.y * k, 5, 0, TAU); c.stroke(); c.beginPath(); c.arc(o.x * k, o.y * k, 2.2, 0, TAU); c.fill(); }     // (item 7)
       else if (o.type === 'gun') { c.fillStyle = '#ffe600'; c.beginPath(); c.moveTo(o.x * k, o.y * k - 6); c.lineTo(o.x * k + 4, o.y * k + 4); c.lineTo(o.x * k - 4, o.y * k + 4); c.closePath(); c.fill(); }     // (0.53) the defence gun
       else if (o.type === 'dome') { if (o.dome.up) { c.strokeStyle = 'rgba(170,225,255,0.9)'; c.beginPath(); c.arc(o.x * k, o.y * k, Math.max(6, o.dome.r * k), 0, TAU); c.stroke(); } }
       else if (o.type === 'cannon') { c.beginPath(); c.arc(o.x * k, o.y * k, 7, 0, TAU); c.stroke(); }

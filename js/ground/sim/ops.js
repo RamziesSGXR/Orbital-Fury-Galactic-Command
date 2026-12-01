@@ -1,6 +1,11 @@
 // The faction operations (0.18) and the citadel's Demolition Charge. objectives.js places them and runs them through the same steps as the
 // others (travel, a quiet set-up, then the work while the enemy calls in backup).
-//   oil (bugs):     hold an oil pump while it fills a tank; a dropship comes for each full tank. Three loads and it is done.
+//   heart (bugs):   (the ground fight's guide, item 7: in place of the oil pump) burn a hive's heart while the creep closes in. The
+//                   squad sets its charges, and the heart burns while they hold the ground round it; the Molt on it smother the
+//                   fire, and with nobody there it dies down. The creep closes in from every side, a ring shrinking toward the heart,
+//                   and anyone of ours caught out on it is burned by its acid. Burned through, it is done.
+//   oil:            hold an oil pump while it fills a tank; a dropship comes for each full tank. Three loads and it is done. (No
+//                   longer anyone's own: the Molt's is the heart. Kept for a mission that asks for it by name.)
 //   cannon (bots):  an orbital defence cannon shooting at the ship. While it stands the ship has to keep dodging, so the
 //                   player's strikes land wide and the ship gun spreads. It is a structure: knock it down.
 //   dome (lizards):  a shield dome over two warp-ship bases. Nothing from outside gets through it (strikes, the ship gun, fire from
@@ -12,7 +17,7 @@
 import { t as tr } from '../i18n.js';
 import { fleetHit } from './fleet.js';
 import { CONFIG as C } from '../config.js';
-import { damageArea, hurtAlly } from './combat.js';
+import { damageArea, hurtAlly, hurtTarget } from './combat.js';
 import { steer } from './terrain.js';
 import { speedMul } from './vanguard.js';
 import { canStep } from './safety.js';
@@ -22,8 +27,8 @@ const TAU = Math.PI * 2;
 const ALL = { L: 1, M: 1, H: 1, B: 1 };
 
 // Which operation of its own each faction has.
-export const OP_OF = { bugs: 'oil', bots: 'cannon', lizards: 'dome' };
-export const OP_TYPES = ['oil', 'cannon', 'dome', 'gun'];     // (0.53: the defence gun is only ever offered, never rolled)
+export const OP_OF = { bugs: 'heart', bots: 'cannon', lizards: 'dome' };
+export const OP_TYPES = ['heart', 'oil', 'cannon', 'dome', 'gun'];     // (0.53: the defence gun is only ever offered, never rolled)
 const squadAt = (m, x, y, r) => m.vgAlive.some((a) => !a.mounted && (a.x - x) ** 2 + (a.y - y) ** 2 <= r * r);
 const land = (m, x, y) => m.terrain.isLand(x, y) && !m.terrain.blocked(x, y);
 
@@ -42,6 +47,11 @@ export function setupOil(m, p) {
   if (!land(m, pad.x, pad.y)) pad = { x: p.x - Math.cos(a) * K.pad, y: p.y - Math.sin(a) * K.pad };
   return { type: 'oil', state: 'travel', x: p.x, y: p.y, r: K.r, face: a, px: pad.x, py: pad.y, trips: 0, fill: 0, pel: null, onPump: 0,
     get text() { return tr('c.obj.oil'); } };
+}
+export function setupHeart(m, p) {
+  const K = O().heart;
+  return { type: 'heart', state: 'travel', x: p.x, y: p.y, r: K.r, face: m.rng.angle(), burn: 0, onHeart: 0, creepR: K.creepOut, tick: 0,
+    get text() { return tr('c.obj.heart'); } };
 }
 export function setupCannon(m, p) {
   const K = O().cannon;
@@ -116,6 +126,28 @@ export function updateOil(m, o, dt, fns) {
   }
 }
 
+export function updateHeart(m, o, dt, fns) {
+  const K = O().heart;
+  if (o.state === 'travel') { if (squadAt(m, o.x, o.y, o.r + 8)) fns.startSetup(m, o); return; }
+  if (o.state === 'setup') {
+    o.setupT -= dt;
+    if (o.setupT <= 0) { o.state = 'burn'; m.radio(tr('c.heart.burn'), 'heartburn', 0); m.emit('obj_state', { type: 'heart', state: 'burn' }); }
+    return;
+  }
+  fns.siege(m, o, o.x, o.y, dt);
+  // the creep closes in from every side, and burns whoever of ours is out on it
+  o.creepR = Math.max(K.creepIn, o.creepR - dt * (K.creepOut - K.creepIn) / K.closeSec);
+  o.tick -= dt;
+  if (o.tick <= 0) {
+    o.tick += 0.5; const R2 = o.creepR * o.creepR, out2 = (K.creepOut + 30) ** 2;
+    for (const a of m.alive) { if (a.dead || a.down || a.inside || a.mounted || a.boarded) continue; const d2 = (a.x - o.x) ** 2 + (a.y - o.y) ** 2; if (d2 > R2 && d2 < out2) hurtTarget(m, a, K.creepDps * 0.5 * m.dmgMul, 'enemy', 'L'); }
+  }
+  // the Molt on it smother the fire; with nobody there it dies down
+  let on = 0; m.eGrid.near(o.x, o.y, o.r * 0.7 + 4, () => { on++; }); o.onHeart = on;
+  if (squadAt(m, o.x, o.y, o.r + 16)) o.burn = Math.min(1, o.burn + (dt / K.burnSec) * (on ? K.slowRate : 1));
+  else { o.burn = Math.max(0, o.burn - dt * K.coolRate); if (o.burn > 0) m.radio(tr('c.heart.away'), 'heartaway', 14); }
+  if (o.burn >= 1) fns.complete(m, o);
+}
 export function updateCannon(m, o, dt, fns) {
   const K = O().cannon, b = o.base;
   if (b.destroyed) { m.evading = false; fns.complete(m, o); return; }

@@ -60,6 +60,7 @@ function build(m) {
   // the mission's own sites: the oil pump, the launch silo, the crashed shuttle; and the Vanguards' turrets
   for (const o of m.objectives || []) {
     if (o.type === 'oil') add(o.x, o.y, o.r * S.oil, o);
+    else if (o.type === 'heart' && !o.done) add(o.x, o.y, o.r * 0.8, o);     // (item 7) the hive's heart, till it is burned through
     else if (o.type === 'nuke') add(o.x, o.y, o.r * S.nuke, o);
     else if (o.type === 'vip') add(o.x, o.y, S.crash, o);
   }
