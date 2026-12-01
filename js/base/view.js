@@ -937,7 +937,7 @@ float tpGrain(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y
 
   // ---------------------------------------------------------------- the build ghost and the selection
   setGhost(type, x, z, rot, ok, spec = null) {
-    if (!type) { if (this.ghostG) this.ghostG.visible = false; this.foot.visible = false; this.range.visible = false; this.grid.visible = false; if (this.ghostOn) { this.ghostOn = false; this.dome.visible = false; this.select(this.sim?.byId(this.selId) || null); } return; }
+    if (!type) { this.setReach(null); if (this.ghostG) this.ghostG.visible = false; this.foot.visible = false; this.range.visible = false; this.grid.visible = false; if (this.ghostOn) { this.ghostOn = false; this.dome.visible = false; this.select(this.sim?.byId(this.selId) || null); } return; }
     this.ghostOn = true;
     const key = type + rot + JSON.stringify(spec);
     if (key !== this.ghostKey) {
@@ -956,6 +956,7 @@ float tpGrain(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y
     this.foot.visible = true; this.foot.scale.set(w, d, 1); this.foot.position.set(this.wx(x + w / 2), 0.04, this.wx(z + d / 2)); this.foot.material.color.set(ok ? BP.ok : BP.bad);
     this.grid.visible = true;
     this.range.visible = false; this.beams.count = 0; this.dome.visible = false;
+    this.setReach(this.sim?.reachOf ? this.sim.reachOf(type, x + w / 2, z + d / 2) : null);     // (piece 5) what it will reach, where it would go
   }
   // (GC 0.86) a dome over how far a service reaches (GC 0.88: not used; reach is a ring on the ground, and a network its tiles)
   showDome(cx, cz, r, col) {
@@ -965,7 +966,8 @@ float tpGrain(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y
   select(b) {
     this.selId = b ? b.id : null; this.sel.visible = !!b;
     if (!this.ghostOn) { this.dome.visible = false; this.beams.count = 0; }
-    if (!b) { this.range.visible = false; return; }
+    if (!b) { this.range.visible = false; if (!this.ghostOn) this.setReach(null); return; }
+    if (!this.ghostOn) this.setReach(this.sim?.reachOf && b.type !== 'slab' ? this.sim.reachOf(b.type, b.x + b.w / 2, b.z + b.d / 2, b) : null);
     const x0 = this.wx(b.x) - 0.05, z0 = this.wx(b.z) - 0.05, x1 = this.wx(b.x + b.w) + 0.05, z1 = this.wx(b.z + b.d) + 0.05;
     this.sel.geometry.setFromPoints([new THREE.Vector3(x0, 0.06, z0), new THREE.Vector3(x1, 0.06, z0), new THREE.Vector3(x1, 0.06, z1), new THREE.Vector3(x0, 0.06, z1)]);
     this.range.visible = false;
@@ -1440,6 +1442,25 @@ float tpGrain(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y
     om.count = ord.length; om.instanceMatrix.needsUpdate = true;
   }
   // utility coverage: a see-through disc and a ring for every circle, coloured by what it carries (the Utilities view)
+  // (piece 5) a defence's reach: rings on the ground. key: one set for what is in hand or selected ('reach'), one for every
+  // defence while DEFEND is open ('reachAll')
+  setReach(list, key = 'reach') {
+    const k = key + 'G'; if (this[k]) { this.world.remove(this[k]); this[k].traverse(o => { o.geometry?.dispose(); }); this[k] = null; }
+    if (!list || !list.length) return;
+    const G = this[k] = new THREE.Group(), mats = {};
+    const mat = (c, o) => mats[c + o] ||= new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, side: THREE.DoubleSide });
+    // many points round, each lifted onto the ground by the shader (project_vertex adds the terrain's height)
+    const H = () => 0.08;
+    for (const { x, z, r, col } of list) {
+      const n = Math.max(48, Math.round(r * 10)), wd = key === 'reach' ? 0.16 : 0.1, pos = [], idx = [];
+      for (let i = 0; i <= n; i++) { const t = i / n * Math.PI * 2, c = Math.cos(t), sn = Math.sin(t);
+        for (const rr of [r - wd, r]) { const px = x + c * rr, pz = z + sn * rr; pos.push(this.wx(px), H(px, pz), this.wx(pz)); }
+        if (i < n) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); } }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+      const m = new THREE.Mesh(g, mat(col, key === 'reach' ? 0.9 : 0.55)); m.renderOrder = 3; G.add(m);
+    }
+    this.world.add(G);
+  }
   setCover(list) {
     if (this.coverG) { this.world.remove(this.coverG); this.coverG.traverse(o => { o.geometry?.dispose(); }); this.coverG = null; }
     if (!list || !list.length) return;

@@ -268,7 +268,7 @@ export class Life {
       const ph = watchPhase(s, t.id), shift = jobB && SHIFT.has(jobB.type), flag = s.b.find(b => b.type === 'seflag');
       // Reveille and Retreat: everyone outdoors stops where they stand, faces the nearest flag and salutes; indoors carries on
       const post = s.wave?.posts.get(id);     // (GC 0.97) a wave: stand to at the wall
-      const cer = s.time.phase, want = t.hurt > 0 ? 'ward' : post ? 'post' : this.ceremony ? 'cer' : (cer === 'reveille' || cer === 'retreat') && flag && ph !== 'night' ? 'honors'
+      const cer = s.time.phase, want = t.hurt > 0 ? 'ward' : post ? 'post' : s.wave ? 'cover' : this.ceremony ? 'cer' : (cer === 'reveille' || cer === 'retreat') && flag && ph !== 'night' ? 'honors'
         : t.state === 'guard' ? 'guard' + t.gate
         : ph === 'firstcall' ? (shift ? 'job' + t.job : 'form')
         : ph === 'night' ? (shift ? 'job' + t.job : 'sleep')
@@ -283,7 +283,8 @@ export class Life {
       }
       if (a.task !== want) {
         a.task = want; a.hidden = false; a.wait = 0; a.face = null; a.onDone = null; a.next = null; a.up = 0; a.hurry = false;
-        if (want === 'post') { a.hurry = true; this.go(a, post.x, post.z, () => { a.act = 'aim'; a.face = [post.fx, post.fz]; a.up = post.up; a.hurry = false; }); }     // (up onto the walkway, facing out)
+        if (want === 'cover') { this.toCover(a); }
+        else if (want === 'post') { a.hurry = true; this.go(a, post.x, post.z, () => { a.act = 'aim'; a.face = [post.fx, post.fz]; a.up = post.up; a.hurry = false; }); }     // (up onto the walkway, facing out)
         else
         if (want.startsWith('job')) {
           const b = jobB, slot = s.troops.filter(o => o.job === t.job).indexOf(t);
@@ -437,6 +438,16 @@ export class Life {
   }
 
   // ---------------------------------------------------------------- Vanguards and colonists: people the Bureau doesn't bill you for
+  // (piece 5; Ramzies: "Citizens and everyone acts like normal rather then attacking enemies or taking cover") in a wave,
+  // whoever is not at the wall runs for cover: the Underground Bunker if there is one, otherwise the nearest roof
+  toCover(a) {
+    const s = this.sim, at = [a.x, a.z], d2 = (b) => { const [x, z] = this.centre(b); return (x - at[0]) ** 2 + (z - at[1]) ** 2; };
+    const roofs = s.b.filter((b) => b.done && b.type === 'shelter'), pool = roofs.length ? roofs : s.b.filter((b) => b.done && (HOUSING.includes(b.type) || b.type === 'depot'));
+    const b = pool.sort((p, q) => d2(p) - d2(q))[0];
+    a.hurry = true; a.cover = true;
+    if (!b) { a.act = 'idle'; return; }
+    const [x, z] = this.doorOf(b); this.go(a, x, z, () => { a.act = 'inside'; a.hidden = true; a.hurry = false; });
+  }
   // Vanguards live at their barracks and keep a Marine's day; colonists staff the counters and desks and keep office hours.
   extras() {
     const s = this.sim, want = new Set();
@@ -459,7 +470,7 @@ export class Life {
     // Marines: reveille 05:30, PT, chow, Morning Colors at 08:00, training, Evening Colors, victory, taps at 22:00
     // Colonists: in at 07:30, lunch, out at 17:30, the evening broadcast, home
     const colours = (ph === 'reveille' || ph === 'retreat' || (vg && h >= 8 && h < 8.25)) && flag;
-    const want = this.ceremony && !a.hidden ? 'honors' : colours ? 'honors'
+    const want = s.wave ? 'cover' : this.ceremony && !a.hidden ? 'honors' : colours ? 'honors'
       : vg ? (h < 5.5 || h >= 22 ? 'home' : h < 7 ? 'pt' : h < 7.9 ? 'mess' : h < 11.5 ? 'train' : h < 12.5 ? 'mess' : h < 16.5 ? 'train' : h < 18 ? 'pt' : 'free')
       : (h < 7.5 || h >= 21 ? 'home' : h < 11.5 ? 'work' : h < 12.5 ? 'mess' : h < 17.5 ? 'work' : 'free');
     if (a.task !== want && want === 'honors') {
@@ -469,7 +480,8 @@ export class Life {
     }
     if (a.task !== want) {
       a.task = want; a.hidden = false; a.wait = 0; a.face = null; a.lap = null;
-      if (want === 'home') { const [x, z] = this.doorOf(b); this.go(a, x, z, () => { a.act = 'inside'; a.hidden = true; }); }
+      if (want === 'cover') this.toCover(a);
+      else if (want === 'home') { const [x, z] = this.doorOf(b); this.go(a, x, z, () => { a.act = 'inside'; a.hidden = true; }); }
       else if (want === 'mess') this.toMess(a);
       else if (want === 'pt') {   // a squad run: laps of the obstacle course if there is one, otherwise round their own block
         const c = s.b.find(o => o.done && o.type === 'course') || b; a.lap = c.id; a.lapOut = c === b ? 1.3 : -0.3; a.act = 'run'; a.path = [];
