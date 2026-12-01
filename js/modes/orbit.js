@@ -94,6 +94,33 @@ function fightRaid() {
     a: { faction: 'fed', ships: [...O.guard, ...O.fleet] }, b: { faction: r.faction, ships: r.ships } } });     // (the yard: the guard as built, the station's own fleet)
 }
 
+// ---------------------------------------------------------------- (the station's guide, section 9 item 8) LENSES on the hull
+// L steps through them, one at a time: what the joins carry (power, air, heat), what turns, the defences, the traffic. Each
+// paints the parts on the station itself, with a small legend; the rest go grey. Redrawn every second while on.
+const LENSES = {
+  joins: { name: 'THE JOINS', key: [['#3fe07a', 'power and air'], ['#ff4d3a', 'no power'], ['#4fb4ff', 'no air'], ['#ffb648', 'running hot'], ['#7a2a24', 'a fault']],
+    of: (p) => (p.state !== 'active' ? null : p.fault ? '#7a2a24' : p.dark === 'power' ? '#ff4d3a' : p.dark === 'air' ? '#4fb4ff' : st.hot && st.hot.has(p.id) ? '#ffb648' : '#3fe07a') },
+  spin: { name: 'SPIN', key: [['#9fd3ff', 'turns for gravity'], ['#d8ecff', 'rides a turning rim'], ['#5b6168', 'still: zero g']],
+    of: (p) => (C.joins.turn.includes(p.type) ? '#9fd3ff' : st.spins(p) ? '#d8ecff' : '#5b6168') },
+  defence: { name: 'DEFENCE', key: [['#ff6a4d', 'guns'], ['#5ad6e8', 'shields'], ['#f5d547', 'hangars and bays'], ['#c8ccc6', 'the guard\'s and the slip\'s docks']],
+    of: (p) => { const F = { gunmount: 1, battery: 1, lance: 1, turret: 1, relay: 1 }[p.type] ? '#ff6a4d' : p.type === 'shield' ? '#5ad6e8' : ['hangar', 'dronebay', 'strikerhangar', 'dshipbay', 'barracks'].includes(p.type) ? '#f5d547' : p.type === 'drydock' ? '#c8ccc6' : null; return F; } },
+  traffic: { name: 'TRAFFIC', key: [['#ffb648', 'a berth in use'], ['#3fe07a', 'a berth free'], ['#e6eadc', 'cargo stores']],
+    of: (p) => { const d = st.def(p); if (d.berth) return st.ships.some((s) => s.dock === p.id && s.state !== 'depart') ? '#ffb648' : '#3fe07a'; return st.cargoIds && st.cargoIds.has(p.id) ? '#e6eadc' : null; } },
+};
+let lens = null, lensT = 0;
+function nextLens() {
+  const keys = Object.keys(LENSES), i = lens ? keys.indexOf(lens) : -1; lens = i + 1 < keys.length ? keys[i + 1] : null; audio.click();
+  if (lens && vmode !== 'hull') setView('hull');
+  drawLens(); if (lens) ui.message(`LENS: ${LENSES[lens].name}`, 1200);
+}
+function drawLens() {
+  let el = $('or-lens'); if (!el) { el = document.createElement('div'); el.id = 'or-lens'; el.className = 'plate'; $('th-stage').appendChild(el); }
+  if (!lens || mode.off) { el.hidden = true; view.setLens(null); return; }
+  const L = LENSES[lens], map = new Map(); for (const p of st.parts.values()) { const c = L.of(p); if (c) map.set(p.id, c); }
+  view.setLens(map); el.hidden = false;
+  el.innerHTML = `<b>LENS · ${L.name}</b>${L.key.map(([c, t]) => `<span><i style="background:${c}"></i>${esc(t)}</span>`).join('')}<small>L: the next lens</small>`;
+}
+
 // ---------------------------------------------------------------- the shared frame
 function tabs() {
   $('th-tabs').innerHTML = C.groups.map((g) => `<button data-og="${g.id}" class="${g.id === group ? 'on' : ''}">${SHORT[g.id] || g.name}</button>`).join('') +
@@ -418,6 +445,7 @@ function bind() {
     if (dn && !edit) { const list = partsOf(group), t = list[+dn[2] - 1]; if (t) setTool(t); return; }
     if (FLY.has(a)) { held.add(a); e.preventDefault(); return; }
     if (a === 'rotate') turn(); else if (a === 'build' && tool && hot) { e.preventDefault(); buildHot(); } else if (a === 'pause') { e.preventDefault(); $('th-pause').click(); }
+    else if (a === 'lens') nextLens();
     else if (a === 'commander') P.cmdr(); else if (a === 'upgrades') P.upg(); else if (a === 'comms') P.comms(!P.commsOn);
     else if (a === 'fitout') { if (edit) endEdit(); else if (sel) startEdit(sel); }
     else if (a === 'demolish') demolish();
@@ -486,6 +514,7 @@ const mode = {
   report() { let net = 0; try { net = st.ledger().credits.net; } catch { /* no accounts yet */ } return { ...(args && args.warmap ? { credits: st.credits } : {}), profit: (st.t || 0) >= 60 ? net > 0.05 : null, net, level: st.level(), tier: C.tiers[st.tier].name, cap: st.capability(), def: stationDefOf([...st.parts.values()]), stype: st.typeOf(), built: args && args.warmap ? [...(st.fleet || [])] : [] }; },     // (built: the slip's ships, to the war)
   leave() {
     if (args && args.warmap && st) st.fleet = [];     // (the slip's ships have gone to the war: report() handed them over)
+    lens = null; { const el = $('or-lens'); if (el) el.hidden = true; } if (view) view.setLens(null);
     mode.store(); mode.off = true; if (tut) tut.hide(); tut = null;
     { const m = $('modal'); if (m.querySelector('.or-raid')) { m.hidden = true; m.onclick = null; m.innerHTML = ''; } }     // (a raid left waiting asks again next time) tool = null; hot = null; hotFit = null; view.showPorts(null); view.setGhost(null, null, 0);
     if (edit) { view.editPart(null); edit = null; } person = 0; follow = 0; held.clear(); P.show(false); ui.speeds = [1, 2, 4]; $('th-sel').classList.remove('ocard'); $('th-desk').classList.remove('op-comms');
@@ -498,6 +527,7 @@ const mode = {
       if (n >= 24) acc = 0;
     }
     drain();
+    if (lens && (lensT += real) > 1) { lensT = 0; drawLens(); }     // (a lens on: redrawn every second)
     view.sync(now, real);
     // (0.76) the camera: flown by the keys, or kept on the person being followed (a camera key lets go of them)
     if (held.size) { const h = (k) => (held.has(k) ? 1 : 0); view.fly(h('flyFwd') - h('flyBack'), h('flyRight') - h('flyLeft'), 0, h('turnRight') - h('turnLeft'), real); if (follow && ['flyFwd', 'flyBack', 'flyLeft', 'flyRight'].some((k) => held.has(k))) { follow = 0; selBar(); } }
