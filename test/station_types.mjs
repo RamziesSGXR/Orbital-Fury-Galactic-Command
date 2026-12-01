@@ -61,6 +61,21 @@ const yard = {};
   if (st.guard.length !== g0 - 1 || st.fleet.length) fault(`after a raid's losses: guard ${st.guard.length} (was ${g0}), fleet ${st.fleet.join(' ')}`);
   const b = Station.load(JSON.parse(JSON.stringify(st.save()))); if (b.guard.length !== st.guard.length) fault('the guard is not in the save');
 }
-say({ check: 'station types', yard, prices, harbourCrate: of('harbour').crateFee(), refit: C.refit, greatDays: great });
+// (item 5) the three watches: three to a place, one on watch at a time; new hands after the start come by the next ship
+const watch = {};
+{
+  const st = new Station(4242, 'run'); for (const [t, h, p] of [['core', 1, 1], ['dockport', 1, 2], ['cargo', 1, 4], ['hab', 1, 3], ['solar', 1, 5]]) st.build(t, h, p, 0);
+  for (let i = 0; i < 30 * 60 * 4; i++) { st.step(1 / 30); st.events.length = 0; }
+  const crew = st.agents.filter((a) => a.role !== 'resident'), by = [0, 0, 0]; for (const a of crew) by[a.watch]++;
+  watch.places = st.crewN(); watch.aboard = st.aboard(); watch.byWatch = by.join('/');
+  if (st.aboard() !== st.crewN() * C.watches || Math.max(...by) - Math.min(...by) > Object.keys(st.staff).length) fault(`the watches: ${st.aboard()} aboard for ${st.crewN()} places, ${by.join('/')}`);
+  const offNow = crew.filter((a) => a.watch !== st.watchNow() && !a.path.length && a.task && ['off', 'asleep'].includes(a.task)).length; watch.offNow = offNow;
+  // a new place after the start: its hands come by the next ship to dock
+  const n0 = st.aboard(); st.build('cargo', 1, 0, 0); for (const p of st.parts.values()) if (p.state === 'building') { p.state = 'active'; p.prog = 1; } st._refresh(); st._staff();
+  const due = Object.values(st.newHands).reduce((a, b) => a + b, 0), right = st.aboard() === n0;
+  st.newHandsAboard([...st.parts.values()].find((p) => p.type === 'dockport')); watch.newHands = due;
+  if (!(due > 0) || !right || st.aboard() !== n0 + due) fault(`new hands: ${due} due, aboard at once ${!right}, after a ship ${st.aboard() - n0}`);
+}
+say({ check: 'station types', watch, yard, prices, harbourCrate: of('harbour').crateFee(), refit: C.refit, greatDays: great });
 console.log(faults.length ? `${faults.length} fault(s)` : 'no faults found');
 process.exit(faults.length ? 1 : 0);
