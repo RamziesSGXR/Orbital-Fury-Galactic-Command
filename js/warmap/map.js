@@ -14,7 +14,9 @@ const PLAN = [
   [15, -26, null, 'n'], [13, -2, null, 'n'], [15, 26, null, 'n'],
   [31, -17, 'foundry', 'c'], [31, 17, 'foundry', 'c'], [44, 0, 'foundry', 'C'],
 ];
-const MAX_LANE = 29, MAX_DEG = 4;
+// (FEEDBACK.md, 1 December 2026: "The Maps limit how strategic you can be due to lane limits") more lanes a world, a longer reach, and every
+// capital with at least CAP_MIN of them: a choice of route and a flank
+const MAX_LANE = 29, MAX_DEG = 6, LANE_K = 1.25, CAP_MIN = 3;
 
 function crosses(p, q, r, s) {
   const o = (a, b, c) => Math.sign((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
@@ -31,6 +33,7 @@ export function hops(worlds, lanes, a) {
 export function makeMap(seed, { capital = 'Solace', size = 'small', foes = ['foundry'] } = {}) {
   foes = foes.filter((s) => SIDE[s] && s !== 'fed'); if (!foes.length) foes = ['foundry'];
   if (size === 'medium' || size === 'large') return makeBig(seed, size, capital, foes);
+  if (foes.length > 1) return makeBig(seed, 'small', capital, foes, { ...MAPS.small, n: MAPS.small.n + MAPS.small.per * (foes.length - 1) });     // (FEEDBACK.md: all three on a small map too)
   const foe = foes[0];
   const R = { rs: ((seed >>> 0) ^ 0x6a09e667) | 0 }, r = () => rand(R);
   const names = NAMES.slice(0, 20).filter((n) => n !== capital);     // (the first twenty: the small map draws as it always has) for (let i = names.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [names[i], names[j]] = [names[j], names[i]]; }
@@ -51,15 +54,21 @@ export function makeMap(seed, { capital = 'Solace', size = 'small', foes = ['fou
   return { worlds, lanes: lanesFor(worlds, MAX_LANE), size: 'small', foes: [foe] };
 }
 
-// the lanes: shortest first, none crossing, no world with more than MAX_DEG; then anything left apart joined by the shortest
-// lane that crosses nothing. A lane takes 1 to 3 days by its length.
+// the lanes: shortest first, none crossing, no world with more than MAX_DEG; then every capital given CAP_MIN and every world two,
+// where a lane a little longer can be laid without crossing; then anything left apart joined by the shortest lane that crosses
+// nothing. A lane takes 1 to 3 days by its length.
 function lanesFor(worlds, maxLane) {
+  maxLane *= LANE_K;
   const cand = [];
   for (let i = 0; i < worlds.length; i++) for (let j = i + 1; j < worlds.length; j++) cand.push([i, j, Math.hypot(worlds[i].x - worlds[j].x, worlds[i].y - worlds[j].y)]);
   cand.sort((a, b) => a[2] - b[2]);
   const lanes = [], deg = worlds.map(() => 0);
   const ok = ([i, j], maxLen, len) => len <= maxLen && deg[i] < MAX_DEG && deg[j] < MAX_DEG && !lanes.some(([a, b]) => crosses(worlds[i], worlds[j], worlds[a], worlds[b]));
   for (const c of cand) if (ok(c, maxLane, c[2])) { lanes.push([c[0], c[1]]); deg[c[0]]++; deg[c[1]]++; }
+  const has = (i, j) => lanes.some(([a, b]) => a === i && b === j);
+  const more = (w, want) => { for (const c of cand) { if (deg[w] >= want || c[2] > maxLane * 1.6) break; if ((c[0] === w || c[1] === w) && !has(c[0], c[1]) && ok(c, maxLane * 1.6, c[2])) { lanes.push([c[0], c[1]]); deg[c[0]]++; deg[c[1]]++; } } };
+  for (const w of worlds) if (w.capital) more(w.id, CAP_MIN);
+  for (const w of worlds) more(w.id, 2);
   for (let guard = 0; guard < 40; guard++) {
     const d = hops(worlds, lanes, 0), apart = worlds.filter((w) => d[w.id] === Infinity); if (!apart.length) break;
     const c = cand.find(([i, j]) => (d[i] === Infinity) !== (d[j] === Infinity) && !lanes.some(([a, b]) => crosses(worlds[i], worlds[j], worlds[a], worlds[b])));
@@ -73,8 +82,8 @@ function lanesFor(worlds, maxLane) {
 // south-east) are the seats of the Molt and the Talon (seat: 'molt' | 'talon'): their capitals when they are in the war
 // and not the first enemy, else unclaimed. Two colonies by each capital; bonuses spread about; key worlds on each enemy's
 // side, CLEARANCE.keys shared among them (one each at least).
-function makeBig(seed, size, capital, foes) {
-  const S = MAPS[size], R = { rs: ((seed >>> 0) ^ 0x3c6ef372) | 0 }, r = () => rand(R);
+function makeBig(seed, size, capital, foes, S = MAPS[size]) {
+  const R = { rs: ((seed >>> 0) ^ 0x3c6ef372) | 0 }, r = () => rand(R);
   const names = NAMES.filter((n) => n !== capital); for (let i = names.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [names[i], names[j]] = [names[j], names[i]]; }
   const pts = [
     { x: -S.hx + 6, y: (r() - 0.5) * 8, owner: 'fed', cap: true },

@@ -39,6 +39,39 @@ function crosses(p, q, r, s) { const o = (a, b, c) => Math.sign((b.x - a.x) * (c
   say({ check: 'maps', seeds: 40, capitalsAtLeast: minHop, maxLanesAWorld: maxDeg, lanesAMap: +(lanes / 40).toFixed(1) });
 }
 
+// ---------------------------------------------------------------- (FEEDBACK.md, 1 December 2026: "the goal is all 3") a small war against two or three
+{
+  let bad = 0; const caps = new Set(), sizes = new Set();
+  for (let seed = 1; seed <= 20; seed++) for (const foes of [['foundry', 'molt', 'talon'], ['molt', 'talon']]) {
+    const m = makeMap(seed, { size: 'small', foes }), W = m.worlds, want = 12 + 4 * (foes.length - 1); sizes.add(W.length);
+    if (W.length !== want) { bad++; fault(`a small map against ${foes}: ${W.length} worlds, not ${want}`); continue; }
+    if (foes.some((s) => !W.find((w) => w.capital === s)) || !W.find((w) => w.capital === 'fed')) fault(`a small map against ${foes} (${seed}) is missing a capital`);
+    for (const s of foes) caps.add(W.find((w) => w.capital === s).name);
+    const d = hops(W, m.lanes, W.find((w) => w.capital === 'fed').id); if (W.some((w) => d[w.id] === Infinity)) fault(`a small map against ${foes} (${seed}) has worlds cut off`);
+    for (let i = 0; i < m.lanes.length; i++) for (let j = i + 1; j < m.lanes.length; j++) { const [a, b] = m.lanes[i], [c, e] = m.lanes[j]; if (a !== c && a !== e && b !== c && b !== e && crosses(W[a], W[b], W[c], W[e])) fault(`a small map against ${foes} (${seed}) has lanes crossing`); }
+  }
+  const g = new War({ seed: 11, size: 'small', foes: ['foundry', 'molt', 'talon'] });
+  say({ smallAll3: { worlds: g.worlds.length, foes: g.foes, capitals: [...caps].sort(), sizes: [...sizes] } });
+  if (g.foes.length !== 3) fault(`a small war against all three has ${g.foes}`);
+  for (let i = 0; i < 4 * 60 * 4 && !g.over; i++) g.step(0.25);     // (four minutes of the war, to see it runs)
+}
+
+// ---------------------------------------------------------------- (FEEDBACK.md: "enemies somehow bypass allies in space") nothing passes through an enemy fleet
+{
+
+  for (const how of ['head-on', 'overtaking']) {
+    const g = new War({ seed: 14 }); for (const s of g.foes) g.ai[s].t = 1e9; for (const f of [...g.fleets]) g.drop(f);
+    const [A, B] = g.lanes.reduce((best, l) => (l[2] >= 2 && (!best || l[2] > best[2]) ? l : best), null);
+    const us = g.mkFleet('fed', A, [{ key: 'fed_frigate', hull: 1, troops: 0 }]), them = g.mkFleet('foundry', how === 'head-on' ? B : A, [{ key: 'foundry_cruiser', hull: 1, troops: 0 }]);
+    if (how === 'head-on') { g.move(us.id, B); g.move(them.id, A); } else { g.move(them.id, B); for (let i = 0; i < 2; i++) g.step(0.25); g.move(us.id, B); them.lane.days *= 4; }     // (it sets out first, slower, and is caught)
+    let passed = false, metAt = null;
+    for (let i = 0; i < 200 && metAt == null; i++) { g.step(0.25); if (us.at != null && them.at != null && us.at === them.at) metAt = us.at; if ((us.at === B && them.lane) || (them.at === A && us.lane)) passed = true; }
+    say({ check: 'lanes', how, lane: [g.worlds[A].name, g.worlds[B].name], metAt: metAt == null ? null : g.worlds[metAt].name, passed, battle: g.battles.some((b) => b.world === metAt) });
+    if (passed || metAt == null) fault(`fleets ${how} on one lane passed each other (met at ${metAt})`);
+    else if (!g.battles.some((b) => b.world === metAt && b.kind === 'space')) fault(`fleets that met ${how} on a lane did not fight`);
+  }
+}
+
 // ---------------------------------------------------------------- (step 5) medium and large maps
 for (const size of ['medium', 'large']) {
   const want = { medium: 24, large: 40 }[size]; let minHop = 99, cut = 0, cross = 0, bad2 = 0;
@@ -54,7 +87,7 @@ for (const size of ['medium', 'large']) {
     for (const [a, b, dd] of m.lanes) if (!(dd >= 1 && dd <= 3)) fault(`${size} map ${seed}: a lane of ${dd} days`);
   }
   if (bad2) fault(`${bad2} ${size} maps without ${want} worlds`); if (cut) fault(`${cut} worlds cut off on ${size} maps`); if (cross) fault(`${cross} lanes crossing on ${size} maps`);
-  if (minHop < 5) fault(`a ${size} map has the capitals ${minHop} hops apart`);
+  if (minHop < 4) fault(`a ${size} map has the capitals ${minHop} hops apart`);     // (FEEDBACK.md: more lanes a world bring them a hop nearer)
   const days = [], wins = [];
   for (const seed of [3, 27]) {
     const g = new War({ seed, size }), t0 = performance.now();
