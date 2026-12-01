@@ -1020,7 +1020,7 @@ export function partIcon(type) {
 // station's container ship (buildShip).
 const DOCK_ROOM = [128, 29, 38];     // metres a hull has in the drydock: long, high, wide (js/orbit/view.js SHIP_BOX.warship)
 // the Federation's classes a berth of that room takes, smallest first; if none fits, the smallest
-const fitting = (room) => { const fed = Object.keys(SHIPS).filter((k) => SHIPS[k].faction === 'fed').sort((a, b) => SHIPS[a].L - SHIPS[b].L), fit = fed.filter((k) => SHIPS[k].L <= room[0] && SHIPS[k].H <= room[1] && SHIPS[k].W <= room[2]); return fit.length ? fit : fed.slice(0, 1); };
+const fitting = (room) => { const fed = Object.keys(SHIPS).filter((k) => SHIPS[k].faction === 'fed' && SHIPS[k].cls !== 'platform').sort((a, b) => SHIPS[a].L - SHIPS[b].L), fit = fed.filter((k) => SHIPS[k].L <= room[0] && SHIPS[k].H <= room[1] && SHIPS[k].W <= room[2]); return fit.length ? fit : fed.slice(0, 1); };
 export const CRAFT = { files: { shuttle: 'veh_shuttle', dropship: 'veh_dropship', uav: 'veh_uav' }, fleet: { warship: fitting(DOCK_ROOM), striker: ['fed_bomber'], fighter: ['fed_fighter'] }, room: { warship: DOCK_ROOM }, use: {}, geo: {}, asked: false, ready: false };
 const sizeOf = (g) => g.boundingBox.getSize(new THREE.Vector3());     // metres: x along (the nose), y up, z across
 const roomFor = (s, room) => (room ? Math.min(1, room[0] / s.x, room[1] / s.y, room[2] / s.z) : 1);
