@@ -48,14 +48,15 @@ export const READOUT = { CREDITS: 'credits', CAPABILITY: 'cap', POWER: 'power', 
 
 export function makePanels(o) {
   const { audio, toast } = o, st = () => o.st(), view = () => o.view();
-  let root = null, typing = [], cmType = null, facSig = '', upgHTML = '', div = 'ledger', commsOn = false, unread = 0, bubbles = [], chatT = 5, tipSec = null;
+  let root = null, typing = [], cmType = null, facSig = '', upgHTML = '', div = C.depts[C.deptOrder[0]].divs[0], commsOn = false, unread = 0, bubbles = [], chatT = 5, tipSec = null;
   const log = [], reqEls = new Map();
 
   function mount(stage) {
     if (root) return;
     root = document.createElement('div'); root.id = 'op';
     root.innerHTML = `<div id="op-dock">
-        <button class="plate btn sm" data-pk="cmdr" title="Commander's channel: the accounts, the divisions' orders (O)">COMMANDER<em id="op-nreq"></em></button>
+        <button class="plate btn sm" data-pk="acc" title="The accounts: where the money, the crew and the supplies come from and go">ACCOUNTS<em id="op-net"></em></button>
+        <button class="plate btn sm" data-pk="cmdr" title="Commander's channel: the four departments and their orders (O)">COMMANDER<em id="op-nreq"></em></button>
         <button class="plate btn sm" data-pk="upg" title="The upgrade path (U)">UPGRADES</button>
         <button class="plate btn sm" data-pk="comms" title="Station comms (C)">COMMS<em id="op-unread"></em></button></div>
       <div id="op-float" class="plate" hidden><button class="op-x" data-pk="close" aria-label="Close">×</button><div id="op-fh"></div><div id="op-body"></div></div>
@@ -63,7 +64,7 @@ export function makePanels(o) {
       <div id="op-tip" hidden></div><div id="op-bub"></div>`;
     stage.appendChild(root);
     root.addEventListener('click', (e) => {
-      const b = e.target.closest('[data-pk]'); if (b) { const k = b.dataset.pk; if (k === 'cmdr') cmdr(); else if (k === 'upg') upg(); else if (k === 'comms') comms(!commsOn); else if (k === 'close') closeFloat(); return; }
+      const b = e.target.closest('[data-pk]'); if (b) { const k = b.dataset.pk; if (k === 'cmdr') cmdr(); else if (k === 'acc') acc(); else if (k === 'upg') upg(); else if (k === 'comms') comms(!commsOn); else if (k === 'close') closeFloat(); return; }
       const t = e.target.closest('[data-dv]'); if (t) { div = t.dataset.dv; audio.click(); drawCmdr(); return; }
       const ob = e.target.closest('[data-o]'); if (ob) { const k = div; if (st().div[k].order[ob.dataset.o] === ob.dataset.v) return; st().setOrder(k, ob.dataset.o, ob.dataset.v); audio.click(); for (const x of root.querySelectorAll(`[data-o="${ob.dataset.o}"]`)) x.classList.toggle('on', x === ob); cmType = { el: $('op-rep'), full: st().report(k), i: 0 }; return; }
       const fa = e.target.closest('[data-fa]'); if (fa) { const r = st().answer(+fa.dataset.req, +fa.dataset.fa); if (r && r.ok === false) { audio.deny(); if (r.why) toast(r.why); } else audio.click(); facSig = ''; drawFac(); o.changed(); return; }
@@ -78,7 +79,7 @@ export function makePanels(o) {
   }
   function show(on) { if (root) root.hidden = !on; if (!on) { hideTip(); clearBubbles(); } }
   function reset() {
-    typing = []; cmType = null; facSig = ''; upgHTML = ''; div = 'ledger'; unread = 0; reqEls.clear(); log.length = 0;
+    typing = []; cmType = null; facSig = ''; upgHTML = ''; div = C.depts[C.deptOrder[0]].divs[0]; unread = 0; reqEls.clear(); log.length = 0;
     $('op-list').innerHTML = ''; closeFloat(); comms(false, true); clearBubbles(); hideTip();     // (the station's guide, item 8: one feed line; the log opens on C)
   }
   const WAYS = {
@@ -125,18 +126,18 @@ export function makePanels(o) {
   function closeFloat() { floatK = null; if (!root) return; $('op-float').hidden = true; for (const b of root.querySelectorAll('#op-dock [data-pk]')) if (b.dataset.pk !== 'comms') b.classList.remove('on'); o.layout(); }
   function openFloat(k) { floatK = k; $('op-float').hidden = false; for (const b of root.querySelectorAll('#op-dock [data-pk]')) if (b.dataset.pk !== 'comms') b.classList.toggle('on', b.dataset.pk === k); o.layout(); }
   function cmdr(on = floatK !== 'cmdr') { audio.click(); if (!on) { closeFloat(); return; } openFloat('cmdr'); drawCmdr(); }
+  // (the station's guide, section 9 item 8: the accounts a page you ask for) their own page, from the dock, the top bar's readouts or the overview
+  function acc(on = floatK !== 'acc') { audio.click(); if (!on) { closeFloat(); return; } openFloat('acc'); drawAcc(); }
+  function drawAcc() { $('op-fh').innerHTML = `<b>THE ACCOUNTS</b><span class="dim">where the money, the crew and the supplies come from and go</span>`; $('op-body').innerHTML = '<div class="lg" id="op-lg"></div>'; accText(); }
+  function accText() { if (floatK !== 'acc') return; const box = $('op-lg'); if (box) { const html = ledgerPage(); if (html !== box._html) { box._html = html; box.innerHTML = html; } } }
   function upg(on = floatK !== 'upg') { audio.click(); if (!on) { closeFloat(); return; } openFloat('upg'); upgHTML = ''; drawUpg(); }
 
   function drawCmdr() {
     const S = st();
-    $('op-fh').innerHTML = `<b>COMMANDER'S CHANNEL</b><span class="dim">orders and the accounts</span>`;
-    const tabs = [`<button class="dt${div === 'ledger' ? ' on' : ''}" style="--c:#f5d547" data-dv="ledger">ACCOUNTS<small id="dt-ledger"></small></button>`]
-      .concat(C.deptOrder.map((d) => `<button class="dt${C.depts[d].divs.includes(div) ? ' on' : ''}" style="--c:${C.depts[d].col}" data-dv="${C.depts[d].divs[0]}">${C.depts[d].short}<small id="dt-${d}"></small></button>`)).join('');     // (the station's guide: four departments)
+    $('op-fh').innerHTML = `<b>COMMANDER'S CHANNEL</b><span class="dim">the four departments and their orders</span>`;
+    const tabs = [].concat(C.deptOrder.map((d) => `<button class="dt${C.depts[d].divs.includes(div) ? ' on' : ''}" style="--c:${C.depts[d].col}" data-dv="${C.depts[d].divs[0]}">${C.depts[d].short}<small id="dt-${d}"></small></button>`)).join('');     // (the station's guide: four departments)
     let h = `<div class="cm-g"><div class="cm-tabs">${tabs}</div><div class="cm-main" id="op-main">`;
-    if (div === 'ledger') {
-      h += `<div class="dh" style="--c:#f5d547"><b>THE STATION'S ACCOUNTS</b></div><div class="lg" id="op-lg"></div>`;     // (the station's guide: no colonist tax)
-      cmType = null;
-    } else {
+    {     // (the accounts are a page of their own now: acc())
       const k = div, d = C.div[k], dv = S.div[k];
       const dp = C.depts[S.deptOf(k)];     // (the department, and its divisions to choose between)
       if (dp) h += `<div class="dh dp" style="--c:${dp.col}"><b>${dp.name}</b>${dp.divs.map((x) => `<button type="button" class="plate btn sm${x === k ? ' on' : ''}" data-dv="${x}">${esc(C.div[x].name.toUpperCase())}</button>`).join('')}</div>`;
@@ -175,11 +176,6 @@ export function makePanels(o) {
     if (floatK !== 'cmdr') return;
     const S = st();
     for (const dd of C.deptOrder) { const s = $(`dt-${dd}`); if (s) { const m = S.deptMood(dd); s.textContent = m == null ? '' : `${Math.round(m)}`; } }     // (each department's mood)
-    const dl = $('dt-ledger'); if (dl) { const v = S.ledger().credits.net; dl.textContent = `${v >= 0 ? '+' : '−'}${Math.abs(Math.round(v))}`; dl.style.color = v < -0.5 ? 'var(--red)' : ''; }
-    if (div === 'ledger') {
-      const box = $('op-lg'); if (box) { const html = ledgerPage(); if (html !== box._html) { box._html = html; box.innerHTML = html; } }
-      return;
-    }
     const k = div, d = C.div[k], dv = S.div[k];
     if ($('op-bv')) {
       const r = d.staff, sup = C.supplies[d.uses];
@@ -197,7 +193,9 @@ export function makePanels(o) {
     cmType.el.textContent = cmType.full.slice(0, c) + (c < cmType.full.length ? '▌' : ''); if (c >= cmType.full.length) cmType = null;
   }
   function openLedger(sec) {
-    div = sec === 'ready' ? 'gunnery' : 'ledger'; hideTip(); openFloat('cmdr'); drawCmdr(); audio.click();
+    hideTip(); audio.click();
+    if (sec === 'ready') { div = 'gunnery'; openFloat('cmdr'); drawCmdr(); return; }     // (the platform's readiness is the Guns' page)
+    openFloat('acc'); drawAcc();
     const el = $(`lg-${sec}`); if (el) el.scrollIntoView({ block: 'start' });
   }
 
@@ -356,9 +354,10 @@ export function makePanels(o) {
   function tick(dt, now) { typeTick(dt); cmTick(dt); bubbleTick(dt, now); }
   function hud() {
     const S = st(); $('op-nreq').textContent = S.requests.length || '';
-    if (floatK === 'cmdr') { cmdrText(); drawFac(); } else if (floatK === 'upg') drawUpg();
+    { const v = S.ledger().credits.net, n = $('op-net'); if (n) { n.textContent = `${v >= 0 ? '+' : '−'}${Math.abs(Math.round(v))}`; n.style.color = v < -0.5 ? 'var(--red)' : ''; } }     // (the accounts' net, on their button)
+    if (floatK === 'cmdr') { cmdrText(); drawFac(); } else if (floatK === 'acc') accText(); else if (floatK === 'upg') drawUpg();
     if (tipSec) readoutTip(tipSec, ...tipSec_xy);
   }
-  return { mount, show, reset, radio, settled, comms, cmdr, upg, openLedger, closeFloat, tick, hud, tipAt, hideTip, readoutTip, ledgerSec,
+  return { mount, show, reset, radio, settled, comms, cmdr, acc, upg, openLedger, closeFloat, tick, hud, tipAt, hideTip, readoutTip, ledgerSec,
     get floatOpen() { return !!floatK; }, get commsOn() { return commsOn; }, refreshFac() { facSig = ''; drawFac(); } };
 }
