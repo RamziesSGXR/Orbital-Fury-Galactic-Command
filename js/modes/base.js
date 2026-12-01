@@ -272,7 +272,7 @@ function bind(canvasOnly = false) {     // (GC 0.78: canvasOnly, for a view buil
     if (a === 'rotate') turn(); else if (a === 'turnLeft') view.spin(-0.3); else if (a === 'turnRight') view.spin(0.3);
     else if (e.code === 'Escape' && hud && hud.offices() && hud.offices().isOpen()) { e.stopImmediatePropagation(); hud.offices().close(); }     // (GC 0.82)
     else if (e.code === 'Escape' && tool) { e.stopImmediatePropagation(); setTool(tool); } else if (e.code === 'Escape' && sel) { e.stopImmediatePropagation(); clearSel(); } else if (a === 'pause') { e.preventDefault(); $('th-pause').click(); }
-    else if (a === 'offices') hud.offices().toggle(); else if (a && a.startsWith('lens')) hud.lensKey(a); else if (a === 'snap') hud.cycleSnap(); else if (a === 'slower' || a === 'faster') { const b = document.querySelector(`#fob [data-fb="${a === 'slower' ? 'slow' : 'fast'}"]`); if (b) b.click(); }     // (GC 0.81)
+    else if (a && a.startsWith('build') && !e.repeat) hud.word(+a.slice(5) - 1); else if (a === 'land') hud.lensKey('lens5'); else if (a === 'snap') hud.cycleSnap(); else if (a === 'slower' || a === 'faster') { const b = document.querySelector(`#fob [data-fb="${a === 'slower' ? 'slow' : 'fast'}"]`); if (b) b.click(); }     // (GC 0.81)
   }, true);
   window.addEventListener('keyup', (e) => held.delete(e.code));
   window.addEventListener('blur', () => held.clear());

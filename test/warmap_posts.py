@@ -49,10 +49,10 @@ with sync_playwright() as pw:
     print('ground:', wd, '->', gr)
     want = {'highlands': 'steppe', 'desert': 'desert', 'jungle': 'jungle', 'ice': 'ice', 'moon': 'ash', 'city': 'steppe'}[wd['type']]
     assert gr['planet'] == wd['name'] and gr['biome'] == want and len(gr['sites']) == wd['size'], "the base does not stand on the world's ground with its sites"
-    # (the SITE marks are put away until they matter: the LAND view, key 5, or a slot building in hand)
+    # (the SITE marks are put away until they matter: the LAND view, key L, or a slot building in hand)
     assert not gr['drawn'], 'the free sites are marked with nothing asking for them'
     marks = lambda: pg.evaluate("(() => { const v = gc.mode.view; return v.siteG ? v.siteG.children.filter((o) => o.isSprite).length : 0; })()")
-    pg.keyboard.press('5'); pg.wait_for_timeout(400); on = marks(); pg.keyboard.press('5'); pg.wait_for_timeout(400); off = marks()
+    pg.keyboard.press('l'); pg.wait_for_timeout(400); on = marks(); pg.keyboard.press('l'); pg.wait_for_timeout(400); off = marks()
     pg.evaluate("(() => { document.querySelector('#fb-groups [data-w=house]').click(); if (document.getElementById('fb-items').hidden) document.querySelector('#fb-groups [data-w=house]').click(); const c = document.querySelector('#fb-items .bi-chips [data-g=living]'); if (c) c.click(); document.querySelector('#fb-items [data-b=barracks]').click(); })()"); pg.wait_for_timeout(300); hand = marks()
     pg.keyboard.press('Escape'); pg.wait_for_timeout(300); away = marks()
     print('site marks: LAND view', on, 'then', off, '| a slot building in hand', hand, 'then', away)

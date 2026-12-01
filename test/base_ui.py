@@ -20,7 +20,7 @@ with sync_playwright() as pw:
     # the task board's orders on a first base, and the readouts at the top
     assert pg.evaluate("document.querySelector('#fb-body .tb-next').textContent.includes('Lay a patch of dirt')"), 'no first order on the task board'
     assert pg.evaluate("document.getElementById('fr-sup').textContent.replace(',', '') === String(Math.round(gc.mode.sim.supplies))"), 'the supplies readout is wrong'
-    assert pg.evaluate("document.querySelectorAll('#fb-groups .bg').length") == 6 and pg.evaluate("document.querySelectorAll('#fb-items .bi').length") >= 4, 'the build bar has no tabs or cards'
+    assert pg.evaluate("document.querySelectorAll('#fb-groups .bg').length") == 5 and pg.evaluate("document.querySelectorAll('#fb-items .bi').length") >= 4, 'the build bar has no tabs or cards'
     pg.hover('.fbig.sup'); pg.wait_for_timeout(300)
     assert pg.evaluate("!document.getElementById('fb-tip').hidden && document.getElementById('fb-tip').textContent.includes('A WATCH')"), 'hovering SUPPLIES shows no breakdown'
     pg.mouse.move(700, 400); pg.screenshot(path=f'{out}/ui-1-board.png')
@@ -55,7 +55,7 @@ with sync_playwright() as pw:
     pg.click('#fb-items [data-b=wall]'); pg.wait_for_timeout(600)
     pg.evaluate("(() => { const s = gc.mode.sim, h = s.post(); s.lay(h.x + 5, h.z - 9, h.x + 9, h.z - 6, 'dirt', true); })()"); pg.wait_for_timeout(1500)
     pg.screenshot(path=f'{out}/ui-2-wall.png')
-    assert pg.evaluate("document.querySelector('#fb-body .tb-next').textContent.includes('groundwork')"), 'the orders did not move on after the first foundation'
+    assert pg.evaluate("document.querySelector('#fb-body .tb-next').textContent.includes('Bunks and stores')"), 'the orders did not move on after the first foundation'
 
     # --- a building's card
     pg.evaluate("(() => { const s = gc.mode.sim, v = gc.mode.view, hq = s.b.find(b => b.type === 'hq'); v.lookAt(hq.x + 1.5, hq.z + 1.5); v.zoom = v.zoomT = 10; })()"); pg.wait_for_timeout(800)
@@ -70,12 +70,10 @@ with sync_playwright() as pw:
     jsclick('#fb-selp [data-fb=close]'); pg.wait_for_timeout(200)
     assert pg.evaluate("document.getElementById('fb-selp').hidden"), 'the card does not close'
 
-    # --- a request on the task board, answered there; the clock
-    pg.evaluate("(() => { const s = gc.mode.sim; s.desk.push({ id: s.nid++, k: 2, name: 'A. Test', due: s.t + 240 }); })()")
-    pg.wait_for_selector('#fb-body [data-dec]', timeout=8000)
-    pg.screenshot(path=f'{out}/ui-4-desk.png')
-    n0 = pg.evaluate('gc.mode.sim.desk.length'); pg.evaluate("document.querySelector('#fb-body [data-dec]:not([disabled])').click()"); pg.wait_for_timeout(400)
-    assert pg.evaluate('gc.mode.sim.desk.length') == n0 - 1, 'answering a request from the task board did not file it'
+    # --- (FOB piece 4) no desk: a request left in an old save is not put on the board; the clock
+    pg.evaluate("(() => { const s = gc.mode.sim; s.desk.push({ id: s.nid++, k: 2, name: 'A. Test', due: s.t + 240 }); })()"); pg.wait_for_timeout(1500)
+    assert not pg.query_selector('#fb-body [data-dec]'), 'a request is on the board'
+    pg.screenshot(path=f'{out}/ui-4-board.png')
     pg.click('#fb-clock [data-fb=fast]'); pg.wait_for_timeout(200)
     assert pg.evaluate('gc.ui ? true : true') and pg.inner_text('#fb-speed') == '2×', 'the clock does not speed up'
     pg.click('#fb-clock [data-fb=pause]'); pg.wait_for_timeout(200); assert pg.inner_text('#fb-pause') == '▶', 'the clock does not pause'

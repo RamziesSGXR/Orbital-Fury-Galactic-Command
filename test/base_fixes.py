@@ -77,8 +77,9 @@ with sync_playwright() as pw:
     c['id'] = fixed[0]     # the one on the card
     pg.evaluate("document.querySelector('#fb-selp [data-fb=first]').click()"); pg.wait_for_timeout(300); assert pg.evaluate(f"gc.mode.sim.byId({c['id']}).first") is True, 'CREW FIRST'
     pg.evaluate("document.querySelector('#fb-selp [data-fb=off]').click()"); pg.wait_for_timeout(300); assert pg.evaluate(f"[gc.mode.sim.byId({c['id']}).off, gc.mode.sim.byId({c['id']}).crew]") == [True, 0], 'SWITCH OFF frees its crew'
-    pg.click('#fb-dock [data-mt=hap]'); pg.wait_for_timeout(500)     # (GC 0.83) the report's CONDITION is on the Offices' HAPPINESS page now
-    assert pg.evaluate("[...document.querySelectorAll('#fb-mi-body .om')].some(r => r.textContent.startsWith('CONDITION') && r.title.includes('upkeep you pay mends it'))"), 'HAPPINESS has no CONDITION, explained'
+    # (FOB piece 7: no Offices window) a building's CONDITION is on its own card, explained
+    assert pg.evaluate("[...document.querySelectorAll('#fb-selp .kv')].some(r => r.textContent.startsWith('CONDITION') && r.title.includes('upkeep you pay mends it'))"), 'the card has no CONDITION, explained'
+    assert pg.evaluate("!document.querySelector('#fb-dock [data-mt]')"), 'the Offices dock is still there'
     br.close()
 assert not errs, errs
 print('no page errors · base fixes ok')

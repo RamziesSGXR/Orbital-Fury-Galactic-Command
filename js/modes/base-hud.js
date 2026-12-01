@@ -102,12 +102,12 @@ export function makeHud(o) {
   function mount() {
     if (root) return;
     root = document.createElement('div'); root.id = 'fob';
-    root.innerHTML = `<div id="fb-marks"></div><div id="fb-floats"></div><aside id="fb-orders" class="fpan"><div class="fph"><span>ORDERS &amp; DESK</span><b id="fb-n"></b><button class="fx" data-fb="fold" title="Fold away" aria-label="Fold away">–</button></div><div id="fb-body"></div></aside>
+    root.innerHTML = `<div id="fb-marks"></div><div id="fb-floats"></div><aside id="fb-orders" class="fpan"><div class="fph"><span>ORDERS</span><b id="fb-n"></b><button class="fx" data-fb="fold" title="Fold away" aria-label="Fold away">–</button></div><div id="fb-body"></div></aside>
       <div id="fb-selp" class="fpan" hidden></div>
       <div id="fb-build"><div id="fb-items"></div><div id="fb-groups" role="toolbar" aria-label="Build"></div></div>
       <div id="fb-status"><div id="fb-clock"><button class="plate btn sm" data-fb="slow" title="Slower ( [ )">◀</button><button class="plate btn sm" data-fb="pause" title="Pause (Space)" id="fb-pause">II</button><button class="plate btn sm" data-fb="fast" title="Faster ( ] )">▶</button><b id="fb-speed">1×</b>
         <span class="ck"><b id="fb-day">DAY 1</b> <b id="fb-time">06:00</b> <span id="fb-phase"></span></span></div>
-        <div id="fb-dock"><span id="fb-next"></span>${OTABS.map(([k, n, ic, c]) => `<button class="md" data-mt="${k}" title="${n[0] + n.slice(1).toLowerCase()}: the base shows it (O)"><b class="${c}">${icon(ic)}${n}</b><span id="md-${k}"></span><i class="mdm"><u id="mdb-${k}"></u></i></button>`).join('')}</div></div>
+        <div id="fb-dock"><span id="fb-next"></span></div></div>
       <div id="fb-mins" class="fpan" hidden><div class="fph"><span id="fb-mi-name"></span><div id="fb-mi-tabs" role="tablist"></div><button class="fx" data-fb="mclose" title="Close (Esc)" aria-label="Close">×</button></div><div id="fb-mi-body"></div></div>
       <div id="fb-tip" hidden></div>`;
     $('th-stage').appendChild(root);
@@ -152,13 +152,13 @@ export function makeHud(o) {
   }
   function topBar() {
     $('th-stats').innerHTML = `<div class="fb-top">
-      <button class="fbig sup" data-info="sup" data-fb="o:bud:budget"><b id="fr-sup">0</b><span>SUPPLIES</span><i id="fr-sup-d"></i></button>
-      <button class="fbig cr" data-info="cr" data-fb="o:bud:budget"><b id="fr-cr">0</b><span>CREDITS</span><i id="fr-cr-d"></i></button>
-      <button class="fbig debt" data-info="debt" data-fb="o:bud:loans"><b id="fr-debt">0</b><span>OWED</span><i id="fr-debt-d"></i></button>
-      <div class="fres">${[['troops', 'TROOPS', 'trp', 'pop'], ['morale', 'MORALE', 'mrl', 'hap'], ['power', 'POWER', 'pw', 'eff']].map(([k, n, id, t]) => `<span class="ri${t ? ' go' : ''}" data-info="${k}"${t ? ` data-fb="o:${t}"` : ''}><i>${n}</i><b id="fr-${id}"></b></span>`).join('')}</div>
-      <button class="fnext" id="fr-nextb" data-fb="o:ops" title="The next landing or raid, as far as the base can tell (DEFENCE, or key 4)"><span>NEXT LANDING</span><b id="fr-next">—</b></button>
-      <button class="plate btn sm" id="fr-buy" data-fb="buy" title="Buy 100 supplies with credits">BUY SUPPLIES</button>
-      <button class="fweek" data-info="week" data-fb="o:bud:budget"><b id="fw-title">DAY 1</b><span class="wbar"><span id="fw-fill"></span></span><span id="fw-rank"></span></button></div>`;
+      <div class="fbig sup" data-info="sup"><b id="fr-sup">0</b><span>SUPPLIES</span><i id="fr-sup-d"></i></div>
+      <div class="fbig cr" data-info="cr"><b id="fr-cr">0</b><span>CREDITS</span><i id="fr-cr-d"></i></div>
+      <span class="fbig debt" hidden><b id="fr-debt">0</b><i id="fr-debt-d"></i></span>
+      <div class="fres">${[['troops', 'PEOPLE', 'trp'], ['morale', 'MORALE', 'mrl'], ['power', 'POWER', 'pw']].map(([k, n, id]) => `<span class="ri" data-info="${k}"><i>${n}</i><b id="fr-${id}"></b></span>`).join('')}</div>
+      <div class="fnext" id="fr-nextb" title="The next wave, as far as the base can tell: a Lookout Tower or a Comms Tower hears it sooner"><span>NEXT WAVE</span><b id="fr-next">—</b></div>
+      <button class="plate btn sm" id="fr-buy" data-fb="buy" title="Buy 100 supplies with the war's credits">BUY SUPPLIES</button>
+      <div class="fweek" data-info="week"><b id="fw-title">DAY 1</b><span class="wbar"><span id="fw-fill"></span></span><span id="fw-rank"></span></div></div>`;
   }
   function readouts() {
     const s = sim(), r = s.rates(), sg = (v) => (v >= 0 ? '+' : '−') + fmt(Math.abs(v)), set = (id, v) => { const el = $(id); if (el && el.textContent !== String(v)) el.textContent = v; };
@@ -168,7 +168,7 @@ export function makeHud(o) {
     $('fr-cr').parentElement.classList.toggle('bad', s.credits < 0);
     $('fr-cr').parentElement.style.display = s.campaign ? '' : 'none'; $('fr-buy').style.display = s.campaign ? '' : 'none';     // (piece 4: alone, nothing is paid in credits)
     const debt = s.debt(), pay = s.loans.reduce((a, l) => a + Math.min(l.bal, LOANS[l.k].pay), 0);
-    $('fr-debt').parentElement.style.display = s.campaign || s.lean ? 'none' : '';     // (the war map, and publicity out: no loans)
+    $('fr-debt').parentElement.style.display = 'none';     // (piece 7: no loans)
     set('fr-debt', fmt(debt)); set('fr-debt-d', pay ? `−${fmt(pay)}/day` : debt ? 'overdraft' : 'clear'); $('fr-debt').parentElement.classList.toggle('clear', debt <= 0);
     const home = s.troops.filter((t) => t.state !== 'patrol').length, use = s.usage();
     set('fr-trp', `${home}/${s.troops.length}/${s.beds}`); $('fr-trp').parentElement.classList.toggle('bad', s.troops.length > s.beds);
@@ -185,7 +185,6 @@ export function makeHud(o) {
     set('fb-pause', o.ui.paused ? '▶' : 'II'); $('fb-pause').classList.toggle('on', o.ui.paused); set('fb-speed', o.ui.speed + '×');
     // the dock (the Offices' buttons are base-offices.js's); beside it, the next standing
     const nx = C.STAGES[(s.stage || 0) + 1], ck = nx ? s.stageCheck() : null;
-    offices.dock();
     let nt = '';
     if (nx && ck) { const met = ck.filter((c) => c.ok).length; nt = `NEXT · ${(nx.short || nx.name).toUpperCase()}: ${met === ck.length ? 'ready: RAISE it from the Command Post' : 'needs ' + ck.find((c) => !c.ok).text.replace(/ \(.*\)$/, '')}`; }
     set('fb-next', nt);
@@ -429,10 +428,9 @@ export function makeHud(o) {
       bits.push(`<div class="kv" title="${esc(CONDITION)}"><span>CONDITION</span><b class="${b.cond < 40 ? 'down' : ''}">${Math.round(b.cond)}%${b.cond < 40 ? ' · works at half' : b.cond < 70 ? ' · works at 85%' : ''}</b></div>` + meter(b.cond, b.cond < 40 ? 'var(--red)' : b.cond < 70 ? 'var(--amber)' : 'var(--text)'));
       if (d.crew) bits.push(kv('CREW', `${b.crew} / ${d.crew}${b.first ? ' · first' : ''}`, b.crew < d.crew ? 'warn' : ''));
       if (d.crew && b.crew < d.crew && !b.off && !s.freeHands) bits.push('<p class="warn">Every trooper is busy: more recruits, CREW FIRST here, or switch something off.</p>');
-      if (d.staff) bits.push(kv('COLONIST STAFF', d.staff));
       if (d.pw > 0) bits.push(kv('POWER', `+${b.type === 'gen' ? Math.round(d.pw * s.crewFrac(b) * (b.stock.fuel > 0 ? 1 : 0)) : d.pw} · to the whole base`));
       const bar = (g, n, cap, label) => kv(label || GOODS[g].name.toUpperCase(), `${Math.floor(n)} / ${cap}`, n < cap * 0.15 ? 'down' : '') + meter(n / cap * 100, GOODS[g].color);
-      if (d.store) for (const g in d.store) bits.push(bar(g, b.stock[g] || 0, s.storeCap(b, g)));
+      if (d.store) for (const g in d.store) if (g !== 'rations') bits.push(bar(g, b.stock[g] || 0, s.storeCap(b, g)));     // (no rations)
       if (d.need) for (const g in d.need) bits.push(bar(g, b.stock[g] || 0, d.need[g], 'NEEDS ' + GOODS[g].name.toUpperCase()));
       if (d.pad) { const n = GKEYS.reduce((a, g) => a + (b.stock[g] || 0), 0); bits.push(kv('WAITING TO BE MOVED', Math.floor(n))); }
       if (d.eat) bits.push(kv('FEEDS', `${s.cap(b, 'eat')} troops a watch`));
@@ -473,7 +471,7 @@ export function makeHud(o) {
     const s = sim();
     if (offices.click(e)) return;     // (GC 0.82) the Offices' window and the dock
     { const mk = e.target.closest('[data-mk]'); if (mk) { o.select(+mk.dataset.mk); return; } }     // (GC 0.85) a mark over a building: its card
-    { const ln = e.target.closest('[data-lens]'); if (ln) { offices.open(ln.dataset.lens); audio.click(); return; } }     // a fix on the board: the lens that shows it
+    { const ln = e.target.closest('[data-lens]'); if (ln) { flash(ln.title || ''); return; } }     // (piece 7: no Offices window; the warning says it all)
     const wd = e.target.closest('[data-w]'); if (wd && root.contains(wd)) { if (s.callIn) { flash('Set down the Command Post first: the base begins there.'); audio.deny(); return; } const W = WORDS.find((x) => x[0] === wd.dataset.w); if (W) { if (wordOf(group)[0] === W[0]) buildOpen = !buildOpen; else { buildOpen = true; group = lastIn[W[0]] || W[2][0]; } if (o.tool()) o.setTool(o.tool()); audio.click(); buildBar(true); } return; }     // (a build word)
     const g = e.target.closest('[data-g]'); if (g && root.contains(g)) { const k = g.dataset.g; buildOpen = k === group && !g.closest('#fb-items') ? !buildOpen : true; group = k; if (o.tool()) o.setTool(o.tool()); audio.click(); buildBar(true); return; }
     if (e.target.closest('[data-snap]')) { snapMode = SNAPS[(SNAPS.indexOf(snapMode) + 1) % SNAPS.length]; audio.click(); buildBar(true); return; }
@@ -656,5 +654,11 @@ export function makeHud(o) {
     view().zoneStrong = false;
   }
 
-  return { lensKey: lensKeyed, mount, show, reset, tick, layout, buildBar, selPanel, board, flash, pointerTip, placeCard, slabCard, cash, floatWorld, offices: () => offices, snap: () => snapMode, cycleSnap: () => { snapMode = SNAPS[(SNAPS.indexOf(snapMode) + 1) % SNAPS.length]; buildBar(true); }, group: () => group };
+  // (piece 7) keys 1 to 5: a build word, opened (or folded, pressed again)
+  function word(i) {
+    const W = WORDS[i]; if (!W) return; const s = sim();
+    if (s.callIn) { flash('Set down the Command Post first: the base begins there.'); audio.deny(); return; }
+    const b = $('fb-groups').querySelector(`[data-w=${W[0]}]`); if (b) b.click();
+  }
+  return { word, lensKey: lensKeyed, mount, show, reset, tick, layout, buildBar, selPanel, board, flash, pointerTip, placeCard, slabCard, cash, floatWorld, offices: () => offices, snap: () => snapMode, cycleSnap: () => { snapMode = SNAPS[(SNAPS.indexOf(snapMode) + 1) % SNAPS.length]; buildBar(true); }, group: () => group };
 }
