@@ -8,6 +8,7 @@
 import { SHIPS } from '../space/config.js';
 import { SIDE, NONE, TYPES, BONUS, STATION, CAP, BUILD_DAYS, GROUND, GROUND_LIST, CLASSES, TROOPS, CLEARANCE, MOLT } from './config.js';
 import { countWords, shipName, theName, adjOf } from './sim.js';
+import { stationGuard } from '../space/station.js';
 import { teamsWith, fitToFight, teamsAt, fitOf, tripEta, helpOf } from './vanguards.js';
 import { VG } from './config.js';
 
@@ -48,12 +49,12 @@ export function listItems(g) {
   const out = [];
   for (const b of g.battles) {
     const w = g.W(b.world);
-    out.push({ cls: 'act', world: w.id, battle: b.id, when: 'NOW', head: b.kind === 'land' ? `Landing at ${w.name}` : `Battle at ${w.name}`, text: b.kind === 'land' ? (b.attacker === 'fed' ? 'Your troops are ready to go down.' : `${Cap(theName(b.foe))} is landing. Defend it.`) : `Your ${g.shipsAt('fed', w.id).length} against ${theName(b.foe)}'s ${g.shipsAt(b.foe, w.id).length}.` });
+    out.push({ cls: 'act', world: w.id, battle: b.id, when: 'NOW', head: b.kind === 'land' ? (b.rise ? `The Molt rising at ${w.name}` : `Landing at ${w.name}`) : b.raid ? `Raid at ${w.name}` : `Battle at ${w.name}`, text: b.kind === 'land' ? (b.attacker === 'fed' ? 'Your troops are ready to go down.' : `${Cap(theName(b.foe))} ${b.rise ? 'is coming up out of the ground' : 'is landing'}. Defend it.`) : b.raid ? `${adjOf(b.foe)} raiders on the station: ${g.shipsAt(b.foe, w.id).length} ships.` : `Your ${g.shipsAt('fed', w.id).length} against ${theName(b.foe)}'s ${g.shipsAt(b.foe, w.id).length}.` });
   }
   for (const w of g.worlds) if (w.owner && w.owner !== 'fed' && g.shipsAt('fed', w.id).length && g.canLand(w.id).ok) out.push({ cls: 'act', world: w.id, land: w.id, when: 'READY', head: `Land at ${w.name}`, text: `Orbit is ours and ${g.troopsOf(g.shipsAt('fed', w.id)).toFixed(1)} companies are aboard.` });
   for (const t of g.threats()) {
     const w = g.W(t.to), f = g.F(t.fleet);
-    out.push({ cls: `${t.mine ? 'foe' : 'foe dim'} ${t.side}`, world: t.to, fleet: t.fleet, when: dShort(t.eta), eta: t.eta, head: `${adjOf(t.side)} fleet → ${w.name}`, text: `${countWords(f.ships.map((s) => s.key))}${t.mine ? ` · arrives in ${days(t.eta)}` : ''}` });
+    out.push({ cls: `${t.mine ? 'foe' : 'foe dim'} ${t.side}`, world: t.to, fleet: t.fleet, when: dShort(t.eta), eta: t.eta, head: `${adjOf(t.side)} ${f.raid && f.raid.stage === 'out' ? 'raiders' : 'fleet'} → ${w.name}`, text: `${countWords(f.ships.map((s) => s.key))}${t.mine ? ` · arrives in ${days(t.eta)}` : ''}` });
   }
   // (step 5) the Molt's infestation on worlds of ours: when it rises, at the pace it is going
   for (const w of g.worlds) if (w.owner === 'fed' && w.blight > 0) { const e = g.blightEta(w); if (e < Infinity) out.push({ cls: 'foe molt', world: w.id, when: dShort(e), eta: e, head: `The Molt → ${w.name}`, text: `infested ${Math.round(w.blight * 100)}%: garrison it` }); }
@@ -150,6 +151,7 @@ const HC = {
   landFed: ['"Boots on {w}. The board wants a flag in the next report." High Command', '"Orbit is ours. The ground is a separate line item. Take it." High Command'],
   landFoe: ['"{w} is a company asset. Assets do not fall." High Command', '"{Foe} is landing on {w}. Hold it, or file the loss yourself." High Command'],
   rise: ['"Something is hatching under {w}. Pest control is now a military matter." High Command', '"The Molt are coming up through the floor at {w}. The lease does not cover this." High Command'],
+  raid: ['"Raiders over {w}. The station\'s insurance has a raid clause. Nobody has read it." High Command', '"{Foe} wants what is in the vault at {w}. So do we, Commander." High Command'],
 };
 const pickLine = (list, n) => list[n % list.length];
 function sideList(keys, side) {
@@ -162,11 +164,12 @@ function oddsWords(p, lost) {
 }
 export function battleHtml(g, b, odds, o = {}) {
   const w = g.W(b.world), land = b.kind === 'land', ours = land && b.attacker === 'fed';
-  const line = pickLine(land ? (ours ? HC.landFed : b.rise ? HC.rise : HC.landFoe) : HC.space, b.id).replace('{w}', w.name).replace('{Foe}', Cap(theName(b.foe)));
-  let h = `<div class="plate wm-bp"><p class="wm-hc">${esc(line)}</p><h2>${land ? (b.rise ? 'THE MOLT RISING' : 'LANDING') : 'BATTLE'} AT ${esc(w.name.toUpperCase())}</h2>`;
+  const line = pickLine(land ? (ours ? HC.landFed : b.rise ? HC.rise : HC.landFoe) : b.raid ? HC.raid : HC.space, b.id).replace('{w}', w.name).replace('{Foe}', Cap(theName(b.foe)));
+  let h = `<div class="plate wm-bp"><p class="wm-hc">${esc(line)}</p><h2>${land ? (b.rise ? 'THE MOLT RISING' : 'LANDING') : b.raid ? 'RAID' : 'BATTLE'} AT ${esc(w.name.toUpperCase())}</h2>`;
   if (!land) {
     const S = g.sides(b), st = (side) => (w.owner === side && w.station > 0 ? `<li class="wm-stn">${shape(side)}<b>S${w.station}</b> ${side === 'fed' ? 'our' : 'their'} station, level ${w.station}</li>` : '');
-    h += `<div class="wm-sides"><div><h4 class="own">YOURS</h4><ul>${sideList(S.fed.map((s) => s.key), 'fed')}${st('fed')}</ul><p class="dim sm">hulls ${Math.round(S.fed.reduce((a, s) => a + s.hull, 0) / Math.max(1, S.fed.length) * 100)}%</p></div>
+    const guard = b.raid && w.owner === 'fed' && w.station > 0 ? `<li class="wm-stn">${shape('fed')}the station's guard: ${esc(countWords(stationGuard(w.station)))}, and its squadron</li>` : '';
+    h += `<div class="wm-sides"><div><h4 class="own">YOURS</h4><ul>${S.fed.length ? sideList(S.fed.map((s) => s.key), 'fed') : ''}${st('fed')}${guard}</ul><p class="dim sm">${S.fed.length ? `hulls ${Math.round(S.fed.reduce((a, s) => a + s.hull, 0) / Math.max(1, S.fed.length) * 100)}%` : 'no fleet of ours here: the station holds alone'}</p></div>
       <div class="${b.foe}"><h4 class="foe">${esc(SIDE[b.foe].short)}</h4><ul>${sideList(S.foe.map((s) => s.key), b.foe)}${st(b.foe)}</ul></div></div>`;
   } else {
     const L = g.landing(b), att = b.attacker;

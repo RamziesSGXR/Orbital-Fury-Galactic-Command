@@ -20,6 +20,7 @@ import { vgHtml } from '../warmap/vgscreen.js';
 import { rename as vgRename, recruit as vgRecruit, teamsAt, handOff, canSend as vgCanSend, send as vgSendTeam, board as vgBoard, disembark as vgDisembark, raiseNew as vgRaise, fit as vgFit, canFit as vgCanFit } from '../warmap/vanguards.js';
 import { remember } from '../core/career.js';
 import { artStill } from '../core/lineart.js';
+import { stationGuard } from '../space/station.js';
 
 let app, ui, audio, canvas, view = null, g = null, hud = null;
 let sel = null, fleet = null, tool = null, pick = new Set(), slot = null, battleOpen = null, odds = null, overShown = false;
@@ -189,11 +190,14 @@ function fight(b) {
   const w = g.W(b.world);
   if (b.kind === 'land') return fightGround(b, w);
   const S = g.sides(b), est = odds ? odds.lostFed : null;
-  pending = { id: b.id, est }; store(); closeBattle();
+  // (step 5) the Talon raiding a station of ours: the fleet battle's station raid (lost with the station), its guard with it
+  const raid = !!(b.raid && w.owner === 'fed' && w.station > 0), guard = raid ? stationGuard(w.station) : [];
+  pending = { id: b.id, est, guard }; store(); closeBattle();
   // (step 3, hub call 12) the station over the world goes in with it: for the fleet battle to put in the fight as built
   const station = w.owner && w.station > 0 ? { side: w.owner === 'fed' ? 'a' : 'b', faction: w.owner, level: w.station, world: w.id, name: `${w.name} Station`, save: w.post && w.post.orbit ? `ofgc.warmap.site.orbit.${postId(w)}` : null } : null;
-  app.door('space', { system: { id: 9003, name: `BATTLE AT ${w.name.toUpperCase()}` }, skirmish: { campaign: true, seed: b.seed, title: `BATTLE AT ${w.name.toUpperCase()}`, world: TYPES[w.type].paint, level: g.level, station,
-    a: { faction: 'fed', ships: S.fed.map((s) => ({ key: s.key, hull: s.hull })) }, b: { faction: b.foe, ships: S.foe.map((s) => ({ key: s.key, hull: s.hull })) } } });     // (step 5: the enemy in it)
+  const T = `${raid ? 'RAID' : 'BATTLE'} AT ${w.name.toUpperCase()}`;
+  app.door('space', { system: { id: 9003, name: T }, skirmish: { campaign: true, seed: b.seed, title: T, world: TYPES[w.type].paint, level: g.level, station, raid,
+    a: { faction: 'fed', ships: [...S.fed.map((s) => ({ key: s.key, hull: s.hull })), ...guard.map((key) => ({ key, hull: 1 }))] }, b: { faction: b.foe, ships: S.foe.map((s) => ({ key: s.key, hull: s.hull })) } } });     // (step 5: the enemy in it)
 }
 function openBattle(id) {
   const b = g.B(id); if (!b) return;
@@ -437,7 +441,7 @@ function back(out) {
     if (res) settled(res); else if (g.waiting()) openBattle(g.waiting().id);
     return;
   }
-  if (p && g.B(p.id) && out.space && out.result) { const wB = g.W(g.B(p.id).world); stationBack(wB, out.result.station); res = g.applySpace(p.id, out.result, 'played', p.est); }
+  if (p && g.B(p.id) && out.space && out.result) { const wB = g.W(g.B(p.id).world); stationBack(wB, out.result.station); res = g.applySpace(p.id, out.result, 'played', p.est, p.guard && p.guard.length ? { fed: p.guard, foe: [] } : null); }     // (a raid's guard was not ours on the map)
   else if (p && g.B(p.id) && out.ground && !out.abandon) { const b = g.B(p.id); res = g.applyLand(p.id, b.attacker === 'fed' ? !!out.win : !out.win, 'played', p.est, out.team); }     // (piece 2: out.team, how each member came out of it)
   // what the ground fight spent comes off the war's credits; what it earned comes in at a quarter (GC.link.creditShare, as the old war room)
   if (p && p.land && out.ground && out.credits) g.credits.fed = Math.max(0, g.credits.fed + (out.credits > 0 ? out.credits * 0.25 : out.credits));

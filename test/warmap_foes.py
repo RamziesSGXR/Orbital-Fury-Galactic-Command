@@ -1,8 +1,10 @@
 # (step 5) The Molt and the Talon on the war map (js/warmap/setup.js THE ENEMY, sim.js, panels.js, view.js):
 #   python3 test/warmap_foes.py [out]   the setup: a small map takes one enemy, a medium one all three; a war against all
 #                                        three: three enemy capitals on the board in their own shapes, the clearance panel's
-#                                        intelligence on each; a Molt fleet over a world of ours: the battle panel names
-#                                        THE MOLT, and FIGHT IT takes the Molt into the fleet battle; back, resolved
+#                                        intelligence on each; the Molt's infestation and its rising on a colony of ours;
+#                                        a Molt fleet over a world of ours (the battle panel names THE MOLT); the Talon
+#                                        raiding a station of ours (RAID AT, its guard), and FIGHT IT: the fleet battle's
+#                                        station raid against the Talon
 # A server serving the repo is expected at BASE (default http://localhost:8080). CHROME: the browser.
 import os, sys
 from playwright.sync_api import sync_playwright
@@ -59,18 +61,29 @@ with sync_playwright() as pw:
     pg.screenshot(path=f'{out}/foes-molt-rising.png')
     pg.click('#wm-battle [data-act=resolve]'); pg.wait_for_timeout(1200)
     if not pg.evaluate("document.getElementById('th-pause').classList.contains('on')"): pg.click('#th-pause')
-    # a Molt fleet over a world of ours: the battle panel names the Molt; FIGHT IT takes it into the fleet battle
-    w = pg.evaluate("""(() => { const g = gc.mode.war, cap = g.capitalOf('fed'); for (const s of g.foes) g.ai[s].t = 1e9;
-      const f = g.mkFleet('molt', cap.id, [{ key: 'molt_frigate', hull: 1, troops: 0 }, { key: 'molt_corvette', hull: 1, troops: 0 }]); g.startBattle('space', cap.id, 'molt', 'molt'); return cap.name; })()""")
+    # a Molt fleet over a world of ours: the battle panel names the Molt; resolved
+    pg.evaluate("""(() => { const g = gc.mode.war, cap = g.capitalOf('fed'); for (const s of g.foes) g.ai[s].t = 1e9;
+      g.mkFleet('molt', cap.id, [{ key: 'molt_frigate', hull: 1, troops: 0 }, { key: 'molt_corvette', hull: 1, troops: 0 }]); g.startBattle('space', cap.id, 'molt', 'molt'); })()""")
     pg.wait_for_selector('#wm-battle .wm-bp', timeout=10000); pg.wait_for_timeout(600)
     bp = pg.inner_text('#wm-battle'); print('battle:', bp.replace('\n', ' ')[:200])
     assert 'THE MOLT' in bp, 'the battle panel does not name the Molt'
     pg.screenshot(path=f'{out}/foes-battle.png')
+    pg.click('#wm-battle [data-act=resolve]'); pg.wait_for_timeout(1200)
+    if not pg.evaluate("document.getElementById('th-pause').classList.contains('on')"): pg.click('#th-pause')
+    # the Talon raiding a station of ours with no fleet there: RAID AT, the station's guard; FIGHT IT is the fleet battle's
+    # station raid against the Talon (the station and its guard on our side)
+    rw = pg.evaluate("""(() => { const g = gc.mode.war, w = g.worlds.find((x) => x.owner === 'fed' && !x.capital); w.station = 2;
+      for (const f of g.fleetsAt('fed', w.id)) g.drop(f); for (const f of g.fleets.filter((x) => x.side !== 'fed' && x.at === w.id)) g.drop(f); for (const b of [...g.battles]) g.callOff(b.id) || (g.battles = g.battles.filter((x) => x !== b));
+      const f = g.mkFleet('talon', w.id, [{ key: 'talon_frigate', hull: 1, troops: 0 }, { key: 'talon_corvette', hull: 1, troops: 0 }, { key: 'talon_corvette', hull: 1, troops: 0 }]); f.raid = { to: w.id, stage: 'out' }; g.raidAt(f, w); return w.name; })()""")
+    pg.wait_for_selector('#wm-battle .wm-bp', timeout=10000); pg.wait_for_timeout(600)
+    bp = pg.inner_text('#wm-battle'); print('raid:', bp.replace('\n', ' ')[:220])
+    assert 'RAID AT ' + rw.upper() in bp and 'THE TALON' in bp and "station's guard" in bp, 'the raid panel'
+    pg.screenshot(path=f'{out}/foes-talon-raid.png')
     pg.click('#wm-battle [data-act=fight]')
     pg.wait_for_function("gc.state === 'space' && document.getElementById('trans').hidden && gc.mode.battle", timeout=90000); pg.wait_for_timeout(1500)
-    fac = pg.evaluate("(() => { const b = gc.mode.battle; return [...new Set(b.ships.filter((x) => x.side === 'b').map((x) => x.faction))]; })()"); print('fleet battle, their side:', fac)
-    assert fac == ['molt'], 'the fleet battle is not against the Molt: %s' % fac
-    pg.screenshot(path=f'{out}/foes-fleetbattle.png')
+    fb = pg.evaluate("(() => { const b = gc.mode.battle; return { raid: !!b.raid, them: [...new Set(b.ships.filter((x) => x.side === 'b').map((x) => x.faction))], station: b.ships.some((x) => x.side === 'a' && x.cls === 'station'), ours: b.ships.filter((x) => x.side === 'a' && x.cls !== 'station').length }; })()"); print('fleet battle:', fb)
+    assert fb['raid'] and fb['them'] == ['talon'] and fb['station'] and fb['ours'] >= 3, 'the fleet battle is not the station raid against the Talon: %s' % fb
+    pg.screenshot(path=f'{out}/foes-fleetbattle-raid.png')
     br.close()
 print('no page errors' if not errs else 'page errors: ' + '; '.join(errs[:3]))
 sys.exit(1 if errs else 0)

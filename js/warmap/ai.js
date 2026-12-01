@@ -7,7 +7,8 @@
 // ways of war come on top, in sim.js). Its targets are your worlds first; another enemy's count as AI.rivalFar times
 // further off, so they fight each other where they meet, but with less appetite than they have for you.
 import { SHIPS } from '../space/config.js';
-import { AI, STATION, CLEARANCE } from './config.js';
+import { raidBudget } from '../space/station.js';
+import { AI, STATION, CLEARANCE, RAID, TROOPS } from './config.js';
 
 const cls = (key) => SHIPS[key].cls;
 const val = (g, ships) => g.value(ships);
@@ -16,6 +17,35 @@ const idle = (f) => f.at != null && !f.path.length;
 // an enemy's settings: AI, with its own on top
 export const aiOf = (side) => ({ ...AI, ...((AI.by && AI.by[side]) || {}) });
 const mem = (g, me) => (g.ai[me] ||= { t: 0, mix: 0 });
+// (step 5) THE TALON'S RAIDS (config.js RAID): raiders home again go back into the fleet; one at its target with nothing
+// settled (a battle there pulled back from) raids again; every RAID.every days a new raid is split off the strike fleet, its
+// lightest hulls up to what the target needs, and sent at the richest world in reach with no warships to catch it
+function raids(g, me, A, main) {
+  const mine = g.fleets.filter((f) => f.side === me);
+  for (const f of mine) {
+    if (!f.raid || !idle(f)) continue;
+    if (f.raid.stage === 'home') { if (g.W(f.at).owner === me || !g.holds(me).length) delete f.raid; else g.raidHome(f); }
+    else if (f.at === f.raid.to && !g.battles.some((b) => b.world === f.at)) g.raidAt(f, g.W(f.at));
+    else if (f.at !== f.raid.to) g.move(f.id, f.raid.to);
+  }
+  if (mine.filter((f) => f.raid).length >= RAID.max || g.day < (A.raidAt ?? RAID.first) || !main || !idle(main)) return;
+  const worth = val(g, main.ships), from = main.at;
+  const guard = (w) => val(g, g.hostileAt(me, w.id).filter((s) => SHIPS[s.key].cls !== 'transport'));
+  const cands = g.worlds.filter((w) => w.owner && w.owner !== me && !g.battles.some((b) => b.world === w.id))
+    .map((w) => ({ w, d: g.routeDays(from, w.id) * (w.owner === 'fed' ? 1 : AI.rivalFar) })).filter((x) => x.d <= RAID.reach)
+    .map((x) => ({ ...x, need: (x.w.station > 0 ? raidBudget(x.w.station) * RAID.over : RAID.small) + guard(x.w) * 1.5, score: g.incomeOf(x.w) / (1 + x.d) }))
+    .filter((x) => guard(x.w) <= RAID.weak * x.need).sort((a, b) => b.score - a.score);
+  for (const c of cands) {
+    if (worth < c.need * 1.6) continue;     // (the strike fleet stays the bigger part)
+    const order = main.ships.map((s, i) => ({ i, cost: SHIPS[s.key].cost * s.hull, tr: TROOPS.carry[s.key] || 0 })).filter((x) => !x.tr).sort((a, b) => a.cost - b.cost);
+    const pick = []; let v = 0; for (const x of order) { if (v >= c.need) break; pick.push(x.i); v += x.cost; }
+    if (v < c.need || pick.length >= main.ships.length) continue;
+    const f = g.split(main.id, pick); if (!f) continue;
+    f.raid = { to: c.w.id, stage: 'out' }; g.move(f.id, c.w.id); A.raidAt = g.day + RAID.every;
+    return;
+  }
+}
+
 // the world of `side`'s nearest the capital it is after (an enemy's: ours; ours: the nearest enemy's): where a strike fleet waits
 export function staging(g, side) {
   const caps = side === 'fed' ? g.foesOf('fed').map((s) => g.capitalOf(s)).filter(Boolean) : [g.capitalOf('fed')], own = g.holds(side);
@@ -61,9 +91,10 @@ export function think(g, me) {
   const A0 = aiOf(me), A = mem(g, me), mine = () => g.fleets.filter((f) => f.side === me), hostile = (s) => s && s !== me;
   // how far off a world seems to it: ours as it is, another enemy's further (less appetite), its own not at all
   const far = (from, w) => (w.owner === 'fed' ? 1 : hostile(w.owner) ? AI.rivalFar : Infinity) * g.routeDays(from, w.id);
-  // the strike fleet: the one it named, while it lives; else the strongest
+  // the strike fleet: the one it named, while it lives; else the strongest (not a raid that is out)
   let main = g.F(A.main);
-  if (!main || main.side !== me) { main = mine().sort((a, b) => val(g, b.ships) - val(g, a.ships))[0] || null; A.main = main ? main.id : null; }
+  if (!main || main.side !== me || main.raid) { main = mine().filter((f) => !f.raid).sort((a, b) => val(g, b.ships) - val(g, a.ships))[0] || null; A.main = main ? main.id : null; }
+  if (A0.raids) raids(g, me, A, main);     // (step 5) the Talon's way
   // short of troops for the nearest world it is after (counting what is already coming to join): build troop hulls first
   const near = main && main.at != null ? g.worlds.filter((w) => hostile(w.owner)).sort((a, b) => far(main.at, a) - far(main.at, b))[0] : null;
   const all = mine().flatMap((f) => f.ships), L = near ? g.landingOf(me, all, near) : null;
@@ -74,7 +105,7 @@ export function think(g, me) {
   const free = g.worlds.filter((w) => !w.owner && !g.hostileAt(me, w.id).length);
   const aimed = new Set(mine().filter((f) => f !== main && f.path.length).map((f) => g.goal(f)));
   for (const f of mine()) {
-    if (f === main || !idle(f)) continue;
+    if (f === main || !idle(f) || f.raid) continue;
     if (troops(f) > 0.05 && free.length) {
       if (!g.W(f.at).owner && !g.hostileAt(me, f.at).length) continue;     // claiming here now
       const t = free.filter((w) => !aimed.has(w.id)).sort((a, b) => g.routeDays(f.at, a.id) - g.routeDays(f.at, b.id))[0];

@@ -83,7 +83,7 @@ function sound(g, where) {
     else if (t.trip) { if (g.laneDays(t.trip.from, t.trip.to) == null || !(t.trip.t >= 0) || !(t.trip.days > 0)) f1(`team ${t.n} in its boat on a lane that is not there: ${JSON.stringify(t.trip)}`); }
     else if (!g.W(t.world)) f1(`team ${t.n} is nowhere`);
   }
-  for (const b of g.battles) { if (!g.W(b.world)) f1('a battle at no world'); else if (b.kind === 'space' && (!g.shipsAt('fed', b.world).length || !g.shipsAt(b.foe, b.world).length)) f1(`a battle at ${g.W(b.world).name} with a side that has no ships`); }
+  for (const b of g.battles) { if (!g.W(b.world)) f1('a battle at no world'); else if (b.kind === 'space' && (!(g.shipsAt('fed', b.world).length || (b.raid && g.W(b.world).owner === 'fed' && g.W(b.world).station > 0)) || !g.shipsAt(b.foe, b.world).length)) f1(`a battle at ${g.W(b.world).name} with a side that has no ships`); }
   for (const w of g.worlds) if (w.owner && !(w.owner === 'fed' || g.foes.includes(w.owner))) f1(`${w.name} is held by ${w.owner}, not in the war`);
   for (const s of Object.keys(g.out || {})) if (g.holds(s).length > (g.capitalOf(s).owner === s ? 1 : 0) || g.fleets.some((f) => f.side === s)) f1(`${s} is out of the war and still has worlds or fleets`);
 }
@@ -498,6 +498,36 @@ say({ check: 'wars', ...tally, medianDay: days.length ? Math.round(days.sort((a,
   const h = War.load(JSON.stringify(g.save())); run(3); for (let q = 0; q < 12; q++) { h.step(0.25); while (h.waiting()) h.resolveBattle(h.waiting().id); }
   if (JSON.stringify(h.worlds.map((w) => w.blight || 0)) !== JSON.stringify(g.worlds.map((w) => w.blight || 0))) fault('the infestation went its own way after a save');
   say({ check: 'molt spread', spreadDays: +eta.toFixed(1), rose: !!rb, held: kept, molt: g.holds('molt').length });
+}
+
+// ---------------------------------------------------------------- (step 5) the Talon's way: they raid, take, and are gone
+{
+  // left to themselves, the Talon send raids out (split off their strike fleet, marked, and home again)
+  const w0 = new War({ seed: 3, foes: ['talon'] }); let sent = 0, home = 0;
+  for (let q = 0; q < 4 * 60; q++) { w0.step(0.25); while (w0.waiting()) w0.resolveBattle(w0.waiting().id); if (q % 2 === 0) botThink(w0, 'fed', { passive: true }); for (const f of w0.fleets) if (f.raid && !f.seen) { f.seen = 1; sent++; } }
+  home = w0.events.filter((e) => e.t === 'raid').length;
+  if (!sent) fault('the Talon sent no raids in 60 days');
+  // a world with no station and no fleet: looted at once (credits, people), and the raiders make for home
+  const g = new War({ seed: 5, foes: ['talon'] }); g.ai.talon.t = 1e9; for (const f of g.fleets.filter((x) => x.side === 'talon')) g.drop(f);
+  const col = g.worlds.find((w) => w.owner === 'fed' && !w.capital); col.station = 0; for (const f of g.fleetsAt('fed', col.id)) g.drop(f);
+  const nb = g.neighbours(col.id)[0]; g.credits.fed = 2000; const cr = g.credits.fed, ct = g.credits.talon, h0 = col.hurt;
+  const r = g.mkFleet('talon', nb, [{ key: 'talon_corvette', hull: 1, troops: 0 }, { key: 'talon_frigate', hull: 1, troops: 0 }]); r.raid = { to: col.id, stage: 'out' }; g.move(r.id, col.id);
+  for (let q = 0; q < 16 && r.raid.stage === 'out'; q++) g.step(0.25);
+  const ev = g.events.find((e) => e.t === 'raid' && e.world === col.id), took = ev ? ev.take : 0;     // (both sides earn as the days go too)
+  if (!(took > 100) || !(g.credits.talon - ct >= took) || !(cr - g.credits.fed > took - 200) || !(col.hurt > h0) || r.raid.stage !== 'home' || !(r.path.length || r.lane) || col.owner !== 'fed') fault(`a raid on a world without a station: took ${took}, talon +${g.credits.talon - ct}, hurt ${col.hurt}, stage ${r.raid.stage}, owner ${col.owner}`);
+  if (!g.log.some((l) => l.kind === 'raid' && /raiders hit/.test(l.text))) fault('the raid is not in the log');
+  // a station of ours: a raid that waits for us, the station's guard in it; won by them, they take and go, the station stands
+  const st = g.capitalOf('fed'); st.station = 1; for (const f of g.fleetsAt('fed', st.id)) g.drop(f);
+  const r2 = g.mkFleet('talon', st.id, ['talon_destroyer', 'talon_frigate', 'talon_frigate', 'talon_corvette', 'talon_corvette', 'talon_corvette'].map((key) => ({ key, hull: 1, troops: 0 }))); r2.raid = { to: st.id, stage: 'out' }; g.raidAt(r2, st);
+  const rb = g.waiting();
+  if (!rb || !rb.raid || rb.foe !== 'talon' || g.fighters(rb).V.fed.length <= g.stationGuns(st).length) fault(`a station raid: ${JSON.stringify(rb)}, ${rb && g.fighters(rb).V.fed}`);
+  const c1 = g.credits.fed, o = rb ? g.resolveBattle(rb.id) : null;
+  if (o && o.winner === 'talon' && (st.station !== 1 || !(g.credits.fed < c1) || !g.fleets.some((f) => f.side === 'talon' && f.raid && f.raid.stage === 'home'))) fault(`a station raid they won: station ${st.station}, credits ${c1} → ${g.credits.fed}`);
+  // another enemy's station: resolved at once
+  const k = new War({ seed: 6, size: 'medium', foes: ['foundry', 'talon'] }); for (const s of k.foes) k.ai[s].t = 1e9;
+  const fw = k.worlds.find((w) => w.owner === 'foundry' && !w.capital && w.station > 0), r3 = k.mkFleet('talon', fw.id, ['talon_cruiser', 'talon_destroyer', 'talon_frigate', 'talon_frigate'].map((key) => ({ key, hull: 1, troops: 0 }))); r3.raid = { to: fw.id, stage: 'out' };
+  k.raidAt(r3, fw); if (k.waiting() || (k.F(r3.id) && k.F(r3.id).raid.stage !== 'home')) fault('a raid on another enemy\'s station waited, or the raiders stayed');
+  say({ check: 'talon raids', sent, looted: home, took: Math.round(took), stationRaid: o && o.winner });
 }
 
 // ---------------------------------------------------------------- the fleet cap holds at the yard

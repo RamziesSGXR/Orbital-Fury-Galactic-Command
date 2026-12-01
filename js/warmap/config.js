@@ -181,6 +181,15 @@ export const ARMOURY = {
 // no Molt world next to it lets it fade. Full, it rises: an unclaimed world is the Molt's; on a world of ours the tide
 // comes up out of the ground (a landing that waits for you, fought in the ground fight), on another enemy's it is resolved.
 export const MOLT = { spread: 0.06, most: 2, cleanse: 0.15, fade: 0.05, rise: 12 };
+// (step 5) THE TALON'S WAY: they raid. Every `every` days (one raid out at a time, `max`) the Talon split a raid off their
+// strike fleet, its lightest hulls, and send it at the richest world it can reach (`reach` days; ours first, another
+// enemy's seem further off) where the warships in orbit are weak (at most `weak` of the raid, which brings that much more). A world with no station is looted at once: credits (take:
+// `base` and that many days of the world's income, as far as its owner has them) and people (its garrison down `hurt`,
+// mending as ever); then the raiders make for home. A station of ours is a raid you fight (the fleet battle's station raid:
+// the station, its guard and its squadron against them) or resolve; sized `over` the raid a station of its level holds
+// about half the time (js/space/station.js raidBudget), `small` credits of ships against a world without one. Another
+// enemy's station is resolved at once. Fast (SPEED.faction), and fragile when caught: their hulls are light.
+export const RAID = { every: 6, max: 1, first: 8, reach: 7, over: 1.2, small: 450, weak: 0.4, take: { base: 120, days: 6 }, hurt: 4 };
 
 // moving: a lane takes `days` (1 to 3) at speed 1; a fleet goes at its slowest ship's pace
 export const SPEED = { cls: { corvette: 1.25, frigate: 1.1, transport: 0.95, destroyer: 1, cruiser: 0.85, carrier: 0.85 }, faction: { fed: 1, foundry: 0.85, molt: 1, talon: 1.3 } };
@@ -223,7 +232,7 @@ export const AI = {
   by: {
     foundry: {},
     molt: { mix: ['corvette', 'corvette', 'frigate', 'destroyer', 'corvette', 'frigate', 'cruiser', 'corvette', 'carrier'], troopHulls: ['cruiser', 'carrier', 'destroyer'], stationTo: 4 },
-    talon: { mix: ['corvette', 'frigate', 'destroyer', 'corvette', 'frigate', 'cruiser', 'carrier'], troopHulls: ['carrier', 'cruiser'], stationTo: 4 },
+    talon: { mix: ['corvette', 'frigate', 'destroyer', 'corvette', 'frigate', 'cruiser', 'carrier'], troopHulls: ['carrier', 'cruiser'], stationTo: 4, raids: true },
   },
   rivalFar: 3,
   // against several enemies, each earns this much less for each other enemy in the war (two: 0.7 each; three: 0.49 each):
