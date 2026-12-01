@@ -1,7 +1,7 @@
 # THE ENEMY'S POSTS AND BUILDINGS (GC 0.67): each enemy its own look, and each building's ruin. Run after gc_kit.py:
 #   exec(open(ROOT + r'\scripts\gc_kit.py').read()); exec(open(ROOT + r'\scripts\enemy.py').read())
 # Three enemies, three ways of building, each from its own creatures:
-#   the Molt     (bugs)     banded chitin, orange and dark brown, bone tusks, glowing sacs: things grown, not built
+#   the Molt     (bugs)     the thorn (direction E): wet dark chitin twisted like a spindle, lit spiral grooves, raked thorns, sacs on one side
 #   the Foundry  (bots)     spine and blocks (direction E): girder frames hung with black slab, red iron plates, radiator fins, amber lamps
 #   the Talon    (lizards)  violet hide on great bones, standing stone, living crystal: things raised and worn
 # For each: its nest (where its troops come from), its turret, and its four places worth taking out (a relay, a cache, a
@@ -16,9 +16,9 @@ from mathutils import Vector, Matrix
 R = math.radians; TAU = math.pi * 2
 wipe()
 # the Molt
-ch = mat('e_m_chitin', '#b8742f', rough=0.7); ch_l = mat('e_m_chitin_l', '#d8994e', rough=0.7); ch_d = mat('e_m_chitin_d', '#4a2a12', rough=0.8)
-mbone = mat('e_m_bone', '#efe2bf', rough=0.6); memb = mat('e_m_memb', '#7a2e22', rough=0.8); maw = mat('e_m_maw', '#1e0e08', rough=1.0)
-silk = mat('e_m_silk', '#ddd3b8', rough=0.9); ichor = mat('e_m_ichor', '#ffd24a', emit=2.5)
+ch = mat('e_m_chitin', '#2f3321', rough=0.35); ch_l = mat('e_m_chitin_l', '#4a4a2c', rough=0.32); ch_d = mat('e_m_chitin_d', '#1b1d13', rough=0.35)
+mbone = mat('e_m_bone', '#837862', rough=0.7); memb = mat('e_m_memb', '#432a1f', rough=0.4); maw = mat('e_m_maw', '#0c0704', rough=1.0)
+silk = mat('e_m_silk', '#6b6551', rough=0.9); ichor = mat('e_m_ichor', '#9cc43a', emit=1.6)
 # the Foundry
 iron = mat('e_f_iron', '#7a2c22', rough=0.55, metal=0.5); iron_d = mat('e_f_iron_d', '#2a1512', rough=0.6, metal=0.4); steel = mat('e_f_steel', '#6e6a68', rough=0.45, metal=0.7)
 brass = mat('e_f_brass', '#b08a3a', rough=0.4, metal=0.8); soot = mat('e_f_soot', '#1c1918', rough=0.9); fhot = mat('e_f_hot', '#ff7a2a', emit=3.0)
@@ -159,88 +159,184 @@ def how(**kw):
     return wrap
 
 # ================================================================ THE MOLT: grown
+# (item 7 of the ground fight's guide; docs/ASSETS.md, "Each side's design language, everywhere": direction E, "the thorn", as its
+# ships and its troops) The Molt grows its nests as it grows its hulls and its brood: wet dark chitin twisted like a spindle, spiral
+# ridges round each stalk and dome with the sickly light down their grooves, thorns raked upward, a growth of sacs on one side only
+# (lit dimly from inside, through their veins), bone at the business end (maws, tusks, ribs, fangs), frayed roots of flesh gripping
+# the ground; no two alike. Each wears one small mark in the side's colour (`accent`, laid on by the game): it marks, never paints.
+mglow = mat('e_m_seam_glow', '#86b03a', emit=1.3); mbio = mat('e_m_bio_glow', '#b8e84e', emit=3.0); meye = mat('e_m_eye', '#e0f29a', emit=2.5)
+msac = mat('e_m_sac', '#3e4a1e', rough=0.2); msac_d = mat('e_m_sac_dark', '#2a3214', rough=0.2)
+mflesh = mat('e_m_flesh', '#432a1f', rough=0.3); mflesh_d = mat('e_m_flesh_dark', '#22140e', rough=0.35); mbone_d = mat('e_m_bone_dark', '#5a5140', rough=0.72)
+def zsec(secs, u):
+    """Up a loft built along Z (u 0..1, by its sections): the centre and the two radii there."""
+    n = len(secs) - 1; f = min(n - 1e-6, max(0.0, u * n)); i = int(f); t = f - i; a, b = secs[i], secs[i + 1]
+    return tuple(a[0][k] + (b[0][k] - a[0][k]) * t for k in range(3)), a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t
+def zsurf(secs, u, th, lift=0.0):
+    """A point on such a loft: u up it, th round it (0 the +X side, the Molt's left), lift out from its skin."""
+    c, rx, ry = zsec(secs, u); return (c[0] + math.cos(th) * (rx + lift), c[1] + math.sin(th) * (ry + lift), c[2])
+def spiral(name, secs, u0, u1, th0, turns, n=20, r=0.012, lift=-0.004):
+    """A spiral ridge twisting up a stalk or a dome, the sickly light down the groove beside it (the ships' lit grooves)."""
+    P = [zsurf(secs, u0 + (u1 - u0) * k / n, th0 + turns * TAU * k / n, lift) for k in range(n + 1)]
+    loft(name, [(p, r, r) for p in P], sides=4, m=mglow)
+    Q = [zsurf(secs, u0 + (u1 - u0) * k / n, th0 + 0.24 + turns * TAU * k / n, lift) for k in range(n + 1)]
+    loft(name + 'r', [(p, r * 2.6, r * 2.6) for p in Q], sides=5, m=ch_l)
+def thornz(name, base, out, L, r, m=None, rake=0.8):
+    """A thorn raked upward: out from its root, sweeping up, thinning to a point."""
+    o = V(*out).normalized(); up = V(0, 0, 1); p0 = V(*base)
+    p1 = p0 + o * L * 0.45 + up * L * 0.18 * rake; p2 = p0 + o * L * 0.8 + up * L * 0.62 * rake
+    return loft(name, [(tuple(p0 - o * r), r, r), (tuple(p1), r * 0.55, r * 0.55), (tuple(p2), 0.003, 0.003)], sides=5, m=m or ch_d)
+def hsh(*a):
+    h = math.sin(sum(v * k for v, k in zip(a, (12.9898, 78.233, 37.719)))) * 43758.5453; return h - math.floor(h)
+def thorns_up(name, secs, spots, L, r, seed=0):
+    for k, (u, th) in enumerate(spots):
+        h = hsh(k, seed); thornz('%s%d' % (name, k), zsurf(secs, u, th, -0.01), (math.cos(th), math.sin(th), 0.25), L * (0.75 + 0.5 * h), r, m=mbone_d if h < 0.3 else ch_d)
+def gsac(name, c, rr, nrm, m=None):
+    """A sac grown on one side, its flesh root under it, the light inside showing through two veins."""
+    c = V(*c); n = V(*nrm).normalized(); up = V(0, 0, 1); side = up.cross(n)
+    side = side.normalized() if side.length > 1e-6 else V(1, 0, 0)
+    blob(name, r=rr, scale=(1, 1, 1.15), loc=tuple(c), sub=2, m=m or msac)
+    blob(name + 'root', r=rr * 0.7, scale=(1, 1, 0.7), loc=tuple(c - n * rr * 0.5), sub=1, m=mflesh)
+    for j, v in enumerate((-0.35, 0.3)):
+        pts = [c + (n * math.cos(f) + up * math.sin(f) * 1.12 + side * v * 0.6) * rr * 0.97 for f in (-1.1, -0.55, 0.0, 0.55, 1.1)]
+        loft('%sv%d' % (name, j), [(tuple(q), rr * 0.07, rr * 0.07) for q in pts], sides=4, m=mglow)
+def froots(name, n, r0, r1, z0, seed=0, a0=0.0):
+    """Frayed roots of flesh and chitin from the foot of a thing, curling down into the ground."""
+    for i in range(n):
+        h = hsh(i, seed, 3); a = a0 + i / n * TAU + (h - 0.5) * 0.5; c, s = math.cos(a), math.sin(a); rr = r0 * (0.9 + 0.2 * h); mid = rr + (r1 - rr) * 0.5
+        P = [(c * rr, s * rr, z0), (c * mid - s * 0.07, s * mid + c * 0.07, z0 * 0.55 + 0.03), (c * r1, s * r1, 0.0)]
+        loft('%s%d' % (name, i), [(P[0], 0.075, 0.075), (P[1], 0.05, 0.05), (P[2], 0.012, 0.012)], sides=5, m=mflesh if i % 2 else ch_d)
+def mark(name, at, nrm, r=0.075):
+    """The side's mark: a small blot of its colour (laid on by the game) on the surface at `at`, facing nrm."""
+    n = V(*nrm).normalized(); o = blob(name, r=r, scale=(1, 1, 0.32), loc=(0, 0, 0), sub=1, m=accent)
+    o.rotation_euler = n.to_track_quat('Z', 'Y').to_euler(); o.location = at; return o
+def veined(name, c, ax, lams, th=(0.3, 0.75, 1.25, 1.75, 2.25, 2.65), r=0.02):
+    """Veins over a sac (centre c, semi-axes ax), the light inside showing through them: one down each of lams (round it)."""
+    for k, lam in enumerate(lams):
+        pts = [(c[0] + ax[0] * 1.02 * math.sin(t) * math.cos(lam), c[1] + ax[1] * 1.02 * math.sin(t) * math.sin(lam), c[2] + ax[2] * 1.02 * math.cos(t)) for t in th]
+        loft('%s%d' % (name, k), [(p, r, r) for p in pts], sides=4, m=mglow)
+
 @how(seed=4, slump=('dome', 'skirt'), stay=('root',), flat=('rib',))
 def hive():
-    # the nest: a banded carapace dome over a skirt of plates, a maw at the front between two tusks, three chimneys breathing
-    # spores, egg sacs bunched round its foot, a ridge of spines down its back
+    # the nest: a dome of chitin twisted like a spindle over a skirt of it, lit grooves winding up it, thorns raked up its right
+    # side and down its back, a bone-toothed maw at the front between two tusks, three chimneys breathing spores from glowing
+    # throats, a growth of sacs at its left foot, roots of flesh gripping the ground
     start('prop_hive')
     blob('skirt', r=1.0, scale=(1, 1, 0.26), loc=(0, 0, 0.04), sub=2, m=ch_d, rough=0.18, seed=2)
-    banded('dome', [((0, 0, 0.05), 0.9, 0.9), ((0, 0, 0.42), 0.88, 0.86), ((0, 0.02, 0.76), 0.76, 0.74), ((0, 0.04, 1.04), 0.58, 0.56), ((0, 0.06, 1.24), 0.36, 0.35), ((0, 0.06, 1.36), 0.1, 0.1)], ch, ch_d, sides=11, rough=0.05, seed=1)
-    for i, (x, z, s) in enumerate([(0, 0.38, 1.0)]):
-        o = disc('mawring', 0.34, 0.12, 0, ch_l, 10, r2=0.3); o.location = (x, -0.8, z); o.rotation_euler = (R(78), 0, 0)
-        o = disc('maw', 0.27, 0.14, 0, maw, 10); o.location = (x, -0.8, z); o.rotation_euler = (R(78), 0, 0)
+    DOME = [((0, 0, 0.05), 0.9, 0.9, 0.0), ((0, 0, 0.42), 0.88, 0.86, 0.3), ((0, 0.02, 0.76), 0.76, 0.74, 0.6), ((0, 0.04, 1.04), 0.58, 0.56, 0.9), ((0, 0.06, 1.24), 0.36, 0.35, 1.2), ((0, 0.06, 1.36), 0.12, 0.12, 1.5)]
+    with unit('dome'):
+        loft('dome', DOME, sides=16, m=ch)
+        for k in range(5): spiral('domeg%d' % k, DOME, 0.04, 0.86, k * TAU / 5 + 0.4, 0.55, n=26, r=0.014, lift=-0.006)
+        thorns_up('rthorn', DOME, [(0.22, R(180)), (0.38, R(204)), (0.5, R(165)), (0.3, R(148)), (0.58, R(220)), (0.66, R(186))], 0.34, 0.055, seed=3)
+        mark('mark', zsurf(DOME, 0.62, R(-58), -0.004), (0.45, -0.75, 0.5))
+    o = disc('mawring', 0.34, 0.12, 0, mflesh, 10, r2=0.3); o.location = (0, -0.8, 0.38); o.rotation_euler = (R(78), 0, 0)
+    o = disc('maw', 0.27, 0.14, 0, maw, 10); o.location = (0, -0.8, 0.38); o.rotation_euler = (R(78), 0, 0)
     for i in range(8):     # teeth round the maw
         a = i / 8 * TAU; c, s = math.cos(a), math.sin(a)
         spike('tooth%d' % i, (c * 0.3, -0.84, 0.38 + s * 0.3), (c * 0.2, -0.98, 0.38 + s * 0.2), 0.04, m=mbone)
-    for s in (-1, 1):     # the tusks
+    ball('mawglow', (0, -0.82, 0.38), mbio, 0.07)
+    for s in (-1, 1):     # the tusks, and two ribs of bone over the dome
         spike('tusk%d' % (s > 0), (s * 0.42, -0.72, 0.3), (s * 0.16, -1.22, 0.06), 0.1, m=mbone, flat=0.8)
         bone('rib%d' % (s > 0), (s * 0.78, -0.3, 0.08), (s * 1.02, 0.1, 0.95), (s * 0.28, 0.36, 1.2), 0.055, mbone, n=7)
     for i, (x, y, h, r) in enumerate([(0.0, 0.18, 0.55, 0.13), (0.34, 0.3, 0.42, 0.1), (-0.3, 0.36, 0.36, 0.09)]):
         z = 1.3 - math.hypot(x, y - 0.06) * 0.9
         with unit('chim%d' % i):
-            banded('chim%d' % i, [((x, y, z - 0.1), r * 1.3, r * 1.3), ((x, y, z + h * 0.45), r, r), ((x + 0.02, y, z + h * 0.8), r * 0.8, r * 0.8), ((x + 0.03, y, z + h), r * 1.05, r * 1.05)], ch_l, ch_d, sides=8)
-            disc('puff%d' % i, r * 0.8, 0.05, z + h - 0.02, accent_lit, 8, at=(x + 0.03, y))
-    for i in range(6):     # the spines down its back
+            C = [((x, y, z - 0.1), r * 1.3, r * 1.3, 0.0), ((x, y, z + h * 0.45), r, r, 0.7), ((x + 0.02, y, z + h * 0.8), r * 0.8, r * 0.8, 1.4), ((x + 0.03, y, z + h), r * 1.1, r * 1.1, 2.0)]
+            loft('chim%d' % i, C, sides=8, m=ch if i else ch_l)
+            spiral('chimg%d' % i, C, 0.12, 0.88, i * 2.1, 0.8, n=12, r=0.008, lift=-0.004)
+            disc('puff%d' % i, r * 0.88, 0.04, z + h - 0.025, mbio, 8, at=(x + 0.03, y))
+            thornz('chimt%d' % i, zsurf(C, 0.4, R(200 + 40 * i), -0.01), (math.cos(R(200 + 40 * i)), math.sin(R(200 + 40 * i)), 0.3), 0.14, 0.025)
+    for i in range(6):     # thorns down its back, raked up
         t = i / 5; y = -0.1 + t * 0.85; z = 1.32 - t * 0.95
-        spike('spine%d' % i, (0, y, z - 0.08), (0, y + 0.18, z + 0.24 - t * 0.08), 0.05, m=ch_d, flat=0.4)
-    for i, (a, r, z, s) in enumerate([(0.9, 0.86, 0.1, 0.16), (1.15, 0.92, 0.12, 0.13), (1.0, 0.98, 0.26, 0.11), (2.4, 0.88, 0.12, 0.15), (2.15, 0.95, 0.1, 0.12), (4.0, 0.9, 0.1, 0.14), (4.3, 0.84, 0.24, 0.11)]):
-        ball('sac%d' % i, (math.cos(a) * r, math.sin(a) * r, z), accent_lit, s, sub=2, scale=(1, 1, 1.15))
-    for i in range(5):     # roots gripping the ground
-        a = i / 5 * TAU + 0.6; spike('root%d' % i, (math.cos(a) * 0.82, math.sin(a) * 0.82, 0.12), (math.cos(a) * 1.18, math.sin(a) * 1.18, 0.0), 0.08, m=ch_d)
+        thornz('spine%d' % i, (0, y, z - 0.07), (0, 0.55, 1), 0.36 - t * 0.12, 0.055, m=mbone_d if i % 2 else ch_d)
+    for i, (a, r, z, s) in enumerate([(-0.38, 0.84, 0.14, 0.17), (0.0, 0.9, 0.13, 0.15), (0.34, 0.86, 0.16, 0.15), (-0.12, 0.8, 0.36, 0.12), (0.56, 0.8, 0.13, 0.12)]):
+        with unit('sac%d' % i): gsac('sac%d' % i, (math.cos(a) * r, math.sin(a) * r, z), s, (math.cos(a), math.sin(a), 0.35), m=msac if i % 3 else msac_d)
+    froots('root', 6, 0.82, 1.2, 0.14, seed=3, a0=0.6)
     rubble(14, 1.15, [ch, ch_d, ch_l, mbone], seed=4)
 
 @how(seed=7, slump=('bulb', 'base'), stay=('claw',))
 def turret_bugs():
-    # the spitter: a banded bulb on three claws, its neck reaching forward to a maw full of acid; sacs of it on its back
+    # the spitter: a twisted bulb of chitin on three legs tipped with bone, its neck reaching forward to a fanged head with acid in
+    # its mouth; a growth of sacs on its left, thorns on its right and down its back
     start('prop_turret_bugs')
     blob('base', r=0.62, scale=(1, 1, 0.42), loc=(0, 0.08, 0.1), sub=2, m=ch_d, rough=0.14, seed=3)
-    banded('bulb', [((0, 0.12, 0.18), 0.5, 0.5), ((0, 0.12, 0.42), 0.55, 0.54), ((0, 0.1, 0.66), 0.48, 0.46), ((0, 0.06, 0.84), 0.32, 0.3), ((0, 0.02, 0.94), 0.16, 0.16)], ch, ch_d, sides=10)
+    BU = [((0, 0.12, 0.18), 0.5, 0.5, 0.0), ((0, 0.12, 0.42), 0.55, 0.54, 0.45), ((0, 0.1, 0.66), 0.48, 0.46, 0.9), ((0, 0.06, 0.84), 0.32, 0.3, 1.35), ((0, 0.02, 0.94), 0.16, 0.16, 1.8)]
+    with unit('bulb'):
+        loft('bulb', BU, sides=14, m=ch)
+        for k in range(3): spiral('bulbg%d' % k, BU, 0.06, 0.86, k * TAU / 3, 0.6, n=20, r=0.012)
+        thorns_up('bthorn', BU, [(0.32, R(172)), (0.48, R(198)), (0.6, R(152)), (0.4, R(222))], 0.28, 0.045, seed=2)
+        mark('mark', zsurf(BU, 0.5, R(-125), -0.004), (-0.55, -0.8, 0.3))
     U = unit('neck'); U.__enter__()
-    banded('neck', [((0, -0.05, 0.82), 0.2, 0.2), ((0, -0.3, 0.98), 0.17, 0.17), ((0, -0.56, 1.0), 0.15, 0.15), ((0, -0.8, 0.92), 0.14, 0.14), ((0, -0.96, 0.82), 0.17, 0.17)], ch_l, ch_d, sides=8)
-    loft('head', [((0, -0.9, 0.85), 0.2, 0.2), ((0, -1.08, 0.76), 0.22, 0.19), ((0, -1.2, 0.7), 0.17, 0.14)], sides=8, m=ch)
-    ball('spit', (0, -1.17, 0.71), accent_lit, 0.12, sub=2)
+    NK = [((0, -0.05, 0.82), 0.2, 0.2), ((0, -0.3, 0.98), 0.17, 0.17), ((0, -0.56, 1.0), 0.15, 0.15), ((0, -0.8, 0.92), 0.14, 0.14), ((0, -0.96, 0.82), 0.17, 0.17)]
+    loft('neck', NK, sides=9, m=ch_l)
+    for k in (1, 2, 3): ball('neckjoint%d' % k, NK[k][0], mflesh_d, NK[k][1] * 1.06, sub=1)
+    for k, (y, z) in enumerate(((-0.3, 1.14), (-0.56, 1.14))): thornz('neckt%d' % k, (0, y, z - 0.04), (0, 0.6, 1), 0.2, 0.035)
+    loft('head', [((0, -0.9, 0.85), 0.2, 0.2), ((0, -1.08, 0.76), 0.22, 0.19), ((0, -1.2, 0.7), 0.17, 0.14)], sides=9, m=ch_d)
+    ball('spit', (0, -1.17, 0.71), mbio, 0.1, sub=2)
+    for s in (-1, 1): ball('eye%d' % (s > 0), (s * 0.13, -1.04, 0.9), meye, 0.032); ball('eyes%d' % (s > 0), (s * 0.17, -0.98, 0.86), meye, 0.02)
     for i, (x, z) in enumerate([(-0.1, 0.8), (0.1, 0.8), (-0.13, 0.62), (0.13, 0.62)]):
         spike('fang%d' % i, (x, -1.12, z), (x * 0.6, -1.32, z - 0.08 if z > 0.7 else z + 0.06), 0.035, m=mbone)
     U.__exit__(None, None, None)
     for i in range(3):
         a = R(90) + i * R(120) + R(60); c, s = math.cos(a), math.sin(a)
-        bone('claw%d' % i, (c * 0.4, 0.08 + s * 0.4, 0.22), (c * 0.85, 0.08 + s * 0.85, 0.42), (c * 0.98, 0.08 + s * 0.98, 0.0), 0.05, ch_d, n=6, r_end=0.012, knob=1.2)
-    for i, (x, y, z, s) in enumerate([(-0.24, 0.42, 0.62, 0.16), (0.22, 0.46, 0.56, 0.14), (0.0, 0.56, 0.4, 0.13)]): ball('sac%d' % i, (x, y, z), accent_lit, s, sub=2)
-    for i in range(4): t = i / 3; spike('spine%d' % i, (0, 0.2 + t * 0.3, 0.9 - t * 0.4), (0, 0.38 + t * 0.3, 1.08 - t * 0.36), 0.04, m=mbone, flat=0.5)
+        bone('claw%d' % i, (c * 0.4, 0.08 + s * 0.4, 0.22), (c * 0.85, 0.08 + s * 0.85, 0.42), (c * 0.98, 0.08 + s * 0.98, 0.04), 0.05, ch_d, n=6, r_end=0.03, knob=1.2)
+        spike('claw%dt' % i, (c * 0.97, 0.08 + s * 0.97, 0.07), (c * 1.04, 0.08 + s * 1.04, 0.0), 0.03, m=mbone)
+    for i, (x, y, z, s) in enumerate([(0.36, 0.3, 0.6, 0.15), (0.46, 0.06, 0.46, 0.13), (0.3, 0.48, 0.38, 0.13)]):
+        with unit('sac%d' % i): gsac('sac%d' % i, (x, y, z), s, (x, y - 0.12, 0.3))
+    for i in range(4): t = i / 3; thornz('spine%d' % i, (0, 0.24 + t * 0.32, 0.88 - t * 0.38), (0, 0.6, 1), 0.24, 0.04, m=mbone_d if i % 2 else ch_d)
     rubble(8, 0.8, [ch, ch_d, mbone], seed=7, size=(0.06, 0.16))
 
 @how(seed=11, slump=('mound',), stay=('root',))
 def relay_bugs():
-    # the scent relay: a segmented stalk from a mound, a glowing node at its top, two long feelers arching off it
+    # the scent relay: a stalk twisted up from a mound, lit grooves winding round it, a sac at its top lit through its veins and
+    # a bright bud above it, two long feelers barbed with bone arching off it; three lesser stalks budding round its foot
     start('poi_relay_bugs')
     blob('mound', r=0.92, scale=(1, 1, 0.3), loc=(0, 0, 0.02), sub=2, m=ch_d, rough=0.2, seed=5)
+    ST = [((0, 0, 0.1), 0.26, 0.26, 0.0), ((0.02, 0, 0.55), 0.19, 0.19, 0.6), ((0.05, 0.02, 1.0), 0.16, 0.16, 1.2), ((0.04, 0.03, 1.4), 0.14, 0.14, 1.8), ((0, 0.02, 1.72), 0.16, 0.16, 2.4)]
     U = unit('stalk'); U.__enter__()
-    banded('stalk', [((0, 0, 0.1), 0.26, 0.26), ((0.02, 0, 0.55), 0.19, 0.19), ((0.05, 0.02, 1.0), 0.16, 0.16), ((0.04, 0.03, 1.4), 0.14, 0.14), ((0, 0.02, 1.72), 0.16, 0.16)], ch, ch_d, sides=9)
-    ball('node', (0, 0.02, 1.84), accent_lit, 0.2, sub=2, scale=(1, 1, 1.2)); disc('cup', 0.2, 0.08, 1.68, ch_l, 9, r2=0.24, at=(0, 0.02))
+    loft('stalk', ST, sides=10, m=ch)
+    for k in range(2): spiral('stalkg%d' % k, ST, 0.04, 0.95, k * math.pi, 1.4, n=28, r=0.01)
+    thorns_up('sthorn', ST, [(0.3, R(200)), (0.55, R(160)), (0.75, R(195)), (0.45, R(230))], 0.2, 0.032, seed=4)
+    mark('mark', zsurf(ST, 0.16, R(-90), -0.004), (0, -1, 0.15), r=0.06)
+    disc('cup', 0.2, 0.08, 1.68, mflesh, 10, r2=0.24, at=(0, 0.02))
+    NC, NA = (0, 0.02, 1.86), (0.2, 0.2, 0.24)
+    blob('node', r=0.2, scale=(1, 1, 1.2), loc=NC, sub=2, m=msac)
+    veined('nodevein', NC, NA, (0.4, 2.0, 3.5, 5.0))
+    ball('nodebud', (0, 0.02, 2.09), mbio, 0.06)
     for s in (-1, 1):
-        P = bez((s * 0.08, 0.02, 1.96), (s * 0.55, -0.2, 2.35), (s * 0.95, -0.45, 1.95), 8)
+        P = bez((s * 0.08, 0.02, 1.98), (s * 0.55, -0.2, 2.35), (s * 0.95, -0.45, 1.95), 8)
         loft('feeler%d' % (s > 0), [(tuple(p), 0.035 * (1 - i / 9), 0.035 * (1 - i / 9)) for i, p in enumerate(P)], sides=5, m=ch_d)
         for k in range(2, 7):
             p = P[k]; spike('barb%d_%d' % (s > 0, k), tuple(p), (p.x + s * 0.02, p.y - 0.14, p.z - 0.1), 0.014, m=mbone, sides=3)
     U.__exit__(None, None, None)
     for i, (x, y, h) in enumerate([(0.5, 0.3, 0.7), (-0.46, 0.36, 0.55), (0.18, -0.55, 0.45)]):
         with unit('sub%d' % i):
-            banded('sub%d' % i, [((x, y, 0.08), 0.12, 0.12), ((x, y, h * 0.6), 0.09, 0.09), ((x, y, h), 0.1, 0.1)], ch_l, ch_d, sides=7)
-            ball('subnode%d' % i, (x, y, h + 0.06), accent_lit, 0.08)
-    for i in range(4): a = i / 4 * TAU + 0.3; spike('root%d' % i, (math.cos(a) * 0.7, math.sin(a) * 0.7, 0.14), (math.cos(a) * 1.08, math.sin(a) * 1.08, 0.0), 0.07, m=ch_d)
+            S = [((x, y, 0.06), 0.12, 0.12, 0.0), ((x, y, h * 0.6), 0.09, 0.09, 0.8), ((x, y, h), 0.1, 0.1, 1.6)]
+            loft('sub%d' % i, S, sides=7, m=ch_l)
+            spiral('subg%d' % i, S, 0.1, 0.9, i * 1.7, 0.9, n=10, r=0.006, lift=-0.003)
+            ball('subnode%d' % i, (x, y, h + 0.04), mglow, 0.07)
+    froots('root', 5, 0.66, 1.08, 0.14, seed=11, a0=0.3)
     rubble(10, 1.05, [ch, ch_d, ch_l], seed=11)
 
 @how(seed=13, stay=('floor', 'pod'), flat=('rib',))
 def cache_bugs():
-    # the larder: great bone ribs arched over a heap of silk cocoons and lumps of amber, a shell roof plate on the ribs
+    # the larder: great bone ribs arched over a heap of silk cocoons and lumps of resin lit from within, a roof plate of chitin on
+    # the ribs with two lit grooves along it and thorns raked up its ridge
     start('poi_cache_bugs')
     blob('floor', r=0.95, scale=(1, 1, 0.12), loc=(0, 0, 0.0), sub=2, m=ch_d, rough=0.2, seed=8)
     for i, x in enumerate((-0.55, 0.0, 0.55)):
         bone('rib%d' % i, (x, -0.78, 0.04), (x, -0.1, 1.6), (x, 0.78, 0.04), 0.06, mbone, n=9, knob=1.4)
     P = bez((0, -0.78, 0.04), (0, -0.1, 1.6), (0, 0.78, 0.04), 11)
     with unit('roof'):
-        banded('roof', [(tuple(p + V(0, 0, 0.075)), 0.74, 0.035) for p in P[2:9]], ch, ch_d, sides=4)
-        for i, p in enumerate(P[3:8]): spike('ridge%d' % i, tuple(p + V(0, 0, 0.09)), tuple(p + V(0, 0.08, 0.24)), 0.04, m=ch_d, flat=0.4)
+        loft('roof', [(tuple(p + V(0, 0, 0.075)), 0.74, 0.035) for p in P[2:9]], sides=4, m=ch)
+        for g, xx in enumerate((-0.34, 0.34)):     # two lit grooves along it, on its outward face (square to the arch)
+            pts = []
+            for k in range(2, 9):
+                t = (P[min(k + 1, 10)] - P[max(k - 1, 0)]).normalized(); nrm = V(0, -t.z, t.y)
+                if nrm.z < 0: nrm = -nrm
+                pts.append((tuple(P[k] + V(xx, 0, 0.075) + nrm * 0.03), 0.009, 0.009))
+            loft('roofg%d' % g, pts, sides=4, m=mglow)
+        for i, p in enumerate(P[3:8]): thornz('ridge%d' % i, tuple(p + V(0, 0, 0.09)), (0, 0.25, 1), 0.26, 0.042, m=mbone_d if i % 2 else ch_d)
+        mark('mark', tuple(P[4] + V(0.5, 0, 0.11)), (0.1, -0.5, 1))
     for i, (x, y, s) in enumerate([(-0.3, -0.1, 0.24), (0.15, 0.1, 0.27), (0.42, -0.25, 0.2), (-0.1, 0.35, 0.22), (0.4, 0.38, 0.18), (-0.5, 0.3, 0.19), (0.0, -0.4, 0.2)]):
         o = ball('pod%d' % i, (x, y, s * 0.85), silk, s, sub=2, scale=(1, 0.8, 1.35)); o.rotation_euler = (R(20 * (i % 3 - 1)), R(30 * ((i * 7) % 3 - 1)), 0)
     for i, (x, y, s) in enumerate([(-0.15, -0.55, 0.12), (0.62, 0.0, 0.11), (-0.62, -0.25, 0.1), (0.25, 0.6, 0.1)]):
@@ -249,34 +345,52 @@ def cache_bugs():
 
 @how(seed=17, slump=('ring',), stay=('vein',), flat=('rib',))
 def battery_bugs():
-    # the brood heart: a great glowing sac held up in a cradle of bone ribs, veins running from it into the ground
+    # the brood heart: a great sac lit from within through its veins, held up in a cradle of twisted chitin and ribs of bone, its
+    # bright core bulging at the front; veins of flesh running from it into the ground, the light along them
     start('poi_battery_bugs')
     blob('ring', r=0.9, scale=(1, 1, 0.28), loc=(0, 0, 0.04), sub=2, m=ch_d, rough=0.16, seed=9)
-    banded('cradle', [((0, 0, 0.12), 0.5, 0.5), ((0, 0, 0.42), 0.36, 0.36), ((0, 0, 0.62), 0.42, 0.42)], ch, ch_d, sides=10)
-    ball('heart', (0, 0, 1.12), accent_lit, 0.5, sub=2, scale=(1, 1, 1.15))
-    ball('core', (0.0, -0.36, 1.18), ichor, 0.22, sub=2)     # (bulging from the heart's front)
+    CR = [((0, 0, 0.12), 0.5, 0.5, 0.0), ((0, 0, 0.42), 0.36, 0.36, 0.6), ((0, 0, 0.62), 0.42, 0.42, 1.2)]
+    with unit('cradle'):
+        loft('cradle', CR, sides=12, m=ch)
+        for k in range(3): spiral('cradleg%d' % k, CR, 0.05, 0.92, k * TAU / 3, 0.45, n=12, r=0.01)
+        mark('mark', zsurf(CR, 0.5, R(-90), -0.004), (0, -1, 0.1), r=0.065)
+    HC, HA = (0, 0, 1.12), (0.5, 0.5, 0.575)
+    with unit('heart'):
+        blob('heart', r=0.5, scale=(1, 1, 1.15), loc=HC, sub=3, m=msac)
+        veined('heartvein', HC, HA, (0.2, 1.1, 2.0, 2.9, 3.7, 4.6, 5.5), r=0.022)
+        for k, (t, lam, r) in enumerate(((1.3, 0.6, 0.12), (1.9, 2.5, 0.1), (1.1, 3.9, 0.11), (2.1, 5.2, 0.09))):
+            blob('heartbud%d' % k, r=r, loc=(HA[0] * 0.95 * math.sin(t) * math.cos(lam), HA[1] * 0.95 * math.sin(t) * math.sin(lam), HC[2] + HA[2] * 0.95 * math.cos(t)), sub=1, m=msac_d)
+        ball('core', (0.0, -0.4, 1.16), mbio, 0.16, sub=2)     # (bulging from the heart's front)
     for i in range(6):
         a = i / 6 * TAU + 0.25; c, s = math.cos(a), math.sin(a)
         bone('rib%d' % i, (c * 0.38, s * 0.38, 0.55), (c * 0.92, s * 0.92, 1.05), (c * 0.3, s * 0.3, 1.7), 0.045, mbone, n=8, r_end=0.02)
     for i in range(5):
         a = i / 5 * TAU + 0.7; c, s = math.cos(a), math.sin(a)
         P = bez((c * 0.4, s * 0.4, 0.7), (c * 0.75, s * 0.75, 0.55), (c * 1.05, s * 1.05, 0.0), 6)
-        loft('vein%d' % i, [(tuple(p), 0.05 - k * 0.005, 0.05 - k * 0.005) for k, p in enumerate(P)], sides=6, m=memb)
-    rubble(10, 1.05, [ch, mbone, memb], seed=17)
+        loft('vein%d' % i, [(tuple(p), 0.05 - k * 0.005, 0.05 - k * 0.005) for k, p in enumerate(P)], sides=6, m=mflesh)
+        loft('vein%dg' % i, [(tuple(p + V(0, 0, 0.044 - k * 0.005)), 0.009, 0.009) for k, p in enumerate(P[:-1])], sides=4, m=mglow)
+    rubble(10, 1.05, [ch, mbone, mflesh], seed=17)
 
 @how(seed=19, slump=('base',), stay=('root',))
 def broadcast_bugs():
-    # the chorus: a banded column with resonating horns opening out round it, membrane between them, a glowing throat in each
+    # the chorus: a twisted column, lit grooves winding up it, horns of chitin opening round it each with a lip of bone and a
+    # glowing throat, thorns raked up between them
     start('poi_broadcast_bugs')
     blob('base', r=0.9, scale=(1, 1, 0.3), loc=(0, 0, 0.02), sub=2, m=ch_d, rough=0.2, seed=10)
+    CO = [((0, 0, 0.1), 0.34, 0.34, 0.0), ((0, 0, 0.6), 0.24, 0.24, 0.6), ((0, 0, 1.1), 0.2, 0.2, 1.2), ((0, 0, 1.6), 0.18, 0.18, 1.8), ((0, 0, 1.95), 0.24, 0.24, 2.4), ((0, 0, 2.05), 0.06, 0.06, 2.6)]
     U = unit('column'); U.__enter__()
-    banded('column', [((0, 0, 0.1), 0.34, 0.34), ((0, 0, 0.6), 0.24, 0.24), ((0, 0, 1.1), 0.2, 0.2), ((0, 0, 1.6), 0.18, 0.18), ((0, 0, 1.95), 0.24, 0.24), ((0, 0, 2.05), 0.06, 0.06)], ch, ch_d, sides=9)
+    loft('column', CO, sides=10, m=ch)
+    for k in range(2): spiral('columng%d' % k, CO, 0.03, 0.92, k * math.pi + 0.3, 1.5, n=30, r=0.011)
+    mark('mark', zsurf(CO, 0.12, R(-90), -0.004), (0, -1, 0.2), r=0.07)
     for i, (a, z, L) in enumerate([(R(-90), 1.55, 0.7), (R(30), 1.35, 0.62), (R(150), 1.15, 0.6), (R(-30), 0.85, 0.5), (R(210), 0.65, 0.45)]):
-        c, s = math.cos(a), math.sin(a)
-        loft('horn%d' % i, [((c * 0.12, s * 0.12, z - 0.1), 0.08, 0.08), ((c * L * 0.5, s * L * 0.5, z + 0.02), 0.11, 0.11), ((c * L, s * L, z + 0.18), 0.24, 0.24)], sides=9, m=ch_l, cap=False)
-        ball('throat%d' % i, (c * L * 0.62, s * L * 0.62, z + 0.06), accent_lit, 0.125, sub=2)
+        c, s = math.cos(a), math.sin(a); end = V(c * L, s * L, z + 0.18); mid = V(c * L * 0.5, s * L * 0.5, z + 0.02); d = (end - mid).normalized()
+        loft('horn%d' % i, [((c * 0.12, s * 0.12, z - 0.1), 0.08, 0.08), (tuple(mid), 0.11, 0.11), (tuple(end), 0.24, 0.24)], sides=10, m=ch_l if i % 2 else ch, cap=False)
+        loft('hornlip%d' % i, [(tuple(end - d * 0.03), 0.242, 0.242), (tuple(end + d * 0.012), 0.256, 0.256)], sides=10, m=mbone, cap=False)
+        cyl('hornin%d' % i, tuple(mid + d * 0.04), tuple(mid + d * 0.07), 0.12, m=mflesh_d, sides=10)     # (the membrane at the back of its throat)
+        ball('throat%d' % i, (c * L * 0.62, s * L * 0.62, z + 0.06), mglow, 0.1, sub=2)
+        thornz('hornt%d' % i, tuple(mid + V(0, 0, 0.08)), (c, s, 0.6), 0.2, 0.03, m=mbone_d if i % 2 else ch_d)
     U.__exit__(None, None, None)
-    for i in range(4): a = i / 4 * TAU + 0.8; spike('root%d' % i, (math.cos(a) * 0.7, math.sin(a) * 0.7, 0.12), (math.cos(a) * 1.06, math.sin(a) * 1.06, 0.0), 0.07, m=ch_d)
+    froots('root', 5, 0.62, 1.06, 0.12, seed=19, a0=0.8)
     rubble(10, 1.05, [ch, ch_d, ch_l], seed=19)
 
 # ================================================================ THE FOUNDRY: spine and blocks
