@@ -71,7 +71,7 @@ export class FleetSound {
     // point defence: a fast buzz, rounds in a stream (a saw chopped by a square at its rate)
     const pdg = c.createGain(); pdg.gain.value = 0; pdg.connect(B.hull); L.pd = pdg;
     const buzz = c.createGain(); buzz.gain.value = 0.5; buzz.connect(pdg);
-    const bo = osc('triangle', 96, buzz, 0.7, 600);     // (GC 0.99.13: a triangle low-passed, and its hiss below: a thud of rounds, not a whine) const ch = keep(c.createOscillator()); ch.type = 'square'; ch.frequency.value = 21; const chg = c.createGain(); chg.gain.value = 0.5; ch.connect(chg); chg.connect(buzz.gain); ch.start(); L.pdOsc = bo.o;
+    const bo = osc('triangle', 96, buzz, 0.7, 600); const ch = keep(c.createOscillator()); ch.type = 'square'; ch.frequency.value = 21; const chg = c.createGain(); chg.gain.value = 0.5; ch.connect(chg); chg.connect(buzz.gain); ch.start(); L.pdOsc = bo.o;     // (GC 0.99.13: a triangle low-passed, and its hiss below: a thud of rounds, not a whine)
     hiss(700, pdg, 0.25, 0.9, 'bandpass');
     this.score.start();
   }
