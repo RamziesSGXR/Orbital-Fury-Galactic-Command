@@ -121,6 +121,7 @@ function personFrames(make, armed) {
 // Bombardier), a special (the Shellback, the Foreman, the Herd Beast) and a boss (the Elder Husk, the Siege Walker, the Thunder Lizard).
 const MODELS = {
   'bugs:L': 'molt_L', 'bugs:M': 'molt_M', 'bugs:H': 'molt_H', 'bugs:leap': 'molt_leaper', 'bugs:guard': 'molt_shellback', 'bugs:boss': 'molt_elder',
+  'bugs:fly': 'molt_flier',     // (item 7, the Molt's strains: the fleet battle session builds it; until it is listed in index.json the light's shape flies)
   'bots:L': 'foundry_L', 'bots:M': 'foundry_M', 'bots:H': 'foundry_H', 'bots:rkt': 'foundry_rocketeer', 'bots:cmd': 'foundry_foreman', 'bots:boss': 'foundry_siege',
   'lizards:L': 'talon_L', 'lizards:M': 'talon_M', 'lizards:H': 'talon_H', 'lizards:mort': 'talon_bombardier', 'lizards:soak': 'talon_herd', 'lizards:boss': 'talon_thunder',
   van: 'vanguard', inf: 'soldier', civ0: 'citizen_a', civ1: 'citizen_b', civ2: 'citizen_c',

@@ -186,7 +186,7 @@ function shared(m, a, q) {
   return false;
 }
 // An enemy's attack: its kind's for the faction, or a special medium's own (CONFIG.special).
-export const profileOf = (fid, e) => (e.spit ? C.strain.spit : e.sub ? C.special[fid].atk : e.v && C.variants[fid].atk ? C.variants[fid].atk : C.combat.atk[fid][e.kind]);   // (0.54: a variant's own, if it has one)
+export const profileOf = (fid, e) => (e.fly ? C.strain.fly.atk : e.spit ? C.strain.spit : e.sub ? C.special[fid].atk : e.v && C.variants[fid].atk ? C.variants[fid].atk : C.combat.atk[fid][e.kind]);   // (0.54: a variant's own, if it has one)
 
 // Ground movement goes round deep water: NAV is the mission's terrain for this tick, and steer() picks the point to walk to.
 // AOB is the mission's area of operations: every goal is pulled inside it, and nobody walks out of it (a route can only be found
@@ -223,6 +223,7 @@ export function shoreToward(tr, tx, ty, x, y) {
   return tr.nearestLand(tx, ty);
 }
 function moveToward(o, tx, ty, speed, dt, size) {
+  if (o.fly) { flyToward(o, tx, ty, speed, dt); return; }     // (item 7) a Molt flier
   if (WIRES.length) { const k = wireMul(o, dt); if (k <= 0) { o.vx = 0; o.vy = 0; return; } speed *= k; }
   if (AOB) {      // (the round area: nobody goes out of it; done in place, this runs for every enemy every tick)
     const R = (AOB.R || AOB.size / 2) - 3, dx = tx - AOB.cx, dy = ty - AOB.cy, d2 = dx * dx + dy * dy;
@@ -270,6 +271,14 @@ function moveToward(o, tx, ty, speed, dt, size) {
   o.x = nx; o.y = ny;
 }
 
+// (item 7) a Molt flier: straight over walls, water and wire, only the area's edge holding it
+function flyToward(o, tx, ty, speed, dt) {
+  if (AOB) { const R = (AOB.R || AOB.size / 2) - 3, dx = tx - AOB.cx, dy = ty - AOB.cy, d2 = dx * dx + dy * dy; if (d2 > R * R) { const k = R / Math.sqrt(d2); tx = AOB.cx + dx * k; ty = AOB.cy + dy * k; } }
+  const dx = tx - o.x, dy = ty - o.y, d = Math.hypot(dx, dy);
+  if (d <= 0.4) { o.vx = 0; o.vy = 0; return; }
+  const s = Math.min(speed * dt, d);
+  o.vx = (dx / d) * (s / dt); o.vy = (dy / d) * (s / dt); o.x += (dx / d) * s; o.y += (dy / d) * s;
+}
 // Distance from point (px, py) to the segment (x1, y1)-(x2, y2).
 function segDist(px, py, x1, y1, x2, y2) {
   const dx = x2 - x1, dy = y2 - y1, l2 = dx * dx + dy * dy || 1;

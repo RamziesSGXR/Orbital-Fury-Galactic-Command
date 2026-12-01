@@ -374,9 +374,12 @@ export const CONFIG = {
   // is blighted on the war map; in a battle of its own, the difficulty's (none at level 1, byLevel at level 10 and on). With it,
   // each light and medium as it comes: plates (health up to 1 + plates), acid (up to acid.share of them burst when killed: acid.r
   // metres, acid.dmg to ours in it), spitters (up to spit.share of the lights spit from spit.range instead of biting), and the
-  // bodies apart (size up to look.size either way, a sicklier or darker cast up to look.tint). Fliers: not yet (no model).
+  // bodies apart (size up to look.size either way, a sicklier or darker cast up to look.tint). Past fly.from, fliers: up to
+  // fly.share of the lights (at a strain of 1) grow wings: fly.up metres up (bobbing fly.bob), fly.speed times as fast and fly.hp
+  // as tough, straight over walls and water; they spit from the air (fly.atk) and can be shot like anything else.
   // tell: from this strain on, the team is told on landing what has changed
-  strain: { byLevel: 0.7, tell: 0.3, plates: 0.45, acid: { share: 0.5, r: 3.6, dmg: 14 }, spit: { range: 20, dmg: 6, every: 1.4, acc: 0.6, share: 0.4 }, look: { size: 0.14, tint: 0.22 } },
+  strain: { byLevel: 0.7, tell: 0.3, plates: 0.45, acid: { share: 0.5, r: 3.6, dmg: 14 }, spit: { range: 20, dmg: 6, every: 1.4, acc: 0.6, share: 0.4 }, look: { size: 0.14, tint: 0.22 },
+            fly: { from: 0.5, share: 0.3, up: 7, bob: 0.7, speed: 1.4, hp: 0.8, atk: { range: 12, dmg: 7, every: 1.6, acc: 0.65 } } },
   // (0.54) How a group moves while it is not yet in the fight (the fight itself is C.enemies.tactics). Each group draws one at spawn.
   //   bots   LINE (one long rank abreast of the way they face) or SQUARE (a block, ranks one behind the other); the mediums (the
   //          leaders) are always at the back.

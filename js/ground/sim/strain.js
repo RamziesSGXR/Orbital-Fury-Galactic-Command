@@ -19,7 +19,9 @@ export function strainKit(m, e) {
   const pl = 1 + S.plates * k * (0.4 + r.next() * 0.6);
   e.hp = e.maxHp = Math.round(e.maxHp * pl); if (pl > 1.15) e.plated = true;
   if (r.next() < S.acid.share * k) e.acid = true;
-  if (e.kind === 'L' && !e.v && !e.sub && r.next() < S.spit.share * k) e.spit = true;
+  const F = S.fly, lone = e.kind === 'L' && !e.v && !e.sub;     // (a plain light: the leapers, the shellbacks and the mediums keep their ways)
+  if (lone && k > F.from && r.next() < F.share * (k - F.from) / (1 - F.from)) { e.fly = true; e.hp = e.maxHp = Math.max(1, Math.round(e.maxHp * F.hp)); e.speed *= F.speed; }
+  else if (lone && r.next() < S.spit.share * k) e.spit = true;
   e.look = { s: 1 + (r.next() * 2 - 1) * S.look.size * k, c: (r.next() * 2 - 1) * S.look.tint * k };
 }
 // each tick (mission.js STAGES): once the team is down on a world whose Molt have changed markedly (tell or more), it is told
@@ -30,6 +32,7 @@ export function updateStrain(m) {
   const S = C.strain, k = m.strain, what = [tr('strain.plates')];
   if (S.acid.share * k >= 0.15) what.push(tr('strain.acid'));
   if (S.spit.share * k >= 0.1) what.push(tr('strain.spit'));
+  if (k > S.fly.from) what.push(tr('strain.fly'));
   m.notice(tr('n.strain', { what: what.join(', ') }), 'warn');
 }
 // a Molt with acid in it, killed: it bursts, and what of ours is close takes it

@@ -879,7 +879,7 @@ export class Renderer {
         else raiseUnit(ctx, br * 0.34, wallE, (c) => drawBossBody(c, e, fid, br, pal.enemy, now, px, t - e.hurtAt < 0.06, t));
       }
       else if (u3) { if ((e.atk || 0) > (e._pa ?? 0) + 0.15) e._at = t; e._pa = e.atk || 0;     // (GC 0.31) its attack timer has just been wound again: it has just struck
-        u3.push({ k: fid + ':' + (e.sub || e.v || e.kind), alt: fid + ':' + e.kind, lod: far3.includes(e.kind), jump: !!e.air, atk: t - (e._at ?? -9) < 0.3, x: e.x, y: e.y, r: enemyR(e, SUBTYPES[e.kind], pxU) * 1.25 * KU * (e.look ? e.look.s : 1), face: easeFace(e, e.face), tint: WOUND(e) || strainTint(e), flash: t - e.hurtAt < 0.1, dim: e.vis >= 2 ? 1 : 0.6, up: e.air ? e.air * 4 : 0, walk: !e.air && walking(e, (e.vx || 0) ** 2 + (e.vy || 0) ** 2) ? t * (fid === 'bugs' ? 15 : 10) + e.id : null }); }
+        u3.push({ k: fid + ':' + (e.fly ? 'fly' : e.sub || e.v || e.kind), alt: fid + ':' + e.kind, lod: far3.includes(e.kind), jump: !!e.air, atk: t - (e._at ?? -9) < 0.3, x: e.x, y: e.y, r: enemyR(e, SUBTYPES[e.kind], pxU) * 1.25 * KU * (e.look ? e.look.s : 1), face: easeFace(e, e.face), tint: WOUND(e) || strainTint(e), flash: t - e.hurtAt < 0.1, dim: e.vis >= 2 ? 1 : 0.6, up: e.air ? e.air * 4 : e.fly ? C.strain.fly.up + Math.sin(t * 2.3 + e.id) * C.strain.fly.bob : 0, walk: e.fly || (!e.air && walking(e, (e.vx || 0) ** 2 + (e.vy || 0) ** 2)) ? t * (fid === 'bugs' ? 15 : 10) + e.id : null }); }     // (item 7: a flier up in the air, its wings always beating)
       else drawEnemyBody(ctx, e, fid, enemyR(e, SUBTYPES[e.kind], px), pal.enemy, now, px, t - e.hurtAt < 0.06);
       if (up) dropUnit(ctx, up);
       ctx.globalAlpha = 1;

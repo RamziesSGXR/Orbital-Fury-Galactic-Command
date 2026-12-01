@@ -1442,7 +1442,7 @@ export class Mission {
     this._spread(dt);     // (0.62.2) bodies keep their distance
     // (0.62) and nobody walks through a boulder, a tree or a building: sim/solids.js
     const solid = C.solids.on && solids(this);
-    for (const e of this.enemies) if (!e.dead) { go(e.px, e.py, e.x, e.y, 1); if (solid && !e.boss && !e.air) { if (keepOut(this, e, e.px, e.py, R, null, e.kind === 'H') && tr.blocked(R.x, R.y)) { R.x = e.px; R.y = e.py; } } e.x = inX(R.x); e.y = inY(R.y); }
+    for (const e of this.enemies) if (!e.dead) { if (e.fly) { e.x = inX(e.x); e.y = inY(e.y); continue; }     /* (item 7: a flier is over it all) */ go(e.px, e.py, e.x, e.y, 1); if (solid && !e.boss && !e.air) { if (keepOut(this, e, e.px, e.py, R, null, e.kind === 'H') && tr.blocked(R.x, R.y)) { R.x = e.px; R.y = e.py; } } e.x = inX(R.x); e.y = inY(R.y); }
     // (allies keep to the square: a way round water can cut through a corner of it, outside the round area; 0.40: holding them to
     // the circle there left squads stuck against its edge, so a Vanguard pulling back is kept off the edge instead: vanguard.js)
     for (const a of this.alive) if (!a.mounted) {
