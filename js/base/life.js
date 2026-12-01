@@ -11,8 +11,8 @@ const SHIFT = new Set(['gen', 'motorpool', 'pad', 'depot', 'medbay', 'mess', 'co
 const phaseAt = h => h < 6 || h >= 21 ? 'night' : h < 6.5 ? 'firstcall' : h < 7 ? 'reveille' : h < 8 ? 'pt' : h < 9 ? 'chow' : h < 11.5 ? 'work' : h < 13 ? 'mess' : h < 17 ? 'work' : h < 17.5 ? 'retreat' : 'evening';
 const watchPhase = (s, n) => n % 4 === 0 ? phaseAt((s.time.hour + 12) % 24) : s.time.phase;   // one in four stands the night watch
 const HOUSING = ['hq', 'hab', 'barracks', 'block'];
-// where the landing's crates stand, round the dropship
-const CRATES = [[-1.3, -0.6], [-1.3, -0.2], [-0.95, -0.6], [-1.3, 0.25], [1.3, -0.5], [1.3, -0.1], [1.65, -0.5], [-0.95, -0.2], [1.65, -0.1], [1.3, 0.3]];
+// where the landing's crates stand, round the dropship (clear of its fans: the craft is the fleet's own model now, and wider)
+const CRATES = [[-2.6, -0.6], [-2.6, -0.2], [-2.25, -0.6], [-2.6, 0.25], [2.6, -0.5], [2.6, -0.1], [2.95, -0.5], [-2.25, -0.2], [2.95, -0.1], [2.6, 0.3]];
 const VG_PER = 4;   // Vanguards thawed and walking about per Vanguard Barracks
 const EAT = ['mess', 'burger', 'chicken', 'cola'];
 const rnd = (a, b) => a + Math.random() * (b - a);

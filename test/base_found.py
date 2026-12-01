@@ -5,7 +5,7 @@
 #     with what opens them; no heights, no kinds of use; nothing on the bar draws a road
 #   - dragging on the ground shows the blueprint with its sizes along its edges and a label (kind, size, cost, CAN LAY HERE);
 #     letting go lays it, anywhere, touching nothing; the engineers lay it
-#   - a building goes where the pointer is, turned by hand (R), on ground good enough for it: a tent on dirt, a prefab on
+#   - a building goes where the pointer is, turned by hand (R, or the TURN button), on ground good enough for it: a tent on dirt, a prefab on
 #     gravel; too heavy for its ground, or on bare ground, it is refused with the reason; no green cells are painted
 #   - power needs no wiring: a Solar Array anywhere on a foundation powers what stands on any other
 #   - a foundation's card: its kind, what it carries, what stands on it; RELAY makes it the next kind up where it lies, and a
@@ -27,7 +27,7 @@ with sync_playwright() as pw:
     pg.evaluate('gc.mode.settle()'); pg.wait_for_timeout(800)
     S = lambda js: pg.evaluate('(() => { const s = gc.mode.sim, v = gc.mode.view; ' + js + ' })()')
     run = lambda n: S(f"for (let i = 0; i < {n}; i++) {{ s.step(0.1); }} s.drain(); return 1;")
-    hq = S("v.setQuality('low'); s.supplies += 6000; s.foundedF = true; const h = s.post(); v.lookAt(h.x + 9, h.z + 3); v.zoomT = v.zoom = 9; return [h.x, h.z];"); pg.wait_for_timeout(1200)
+    hq = S("v.setQuality('low'); s.supplies += 6000; s.foundedF = true; const h = s.post(); v.lookAt(h.x + 9, h.z + 7); v.zoomT = v.zoom = 9; return [h.x, h.z];"); pg.wait_for_timeout(1200)
     hx, hz = hq
     at = lambda x, z: pg.evaluate(f"(() => {{ const p = gc.mode.view.toScreen({x}, {z}, 0.05); return [p[0], p[1]]; }})()")
     word = lambda w, g=None: (pg.evaluate(f"document.querySelector('#fb-groups [data-w={w}]').click()"), pg.wait_for_timeout(200), g and pg.evaluate(f"document.querySelector('#fb-items [data-g={g}]') && document.querySelector('#fb-items [data-g={g}]').click()"), pg.wait_for_timeout(300))
@@ -70,7 +70,13 @@ with sync_playwright() as pw:
     # --- a building where the pointer is, turned by hand, in the form its ground gives it
     word('live', 'living'); pg.click('#fb-items [data-b=barracks]'); pg.wait_for_timeout(200)
     p = at(x0 + 3, z0 + 3); pg.mouse.move(p[0] - 20, p[1]); pg.mouse.move(p[0], p[1]); pg.wait_for_timeout(300)
-    t0 = pg.inner_text('#fb-tip'); pg.keyboard.press('r'); pg.mouse.move(p[0] + 1, p[1]); pg.wait_for_timeout(300); t1 = pg.inner_text('#fb-tip')
+    # turned by hand: the key, and the TURN button on the bar ("We lost the manual ability to rotate buildings")
+    assert pg.query_selector('#fb-items [data-fb=turn]'), 'no TURN button on the bar while a building is in hand'
+    g0 = S("return v.ghostG.rotation.y;"); pg.keyboard.press('r'); pg.wait_for_timeout(200); g1 = S("return v.ghostG.rotation.y;")
+    pg.evaluate("document.querySelector('#fb-items [data-fb=turn]').click()"); pg.wait_for_timeout(200); g2 = S("return v.ghostG.rotation.y;")
+    assert abs(g1 - g0 - 1.5708) < 0.01 and abs(g2 - g1 - 1.5708) < 0.01, 'the blueprint does not turn where it is, by the key and by the button'
+    for _ in range(3): pg.keyboard.press('r')     # (four more quarter turns in all: once round, and one)
+    pg.mouse.move(p[0] + 1, p[1]); pg.wait_for_timeout(300); t1 = pg.inner_text('#fb-tip')
     print('in hand:', t1.replace('\n', ' | '))
     assert 'CAN BUILD HERE' in t1 and 'tent' in t1.lower(), 'the label does not say it can go here, as a tent'
     assert not S("return !!v.plotG;") and not S("return !!v.zoneM;"), 'green cells are still painted where things may go'

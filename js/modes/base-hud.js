@@ -311,6 +311,8 @@ export function makeHud(o) {
     ['make', 'MAKE', ['logistics', 'industry', 'training'], 'Supplies in and stored, industry, and troopers trained.'], ['power', 'POWER', ['power'], 'Power for the base.'],
     ['defend', 'DEFEND', ['walls', 'defence', 'guns', 'command'], 'The wall, its gates, guns and lights; patrols, command and medicine.'], ['pacify', 'PACIFY', ['truth'], 'Banners, loudspeakers and monuments: morale, and in a campaign the world pacified.']];
   const wordOf = (g) => WORDS.find((w) => w[2].includes(g)) || WORDS[0], lastIn = {};
+  // a building in hand can be turned: R, or this button (the way it faces is drawn on the blueprint)
+  const turnBtn = () => (B[o.tool()] ? `<button class="plate btn sm go2 bi-turn" data-fb="turn" title="Turn the building in hand a quarter turn (R)">&#x27F3; TURN &middot; R</button>` : '');
   function buildBar(force) {
     const s = sim(), tool = o.tool();
     const cw = wordOf(group)[0]; lastIn[cw] = group;
@@ -319,7 +321,7 @@ export function makeHud(o) {
     $('fb-groups').classList.toggle('landing', !!s.callIn);
     if (s.callIn) {     // (the landing) nothing is offered but the Command Post, until it stands
       $('fb-items').hidden = false;
-      const html = `<div class="bi-head"><b>THE LANDING</b><span class="bi-crews">${s.heads()} PEOPLE · ${fmt(s.supplies)} SUPPLIES · NOTHING BUILT</span><em>Choose where the base begins. The clock waits until the Command Post is down.</em></div><div class="bi-row"><button class="bi found${tool === 'hq' ? ' on' : ''}" data-b="hq">${pic('hq')}<b>${esc(B.hq.name)}</b><span class="why">The heart of the base: set it down anywhere, turn it with R</span><span class="cost">FREE · CAN BE MOVED</span></button></div>`;
+      const html = `<div class="bi-head"><b>THE LANDING</b><span class="bi-crews">${s.heads()} PEOPLE · ${fmt(s.supplies)} SUPPLIES · NOTHING BUILT</span>${turnBtn()}<em>Choose where the base begins. The clock waits until the Command Post is down.</em></div><div class="bi-row"><button class="bi found${tool === 'hq' ? ' on' : ''}" data-b="hq">${pic('hq')}<b>${esc(B.hq.name)}</b><span class="why">The heart of the base: set it down anywhere, turn it with R</span><span class="cost">FREE · CAN BE MOVED</span></button></div>`;
       if (force || (html !== itemsSig && !held($('fb-items')))) { itemsSig = html; $('fb-items').innerHTML = html; }
       return;
     }
@@ -331,11 +333,11 @@ export function makeHud(o) {
     else {
       const found = s.founded(), fm = s.foundMissing();
       const items = [...G[3], ...(s.campaign && group === 'industry' ? ['lab'] : [])].filter((k) => B[k] && !B[k].fixed);     // (the war map: in a campaign the Science Lab is a slot building, the war's research; alone it is not offered)
-      const stdRow = items.some((k) => s.hasStd(k)) ? '<span class="bi-crews" title="A building that comes in three forms takes the form from its ground: a tent on dirt, a prefab on gravel, permanent on concrete or better. Relay its foundation, then UPGRADE it.">THE FORM FOLLOWS THE GROUND: TENT ON DIRT · PREFAB ON GRAVEL · PERMANENT ON CONCRETE</span>' : '';
+      const stdRow = items.some((k) => s.hasStd(k)) ? '<span class="bi-crews" title="A building that comes in three forms takes the form from its ground: a tent on dirt, a prefab on gravel, permanent on concrete or better. Relay its foundation, then UPGRADE it.">TENT ON DIRT · PREFAB ON GRAVEL · PERMANENT ON CONCRETE</span>' : '';
       const utilLine = group === 'power' ? `<span class="bi-crews">POWER ${s.power.made}/${s.power.used}${s.power.dark ? ` · ${s.power.dark} ON BARE GROUND` : ''}</span>` : '';
       const cs = s.crews || [], busy = cs.filter((c) => c.job != null && !c.wait).length, q = s.jobQueue().length;
       const crews = `<span class="bi-crews${q > cs.length + 2 ? ' bad' : ''}" title="Engineer crews do every building job, one each. An Engineer Yard (MAKE, then INDUSTRY) trains another.">CREWS ${busy}/${cs.length} AT WORK · ${q} JOB${q === 1 ? '' : 'S'} OPEN${!s.secure() ? ' · SWEEP UNDER WAY' : ''}</span>`;
-      const head = `<div class="bi-head"><b>${G[1]}</b><span class="bi-desc"></span>${utilLine}${crews}${stdRow}${!found && group !== 'walls' ? `<em>Groundwork first: ${fm.map((t) => B[t].name).join(', ')}. These bring the money in.</em>` : ''}</div>`;
+      const head = `<div class="bi-head"><b>${G[1]}</b><span class="bi-desc"></span>${turnBtn()}${utilLine}${crews}${stdRow}${!found && group !== 'walls' ? `<em>Groundwork first: ${fm.map((t) => B[t].name).join(', ')}. These bring the money in.</em>` : ''}</div>`;
       let cards = '';
       if (group === 'walls' || group === 'defence') {
         const lines = group === 'walls' ? ['fence', 'wall', 'cwall', 'rampart', 'gate', 'unroad'] : ['wire', 'bags', 'trench'];
@@ -506,6 +508,7 @@ export function makeHud(o) {
     if (a.startsWith('o:')) { const [, t, sub] = a.split(':'); if (offices.isOpen() && offices.tab() === t && !sub) offices.close(); else offices.open(t, sub); audio.click(); return; }     // (GC 0.82)
     if (a === 'buy') { if (s.buySupplies()) { audio.click(); readouts(); } else { audio.deny(); flash('Not enough credits for 100 supplies.'); } return; }
     if (a === 'close') { o.clearSel(); return; }
+    if (a === 'turn') { o.turn(); return; }
     if (!b) return;
     if (a === 'rep') { if (s.repair(b.id)) { audio.click(); o.toast('Repaired: back to 100%'); } else audio.deny(); }
     else if (a === 'first') { if (s.crewFirst(b.id)) audio.click(); }
@@ -557,7 +560,7 @@ export function makeHud(o) {
   }
   let foldedFor = null;     // the build bar's cards fold while a lens is open, so the base can be seen; they come back after
   function setLens(k) {
-    lensKey = k || null; lensT = 0; applyLens(); $('s-theatre').classList.toggle('lens', !!lensKey);
+    lensKey = k || null; lensT = 0; applyLens(); $('s-theatre').classList.toggle('lens', !!lensKey); if (o.onLens) o.onLens(lensKey);
     if (lensKey && foldedFor == null && !o.tool()) { foldedFor = buildOpen; buildOpen = false; buildBar(true); }
     else if (!lensKey && foldedFor != null) { buildOpen = foldedFor; foldedFor = null; buildBar(true); }
   }

@@ -22,6 +22,10 @@ with sync_playwright() as pw:
       for (const k of ['Forklift', 'Truck', 'LRV', 'Tank', 'Crate', 'Dropship']) { const g = M['make' + k](v.m); let has = false; g.traverse(o => { if (o.userData.model3) has = true; }); const b = new (await import('/js/vendor/three.js')).Box3().setFromObject(g); out[k] = [has, +(b.max.z - b.min.z).toFixed(2)]; }
       return out; })()""")
     print('vehicles from the models (and their length):', veh); assert all(x[0] for x in veh.values()), 'a vehicle is still all code'
+    # (feedback on 0.99.12: the supply craft "looks like the old model and the new model are there at the same time") the dropship
+    # is its model alone: nothing of the old code-built craft is drawn with it
+    dr = pg.evaluate("""(async () => { const M = await import('/js/base/models.js'), g = M.makeDropship(gc.mode.view.m); let meshes = 0, model = 0; g.traverse(o => { if (o.isMesh) { meshes++; if (o.userData.model3) model++; } }); return { meshes, model, engines: (g.userData.engines || []).length }; })()""")
+    print('the dropship:', dr); assert dr['model'] == 1 and dr['meshes'] == 1 and dr['engines'] == 0, 'the old dropship is still drawn over the new one'
     pg.evaluate("""(async () => { const M = await import('/js/base/models.js'), v = gc.mode.view; let i = 0;
       for (const k of ['Forklift', 'Truck', 'LRV', 'Tank', 'Dropship']) { const g = M['make' + k](v.m); g.position.set(-3 + i * 1.5, 0, 4); g.rotation.y = 0.6; v.world.add(g); i++; } })()""")
 

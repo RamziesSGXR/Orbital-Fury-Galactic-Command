@@ -1762,6 +1762,10 @@ function vehicle(kind, g, m, plain) {
       cache.set('fit-' + kind, geo);
     }
     for (const o of solid) o.parent.remove(o);
+    // (player feedback on 0.99.12: the supply craft "looks like the old model and the new model are there at the same time
+    // overlapping"; Ramzies, 1 December 2026: "use the nicer looking model for the pelican") the dropship is its model alone:
+    // the old craft's engines, canopy and lights were kept as live parts and went on being drawn over it
+    if (kind === 'dropship') { for (const o of [...g.children]) g.remove(o); g.userData.engines = []; }
     m.model ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.04, side: THREE.DoubleSide });
     const mesh = new THREE.Mesh(geo, m.model); mesh.castShadow = true; mesh.receiveShadow = true; mesh.userData.model3 = true; g.add(mesh);
   } else if (BLD.data.has('veh-' + kind)) modelled(g, m, 'veh-' + kind);

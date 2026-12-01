@@ -2,7 +2,8 @@
 #   - a new base alone opens its setup: the world, its size, the enemy, its situation; the choices are remembered
 #   - desert, four sites, the Molt, not pacified: the base stands on the desert with four sites on its land, two of them held
 #     by the Molt's remnants (marked), its raids the Molt's; left and opened again, the same
-#   - a second base, pacified: no raids, no site held
+#   - a second base, pacified: no raids, no site held, and no site marked (played alone only a site an enemy holds is ever
+#     marked: feedback on 0.99.12, "these weird suggested locations ... can't get rid of them")
 # BASE: the served game (default http://localhost:8080). CHROME: the browser.
 import os, sys
 from playwright.sync_api import sync_playwright
@@ -29,6 +30,7 @@ with sync_playwright() as pw:
     S = lambda: pg.evaluate("(() => { const s = gc.mode.sim; return { alone: s.alone, sites: (s.sites || []).length, held: (s.sites || []).filter((q) => q.held).map((q) => q.held), foe: s.foe(), noRaids: !!s.noRaids, biome: s.site && s.site.biome, marks: !!gc.mode.view.siteG && gc.mode.view.siteG.children.length }; })()")
     a = S(); print('base:', a)
     assert a['sites'] == 4 and a['held'] == ['molt', 'molt'] and a['foe'] == 'bugs' and not a['noRaids'] and a['biome'] == 'desert' and a['marks'], 'the base is not set up as chosen'
+    assert pg.evaluate("gc.mode.view.siteG.children.filter((o) => o.isSprite).length") == 2, 'the marks are not the two held sites alone: a free site is marked on a base played alone'
     pg.evaluate("(() => { gc.mode.view.zoomT = 46; })()"); pg.wait_for_timeout(2500); pg.screenshot(path=f'{out}/base-setup-sites.png')
     # left and opened again: the same base, the same sites held
     to_menu(); pg.click('#m-title'); pg.wait_for_function("gc.state === 'title'", timeout=20000); pg.wait_for_timeout(400)
@@ -47,6 +49,7 @@ with sync_playwright() as pw:
     pg.wait_for_function("gc.state === 'base' && document.getElementById('trans').hidden && gc.mode.sim", timeout=120000); pg.wait_for_timeout(1500)
     c = S(); print('pacified:', c)
     assert c['noRaids'] and not c['held'] and c['sites'] == 4, 'a pacified world still raids or holds sites'
+    assert not c['marks'], 'a base played alone marks its free sites'
     br.close()
 print('no page errors' if not errs else 'page errors: ' + '; '.join(errs[:3]))
 sys.exit(1 if errs else 0)
