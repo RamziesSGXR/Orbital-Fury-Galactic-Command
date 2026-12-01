@@ -3,7 +3,7 @@
 // a result that does not add up, a counter that does not counter, a save that does not continue the same, a resolve far
 // from what play gives, or a step too slow.
 import { Battle, resolve, damage, partWorld } from '../js/space/sim.js';
-import { SHIPS, BATTLE, SMOKE } from '../js/space/config.js';
+import { SHIPS, BATTLE, SMOKE, WEAPONS } from '../js/space/config.js';
 import { partDown, canBear } from '../js/space/combat.js';
 import { gunWorld } from '../js/space/ships.js';
 
@@ -291,6 +291,25 @@ try {
     if (!r.station || r.station.side !== 'b' || r.station.parts.length !== st.parts.length || r.station.parts.some((q, i) => q.id !== 'p' + i)) fault(`${where}: the result's station is wrong`);
   }
 } catch (e) { fault('station check threw: ' + e.message + ' ' + String(e.stack).split('\n')[1]); }
+
+// ---------------------------------------------------------------- (GC 0.99.9) the keel guns fire only where the bow points
+// the corvette's, the frigate's and the cruiser's keel gun is a spinal part at the bow, its gun's arc a few degrees: it bears on a
+// ship dead ahead and not on one 30 degrees off the bow; in an AI battle the escorts' keel guns still fire, and hit
+try {
+  for (const key of ['fed_corvette', 'fed_frigate', 'fed_cruiser']) {
+    const b = new Battle({ seed: 2, a: { faction: 'fed', ships: [key] }, b: { faction: 'foundry', ships: ['foundry_frigate'] }, ai: { a: false, b: false } });
+    const s = b.ships.find((x) => x.side === 'a'), T = b.ships.find((x) => x.side === 'b'), gi = s.guns.findIndex((g) => g.part >= 0 && SHIPS[key].parts[g.part].kind === 'spinal'), g = s.guns[gi];
+    if (gi < 0 || SHIPS[key].parts[g.part].f < 0.95) { fault(`keel gun: ${key} has no spinal part at its bow`); continue; }
+    const W = WEAPONS[g.w], gp = gunWorld(s, g), at = (deg) => { const a = deg * Math.PI / 180, d = Math.min(1500, W.range * 0.6); T.pos = [gp[0] + (s.fwd[0] * Math.cos(a) + s.fwd[2] * Math.sin(a)) * d, gp[1], gp[2] + (s.fwd[2] * Math.cos(a) - s.fwd[0] * Math.sin(a)) * d]; return canBear(s, g, W, T, gp); };
+    say({ check: 'keel gun', key, w: g.w, arc: W.arc, ahead: at(0), off30: at(30), off90: at(90) });
+    if (!(W.arc <= 12) || !at(0) || at(30) || at(90)) fault(`keel gun: ${key}'s ${g.w} (arc ${W.arc}) bears ahead ${at(0)}, 30 off ${at(30)}, 90 off ${at(90)}`);
+  }
+  const b = new Battle({ seed: 4, a: { faction: 'fed', ships: ['fed_corvette', 'fed_corvette', 'fed_frigate', 'fed_frigate', 'fed_destroyer'] }, b: { faction: 'foundry', ships: ['foundry_corvette', 'foundry_frigate', 'foundry_frigate', 'foundry_destroyer'] }, ai: { a: true, b: true } });
+  const esc = new Set(b.ships.filter((x) => x.side === 'a' && /corvette|frigate/.test(x.cls)).map((x) => x.id)); let fired = 0, hits = 0;
+  run(b, 120, (e) => { if (e.t === 'fire' && esc.has(e.ship) && e.w === 'spinalLight') fired++; if (e.t === 'hit' && esc.has(e.by) && e.w === 'spinalLight') hits++; });
+  say({ check: 'keel gun in play', fired, hits });
+  if (fired < 20 || hits < fired * 0.3) fault(`keel gun in play: the escorts' keel guns fired ${fired} and hit ${hits} in two minutes`);
+} catch (e) { fault('keel gun check threw: ' + e.message + ' ' + String(e.stack).split('\n')[1]); }
 
 // ---------------------------------------------------------------- (GC 0.99.8) a raid on our station, played alone
 // the station with its guard of small ships by its level and its squadron, against a raid of escorts sized to it: the guard and

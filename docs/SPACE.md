@@ -45,8 +45,11 @@ minutes later the last Foundry ship breaks up, venting, and what is left of your
 Each side has its own versions; the Federation's, small to big:
 - **Fighters and bombers**, in wings of six, from carriers (and from a station's hangars). Fighters hunt bombers, drones
   and missiles; bombers carry torpedoes to big ships.
-- **Corvette**: fast and light; point-defence guns that shoot down missiles, fighters and drones. The escort.
-- **Frigate**: the line; missiles at long range. Cheap, so there are many.
+- **Corvette**: fast and light; point-defence guns that shoot down missiles, fighters and drones. The escort. (GC 0.99.9)
+  Its one gun is a light keel gun (the light spinal driver) fixed under the hull, its muzzle at the bow: it fires only where
+  the bow points, so the corvette turns to face what it fights; its point defence covers all round.
+- **Frigate**: the line; missiles at long range. Cheap, so there are many. (GC 0.99.9) Close in it has the same light keel
+  gun, forward only.
 - **Destroyer**: the ship-killer: torpedoes and a heavy gun, fast enough to get to the flank.
 - **Cruiser**: the backbone: heavy mass-driver turrets, thick armour, and (GC 0.99.8) a keel gun, the spinal driver fixed under
   its fore block, that fires only where the bow points. The ship you build a fleet round.
@@ -58,7 +61,9 @@ Bigger ships (a battleship) come later, with clearance.
 
 Real, then readable:
 - **Mass drivers** fire shells you can see. They take time to arrive, so a far, fast, turning target is hard to hit; a
-  slow big one is not. Best against armour.
+  slow big one is not. Best against armour. A turret turns to its target; a keel gun (a spinal driver, on the corvette,
+  the frigate and the cruiser) is fixed down the hull and fires only where the bow points, the Expanse's way: longer
+  rails, so faster shells that go deeper, for the ship that keeps its bow on its target.
 - **Missiles** are guided and reach far, but point defence and fighters can shoot them down. Many missiles beat a little
   point defence; a lot of point defence beats a few missiles.
 - **Torpedoes** are big, slow and deadly; they need escorts, bombers or a gap in the point defence to get through.

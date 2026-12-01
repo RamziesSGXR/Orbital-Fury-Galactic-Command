@@ -19,6 +19,8 @@ export const WEAPONS = {
   mdLight:  { name: 'Light mass driver', kind: 'shell',   range: 2600, speed: 950,  reload: 1.4, dmg: 14,  pen: 0.3,  spread: 0.004, arc: 180 },
   mdHeavy:  { name: 'Heavy mass driver', kind: 'shell',   range: 4200, speed: 1150, reload: 3.2, dmg: 62,  pen: 0.7,  spread: 0.003, arc: 160 },
   spinal:   { name: 'Spinal driver',     kind: 'shell',   range: 6200, speed: 1450, reload: 8,   dmg: 170, pen: 0.9,  spread: 0.002, arc: 8 },
+  // (GC 0.99.9) the corvette's and the frigate's keel gun: a light spinal driver fixed in the keel, firing only where the bow points
+  spinalLight: { name: 'Light spinal driver', kind: 'shell', range: 3000, speed: 1250, reload: 1.6, dmg: 16, pen: 0.4, spread: 0.003, arc: 10 },
   artillery:{ name: 'Siege driver',      kind: 'shell',   range: 7200, speed: 720,  reload: 6,   dmg: 95,  pen: 0.5,  spread: 0.006, arc: 140, splash: 60 },
   missile:  { name: 'Missile cells',     kind: 'missile', range: 7000, speed: 380,  reload: 7,   dmg: 36,  pen: 0.4,  salvo: 4, hp: 1, turn: 1.3, arc: 180 },
   torpedo:  { name: 'Torpedo tube',      kind: 'torpedo', range: 5200, speed: 210,  reload: 16,  dmg: 280, pen: 0.9,  salvo: 1, hp: 3, turn: 0.45, arc: 30 },
@@ -73,10 +75,12 @@ const P = (kind, hp, f, r, u) => ({ kind, hp, f, r, u });
 export const SHIPS = {
   // ---- the Federation
   fed_corvette:  { faction: 'fed', cls: 'corvette', name: 'Corvette', L: 70, W: 22, H: 14, speed: 165, accel: 40, turn: 42, hull: 960, armour: { rating: 0.25, wear: 420 }, shield: 60,
-                   guns: [['mdLight', -1], ['pd', 1], ['pd', 2], ['pd', 3]], parts: [P('engine', 180, -0.9, 0, 0), P('pd', 100, 0.3, 0, 0.9), P('pd', 100, -0.3, 0.9, 0), P('pd', 100, -0.3, -0.9, 0)],
-                   cost: 300, ability: 'pdBoost', role: 'Fast escort. Its point defence shoots down missiles, torpedoes, fighters and drones.' },
+                   guns: [['spinalLight', 4], ['pd', 1], ['pd', 2], ['pd', 3]], parts: [P('engine', 180, -0.9, 0, 0), P('pd', 100, 0.3, 0, 0.9), P('pd', 100, -0.3, 0.9, 0), P('pd', 100, -0.3, -0.9, 0),
+                           P('spinal', 120, 1.0, 0, -0.85)],     /* (GC 0.99.9, the hub for Ramzies: forward only) the keel gun, its muzzle at the bow under the hull */
+                   cost: 300, ability: 'pdBoost', role: 'Fast escort. Its point defence shoots down missiles, torpedoes, fighters and drones; its keel gun fires where the bow points.' },
   fed_frigate:   { faction: 'fed', cls: 'frigate', name: 'Frigate', L: 120, W: 30, H: 22, speed: 115, accel: 26, turn: 26, hull: 1860, armour: { rating: 0.35, wear: 660 }, shield: 90,
-                   guns: [['missile', 1], ['missile', 2], ['mdLight', -1], ['pd', 3]], parts: [P('engine', 280, -0.9, 0, 0), P('launcher', 180, 0.3, -0.75, 0.6), P('launcher', 180, 0.3, 0.75, 0.6), P('pd', 100, -0.2, 0, 0.95)],     /* (GC 0.99.3) the missile cells in boxes on its flanks */
+                   guns: [['missile', 1], ['missile', 2], ['spinalLight', 4], ['pd', 3]], parts: [P('engine', 280, -0.9, 0, 0), P('launcher', 180, 0.3, -0.75, 0.6), P('launcher', 180, 0.3, 0.75, 0.6), P('pd', 100, -0.2, 0, 0.95),
+                           P('spinal', 160, 1.0, 0, -0.72)],     /* (GC 0.99.3) the missile cells in boxes on its flanks; (GC 0.99.9) the keel gun forward only, its muzzle at the bow */
                    cost: 450, ability: 'salvo', role: 'The line. Missiles at long range, many of them.' },
   fed_destroyer: { faction: 'fed', cls: 'destroyer', name: 'Destroyer', L: 180, W: 34, H: 30, speed: 98, accel: 20, turn: 19, hull: 3150, armour: { rating: 0.45, wear: 960 }, shield: 130,
                    guns: [['torpedo', 1], ['mdHeavy', 2], ['pd', 3], ['pd', 4]], parts: [P('engine', 440, -0.92, 0, 0), P('tube', 320, 0.95, 0, 0), P('turret', 360, 0.25, 0, 0.95), P('pd', 120, -0.3, 0.9, 0.3), P('pd', 120, -0.3, -0.9, 0.3), P('reactor', 520, -0.35, 0, 0), P('shieldgen', 240, -0.55, 0, 0.9)],
