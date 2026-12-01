@@ -497,19 +497,26 @@ export class SpaceView {
   arrive(T = 5) { this.arriving = { t: 0, T }; }
   // fit (GC 0.99.9, found playing it through: F brought our ships back but not the enemy they were fighting): the ships and
   // what they are fighting, the camera pulled out (never in) till all of it is on screen
-  focus(ids, snap = false, fit = false) {
+  // (GC 0.99.13, Ramzies: "Moving my view around doesn't seem to work well") the camera eases from where it was to the focus
+  // (it had eased from where it had got to, so it crept and then snapped: a lurch), and with follow it keeps them in view as
+  // they move (F, a double click, Tab), till the view is moved by the keys
+  focus(ids, snap = false, fit = false, follow = false) {
     const list = this.b.ships.filter((s) => ids.includes(s.id) && !s.dead); if (!list.length) return;
     let all = list;
     if (fit) { const foes = new Set(); for (const s of list) { const t = s.order && s.order.k === 'attack' ? s.order.target : s.tgt; if (t != null) foes.add(t); } all = list.concat(this.b.ships.filter((s) => foes.has(s.id) && !s.dead && !s.gone)); }
     const c = this._centre(all), off = c.clone().sub(this.controls.target);
     let dist = null;
     if (fit) { let r = 0; for (const s of all) r = Math.max(r, Math.hypot(s.pos[0] * K - c.x, s.pos[1] * K - c.y, s.pos[2] * K - c.z)); const want = (r + 40) / Math.tan(this.camera.fov * Math.PI / 360) * 1.15, now = this.camera.position.distanceTo(this.controls.target); if (want > now) dist = Math.min(this.controls.maxDistance, want); }
-    this.focusTo = { to: c, off, t: snap ? 1 : 0, dist, d0: this.camera.position.distanceTo(this.controls.target) };
+    this.focusTo = { to: c, from: this.controls.target.clone(), off, t: snap ? 1 : 0, dist, d0: this.camera.position.distanceTo(this.controls.target) };
+    this.follow = follow ? all.map((s) => s.id) : null; this.followC = null; this.followN = 0;     // (what it framed: ours and what they fight)
   }
-  pan(dx, dz, real) {     // the keys: along the ground under the camera
+  pan(dx, dz, real) {     // the keys: along the ground under the camera, as fast as the view is far (GC 0.99.13: easing in and out)
+    const p = this.pv || (this.pv = { x: 0, z: 0 }), e = Math.min(1, real * 9); p.x += (dx - p.x) * e; p.z += (dz - p.z) * e;
+    if (dx || dz) { this.follow = null; this.focusTo = null; }      // (the view moved by hand: it no longer follows)
+    if (Math.abs(p.x) < 0.004 && Math.abs(p.z) < 0.004) { p.x = p.z = 0; return; }
     const f = new THREE.Vector3().subVectors(this.controls.target, this.camera.position); f.y = 0; if (f.lengthSq() < 1e-6) return; f.normalize();
     const r = new THREE.Vector3(-f.z, 0, f.x), k = this.camera.position.distanceTo(this.controls.target) * 0.9 * real;
-    const m = f.multiplyScalar(dz * k).add(r.multiplyScalar(dx * k)); this.controls.target.add(m); this.camera.position.add(m);
+    const m = f.multiplyScalar(p.z * k).add(r.multiplyScalar(p.x * k)); this.controls.target.add(m); this.camera.position.add(m);
   }
 
   // ---------------------------------------------------------------- what happened, drawn (GC 0.99.3: the effects, js/space/fx.js;
@@ -712,9 +719,18 @@ export class SpaceView {
     const b = this.b; if (!b) return; this._retryModels(); const ft = Math.min(0.25, Math.max(0, dt));
     const A = this.arriving; if (A) { A.t += real; if (A.t >= A.T) this.arriving = null; }
     // the camera eases to a focus asked for
-    if (this.focusTo) { const f = this.focusTo; f.t = Math.min(1, f.t + real * 2.5); const k = f.t * f.t * (3 - 2 * f.t), at = this.controls.target.clone().lerp(f.to, k), d = at.clone().sub(this.controls.target); this.controls.target.copy(at); this.camera.position.add(d);
+    if (this.focusTo) { const f = this.focusTo; f.t = Math.min(1, f.t + real * 2.5); const k = f.t * f.t * (3 - 2 * f.t), at = (f.from || this.controls.target).clone().lerp(f.to, k), d = at.clone().sub(this.controls.target); this.controls.target.copy(at); this.camera.position.add(d);
       if (f.dist) { const dir = this.camera.position.clone().sub(at).normalize(); this.camera.position.copy(at).addScaledVector(dir, f.d0 + (f.dist - f.d0) * k); }
       if (f.t >= 1) this.focusTo = null; }
+    else if (this.follow) {      // following: the view drifts with the ships it was asked to keep (what is left of them)
+      const live = this.b.ships.filter((s) => this.follow.includes(s.id) && !s.dead && !s.gone);
+      if (!live.length) this.follow = null;
+      else {      // (by as much as they moved since the last frame: no pull to a new middle when one is lost, just a fresh start)
+        const c = this._centre(live);
+        if (this.followC && this.followN === live.length) { const d = c.clone().sub(this.followC); this.controls.target.add(d); this.camera.position.add(d); }
+        this.followC = c; this.followN = live.length;
+      }
+    }
     this.controls.update();
     this.ribbons.begin(this.camera, this.h); this.glows.begin(this.camera, this.h); this.gas.begin(this.camera, this.h); this._frame = (this._frame || 0) + 1;
     // the ships
