@@ -69,7 +69,7 @@ with sync_playwright() as pw:
     assert not S("return (v.netM_sel && v.netM_sel.count > 0) || v.beams.count > 0"), 'the network stays after the selection is cleared'
 
     # the ghost and the label at the pointer: a substation, over open ground
-    pg.evaluate("document.querySelector('#fb-groups [data-g=power]').click()"); pg.wait_for_timeout(300)
+    pg.evaluate("document.querySelector('#fb-groups [data-w=power]').click()"); pg.wait_for_timeout(300)
     pg.evaluate("document.querySelector('#fb-items [data-b=substation]').click()"); pg.wait_for_timeout(200)
     for x, y in [(900, 420), (905, 425), (700, 300), (705, 305)]:
         pg.mouse.move(x, y); pg.wait_for_timeout(150)

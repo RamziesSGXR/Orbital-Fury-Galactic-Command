@@ -32,7 +32,7 @@ with sync_playwright() as pw:
     pg.wait_for_timeout(1500)
 
     # --- the bar
-    pg.evaluate("document.querySelector('#fb-groups [data-g=found]').click()"); pg.wait_for_timeout(400)
+    pg.evaluate("document.querySelector('#fb-groups [data-w=build]').click()"); pg.wait_for_timeout(200); pg.evaluate("document.querySelector('#fb-items [data-g=found]').click()"); pg.wait_for_timeout(400)
     bar = pg.evaluate("""(() => { const it = document.getElementById('fb-items'); return { kinds: it.querySelectorAll('[data-b^="slab:"]').length, heights: it.querySelectorAll('[data-slv]').length, sh: it.scrollHeight, ch: it.clientHeight, sw: it.scrollWidth, cw: it.clientWidth }; })()""")
     print('bar', bar)
     assert bar['kinds'] == 7 and bar['heights'] == 3, 'FOUNDATIONS does not have its seven kinds and three heights'

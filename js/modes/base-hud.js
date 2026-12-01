@@ -79,13 +79,13 @@ export const CONDITION = 'Condition: every building wears a little each day, and
 // The orders: what to do next, in the order a base is built. Each is done when its test passes.
 // (GC 0.85) [a short line for the board, the whole of it for its tip, the test]
 const ORDERS = [
-  ['Draw a road from the command post', 'Draw a road from the command post (ROADS, drag)', (s) => s.net.segs.some((q) => !isLine(q.k))],
+  ['Draw a road from the command post', 'Draw a road from the command post (BUILD, then ROADS: drag)', (s) => s.net.segs.some((q) => !isLine(q.k))],
   ['The groundwork: depot, barracks, range', 'Put up the groundwork: a Supply Depot, Barracks and a Firing Range. As tents they go on bare ground with their door on the road', (s) => s.founded()],
-  ['Lay a foundation by the road', 'Lay a foundation beside a road (FOUNDATIONS: pick a kind and drag on the ground). Anything better than a tent stands on one of its kind', (s) => s.slabs().some((x) => x.done)],
-  ['Power the base: a generator', 'Power the base: a Biofuel Generator on a Utilities foundation (FOUNDATIONS, then UTILITIES). It powers its foundation and every foundation a paved road joins to it; dirt roads carry nothing', (s) => s.b.some((b) => b.done && B[b.type].pw > 0 && b.type !== 'hq')],
-  ['Wall the base in, with a Lookout', 'Wall the base in and put up a Lookout Tower (DEFENCE): inside a closed wall everything produces 5% more and morale is +3; with a tower, 10% and +6', (s) => s.wallBonus().tower],
-  ['Build an Engineer Yard', 'Build an Engineer Yard (INDUSTRY): a third engineer crew means three jobs at once', (s) => s.crews.some((c) => c.yard)],
-  ['Plant something by the bunks (BEAUTY)', 'Trees, planters, gardens and the rest lift morale where the bunks can see them (BEAUTY)', (s) => (s.look || 0) > 0],
+  ['Lay a foundation by the road', 'Lay a foundation beside a road (BUILD, then FOUNDATIONS: pick a kind and drag on the ground). Anything better than a tent stands on one of its kind', (s) => s.slabs().some((x) => x.done)],
+  ['Power the base: a generator', 'Power the base: a Biofuel Generator on a Utilities foundation (BUILD, then FOUNDATIONS; then POWER). It powers its foundation and every foundation a paved road joins to it; dirt roads carry nothing', (s) => s.b.some((b) => b.done && B[b.type].pw > 0 && b.type !== 'hq')],
+  ['Wall the base in, with a Lookout', 'Wall the base in and put up a Lookout Tower (DEFEND): inside a closed wall everything produces 5% more and morale is +3; with a tower, 10% and +6', (s) => s.wallBonus().tower],
+  ['Build an Engineer Yard', 'Build an Engineer Yard (MAKE, then INDUSTRY): a third engineer crew means three jobs at once', (s) => s.crews.some((c) => c.yard)],
+  ['Plant something by the bunks (LIVE, then BEAUTY)', 'Trees, planters, gardens and the rest lift morale where the bunks can see them (LIVE, then BEAUTY)', (s) => (s.look || 0) > 0],
   ['Open a shop on a Civic foundation', 'Lay a Civic foundation and open a shop on it: a vending machine, a club or a franchise', (s) => s.b.some((b) => KIND[b.type] === 'civic')],
   ['Raise a foundation', 'Lay a RAISED foundation (FOUNDATIONS, HEIGHT) and run a road up to it: the road ramps up onto it', (s) => s.slabs().some((x) => x.lv > 0 && x.done)],
   ['Water and sewage: a well and a lagoon', 'Give the bunks water and sewage beyond the command post: a Water Well and a Sewage Lagoon on a Utilities foundation, joined to the bunks by paved road. Keep the well away from the lagoon', (s) => s.has('well') && s.has('lagoon')],
@@ -96,7 +96,7 @@ const ORDERS = [
   ['Answer an Office call', 'Answer an Office call: set aside what they ask for', (s) => (s.stats.calls || 0) > 0],
   ['Buy supplies', 'Buy supplies with credits (BUY SUPPLIES, at the top)', (s) => (s.stats.mkt || 0) > 0],     // (publicity out: no market, no offers)
   ['Keep supplies and credits rising', 'Keep supplies and credits rising: the change a watch is under each, at the top', (s) => { const r = s.rates(); return s.week >= 2 && r.supNet >= 0 && r.crNet >= 0; }],
-  ['Build a Patrol Office', 'Build a Patrol Office for standing patrols (OPERATIONS)', (s) => s.has('patrol')],
+  ['Build a Patrol Office', 'Build a Patrol Office for standing patrols (DEFEND, then OPERATIONS)', (s) => s.has('patrol')],
   ['Reach the FOB charter', 'Be granted a Forward Operating Base charter (STANDING, then the charter\'s terms)', (s) => s.stage >= 1],
   ['Reach the Fort charter', 'Be granted a Fort: more land, permanent buildings', (s) => s.stage >= 2],
   ['Reach a Major Base', 'Be granted a Major Base', (s) => s.stage >= 3],
@@ -246,8 +246,8 @@ export function makeHud(o) {
     const use = s.usage();
     for (const g of GKEYS) if (use[g] > 0 && s.amount(g) < use[g] * 0.5) warn(`${GOODS[g].short} low`, `${Math.floor(s.amount(g))} left, ${Math.round(use[g])} used a watch. More storage brings bigger deliveries; or buy some (BUDGET, TRADE).`, 'box', 'bud');
     for (const m of MKEYS) if ((s.commit?.[m] || 0) && (s.commitLast?.[m] ?? 1) < 0.6) warn(`${MIN[m].short} commitment short`, `Only ${Math.round(s.commitLast[m] * 100)}% paid last watch: the stores ran short.`, 'coin', 'bud');
-    { const u = s.util; if (u && !s.graceOn()) { if (u.dark) warn(`${u.dark} dark`, `${u.dark} building${u.dark > 1 ? 's are' : ' is'} outside power coverage. A Substation near ${u.dark > 1 ? 'them' : 'it'} (UTILITIES).`, 'power'); if (s.waterEff() < 0.75) warn('Water short', 'Bunks without water lose morale and fall sick. Wells, a purification unit, or a tower (UTILITIES).', 'drop'); if (s.sewerEff() < 0.75) warn('Sewage short', 'Bunks with nowhere for their waste lose morale and fall sick. A lagoon or a treatment plant (UTILITIES).', 'potty'); } }
-    if (s.power.ratio < 1) warn('Power short', `${s.power.made} made, ${s.power.used} wanted: buildings run slow. A Generator or a Solar Array (UTILITIES).`, 'power');
+    { const u = s.util; if (u && !s.graceOn()) { if (u.dark) warn(`${u.dark} dark`, `${u.dark} building${u.dark > 1 ? 's are' : ' is'} outside power coverage. A Substation near ${u.dark > 1 ? 'them' : 'it'} (POWER).`, 'power'); if (s.waterEff() < 0.75) warn('Water short', 'Bunks without water lose morale and fall sick. Wells, a purification unit, or a tower (POWER).', 'drop'); if (s.sewerEff() < 0.75) warn('Sewage short', 'Bunks with nowhere for their waste lose morale and fall sick. A lagoon or a treatment plant (POWER).', 'potty'); } }
+    if (s.power.ratio < 1) warn('Power short', `${s.power.made} made, ${s.power.used} wanted: buildings run slow. A Generator or a Solar Array (POWER).`, 'power');
     if (s.hunger > 0.15) warn('Hungry', 'Not enough rations in the depots: buy supplies, or bring more in.', 'living', 'pop');
     if (s.troops.length > s.beds) warn('Bunks short', `${s.troops.length} troops, ${s.beds} bunks. Put up more barracks.`, 'living', 'pop');
     if (s.credits < -s.OD) warn('Overdrawn', 'Wages go unpaid and franchises stop. Take an offer that pays, or sell supplies.', 'coin', 'bud');
@@ -290,9 +290,16 @@ export function makeHud(o) {
     return m.slice(0, 2).join(' · ') || String(d.desc || '').split('. ')[0];
   }
   const TABS = GROUPS.filter((g) => g[0] !== 'landscape');
+  // (FOB Commander's guide, item 3: a leaner interface) a few build words, not thirteen tabs: each opens its groups, as small
+  // chips over the cards (the guide's first cut: BUILD, LIVE, MAKE, POWER, DEFEND, PACIFY)
+  const WORDS = [['build', 'BUILD', ['roads', 'found'], 'Roads and foundations: the ground the base stands on.'], ['live', 'LIVE', ['living', 'income', 'beauty'], 'Bunks and homes, shops and clubs, and what the base looks like.'],
+    ['make', 'MAKE', ['logistics', 'industry', 'training'], 'Supplies in and stored, industry, and troopers trained.'], ['power', 'POWER', ['power'], 'Power, water, sewage and fuel.'],
+    ['defend', 'DEFEND', ['defence', 'command'], 'The wall, its guns and lights; patrols, command and medicine.'], ['pacify', 'PACIFY', ['truth'], 'Banners, loudspeakers and monuments: morale, and in a campaign the world pacified.']];
+  const wordOf = (g) => WORDS.find((w) => w[2].includes(g)) || WORDS[0], lastIn = {};
   function buildBar(force) {
     const s = sim(), tool = o.tool();
-    const gh = TABS.map(([k, n, desc, , zk]) => `<button class="bg${k === group ? ' on' : ''}${k === group && buildOpen ? ' open' : ''}" data-g="${k}" ${zk && SLABS[zk] ? `style="box-shadow: inset 0 -3px 0 ${SLABS[zk].col}"` : ''} title="${esc(desc)}">${icon(k)}<span>${n}</span></button>`).join('');
+    const cw = wordOf(group)[0]; lastIn[cw] = group;
+    const gh = WORDS.map(([k, n, gs, desc]) => `<button class="bg${k === cw ? ' on' : ''}${k === cw && buildOpen ? ' open' : ''}" data-w="${k}" title="${esc(desc)}">${icon(gs[0])}<span>${n}</span></button>`).join('');
     if (force || gh !== groupsSig) { groupsSig = gh; $('fb-groups').innerHTML = gh; }
     $('fb-items').hidden = !buildOpen;
     if (!buildOpen) return;
@@ -305,7 +312,7 @@ export function makeHud(o) {
       const stdRow = items.some((k) => s.hasStd(k)) ? `<span class="bi-std"><span>BUILD AS</span>${STD.map((t, i) => { const lk = s.stdLock(i); return `<button class="plate btn${s.std === i ? ' on' : ''}${lk ? ' lock' : ''}" data-std="${i}" title="${esc(t.doctrine + ' standard. ' + t.desc + (lk ? ' ' + lk + '.' : ''))}">${t.name.toUpperCase()}</button>`; }).join('')}</span>` : '';
       const u = s.util, utilLine = group === 'power' && u ? `<span class="bi-crews">POWER ${s.power.made}/${s.power.used} · WATER ${u.water.made}/${u.water.use} · SEWAGE ${u.sewer.cap}/${u.sewer.use} A DAY${u.dark ? ` · ${u.dark} DARK` : ''}</span>` : '';
       const cs = s.crews || [], busy = cs.filter((c) => c.job != null && !c.wait).length, q = s.jobQueue().length;
-      const crews = `<span class="bi-crews${q > cs.length + 2 ? ' bad' : ''}" title="Engineer crews do every building job, one each. An Engineer Yard (INDUSTRY) trains another.">CREWS ${busy}/${cs.length} AT WORK · ${q} JOB${q === 1 ? '' : 'S'} OPEN${!s.secure() ? ' · SWEEP UNDER WAY' : ''}</span>`;
+      const crews = `<span class="bi-crews${q > cs.length + 2 ? ' bad' : ''}" title="Engineer crews do every building job, one each. An Engineer Yard (MAKE, then INDUSTRY) trains another.">CREWS ${busy}/${cs.length} AT WORK · ${q} JOB${q === 1 ? '' : 'S'} OPEN${!s.secure() ? ' · SWEEP UNDER WAY' : ''}</span>`;
       const head = `<div class="bi-head"><b>${G[1]}</b><span class="bi-desc"></span>${utilLine}${crews}${stdRow}${!found && group !== 'roads' ? `<em>Groundwork first: ${fm.map((t) => B[t].name).join(', ')}. These bring the money in.</em>` : ''}</div>`;
       let cards = '';
       if (group === 'roads' || group === 'defence') {
@@ -323,6 +330,7 @@ export function makeHud(o) {
       const nc = (cards.match(/class="bi[ "]/g) || []).length;
       html = head + `<div class="bi-row${nc > 9 ? ' dense' : ''}${nc > 11 ? ' denser' : ''}">${cards}</div>`;     // (GC 0.89) a full tab gets narrower cards, so none fall off the end (GC 0.98: narrower still past eleven)     // (GC 0.89) a full tab gets narrower cards, so none fall off the end
     }
+    { const W = wordOf(group); if (W[2].length > 1) html = `<div class="bi-chips">${W[2].map((g) => { const T = TABS.find((x) => x[0] === g); return `<button class="plate btn sm${g === group ? ' on' : ''}" data-g="${g}" title="${esc(T ? T[2] : '')}">${T ? T[1] : g}</button>`; }).join('')}</div>` + html; }     // (the word's groups)
     if (force || (html !== itemsSig && !held($('fb-items')))) { itemsSig = html; $('fb-items').innerHTML = html; }
   }
   // (GC 0.87) FOUNDATIONS: the height to lay at, and a card for each kind. Drag on the ground to lay one
@@ -463,11 +471,12 @@ export function makeHud(o) {
     if (offices.click(e)) return;     // (GC 0.82) the Offices' window and the dock
     { const mk = e.target.closest('[data-mk]'); if (mk) { o.select(+mk.dataset.mk); return; } }     // (GC 0.85) a mark over a building: its card
     { const ln = e.target.closest('[data-lens]'); if (ln) { offices.open(ln.dataset.lens); audio.click(); return; } }     // a fix on the board: the lens that shows it
-    const g = e.target.closest('[data-g]'); if (g && root.contains(g)) { const k = g.dataset.g; buildOpen = k === group ? !buildOpen : true; group = k; if (o.tool()) o.setTool(o.tool()); audio.click(); buildBar(true); return; }
+    const wd = e.target.closest('[data-w]'); if (wd && root.contains(wd)) { const W = WORDS.find((x) => x[0] === wd.dataset.w); if (W) { if (wordOf(group)[0] === W[0]) buildOpen = !buildOpen; else { buildOpen = true; group = lastIn[W[0]] || W[2][0]; } if (o.tool()) o.setTool(o.tool()); audio.click(); buildBar(true); } return; }     // (a build word)
+    const g = e.target.closest('[data-g]'); if (g && root.contains(g)) { const k = g.dataset.g; buildOpen = k === group && !g.closest('#fb-items') ? !buildOpen : true; group = k; if (o.tool()) o.setTool(o.tool()); audio.click(); buildBar(true); return; }
     const sv = e.target.closest('[data-slv]'); if (sv) { const k = +sv.dataset.slv, L = SLAB_LV[k]; if (L.stage && (s.stage || 0) < L.stage) { flash(L.desc.split('. ').pop()); audio.deny(); return; } o.setSlabLv(k); audio.click(); buildBar(true); return; }     // (GC 0.87)
     const sd = e.target.closest('[data-std]'); if (sd) { const k = +sd.dataset.std, lk = s.stdLock(k); if (lk) { flash(lk + '.'); audio.deny(); return; } s.setStd(k); thumbs = {}; audio.click(); buildBar(true); return; }
     if (e.target.closest('[data-snap]')) { snapMode = SNAPS[(SNAPS.indexOf(snapMode) + 1) % SNAPS.length]; audio.click(); buildBar(true); return; }
-    const bi = e.target.closest('[data-b]'); if (bi) { const k = bi.dataset.b; if (LINES[k] && LINES[k].k) { const lk = s.equipLock(LINES[k].k); if (lk) { flash(`${LINES[k].name}: ${lk.toLowerCase()} (INDUSTRY).`); audio.deny(); return; } } if (B[k] && s.locked(k)) { flash(`${B[k].name} needs ${s.locked(k).join(' and ')} first.`); audio.deny(); return; } o.setTool(k); buildBar(true); return; }
+    const bi = e.target.closest('[data-b]'); if (bi) { const k = bi.dataset.b; if (LINES[k] && LINES[k].k) { const lk = s.equipLock(LINES[k].k); if (lk) { flash(`${LINES[k].name}: ${lk.toLowerCase()} (MAKE, then INDUSTRY).`); audio.deny(); return; } } if (B[k] && s.locked(k)) { flash(`${B[k].name} needs ${s.locked(k).join(' and ')} first.`); audio.deny(); return; } o.setTool(k); buildBar(true); return; }
     const call = e.target.closest('[data-call]'); if (call) { const [id, y] = call.dataset.call.split(':').map(Number); s.answer(id, !!y); audio.click(); boardSig = ''; board(); offices.render(true); return; }
     const dec = e.target.closest('[data-dec]'); if (dec) { const [id, i] = dec.dataset.dec.split(':').map(Number); if (s.decide(id, i)) audio.click(); else audio.deny(); boardSig = ''; board(); offices.render(true); return; }
     const gr = e.target.closest('[data-grade]'); if (gr && !gr.closest('#fb-mins')) { const [id, g] = gr.dataset.grade.split(':'); const r = s.gradeTroop(+id, g); if (r) { flash(r.text, r.off > 1 ? 'down' : r.off ? 'warn' : 'up'); if (r.off > 1) audio.deny(); else audio.click(); } boardSig = ''; board(); readouts(); return; }     // (GC 0.83)

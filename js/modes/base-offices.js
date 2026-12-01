@@ -160,7 +160,7 @@ export function makeOffices(o, h) {
     const causes = Object.entries(mor).filter(([k, v]) => v && k !== 'base').sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 7), scale = Math.max(8, ...causes.map(([, v]) => Math.abs(v)));
     x += sec('WHAT MOVES IT MOST', `A baseline of ${mor.base ?? 45}, then these.`) + causes.map(([k, v]) => dmeter(CAUSE[k] || esc(k.toUpperCase()), v, scale, h.MOR[k])).join('');
     x += sec('HOW THE BASE LOOKS', 'The map: bunks blue when happy where they stand, red beside noise, fuel or a lagoon; beauty bright where the bunks can see it. The green rings are where beauty counts in full.')
-      + meter('BEAUTY', s.look || 0, (s.look || 0) / 100, 'g', { ic: 'beauty', tip: 'Trees, planters, gardens, fountains and parks (BEAUTY).' })
+      + meter('BEAUTY', s.look || 0, (s.look || 0) / 100, 'g', { ic: 'beauty', tip: 'Trees, planters, gardens, fountains and parks (LIVE, then BEAUTY).' })
       + meter('PROPAGANDA', s.prop, s.prop / 100, 'c', { ic: 'truth', tip: 'Each kind counts for less the more of it there is.' })
       + meter('CONDITION', `${Math.round(s.avgCond)}%`, s.avgCond / 100, s.avgCond >= 70 ? 'g' : 'a', { ic: 'wrench', tip: h.CONDITION });
     return x;

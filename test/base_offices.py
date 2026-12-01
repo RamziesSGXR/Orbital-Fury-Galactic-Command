@@ -114,7 +114,7 @@ with sync_playwright() as pw:
     assert zoned and not zoned['ok'] and 'Industry' in zoned['why'], 'beauty was allowed on an Industry foundation'
     # --- the cursor says why: a Garden (it needs a road out front) over open ground far from any road
     pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
-    pg.evaluate("document.querySelector('#fb-groups [data-g=beauty]').click()"); pg.wait_for_timeout(300)
+    pg.evaluate("document.querySelector('#fb-groups [data-w=live]').click()"); pg.wait_for_timeout(200); pg.evaluate("document.querySelector('#fb-items [data-g=beauty]').click()"); pg.wait_for_timeout(300)
     assert pg.evaluate("document.querySelectorAll('#fb-items .bi[data-b]').length") == 5, 'the BEAUTY tab does not have its five'
     pg.screenshot(path=f'{out}/beauty-bar.png')
     pg.evaluate("document.querySelector('#fb-items [data-b=garden]').click()"); pg.wait_for_timeout(200)

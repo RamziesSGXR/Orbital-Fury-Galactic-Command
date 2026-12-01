@@ -1380,3 +1380,7 @@ body:has(#th-stage.sp.paused) .sp-clock { animation: sp-blink 1s steps(2) infini
 .sp-mk.on svg { stroke-width: 2.6; filter: drop-shadow(0 0 4px currentColor); }
 .sp-mk.wing::after { content: attr(data-n); position: absolute; left: 24px; top: 4px; font: 600 10px var(--mono); }
 #sp-brief .go2 { flex: none; } #sp-brief span { flex: 1 1 auto; min-width: 0; }
+/* (FOB Commander's guide, item 3) the build words' groups, as small chips over the cards */
+.bi-chips { display: flex; gap: 4px; padding: 4px 8px 0; } .bi-chips .btn.on { color: var(--amber); border-color: var(--amber-l); }
+/* (FOB Commander's guide, item 3: a leaner interface) one feed line at a time: the newest */
+#s-theatre.fob #th-feed > div:not(:last-child) { display: none; }
