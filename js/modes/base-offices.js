@@ -22,7 +22,7 @@ const $ = (id) => document.getElementById(id);
 export const OTABS = [['pop', 'POPULATION', 'people', ''], ['bud', 'BUDGET', 'income', ''], ['eff', 'EFFICIENCY', 'roads', ''], ['hap', 'HAPPINESS', 'smile', ''], ['ops', 'OPERATIONS', 'defence', 'c-def']];
 const GSHORT = (g) => (g === 'cr' ? 'CR' : g === 'sup' ? 'SUP' : MARKET.goods[g] ? MARKET.goods[g].short : g.toUpperCase());
 const clamp01 = (v) => Math.max(0, Math.min(1, v || 0));
-const HAPPY = { defence: ['wall', 'pride', 'grief'], housing: ['crowd', 'comfort', 'food', 'latrine', 'noise', 'hazard', 'power', 'water', 'sewer', 'smell', 'sick'], looks: ['beauty', 'prop', 'worn', 'commit'] };
+const HAPPY = { defence: ['wall', 'pride', 'grief'], housing: ['crowd', 'spirit', 'latrine', 'noise', 'hazard', 'power', 'water', 'sewer', 'smell', 'sick'], looks: ['worn', 'commit'] };
 const CAUSE = { beauty: 'BEAUTY', wall: 'CLOSED WALL', pride: 'PRIDE', grief: 'GRIEF', crowd: 'NO BUNK', comfort: 'COMFORT', food: 'HUNGER', latrine: 'LATRINES', noise: 'NOISE', hazard: 'FUEL NEARBY', power: 'POWER CUTS', water: 'WATER', sewer: 'SEWAGE', smell: 'LAGOON SMELL', sick: 'SICKNESS', prop: 'PROPAGANDA', worn: 'WORN BUILDINGS', commit: 'COMMITMENT', mood: 'DESK', unpaid: 'UNPAID WAGES', base: 'BASELINE' };
 const CHECKS = { food: ['living', 'Rations for everyone, from the depots'], bunks: ['living', 'A bunk for everyone'], crews: ['people', 'Every crewed building fully crewed'], power: ['power', 'Power for everything'], walks: ['roads', 'Short walks from the bunks'] };
 
@@ -154,9 +154,8 @@ export function makeOffices(o, h) {
     x += `<div class="ln-groups">${G.map(([n, ic, ks, tip]) => { const v = sum(ks); return `<div class="${v > 0 ? 'pos' : v < 0 ? 'neg' : ''}" title="${esc(tip)}">${icon(ic)}<b>${v > 0 ? '+' : ''}${v}</b><span>${n}</span></div>`; }).join('')}</div>`;
     const causes = Object.entries(mor).filter(([k, v]) => v && k !== 'base').sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 7), scale = Math.max(8, ...causes.map(([, v]) => Math.abs(v)));
     x += sec('WHAT MOVES IT MOST', `A baseline of ${mor.base ?? 45}, then these.`) + causes.map(([k, v]) => dmeter(CAUSE[k] || esc(k.toUpperCase()), v, scale, h.MOR[k])).join('');
-    x += sec('HOW THE BASE LOOKS', 'The map: the bunks in blue; beauty bright where the bunks can see it. The green rings are where beauty counts in full.')
-      + meter('BEAUTY', s.look || 0, (s.look || 0) / 100, 'g', { ic: 'beauty', tip: 'Trees, planters, gardens, fountains and parks (LIVE, then BEAUTY).' })
-      + meter('PROPAGANDA', s.prop, s.prop / 100, 'c', { ic: 'truth', tip: 'Each kind counts for less the more of it there is.' })
+    x += sec('SPIRIT', 'One mood (piece 6): bunks and comforts, flags, banners and loudspeakers, and how the base looks from the bunks, all lift morale together.')
+      + meter('SPIRIT', `+${mor.spirit || 0}`, (s.prop || 0) / 100, 'g', { ic: 'star', tip: 'Each kind counts for less the more of it there is: variety pays.' })
       + meter('CONDITION', `${Math.round(s.avgCond)}%`, s.avgCond / 100, s.avgCond >= 70 ? 'g' : 'a', { ic: 'wrench', tip: h.CONDITION });
     return x;
   }
