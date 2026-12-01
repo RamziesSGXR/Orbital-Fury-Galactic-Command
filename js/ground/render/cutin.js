@@ -12,7 +12,9 @@
 import { t as tr } from '../i18n.js';
 import { vanguardFace } from './faces.js';
 
-export const CUT = { sec: 4.5, gap: 1.2, lostSec: 1.8, fov: 64, eye: 0.42, ahead: 0.55, roll: -0.34, seek: 180, fogNear: 28, fogFar: 360, maxW: 420,
+// (GC 0.99.13) the helmet's eye a body's length ahead of where they lie (it sat at their own shoulder, a dark shape filling one side)
+// and kept above the highest of the land round it (on a slope or a crater's lip it went under the drawn ground)
+export const CUT = { sec: 4.5, gap: 1.2, lostSec: 1.8, fov: 64, eye: 0.5, ahead: 1.3, roll: -0.3, seek: 180, fogNear: 28, fogFar: 360, maxW: 420, quick: 600,
   charge: { lead: 4, after: 1.8, eye: 1.62, fov: 48, shake: 0.06, far: 40 },     // lead: seconds before the blast it opens; after: it stays after
   door: { sec: 5, h0: 5, h1: 80, off: 6, fov: 72, turn: 0.5, fogNear: 70, fogFar: 900 } };     // h0 to h1 metres up over sec; off: the door from the ship's middle
 const PRI = { helmet: 1, charge: 2, door: 3 };
@@ -61,7 +63,7 @@ export class CutIns {
       default: return;
     }
   }
-  stop() { this.cur = null; if (this.el) this.el.classList.add('hidden'); }
+  stop() { if (this.cur) this.closedAt = performance.now(); this.cur = null; if (this.el) this.el.classList.add('hidden'); }
   // each frame, after the 3D picture has been copied to the screen (renderer.js)
   frame(g3, m, livery, calm = false) {     // calm: the player's reduce-flash setting (no white flash at the blast)
     const w = this.wait;
@@ -80,6 +82,7 @@ export class CutIns {
       if ((!a || a.dead) && !c.lostAt) { c.lostAt = t; c.until = Math.min(c.until, t + CUT.lostSec); }
       if (a && !a.dead && !a.down && !c.lostAt) c.until = Math.min(c.until, t + 0.5);     // up again: the feed closes
     }
+    if (el.classList.contains('hidden')) el.classList.toggle('noanim', performance.now() - (this.closedAt || -1e9) < CUT.quick);     // (GC 0.99.13: one feed straight after another: no opening flick)
     el.classList.remove('hidden'); el.classList.toggle('lost', !!c.lostAt); el.classList.toggle('boom', !calm && c.boomed != null && t - c.boomed < 0.7);
     if (a) c.who = m.tag(a);     // (kept: once they are gone the feed still says whose it was)
     this.tag.textContent = c.kind === 'door' ? tr('ci.door') : c.kind === 'charge' && !a ? tr('ci.charge') : tr('ci.helmet', { who: c.who || '?' });
@@ -108,7 +111,8 @@ export class CutIns {
     const want = c.tgt ? Math.atan2(c.tgt.y - a.y, c.tgt.x - a.x) : (a.face ?? 0);
     c.yaw = c.yaw == null ? want : c.yaw + turn(c.yaw, want) * Math.min(1, dt * 2.2);
     const sway = Math.sin(s * 1.7) * 0.025 + Math.sin(s * 4.3) * 0.008, ux = Math.cos(c.yaw + sway), uz = Math.sin(c.yaw + sway);
-    const x = a.x + ux * CUT.ahead, z = a.y + uz * CUT.ahead, y = g3.y(x, z) + CUT.eye, far = 12;
+    const x = a.x + ux * CUT.ahead, z = a.y + uz * CUT.ahead, far = 12;
+    const y = Math.max(g3.y(x, z), g3.y(x + ux, z + uz), g3.y(x + ux * 2.5, z + uz * 2.5), g3.y(x - uz * 0.6, z + ux * 0.6), g3.y(x + uz * 0.6, z - ux * 0.6)) + CUT.eye;
     const look = c.tgt ? Math.max(-0.12, Math.min(0.25, Math.atan2(g3.y(c.tgt.x, c.tgt.y) + 1.2 - y, Math.hypot(c.tgt.x - a.x, c.tgt.y - a.y) || 1))) : 0.05;
     return { x, y, z, tx: x + ux * far, ty: y + Math.tan(look + Math.sin(s * 1.3) * 0.02) * far, tz: z + uz * far, roll: CUT.roll + Math.sin(s * 0.9) * 0.03, fov: CUT.fov, fogNear: CUT.fogNear, fogFar: CUT.fogFar };
   }

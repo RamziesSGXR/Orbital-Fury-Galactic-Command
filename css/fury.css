@@ -2839,6 +2839,7 @@ body.rts.hud2.console #hud::before { content: ''; position: absolute; inset: 3px
   box-shadow: 0 0 10px rgba(var(--own-rgb, 127, 233, 224), 0.2), 0 6px 18px rgba(0, 0, 0, 0.6); animation: ci-in 0.2s ease-out; font-size: 10px; letter-spacing: 2px; text-transform: uppercase; }
 body:not(.console) #cutin { top: calc(var(--T) + 64px); }     /* (the older layout: under the bar along the top) */
 #cutin.hidden { display: none; }
+#cutin.noanim { animation: none; }
 #cutin .ci-cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; filter: saturate(0.5) contrast(1.15) brightness(1.08); }
 #cutin .ci-face { display: none; position: absolute; left: 50%; top: 52%; height: 82%; transform: translate(-50%, -50%); filter: grayscale(0.7) contrast(1.1); opacity: 0.9; }
 #cutin.flat .ci-cv { display: none; }

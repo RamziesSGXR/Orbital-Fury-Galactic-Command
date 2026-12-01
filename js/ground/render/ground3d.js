@@ -352,7 +352,7 @@ export class Ground3D {
     this.scene.fog.near = d * 1.35; this.scene.fog.far = d * 6;
     // the ship's gun hangs under the gunship, off to the right of the sight: its shells come in from the edge of the picture
     let fxErr = null;     // (0.49.1) a fault in the effects must not stop the picture being drawn: it is kept, the frame is drawn, then it is passed on to the report
-    if (this.fx) { const e = C.matrixWorld.elements; this.gun.set(C.position.x + e[0] * d * 0.5 - e[4] * d * 0.22, C.position.y + e[1] * d * 0.5 - e[5] * d * 0.22, C.position.z + e[2] * d * 0.5 - e[6] * d * 0.22); try { this.fx.frame({ gunUp: o.gunUp, drops: o.drops, shells: o.shells, strobes: o.strobes, blasts: o.blasts, bolts: o.bolts, orbs: o.orbs, domes: o.domes, puffs: o.puffs, rings: o.rings, eye: this.cam.quaternion, gun: this.gun }, (x, z) => this.y(x, z)); } catch (err) { fxErr = err; } }
+    if (this.fx) { const e = C.matrixWorld.elements; this.gun.set(C.position.x + e[0] * d * 0.5 - e[4] * d * 0.22, C.position.y + e[1] * d * 0.5 - e[5] * d * 0.22, C.position.z + e[2] * d * 0.5 - e[6] * d * 0.22); try { this._fxo = { gunUp: o.gunUp, drops: o.drops, shells: o.shells, strobes: o.strobes, blasts: o.blasts, bolts: o.bolts, orbs: o.orbs, domes: o.domes, puffs: o.puffs, rings: o.rings, eye: this.cam.quaternion, gun: this.gun }; this.fx.frame(this._fxo, this._fxy || (this._fxy = (x, z) => this.y(x, z))); } catch (err) { fxErr = err; } }
     // (GC 0.80.1) the time to this point is building the frame (the land, the blocks, the models); then the pictures the
     // frame needs are sent to the graphics card (the sheet every frame), then it is drawn
     const T1 = performance.now(); this._send(); const T2 = performance.now(); const gq = this._gpuBegin();
@@ -371,9 +371,14 @@ export class Ground3D {
     C.position.set(o.x, o.y, o.z); C.up.set(0, 1, 0); C.lookAt(o.tx, o.ty, o.tz); C.rotateZ(o.roll || 0); C.updateMatrixWorld();
     const fn = f ? f.near : 0, ff = f ? f.far : 0, au = R.shadowMap.autoUpdate;
     if (f) { f.near = o.fogNear ?? 30; f.far = o.fogFar ?? 380; } R.shadowMap.autoUpdate = false;
+    // (GC 0.99.13, Ramzies: "Helmet cam is cool but glitches out all the time") the effects' cards (smoke, blasts, tracers) are
+    // turned to face the gunner's camera; from the ground they were seen edge on, as flat discs and bars: turned to this one now
+    // (the next frame turns them back)
+    if (this.fx && this._fxo) { try { this.fx.frame({ ...this._fxo, eye: C.quaternion }, this._fxy); } catch { /* the picture without them */ } }
+    const ring = this.fx && this.fx.ring, rv = ring ? ring.visible : false; if (ring) ring.visible = false;     // (GC 0.99.13: the gunner's rings are the interface, not the world: not in a camera on the ground)
     R.setRenderTarget(null); R.setViewport(0, 0, w, h); R.setScissor(0, 0, w, h); R.setScissorTest(true);
     try { R.render(this.scene, C); }
-    finally { R.setScissorTest(false); R.setViewport(0, 0, this.W, this.H); R.setScissor(0, 0, this.W, this.H); if (f) { f.near = fn; f.far = ff; } R.shadowMap.autoUpdate = au; }
+    finally { R.setScissorTest(false); R.setViewport(0, 0, this.W, this.H); R.setScissor(0, 0, this.W, this.H); if (f) { f.near = fn; f.far = ff; } R.shadowMap.autoUpdate = au; if (ring) ring.visible = rv; }
     return { w, h };
   }
   _render(o, W, H, C) {
