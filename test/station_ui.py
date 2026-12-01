@@ -1,5 +1,5 @@
 # (0.76) Orbital Commander's panels and cards, brought over from Super Orbital Simulator (js/modes/orbit-panels.js, orbit.js):
-# COMMANDER (the accounts, the tax, a division's order), UPGRADES, COMMS, the readouts' tips, a part's card and fitting out
+# COMMANDER (the accounts, a division's page and order; no tax or allotments since the station's guide), UPGRADES, COMMS, the readouts' tips, a part's card and fitting out
 # its rooms, a person's card, the views, the keys, and Esc stepping back one thing at a time. Opens the station on its own.
 #   python3 test/station_ui.py [shots-dir]       (a server on localhost:8080 serving the repo)
 import sys
@@ -29,19 +29,16 @@ with sync_playwright() as pw:
     check('STATION OVERVIEW' in pg.evaluate("document.getElementById('th-sel').textContent"), 'with nothing chosen, the card is the station overview')
     check(pg.evaluate("[...document.querySelectorAll('#th-stats [data-act]')].length") >= 7, 'the readouts on the top bar can be opened')
 
-    # COMMANDER: the accounts and the tax
+    # COMMANDER: the accounts (no tax: the station's guide, section 9 item 1)
     pg.keyboard.press('KeyO'); pg.wait_for_timeout(600)
     check(vis('#op-float') and vis('#op-lg'), 'O opens the Commander\'s channel on the accounts')
     check(pg.evaluate("document.querySelectorAll('#op-lg section').length") >= 6, 'the accounts have their sections')
-    pg.evaluate("(() => { const i = document.getElementById('op-tax'); i.value = 20; i.dispatchEvent(new Event('input', { bubbles: true })); })()"); pg.wait_for_timeout(200)
-    check(S('st.tax') == 20, 'the tax slider sets the tax')
+    check(not vis('#op-tax'), 'no colonist tax')
     # a division and an order
     pg.click('#op [data-dv=supply]'); pg.wait_for_timeout(500)
-    check(vis('#op-allot') and vis('#op-stores'), 'a division\'s page: its allotment and the stores')
+    check(not vis('#op-allot') and vis('#op-bn') and vis('#op-stores') and pg.evaluate("document.querySelectorAll('#op-stores .sbar').length") == 3, 'a division\'s page: who is on duty, and the stores as three bars')
     pg.click('#op [data-o=rations][data-v=double]'); pg.wait_for_timeout(200)
     check(S("st.div.supply.order.rations") == 'double', 'an order given there is given to the station')
-    pg.evaluate("(() => { const i = document.getElementById('op-allot'); i.value = 14; i.dispatchEvent(new Event('input', { bubbles: true })); })()"); pg.wait_for_timeout(200)
-    check(S('st.div.supply.allot') == 14, 'the allotment slider sets the allotment')
     if OUT: pg.screenshot(path=f'{OUT}/station-cmdr.png')
     pg.keyboard.press('KeyU'); pg.wait_for_timeout(500)
     check(pg.evaluate("document.querySelectorAll('#op .tier').length") >= 3, 'U opens the upgrade path, every tier')

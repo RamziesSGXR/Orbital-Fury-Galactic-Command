@@ -24,7 +24,7 @@ const DILEMMAS = [
   // Asked at any tier, as soon as smuggled goods have the habs restless (see _requests): unrest must always have a way down.
   { id: 'contraband', urgent: true,
     need: (st) => st.unrest >= 12 && st.residents() ? { a: st.someone('resident'), b: st.someone('officer') || st.someone('hauler') || st.someone('resident') } : null,
-    text: (c, st) => `Smuggled goods are all over the habs. Resident ${c.a.name} was found selling them from a bunk; ${c.b.name} brought it to your desk. How do we deal with it?`,
+    text: (c, st) => `Smuggled goods are all over the mess deck. ${c.a.name}, a spacer ashore on leave, was found selling them from a locker; ${c.b.name} brought it to your desk. How do we deal with it?`,
     opts: [
       { label: 'CRACK DOWN', fx: { security: 8, command: -3 }, unrest: -14, note: ['Lost a bunk full of goods in the crackdown.', 'Took part in the Commander\'s crackdown.'], say: ['security', 'Every bunk searched. The habs are quiet, and not happy about it.'] },
       { label: 'AMNESTY · 80 CR', fx: { security: -3, command: 2 }, unrest: -10, credits: -80, note: ['Handed it in under the amnesty.', 'Ran the amnesty bins.'], say: ['colonists', 'The amnesty bins filled in an hour. Nobody asked any questions.'] },
@@ -48,7 +48,7 @@ const DILEMMAS = [
     ] },
   { id: 'overtime',
     need: (st) => st.staff.medic && st.residents() > 6 ? { a: st.someone('medic'), b: st.someone('resident') } : null,
-    text: (c) => `Medic ${c.a.name} has worked three shifts straight looking after ${c.b.name} and the others on that deck, and will not stop unless ordered.`,
+    text: (c) => `Medic ${c.a.name} has worked three shifts straight patching up ${c.b.name} and the rest of a ship's crew ashore, and will not stop unless ordered.`,
     opts: [
       { label: 'ORDER REST', fx: { medical: 6, command: 2 }, unrest: 2, note: ['Was ordered to rest by the Commander.', 'Waited a day longer for the medic.'], say: ['medical', 'Standing down. Reluctantly.'] },
       { label: 'COMMEND AND CONTINUE', fx: { medical: -5, command: 3 }, unrest: -4, note: ['Was commended for three straight shifts.', 'Was looked after by a medic who would not go home.'], say: ['medical', 'Commendation received. Coffee would also be welcome.'] },
@@ -78,7 +78,7 @@ const DILEMMAS = [
     ] },
   { id: 'magazine',
     need: (st) => st.magNear && st.staff.gunner && st.residents() > 3 ? { a: st.someone('resident'), b: st.someone('gunner') } : null,
-    text: (c) => `${c.a.name} has asked to be moved: their bunk shares a deck with a magazine and they have stopped sleeping. Gunner ${c.b.name} says the bulkhead is rated for it.`,
+    text: (c) => `${c.a.name}, ashore on leave, will not drink in a mess that shares a deck with a magazine, and is telling everyone why. Gunner ${c.b.name} says the bulkhead is rated for it.`,
     opts: [
       { label: 'THE BULKHEAD IS RATED', fx: { gunnery: 6, medical: -4 }, unrest: 4, note: ['Was told the bulkhead is rated.', 'Was backed by the Commander about the magazine.'], say: ['colonists', 'Somebody has chalked "RATED" on the magazine door.'] },
       { label: 'FIND THEM ANOTHER BUNK', fx: { medical: 5, gunnery: -3 }, unrest: -3, note: ['Was moved away from the magazine.', 'Lost an argument about a bulkhead.'], say: ['medical', 'Moved, and asleep within the hour.'] },
@@ -193,7 +193,7 @@ export function installStory(Station) {
       let subjects;
       if (k === 'supply' || k === 'security') subjects = fb;
       else if (k === 'maintenance') subjects = act.filter((p) => !['command', 'core', 'longcore', 'junction', 'truss', 'node', 'tube'].includes(p.type)).map((p) => p.id);
-      else if (k === 'medical') subjects = this.residents() ? act.filter((p) => p.rooms.some((r) => C.rooms[r].beds)).map((p) => p.id) : [];
+      else if (k === 'medical') subjects = this.crewN() ? act.filter((p) => p.rooms.some((r) => C.rooms[r].beds)).map((p) => p.id) : [];
       else if (k === 'command') subjects = [this.root];
       else if (k === 'gunnery') subjects = act.filter((p) => C.parts[p.type].sys).map((p) => p.id);
       else subjects = act.filter((p) => ['spire', 'dish', 'dome', 'blister'].includes(p.type)).map((p) => p.id);
@@ -467,7 +467,6 @@ export function installStory(Station) {
       for (const k of Object.keys(C.supplies)) this.stock[k] = 4;
       this.stock.parts = 8;
       this._refresh();
-      this.addColonists(4);
       const total = [...this.parts.values()].filter((p) => p.fault).length;
       this.goal = { kind: 'restore', total, done: false, empty: [...this.parts.values()].reduce((n, p) => n + p.rooms.filter((r) => r === 'empty').length, 0) };
       this.say('office', `Commander, welcome to what is left of this station. ${total} parts are dark, half the rooms are stripped, and the stores are nearly bare. Bring it back.`, { gold: true });
@@ -475,7 +474,7 @@ export function installStory(Station) {
     goalItems() {
       if (!this.goal) return [];
       const dark = [...this.parts.values()].filter((p) => p.fault).length, empty = [...this.parts.values()].reduce((s, p) => s + p.rooms.filter((r) => r === 'empty').length, 0);
-      return [{ label: 'Parts repaired', have: this.goal.total - Math.min(this.goal.total, dark), need: this.goal.total }, { label: 'Residents', have: this.residents(), need: 20 },
+      return [{ label: 'Parts repaired', have: this.goal.total - Math.min(this.goal.total, dark), need: this.goal.total }, { label: 'Crew on duty', have: this.crewN(), need: 12 },
         { label: 'Stripped rooms refitted', have: Math.max(0, this.goal.empty - empty), need: Math.min(8, this.goal.empty) }, { label: 'Power', have: Math.round(this.eff * 100), need: 100 }].map((i) => ({ ...i, ok: i.have >= i.need }));
     },
     _goal() {

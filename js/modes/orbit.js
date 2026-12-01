@@ -161,7 +161,7 @@ function stats() {
   const n = st.next(), mo = Math.round(st.morale);
   const rdy = Math.round(st.platform().ready * 100), mt = Object.values(st.moraleParts()).reduce((s, x) => s + x, 0), acc = (k) => ({ act: 'acc-' + READOUT[k], title: 'Where it comes from and goes: click for the accounts' });
   ui.stats([{ k: 'CREDITS', v: Math.round(st.credits).toLocaleString('en-US'), tone: st.credits < 0 ? 'r' : 'a', ...acc('CREDITS') }, { k: 'CAPABILITY', v: st.capability(), ...acc('CAPABILITY') }, { k: 'POWER', v: `${st.demand}/${st.supply}`, tone: st.eff < 1 ? 'r' : '', ...acc('POWER') },
-    { k: 'PEOPLE', v: `${st.residents()}/${st.beds()}`, ...acc('PEOPLE') }, { k: 'MORALE', v: `${mo}${mt > st.morale + 2 ? ' ▲' : mt < st.morale - 2 ? ' ▼' : ''}`, tone: mo < 35 ? 'r' : '', ...acc('MORALE') }, { k: 'READY', v: `${rdy}%`, tone: !st.platformN ? 'r' : '', ...acc('READY') },
+    { k: 'PEOPLE', v: `${st.crewN()}${st.residents() ? ` +${st.residents()}` : ''}`, ...acc('PEOPLE') }, { k: 'MORALE', v: `${mo}${mt > st.morale + 2 ? ' ▲' : mt < st.morale - 2 ? ' ▼' : ''}`, tone: mo < 35 ? 'r' : '', ...acc('MORALE') }, { k: 'READY', v: `${rdy}%`, tone: !st.platformN ? 'r' : '', ...acc('READY') },
     { k: `WEEK ${st.week()}`, v: `D${st.dow()}` }, { k: 'TIER', v: C.tiers[st.tier].name, act: 'upg', title: 'The upgrade path (U)' }]);
   let tip = '';
   if (tool) tip = hot ? '' : words(`${C.parts[tool].name}: tap a green ring to place it.`);
@@ -199,7 +199,7 @@ function partCard(p) {
     : p.fault ? `<span class="warn">Fault: ${st.agents.some((a) => a.eva && a.at === p.id) ? 'engineers on EVA' : st.staff.engineer ? 'engineers on the way' : 'no engineers'}</span>` : '<span class="ok">Running</span>';
   let extra = '';
   const s = roomSums(p.rooms), housed = st.agents.filter((a) => a.home === p.id);
-  if (s.beds) extra += stat('RESIDENTS', `${housed.filter((a) => a.role === 'resident').length}/${s.beds}`);
+  const ashore = housed.filter((a) => a.role === 'resident').length; if (ashore) extra += stat('ASHORE', ashore);
   const staff = housed.filter((a) => a.role !== 'resident').length; if (staff) extra += stat('STAFF', staff);
   if (d.berth) { const b = st.berthStatus(p); extra += stat('BERTH', ['open', 'busy'].includes(b.k) ? esc(b.why) : `<span class="bad">${esc(b.why)}</span>`); }
   const counts = {}; for (const r of p.rooms) counts[r] = (counts[r] || 0) + 1;
@@ -213,7 +213,7 @@ function partCard(p) {
 function personCard(a) {
   const k = C.divOrder.find((d) => C.div[d].staff === a.role), home = st.parts.get(a.home), at = st.parts.get(a.at), F = k && C.factions[k];
   setCard(`<div class="ch"><b>${esc(a.name.toUpperCase())}</b><span class="dim">${ROLE_ONE[a.role] || 'Resident'}${F ? `, ${esc(F.who)}. ${esc(F.who)} is ${st.sat[k] >= 65 ? 'in good spirits' : st.sat[k] >= C.faction.low ? 'getting by' : 'unhappy'}.` : '.'}</span></div>`
-    + `<div class="stl">${stat('DOING', esc(st.doing(a)))}${stat('IN', at ? esc(st.name(at)) : '—')}${stat(a.role === 'resident' ? 'QUARTERS' : 'POSTED', home ? esc(st.name(home)) : '—')}${stat('ABOARD', `${Math.max(1, Math.round((st.t - a.since) / C.time.daySec))} days`)}</div>`
+    + `<div class="stl">${stat('DOING', esc(st.doing(a)))}${stat('IN', at ? esc(st.name(at)) : '—')}${stat(a.role === 'resident' ? 'CAME IN AT' : 'POSTED', home ? esc(st.name(home)) : '—')}${stat('ABOARD', `${Math.max(1, Math.round((st.t - a.since) / C.time.daySec))} days`)}</div>`
     + (a.story && a.story.length ? `<ul class="story">${a.story.slice(-2).reverse().map((x) => `<li><i>${esc(x.d)}</i>${esc(x.text)}</li>`).join('')}</ul>` : '')
     + `<div class="acts"><button class="plate btn sm${follow === a.id ? ' on' : ''}" data-oc="follow">${follow === a.id ? 'FOLLOWING' : 'FOLLOW'} <small>F</small></button><button class="plate btn sm" data-ox="1" aria-label="Close">×</button></div>`, 'person');
 }

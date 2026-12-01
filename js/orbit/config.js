@@ -193,7 +193,7 @@ export const C = {
     science:     { name: 'Science Directorate', short: 'SCIENCE', staff: 'scientist', uses: 'parts', per: 3, allot: 6, col: '#b48cff', orders: {} },
     gunnery:     { name: 'Fire Support Command', short: 'GUNNERY', staff: 'gunner', uses: 'ammo', per: 2, allot: 6, col: '#ff9a3a', orders: {} },
     traffic:     { name: 'Traffic Control', short: 'TRAFFIC', col: '#e6e6e6',
-      orders: { mix: [['all', 'All traffic'], ['freight', 'Freighters only'], ['colonists', 'Colonists only']], rate: [['low', 'Light'], ['normal', 'Normal'], ['high', 'Heavy']] } },
+      orders: { mix: [['all', 'All traffic'], ['freight', 'Freighters only'], ['colonists', 'Liberty shuttles only']], rate: [['low', 'Light'], ['normal', 'Normal'], ['high', 'Heavy']] } },
   },
   divOrder: ['supply', 'maintenance', 'security', 'medical', 'command', 'science', 'gunnery', 'traffic'],     // (the station's guide, section 9 item 1: the Publicity Office and its Studio are gone)
   // Supplies come in on freighters, one unit a crate. (the station's guide, section 9 item 1: a few supplies as bars, no weekly
@@ -316,12 +316,14 @@ export const C = {
     stack: ['node'],
   },
 
-  start: { credits: 2500, tax: 10 },
+  start: { credits: 2500, tax: 0 },     // (the station's guide, section 9 item 1: no colonist tax)
   sandbox: { credits: 999999 },
   demolish: { sec: 3, refund: 0.5 },
 
   walk: { speed: 2.4, pickSec: 1.0, dropSec: 0.5, repairSec: 6, inspectSec: 4 },
-  ships: { freighterSec: 38, shuttleSec: 42, warshipSec: 95, shuttleMorale: 35, colonists: 4, approachSec: 14, departSec: 11,
+  // (the station's guide, section 9 item 1: no colonists) `leave`: spacers ashore from each ship that docks, for its stay (a
+  // liberty shuttle's for `leaveSec`); they spend in the mess, the bars and the lounges. Below shuttleMorale none come.
+  ships: { freighterSec: 38, shuttleSec: 42, warshipSec: 95, shuttleMorale: 35, colonists: 4, leave: { freighter: 1, shuttle: 4, warship: 3 }, leaveSec: 120, approachSec: 14, departSec: 11,
     waitSec: 60, queueMax: 3, smuggler: 0.15, repairSec: 30, repairFee: 150, rate: { low: 0.6, normal: 1, high: 1.5 } },
   econ: { crateFee: 8, dockFee: 6, fine: 80, taxPerPct: 0.6 },
   // The market (market.js). base: crates a minute the sector wants moved through a station of each tier, at middling reputation.
@@ -338,11 +340,11 @@ export const C = {
   // The upgrade path: each tier grows the build zone and unlocks parts and rooms of its tier. Nothing is forced.
   tiers: [
     { id: 'outpost', name: 'OUTPOST', radius: 16, about: 'A command module, a ship gun and a permit to grow. Trade, house colonists and keep the gun ready.' },
-    { id: 'garrison', name: 'GARRISON', radius: 40, needs: { residents: 12, cap: 80, power: 20, ready: 30 },
+    { id: 'garrison', name: 'GARRISON', radius: 40, needs: { crew: 8, cap: 80, power: 20, ready: 30 },
       about: 'Recognised by the Head Office. Rings, drums, pylons and the promenade; drone bays and Infantry barracks; with markets, bars, medbays and security offices inside.' },
-    { id: 'fortress', name: 'FORTRESS', radius: 70, needs: { residents: 60, cap: 300, power: 60, ready: 50, rooms: ['secoffice', 'medbay'] },
+    { id: 'fortress', name: 'FORTRESS', radius: 70, needs: { crew: 24, cap: 300, power: 60, ready: 50, rooms: ['secoffice', 'medbay'] },
       about: 'A fortified waypoint for the fleet. Striker hangars, Dropship bays and fabrication shops; hangars and shuttle bays, drydocks for warships, refineries, flak and shields.' },
-    { id: 'citadel', name: 'CITADEL', radius: 120, needs: { residents: 150, cap: 1000, morale: 70, ready: 65 },
+    { id: 'citadel', name: 'CITADEL', radius: 120, needs: { crew: 50, cap: 1000, morale: 70, ready: 65 },
       about: 'A beacon of brand standards, with the largest build zone the Head Office grants and its Classified weapons.' },
   ],
 };

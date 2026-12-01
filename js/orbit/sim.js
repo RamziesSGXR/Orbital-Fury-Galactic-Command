@@ -17,7 +17,7 @@ const NAMES = ['Honest Work', 'Steady Progress', 'Fair Weather', 'Good Neighbors
   'Common Sense', 'Rightful Order', 'Patient Thunder', 'Reliable Sources'];
 const WARSHIPS = ['FS Hammer of Justice', 'FS Fist of Steady Progress', 'FS Banner of Fair Play', 'FS Gavel of Civic Duty', 'FS Rampart of Victory', 'FS Pledge of Quiet Resolve'];
 const PROPAGANDA = [
-  'Every crate unloaded is a bullet delivered. Thank you, colonist.',
+  'Every crate unloaded is a bullet delivered. Thank you, spacer.',
   'A happy station is a compliant station.',
   'The Victory Contribution keeps the lights on. Literally.',
   'Remember: the hull is load-bearing. So is your loyalty.',
@@ -457,8 +457,7 @@ export class Station {
     if (this.div.medical.order.care === 'fees') s += 2 * this.staff.medic;
     return s;
   }
-  taxPerMin() { return this.residents() * this.tax * C.econ.taxPerPct; }
-  setTax(x) { this.tax = Math.max(0, Math.min(30, Math.round(x))); }
+  taxPerMin() { return 0; }     // (the station's guide, section 9 item 1: no colonists, no tax)
   // A VICTORY DAY: a day of flags, speeches and an open bar, paid for in credits. Morale goes up at once and wears off over a few
   // days. One a week at most.
   // A CONTRABAND AMNESTY: hand it in, no questions asked. Unrest is halved at once; it costs credits; one every few days.
@@ -478,7 +477,7 @@ export class Station {
   }
   canCelebrate() {
     const F = C.morale.festival, wait = (this.cheerT ?? -1e9) + F.every * C.time.daySec - this.t;
-    if (!this.residents()) return { ok: false, why: 'Nobody lives aboard yet' };
+    if (!this.crewN()) return { ok: false, why: 'Nobody is aboard yet' };
     if (wait > 0) return { ok: false, why: `The next can be held in ${Math.ceil(wait / C.time.daySec)} days` };
     if (!this.sandbox && this.credits < F.cost) return { ok: false, why: `It costs ${F.cost} CR` };
     return { ok: true, why: '' };
@@ -495,13 +494,12 @@ export class Station {
   setOrder(k, o, val) { this.div[k].order[o] = val; this._refresh(); this.events.push({ type: 'order', from: k, text: this.ack(k, o, val) }); }
   moraleParts() {
     const M = C.morale, sh = this.div.supply.order.shift === 'double', care = this.div.medical.order.care;
-    const tax = this.tax > M.taxFree ? -(this.tax - M.taxFree) * M.taxPenalty : (M.taxFree - this.tax) * M.taxBonus;
     const faulty = [...this.parts.values()].filter((p) => p.fault && p.rooms.length).length;
     return {
-      base: M.base, tax, leisure: Math.max(-10, Math.min(M.leisureMax, this.leisure)), power: -M.power * (1 - this.eff),
+      base: M.base, leisure: Math.max(-10, Math.min(M.leisureMax, this.leisure)), power: -M.power * (1 - this.eff),
       unrest: -this.unrest, faults: -M.faulty * faulty, medical: this.staff.medic ? (care === 'free' ? 4 : -2) : 0,
       shifts: sh ? -5 : 0, broke: this.credits < 0 ? -15 : 0, rations: this.short.rations ? -10 : 0, magazines: this.magNear ? -M.magazine : 0,
-      rationing: this.residents() && !this.short.rations ? M.ration[this.div.supply.order.rations || 'normal'][0] : 0, festival: this.cheer || 0,
+      rationing: this.crewN() && !this.short.rations ? M.ration[this.div.supply.order.rations || 'normal'][0] : 0, festival: this.cheer || 0,
     };
   }
   // `line`: which line of the accounts it belongs on, where a category has several (trade: crates, docking, repairs, fines).
@@ -525,7 +523,7 @@ export class Station {
     const T = C.tiers[this.tier + 1];
     if (!T) return null;
     const n = T.needs, items = [];
-    if (n.residents) items.push({ label: 'Residents', have: this.residents(), need: n.residents });
+    if (n.crew) items.push({ label: 'Crew on duty', have: this.crewN(), need: n.crew });
     if (n.cap) items.push({ label: 'Capability', have: this.capability(), need: n.cap });
     if (n.crates) items.push({ label: 'Crates traded', have: this.stats.crates, need: n.crates });
     if (n.power) items.push({ label: 'Power supply', have: this.supply, need: n.power });
@@ -600,7 +598,7 @@ export class Station {
       out.security = { t: clamp(30 + 70 * cover - Math.min(20, this.unrest * 1.5)), why: cover < 1 ? `Only ${Math.round(cover * 100)}% of the docking bays are within reach of a Security Office.` : 'Smugglers keep getting through.' };
     }
     const bays = this._withRoom('medbay'), beds = act.filter((p) => p.rooms.some((r) => C.rooms[r].beds)).map((p) => p.id);
-    if (!this.residents()) out.medical = { t: 55, why: 'There is no one to look after yet.' };
+    if (!this.crewN()) out.medical = { t: 55, why: 'There is no one to look after yet.' };
     else if (!bays.length) out.medical = { t: 20, why: 'There is no Medbay.' };
     else {
       const dm = this.distMap(bays), d = avg(beds.map((b) => dm.get(b) ?? 60));
@@ -646,7 +644,7 @@ export class Station {
   capability() {
     const K = C.capability, sat = FACTIONS.reduce((s, k) => s + this.sat[k], 0) / FACTIONS.length;
     const staff = Object.values(this.staff).reduce((s, x) => s + x, 0);
-    const raw = this.stats.crates * K.crate + this.stats.ships * K.ship + this.residents() * K.resident + this.defence * K.defence + (this.stats.repairs || 0) * K.repair + staff * K.staff
+    const raw = this.stats.crates * K.crate + this.stats.ships * K.ship + this.defence * K.defence + (this.stats.repairs || 0) * K.repair + staff * K.staff
       + this.stats.research * K.research + this.stats.raidsWon * K.raid + (this.stats.calls || 0) * K.call + this.platform().score * K.platform;
     return Math.round(raw * (0.7 + 0.6 * sat / 100));
   }
@@ -664,7 +662,7 @@ export class Station {
       case 'leave': return 'leaving the station';
       case 'out': return 'out for a walk';
       case 'back': return 'heading home';
-      default: return a.role === 'resident' ? 'at home' : a.role === 'gunner' ? 'standing by for a call' : 'on station';
+      default: return a.role === 'resident' ? 'ashore on leave' : a.role === 'gunner' ? 'standing by for a call' : 'on station';
     }
   }
 
@@ -688,7 +686,6 @@ export class Station {
     this._residents(dt);
     for (const a of [...this.agents]) this._agent(a, dt);
     const k = dt / 60;
-    if (this.residents()) this._money(this.taxPerMin() * k, 'tax');
     const inc = this.incomePerMin(); if (inc) this._money(inc * k, 'income');
     const u = this.upkeep(); if (u) this._money(-u * k, 'upkeep');
     const w = this.wages(); if (w) this._money(-w * k, 'wages');
@@ -723,7 +720,7 @@ export class Station {
     const a = { id: this.nextId++, role, at, home, path: [], s: 0, wait: this.rng.range(0, 1), task: null, carry: false, ship: 0, seed: this.rng.next(), eva: false,
       name: `${this.rng.pick(FIRST)} ${this.rng.pick(LAST)}`, since: this.t, story: [], n: 0 };
     this.agents.push(a);
-    this.note(a, role === 'resident' ? 'Came aboard as a colonist.' : `Reported for duty with ${C.factions[STAFF[role]].who}.`);
+    this.note(a, role === 'resident' ? 'Came aboard on leave.' : `Reported for duty with ${C.factions[STAFF[role]].who}.`);
     return a;
   }
   // (GC 0.98.2) what a task holds, given back: a freighter's crate, a fault's engineer, a warship's hands
@@ -748,27 +745,24 @@ export class Station {
     }
     return out;
   }
+  // (the station's guide, section 9 item 1: no colonists) SPACERS ON LEAVE: put ashore by the ships that dock (C.ships.leave),
+  // they walk from their berth to the mess, the bars and the lounges and back, and go when their ship goes or their leave is up.
+  // They spend while they are aboard (incomePerMin). (An old save's residents are spacers too: their leave starts now.)
   _residents(dt) {
-    // Everyone with no bed (their room was changed or their part came down) finds a free one, or leaves.
-    const count = new Map();
-    let homeless = false;
+    void dt;
     for (const a of this.agents) {
       if (a.role !== 'resident' || a.leaving) continue;
-      const h = this.parts.get(a.home), beds = h && h.state === 'active' ? h.rooms.reduce((s, r) => s + (C.rooms[r].beds || 0), 0) : 0;
-      const n = (count.get(a.home) || 0) + 1; count.set(a.home, n);
-      if (n > beds) { a.homeless = true; homeless = true; }
+      if (a.until == null) a.until = this.t + C.ships.leaveSec;
+      const s = a.ship ? this.ships.find((x) => x.id === a.ship) : null;
+      if (this.t >= a.until || (a.ship && (!s || s.state === 'depart')) || !this.parts.get(a.home)) this._leave(a);
     }
-    if (homeless) {
-      const free = this.freeBeds();
-      for (const a of this.agents) if (a.homeless) { a.homeless = false; const f = free.shift(); if (f) a.home = f.id; else this._leave(a); }
-    }
-    if (this.morale < C.morale.leaveBelow && this.residents() > 0) {
-      if ((this.timers.leave -= dt) <= 0) {
-        this.timers.leave = C.morale.leaveSec;
-        const a = this.agents.find((x) => x.role === 'resident' && !x.leaving);
-        if (a) { this._leave(a); this.say('colonists', 'A colonist has asked to leave the station. This has been noted.', { warn: true }); }
-      }
-    } else this.timers.leave = C.morale.leaveSec;
+  }
+  // put spacers ashore at a berth for a while (or for as long as their ship stays)
+  ashore(p, n, ship = 0) {
+    if (this.morale < C.ships.shuttleMorale) return 0;
+    for (let i = 0; i < n; i++) { const a = this._spawn('resident', p.id, p.id); a.wait = i * 0.5; a.task = 'out'; a.ship = ship; a.until = this.t + C.ships.leaveSec * this.rng.range(0.7, 1.2); }
+    this.stats.ashore = (this.stats.ashore || 0) + n;
+    return n;
   }
   _leave(a) { a.leaving = true; a.path = []; a.wait = 0; a.task = null; }
 
@@ -920,12 +914,7 @@ export class Station {
     const p = this.rng.pick(c); this._fault(p); this._refresh(); return p;
   }
   spawnShip(kind) { if (!this.berths(kind).length) return false; this._arrival(kind); return true; }
-  addColonists(n) {
-    const beds = this.freeBeds(), k = Math.min(n, beds.length);
-    for (let i = 0; i < k; i++) { const a = this._spawn('resident', this.root, beds[i].id); a.task = 'back'; a.wait = i * 0.2; }
-    this.stats.colonists += k;
-    return k;
-  }
+  addColonists(n) { const p = this.parts.get(this.root); return p ? this.ashore(p, n) : 0; }     // (the tests' way: spacers ashore)
   clearShips() { this.ships.length = 0; for (const a of this.agents) if (a.task === 'pick') { a.task = null; a.path = []; a.s = 0; } }
   cratesPerMin() { while (this.crateTimes.length && this.crateTimes[0] < this.t - 60) this.crateTimes.shift(); return this.crateTimes.length * 60 / Math.min(60, Math.max(1, this.t)); }
   avgBerth() { const b = this.berthTimes; return b.length ? b.reduce((x, y) => x + y, 0) / b.length : null; }
@@ -940,7 +929,7 @@ export class Station {
         this.timers.freighter = this._freighterGap(rate);      // by the market's demand, not by how many berths there are
         this._arrival('freighter');
       }
-      if (this.berths('shuttle').length && mix !== 'freight' && this.freeBeds().length && this.morale >= S.shuttleMorale && !this.ships.some((s) => s.kind === 'shuttle' && s.state !== 'depart')) {
+      if (this.berths('shuttle').length && mix !== 'freight' && this.morale >= S.shuttleMorale && !this.ships.some((s) => s.kind === 'shuttle' && s.state !== 'depart')) {
         if ((this.timers.shuttle -= dt) <= 0) { this.timers.shuttle = S.shuttleSec * this.rng.range(0.8, 1.2); this._arrival('shuttle'); }
       }
       if (this.berths('warship').length && mix === 'all' && !this.ships.some((s) => s.kind === 'warship' && s.state !== 'depart')) {
@@ -986,14 +975,13 @@ export class Station {
     if (!p) { this._depart(s, true); return; }
     s.state = 'docked'; s.t = 0; s.lastDock = p.id; s.dockedAt = this.t;
     this._money(C.econ.dockFee + this.fuelN * C.parts.tanks.fuel, 'trade', 'docking');
-    if (s.kind === 'shuttle') {
-      const beds = this.freeBeds(), n = Math.min(C.ships.colonists, beds.length);
-      for (let i = 0; i < n; i++) { const a = this._spawn('resident', p.id, beds[i].id); a.wait = i * 0.5; a.task = 'back'; }
-      this.stats.colonists += n;
-      this.say('captain', n ? `${s.name} at ${this.name(p)}. ${n} colonists disembarking. Welcome aboard! Report for gratitude.` : `${s.name} at ${this.name(p)}, no one to drop off.`);
+    if (s.kind === 'shuttle') {     // (a liberty shuttle: spacers from the fleet, ashore for a while)
+      const n = this.ashore(p, C.ships.leave.shuttle);
+      this.say('captain', n ? `${s.name} at ${this.name(p)}. ${n} spacers on liberty, headed for your bar. They have been paid.` : `${s.name} at ${this.name(p)}, nobody wants shore leave here.`);
       return;
     }
-    if (s.kind === 'warship') { this.say('traffic', `${s.name} is in the drydock. Engineers to EVA stations.`); return; }
+    if (s.kind === 'warship') { this.ashore(p, C.ships.leave.warship, s.id); this.say('traffic', `${s.name} is in the drydock. Engineers to EVA stations; her crew to the mess.`); return; }
+    this.ashore(p, C.ships.leave.freighter, s.id);
     s.crates = this.def(p).crates || 6;
     s.manifest = this.manifest(s.crates);
     this.say(this.rng.chance(0.5) ? 'captain' : 'traffic', this.rng.chance(0.5) ? `${s.name}, clamps locked at ${this.name(p)}. ${s.crates} crates of victory for you.` : `${s.name} has docked at ${this.name(p)} with ${s.crates} crates.`);
@@ -1012,7 +1000,7 @@ export class Station {
         if (off) { this._go(off, (x) => x.id === p.id, 'inspect'); this.note(off, `Seized unapproved goods from ${s.name}.`); }
       } else {
         this.stats.contraband++; this.unrest += C.morale.contraband;
-        this.say('security', `Unapproved goods from ${s.name} have reached the residents. ${post || scan ? 'Our checks missed it.' : 'Nothing watches that bay: a Customs Scanner or a Security Office nearby would.'}`, { warn: true });
+        this.say('security', `Unapproved goods from ${s.name} have reached the mess deck. ${post || scan ? 'Our checks missed it.' : 'Nothing watches that bay: a Customs Scanner or a Security Office nearby would.'}`, { warn: true });
       }
     }
   }
@@ -1031,7 +1019,7 @@ export class Station {
       case 'supply': { const b = this.busy('hauler'); return `Haulers on shift: ${st.hauler} of ${this.homes.hauler} places, ${b.busy} carrying right now. Crates this minute: ${this.cratesPerMin().toFixed(0)}. Ships waiting: ${this.ships.filter((s) => s.state === 'hold').length}. ${this.cargoIds.size ? 'Every crate accounted for, Commander.' : 'We have nowhere to put cargo. Build a Cargo Store.'}`; }
       case 'maintenance': return `Engineers on staff: ${st.engineer} of ${this.homes.engineer} places. Open faults: ${open.length}${open.length ? ` (${open.slice(0, 3).map((p) => this.name(p)).join(', ')})` : ''}. Faults fixed: ${this.stats.fixed || 0}. ${st.engineer ? 'Suits charged and ready.' : 'Give us a Workshop and an allotment of parts and we\'ll keep her flying.'}`;
       case 'security': return `Officers on duty: ${st.officer} of ${this.homes.officer} places. Smugglers caught: ${this.stats.caught}, slipped through: ${this.stats.contraband}. ${this.homes.officer ? 'Bays near a Security Office are watched.' : 'Without a Security Office, every bay is unwatched.'}`;
-      case 'medical': return `Medics: ${st.medic} of ${this.homes.medic} places. ${st.medic ? (this.div.medical.order.care === 'free' ? 'Free care for every colonist: morale is up.' : 'Fees are being collected at the door.') : 'No Medbay, no medics. Colonists are treating themselves.'}`;
+      case 'medical': return `Medics: ${st.medic} of ${this.homes.medic} places. ${st.medic ? (this.div.medical.order.care === 'free' ? 'Free care for the crew and anyone ashore: morale is up.' : 'Fees are being collected at the door.') : 'No Medbay, no medics. Colonists are treating themselves.'}`;
       case 'traffic': { const bf = this.berths('freighter').length; return `Berths: ${bf} for freighters, ${this.berths('shuttle').length} for shuttles, ${this.berths('warship').length} drydock. Ships served: ${this.stats.ships}, lost: ${this.stats.lost}. Average time at berth: ${this.avgBerth() == null ? 'no data yet' : this.avgBerth().toFixed(0) + ' s'}.`; }
       case 'command': return `Aides on staff: ${st.aide} of ${this.homes.aide} places. Open faults: ${open.length}. Stores running short: ${Object.entries(this.short).filter(([, x]) => x).map(([k2]) => k2).join(', ') || 'none'}. ${this.homes.aide ? 'The suite is ready for inspection at any hour.' : 'We have nowhere fit to receive the brass, Commander.'}`;
       case 'science': return `Scientists: ${st.scientist} of ${this.homes.scientist} places. Research logged: ${Math.floor(this.stats.research)}. ${this.homes.scientist ? 'Readings are coming in.' : 'Give us a Laboratory and we will tell you things about this planet you will wish you did not know.'}`;
@@ -1045,8 +1033,8 @@ export class Station {
       rations: { normal: 'Standard rations for all hands.', double: 'Double rations. The mess will be a happier place, while the lockers last.', short: 'Short rations from today. Nobody will thank us for it.' },
       plan: { reactive: 'Understood. We fix what breaks.', preventive: 'Preventive maintenance schedule in effect.' },
       checks: { spot: 'Spot checks only. Faster, and riskier.', every: 'Every ship will be inspected. No exceptions.' },
-      care: { free: 'Free care for all colonists. Brand heals.', fees: 'Fees in effect. Payment before treatment.' },
-      mix: { all: 'Clearing all traffic to approach.', freight: 'Freighters only. Shuttles will be waved off.', colonists: 'Colonist shuttles only. Freighters will be waved off.' },
+      care: { free: 'Free care for all hands. Brand heals.', fees: 'Fees in effect. Payment before treatment.' },
+      mix: { all: 'Clearing all traffic to approach.', freight: 'Freighters only. Shuttles will be waved off.', colonists: 'Liberty shuttles only. Freighters will be waved off.' },
       rate: { low: 'Thinning the traffic.', normal: 'Normal traffic.', high: 'Opening the lanes. Expect a crowd.' },
     };
     return (lines[o] && lines[o][val]) || 'Orders received.';

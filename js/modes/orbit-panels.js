@@ -2,8 +2,8 @@
 // lost when the station came into Galactic Command: the player had the parts and the desk, but no way to see why anything
 // happened or to give an order. Ramzies: "the new one has less features … it is confusing to play".
 //   COMMS (C)      every channel's messages, typed out as they come in, kept to scroll back through
-//   COMMANDER (O)  the accounts first (the colonist tax, what is asked of you, where every credit, crate, watt and point of
-//                  morale comes from and goes), then each division: its weekly allotment, its standing orders, its mood, what it
+//   COMMANDER (O)  the accounts first (what is asked of you, where every credit, crate, watt and point of
+//                  morale comes from and goes), then each division: who is on duty, its standing orders, its mood, what it
 //                  wants, its people by name
 //   UPGRADES (U)   the path, tier by tier: what each needs and what it opens
 //   the readouts   hover a number on the top bar for where it comes from; click it for the full accounts
@@ -15,14 +15,14 @@ import { partIcon } from '../orbit/parts.js';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
 export const ROLE = { hauler: 'haulers', engineer: 'engineers', officer: 'officers', medic: 'medics', aide: 'aides', scientist: 'scientists', gunner: 'gunners' };
-export const ROLE_ONE = { hauler: 'Hauler', engineer: 'Engineer', officer: 'Security Officer', medic: 'Medic', aide: 'Aide', scientist: 'Scientist', gunner: 'Gunner', resident: 'Resident' };
+export const ROLE_ONE = { hauler: 'Hauler', engineer: 'Engineer', officer: 'Security Officer', medic: 'Medic', aide: 'Aide', scientist: 'Scientist', gunner: 'Gunner', resident: 'Spacer on leave' };
 const PLACES = { hauler: 'Cargo Stores, Cargo Racks and Station Command', engineer: 'Workshops', officer: 'Security Offices', medic: 'Medbays', aide: 'Brass Suites', scientist: 'Laboratories', gunner: 'Gun Crew Rooms, Barrack Rooms, pads and racks' };
 const ORDER_NAMES = { rations: 'RATIONS', shift: 'SHIFTS', plan: 'MAINTENANCE PLAN', checks: 'SHIP INSPECTIONS', care: 'MEDICAL CARE', mix: 'TRAFFIC MIX', rate: 'TRAFFIC VOLUME' };
 // Radio channels: who is talking, in which colour, and how they sign off
 const CH = {
   office: { n: 1, name: 'HEAD OFFICE', col: '#f5d547', off: ['Head Office out.', 'Keep it on brand.', ''] },
   traffic: { n: 2, name: 'TRAFFIC CONTROL', col: '#e6e6e6', off: ['Control out.', 'Keep the lanes clear.', ''] },
-  colonists: { n: 7, name: 'CIVILIAN BAND', col: '#b9e6c8', off: ['', 'Thank you for your service.'] },
+  colonists: { n: 7, name: 'THE MESS DECK', col: '#b9e6c8', off: ['', 'Thank you for your service.'] },
   captain: { n: 9, name: 'SHIP-TO-STATION', col: '#7fc8ff', off: ['Over.', 'Over and out.'] },
 };
 let n = 3; for (const k of ['supply', 'maintenance', 'security', 'medical', 'command', 'science', 'gunnery']) if (C.div[k]) CH[k] = { n: n++, name: C.div[k].name.toUpperCase(), col: C.div[k].col, off: ['Out.', ''] };
@@ -33,11 +33,11 @@ const CHAT = {
   hauler: ['Mind your toes.', 'Another crate for the front.', 'Who labelled this?', 'Coffee first. Then crates.', 'This one rattles.'],
   engineer: ['It was like that when I got here.', 'Hand me the big wrench.', 'Hull is load-bearing. Mostly.', 'Who signed off on this weld?', 'Parts. I need parts.'],
   officer: ['Badge, please.', 'Move along.', 'Report off-brand activity.', 'I am watching that crate.', 'The brand never sleeps. Neither do I.'],
-  medic: ['Next.', 'Take two and get back to work.', 'That will heal. Probably.', 'Wash your hands, colonist.', 'I need more medkits.'],
+  medic: ['Next.', 'Take two and get back to work.', 'That will heal. Probably.', 'Wash your hands, spacer.', 'I need more medkits.'],
   aide: ['The admiral will notice that.', 'This corridor is a disgrace.', 'Has anyone seen the good cutlery?', 'Smile. There is an inspection.', 'File it in triplicate.'],
   gunner: ['Shot out.', 'Splash, over.', 'Who moved my ear defenders?', 'Danger close means close.', 'More shells. Always more shells.'],
   scientist: ['Fascinating.', 'That reading cannot be right.', 'Do not touch that.', 'The planet is doing something.', 'I will need a bigger dish.'],
-  resident: ['Long queue at the mess again.', 'Lovely view of the war today.', 'Have you paid your contribution?', 'They moved the bar again.', 'I heard a rumour about the coffee.', 'My bunk hums.'],
+  resident: ['Long queue at the mess again.', 'Lovely view of the war today.', 'Two days ashore and they want me back.', 'They moved the bar again.', 'I heard a rumour about the coffee.', 'Our captain owes this bar money.'],
 };
 const NUM = ['I', 'II', 'III', 'IV', 'V', 'VI'];
 const OUTCOME = { approved: 'APPROVED', denied: 'DENIED', expired: 'NO ANSWER', void: 'NO LONGER POSSIBLE' };
@@ -54,7 +54,7 @@ export function makePanels(o) {
     if (root) return;
     root = document.createElement('div'); root.id = 'op';
     root.innerHTML = `<div id="op-dock">
-        <button class="plate btn sm" data-pk="cmdr" title="Commander's channel: the accounts, the tax, the divisions' orders (O)">COMMANDER<em id="op-nreq"></em></button>
+        <button class="plate btn sm" data-pk="cmdr" title="Commander's channel: the accounts, the divisions' orders (O)">COMMANDER<em id="op-nreq"></em></button>
         <button class="plate btn sm" data-pk="upg" title="The upgrade path (U)">UPGRADES</button>
         <button class="plate btn sm" data-pk="comms" title="Station comms (C)">COMMS<em id="op-unread"></em></button></div>
       <div id="op-float" class="plate" hidden><button class="op-x" data-pk="close" aria-label="Close">×</button><div id="op-fh"></div><div id="op-body"></div></div>
@@ -72,7 +72,6 @@ export function makePanels(o) {
     // a way to raise morale that is an order, given on the spot (on press: the page redraws as numbers change)
     root.addEventListener('pointerdown', (e) => { const b = e.target.closest('[data-do]'); if (!b || !WAYS[b.dataset.do]) return; e.preventDefault(); const r = WAYS[b.dataset.do](); if (r && r.ok === false) { audio.deny(); toast(r.why); } else audio.click(); cmdrText(); });
     root.addEventListener('input', (e) => {
-      if (e.target.id === 'op-tax') { st().setTax(+e.target.value); cmdrText(); }
     });
   }
   function show(on) { if (root) root.hidden = !on; if (!on) { hideTip(); clearBubbles(); } }
@@ -81,7 +80,7 @@ export function makePanels(o) {
     $('op-list').innerHTML = ''; closeFloat(); comms(innerWidth >= 900, true); clearBubbles(); hideTip();
   }
   const WAYS = {
-    tax: () => st().setTax(C.morale.taxFree), festival: () => st().celebrate(), amnesty: () => st().amnesty(), checks: () => st().setOrder('security', 'checks', 'every'),
+    festival: () => st().celebrate(), amnesty: () => st().amnesty(), checks: () => st().setOrder('security', 'checks', 'every'),
     rations2: () => st().setOrder('supply', 'rations', 'double'), rations1: () => st().setOrder('supply', 'rations', 'normal'), shift: () => st().setOrder('supply', 'shift', 'normal'),
     care: () => st().setOrder('medical', 'care', 'free'),
   };
@@ -133,8 +132,7 @@ export function makePanels(o) {
       .concat(C.divOrder.map((k) => `<button class="dt${k === div ? ' on' : ''}" style="--c:${C.div[k].col}" data-dv="${k}">${C.div[k].short}<small id="dt-${k}"></small></button>`)).join('');
     let h = `<div class="cm-g"><div class="cm-tabs">${tabs}</div><div class="cm-main" id="op-main">`;
     if (div === 'ledger') {
-      h += `<div class="dh" style="--c:#f5d547"><b>THE STATION'S ACCOUNTS</b></div>`
-        + `<div class="brow"><span class="bl">VICTORY CONTRIBUTION · THE COLONIST TAX</span><span class="bv" id="bv-tax"></span><input id="op-tax" type="range" min="0" max="30" step="1" value="${S.tax}"><span class="bn" id="bn-tax"></span></div><div class="lg" id="op-lg"></div>`;
+      h += `<div class="dh" style="--c:#f5d547"><b>THE STATION'S ACCOUNTS</b></div><div class="lg" id="op-lg"></div>`;     // (the station's guide: no colonist tax)
       cmType = null;
     } else {
       const k = div, d = C.div[k], dv = S.div[k];
@@ -175,7 +173,6 @@ export function makePanels(o) {
     for (const k of C.divOrder) { const d = C.div[k], s = $(`dt-${k}`); if (s) s.textContent = d.staff ? `${S.staff[d.staff]}` : S.div.traffic.order.rate; }
     const dl = $('dt-ledger'); if (dl) { const v = S.ledger().credits.net; dl.textContent = `${v >= 0 ? '+' : '−'}${Math.abs(Math.round(v))}`; dl.style.color = v < -0.5 ? 'var(--red)' : ''; }
     if (div === 'ledger') {
-      const i = $('op-tax'); if (i) { const p = S.moraleParts(); if (document.activeElement !== i) i.value = S.tax; $('bv-tax').textContent = `${S.tax}%`; $('bn-tax').textContent = `+${Math.round(S.taxPerMin())} CR a minute from ${S.residents()} residents · morale ${p.tax >= 0 ? '+' : ''}${Math.round(p.tax)}. Up to ${C.morale.taxFree}% they do not mind; every point above costs ${C.morale.taxPenalty} morale.`; }
       const box = $('op-lg'); if (box) { const html = ledgerPage(); if (html !== box._html) { box._html = html; box.innerHTML = html; } }
       return;
     }
@@ -224,23 +221,23 @@ export function makePanels(o) {
     }
     if (sec === 'people') {
       const p = L.people;
-      return `<b class="lh">PEOPLE · ${p.residents} residents in ${p.beds} beds<i class="${p.free ? 'up' : 'dim'}">${p.free} free</i></b><p>${p.leaving ? '<span class="down">Morale is so low that residents are leaving.</span> ' : ''}${esc(p.why)}</p>`
-        + `<div class="lsub">STAFF ON DUTY, of the places built for them</div>${p.staff.filter((x) => full || x.places).map((x) => lrow(WHO(x.k), `${x.on} / ${x.places}`, x.places && !x.on ? 'down' : x.on < x.places ? 'warn' : 'up')).join('')}`
-        + (full ? '<p>Staff are kept by weekly supplies, not credits: each division\'s page sets how many it keeps on duty.</p>' : '');
+      return `<b class="lh">PEOPLE · ${p.crew} crew<i class="${p.ashore ? 'up' : 'dim'}">${p.ashore} ashore on leave</i></b><p>${esc(p.why)}</p>`
+        + `<div class="lsub">THE CREW, ON DUTY IN THE PLACES BUILT FOR THEM</div>${p.staff.filter((x) => full || x.places).map((x) => lrow(WHO(x.k), `${x.on}`, x.on ? 'up' : 'dim')).join('')}`
+        + (full ? '<p>Every place built is filled. Each person draws their division\'s supply from the stores; spacers ashore from the ships docked spend in the mess, the bars and the lounges.</p>' : '');
     }
     if (sec === 'morale') {
-      const m = L.morale, Sm = C.ships.shuttleMorale, lv = C.morale.leaveBelow;
+      const m = L.morale, Sm = C.ships.shuttleMorale;
       let chart = '';
       if (m.log.length > 1) {
         const W = 300, H = 46, k = m.log.length, X = (i) => (i / (k - 1) * W).toFixed(1), Y = (v) => (H - Math.max(0, Math.min(100, v)) / 100 * H).toFixed(1);
-        chart = `<svg class="mlog" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><line x1="0" x2="${W}" y1="${Y(Sm)}" y2="${Y(Sm)}" class="l1"/><line x1="0" x2="${W}" y1="${Y(lv)}" y2="${Y(lv)}" class="l2"/><polyline points="${m.log.map((v, i) => `${X(i)},${Y(v)}`).join(' ')}"/></svg>`
+        chart = `<svg class="mlog" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><line x1="0" x2="${W}" y1="${Y(Sm)}" y2="${Y(Sm)}" class="l1"/><polyline points="${m.log.map((v, i) => `${X(i)},${Y(v)}`).join(' ')}"/></svg>`
           + `<div class="mkey"><span>${Math.round(k / 4)} day${Math.round(k / 4) === 1 ? '' : 's'} ago: ${m.log[0]}</span><span>lowest ${Math.min(...m.log)} · highest ${Math.max(...m.log)}</span><span>now ${Math.round(m.now)}</span></div>`;
       }
       const ways = (full ? m.ways : m.ways.slice(0, 3)).map((w) => `<div class="lr way"><span>${esc(w.label)}<small>${esc(w.cost)}</small></span><b class="up">+${Math.round(w.gain)}</b>${full ? (w.do ? `<button type="button" class="plate btn sm" data-do="${w.do}">DO IT</button>` : '<i></i>') : ''}</div>`).join('');
       return `<b class="lh">MORALE · ${Math.round(m.now)}<i class="${m.target >= m.now - 0.5 ? 'up' : 'down'}">${Math.abs(m.target - m.now) < 1.5 ? 'steady' : `${m.target > m.now ? 'rising' : 'falling'} towards ${Math.round(m.target)}`}</i></b>${full ? chart : ''}`
         + `<div class="lsub">WHAT MAKES IT UP</div>${m.lines.map((x) => lrow(esc(x.label), sgn(x.v), x.v >= 0 ? 'up' : 'down')).join('')}`
         + (ways ? `<div class="lsub">WAYS TO RAISE IT${full ? '' : ' · the quickest'}</div>${ways}` : '')
-        + `<p>Below ${Sm} colonists stop coming. Below ${lv} residents leave.${full ? ' Morale moves towards its total a little at a time, so a change takes a day or so to show.' : ''}</p>`;
+        + `<p>Below ${Sm} no ship puts its crew ashore here.${full ? ' Morale moves towards its total a little at a time, so a change takes a day or so to show.' : ''}</p>`;
     }
     if (sec === 'stores') {
       const s = L.stores;
@@ -284,7 +281,7 @@ export function makePanels(o) {
   // ---------------------------------------------------------------- the upgrade path
   function needsText(T) {
     const nd = T.needs || {}, out = [];
-    if (nd.residents) out.push(`${nd.residents} residents`); if (nd.cap) out.push(`${nd.cap} capability`); if (nd.crates) out.push(`${nd.crates} crates traded`);
+    if (nd.crew) out.push(`${nd.crew} crew on duty`); if (nd.cap) out.push(`${nd.cap} capability`); if (nd.crates) out.push(`${nd.crates} crates traded`);
     if (nd.power) out.push(`${nd.power} power`); if (nd.morale) out.push(`morale ${nd.morale}`); if (nd.ready) out.push(`platform ${nd.ready}% ready`);
     for (const r of nd.rooms || []) out.push(`a ${C.rooms[r].name}`);
     return out.join(' · ');
