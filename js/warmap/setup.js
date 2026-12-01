@@ -6,7 +6,8 @@ import { SAVE_KEY, LEVELS, MAPS, SIDE, ENEMIES } from './config.js';
 const listOf = (l) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`);
 const theOf = (s) => SIDE[s].name.replace(/^The /, 'the ');
 
-const KEY = 'ofgc.warmap.setup';
+const KEY = 'ofgc.warmap.setup', GUIDE_KEY = 'ofgc.warmap.guide';     // (the guided opening: on for a first war; 'off' once skipped, 'done' once finished)
+const guideWas = () => { try { return localStorage.getItem(GUIDE_KEY); } catch { return null; } };
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { return null; } };
 const write = (v) => { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* only a convenience */ } };
 export function savedWar() {
@@ -17,7 +18,7 @@ export function openSetup({ audio, modal }, go, capital = 'Solace') {
   const was = read() || {}, S = { level: LEVELS[was.level] ? was.level : 'normal', size: MAPS[was.size] ? was.size : 'small', foes: Array.isArray(was.foes) ? ENEMIES.filter((s) => was.foes.includes(s)) : ['foundry'] };
   const fix = () => { if (!S.foes.length) S.foes = ['foundry']; if (S.size === 'small') S.foes = S.foes.slice(0, 1); };
   const keep = () => write({ level: S.level, size: S.size, foes: S.foes });
-  fix();
+  fix(); S.guide = !['off', 'done'].includes(guideWas());
   function draw() {
     const sv = savedWar();
     modal.innerHTML = `<div class="plate mbox wm-setup">
@@ -30,6 +31,8 @@ export function openSetup({ audio, modal }, go, capital = 'Solace') {
       <p class="dim">${S.size === 'small' ? 'A small map has room for one enemy.' : 'One, two or all three. They fight each other too, with less appetite than they have for you.'} ${S.foes.map((s) => `${SIDE[s].name}: ${SIDE[s].way.replace(/^They /, 'they ')}`).join(' ')}</p>
       <h3>HOW HARD</h3><div class="row wrap">${Object.entries(LEVELS).map(([k, l]) => `<button class="plate btn sm${S.level === k ? ' on' : ''}" data-g="level" data-k="${k}" title="${l.text}">${l.name}</button>`).join('')}</div>
       <p class="dim">${LEVELS[S.level].text}</p>
+      <h3>THE GUIDE</h3><div class="row wrap"><button class="plate btn sm${S.guide ? ' on' : ''}" data-g="guide" data-k="on">ON</button><button class="plate btn sm${S.guide ? '' : ' on'}" data-g="guide" data-k="off">OFF</button></div>
+      <p class="dim">${S.guide ? 'A few short prompts on the map lead you through the war\'s first minutes, one at a time.' : 'No prompts: the war is yours to work out.'}</p>
       <div class="row"><button class="plate btn${sv ? '' : ' go'}" data-g="new">${sv ? 'START A NEW WAR (THIS ONE IS LOST)' : 'START THE WAR'}</button><button class="plate btn" data-g="back">BACK</button></div></div>`;
     modal.hidden = false;
   }
@@ -38,9 +41,10 @@ export function openSetup({ audio, modal }, go, capital = 'Solace') {
     const k = b.dataset.g;
     if (k === 'back') { modal.hidden = true; modal.onclick = null; return; }
     if (k === 'level') { S.level = b.dataset.k; keep(); return draw(); }
+    if (k === 'guide') { S.guide = b.dataset.k === 'on'; try { localStorage.setItem(GUIDE_KEY, S.guide ? 'on' : 'off'); } catch { /* only a convenience */ } return draw(); }
     if (k === 'size') { S.size = b.dataset.k; fix(); keep(); return draw(); }
     if (k === 'foe') { const f = b.dataset.k; S.foes = S.size === 'small' ? [f] : S.foes.includes(f) ? S.foes.filter((x) => x !== f) : ENEMIES.filter((x) => x === f || S.foes.includes(x)); fix(); keep(); return draw(); }
-    if (k === 'continue' || k === 'new') { modal.hidden = true; modal.onclick = null; keep(); return go(k === 'continue' ? { mode: 'continue' } : { mode: 'new', level: S.level, size: S.size, foes: S.foes, capital }); }
+    if (k === 'continue' || k === 'new') { modal.hidden = true; modal.onclick = null; keep(); return go(k === 'continue' ? { mode: 'continue' } : { mode: 'new', level: S.level, size: S.size, foes: S.foes, guide: S.guide, capital }); }
   };
   draw();
 }

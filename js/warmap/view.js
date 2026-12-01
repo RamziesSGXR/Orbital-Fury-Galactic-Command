@@ -227,6 +227,11 @@ export class WarView {
       for (let i = 0; i < steps && n < 598; i += dash ? 2 : 1) { const u0 = i / steps, u1 = Math.min(1, (i + 1) / steps); P.setXYZ(n, x0 + (x1 - x0) * u0, 0.6, z0 + (z1 - z0) * u0); P.setXYZ(n + 1, x0 + (x1 - x0) * u1, 0.6, z0 + (z1 - z0) * u1); C.setXYZ(n, c.r, c.g, c.b); C.setXYZ(n + 1, c.r, c.g, c.b); n += 2; } };
     const way = (f, c, dash) => { const o = this.fleets.get(f.id); if (!o) return; let x = o.g.position.x, z = o.g.position.z; const pts = [...(f.lane ? [f.lane.to] : []), ...f.path];
       for (const id of pts) { const w = g.worlds[id]; seg(x, z, w.x, w.y, c, dash); x = w.x; z = w.y; } };
+    // (step 5) each enemy's way of war, seen on the board (docs/vision/war-map.md section 9 item 7): the Molt's creep along the
+    // lanes from their worlds into an infested one, as far as the infestation has got; the Talon's fleets streak as they go
+    const twin = (x0, z0, x1, z1, c) => { const L = Math.hypot(x1 - x0, z1 - z0) || 1, ox = -(z1 - z0) / L * 0.22, oz = (x1 - x0) / L * 0.22; seg(x0 + ox, z0 + oz, x1 + ox, z1 + oz, c, false); seg(x0 - ox, z0 - oz, x1 - ox, z1 - oz, c, false); };
+    if (this.col.molt) for (const w of g.worlds) if (w.blight > 0.02 && w.owner !== 'molt' && g.visible(w.id)) for (const j of g.neighbours(w.id)) { const m = g.worlds[j]; if (m.owner === 'molt') twin(m.x, m.y, m.x + (w.x - m.x) * w.blight, m.y + (w.y - m.y) * w.blight, this.col.molt); }
+    for (const f of g.fleets) if (f.side === 'talon' && f.lane && g.fleetSeen(f)) { const o = this.fleets.get(f.id), a = g.worlds[f.lane.from]; if (!o) continue; const x = o.g.position.x, z = o.g.position.z, d = Math.hypot(x - a.x, z - a.y), k = d > 0.01 ? Math.min(1, 9 / d) : 0; this.streak ||= this.col.talon.clone().lerp(new THREE.Color(1, 1, 1), 0.45); twin(x, z, x + (a.x - x) * k, z + (a.y - z) * k, this.streak); twin(x, z, x + (a.x - x) * k * 0.5, z + (a.y - z) * k * 0.5, this.streak); }
     for (const f of g.fleets) if (f.side !== 'fed' && g.fleetSeen(f) && (f.lane || f.path.length)) way(f, this.col[f.side] || this.col.foundry, true);
     const sf = ui.fleet != null ? g.F(ui.fleet) : null; if (sf && sf.side === 'fed') way(sf, this.col.fed, false);
     P.needsUpdate = true; C.needsUpdate = true; this.paths.geometry.setDrawRange(0, n);

@@ -302,7 +302,7 @@ export function makeHud(o) {
     if (group === 'found') html = foundBar(G);
     else {
       const found = s.founded(), fm = s.foundMissing();
-      const items = group === 'roads' ? [] : G[3].filter((k) => B[k] && !B[k].fixed);
+      const items = group === 'roads' ? [] : [...G[3], ...(s.campaign && group === 'industry' ? ['lab'] : [])].filter((k) => B[k] && !B[k].fixed);     // (the war map: in a campaign the Science Lab is a slot building, the war's research; alone it is not offered)
       const stdRow = items.some((k) => s.hasStd(k)) ? `<span class="bi-std"><span>BUILD AS</span>${STD.map((t, i) => { const lk = s.stdLock(i); return `<button class="plate btn${s.std === i ? ' on' : ''}${lk ? ' lock' : ''}" data-std="${i}" title="${esc(t.doctrine + ' standard. ' + t.desc + (lk ? ' ' + lk + '.' : ''))}">${t.name.toUpperCase()}</button>`; }).join('')}</span>` : '';
       const u = s.util, utilLine = group === 'power' && u ? `<span class="bi-crews">POWER ${s.power.made}/${s.power.used} · WATER ${u.water.made}/${u.water.use} · SEWAGE ${u.sewer.cap}/${u.sewer.use} A DAY${u.dark ? ` · ${u.dark} DARK` : ''}</span>` : '';
       const cs = s.crews || [], busy = cs.filter((c) => c.job != null && !c.wait).length, q = s.jobQueue().length;

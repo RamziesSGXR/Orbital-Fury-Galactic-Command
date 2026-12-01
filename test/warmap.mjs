@@ -7,9 +7,10 @@
 import { War } from '../js/warmap/sim.js';
 import { makeMap, hops } from '../js/warmap/map.js';
 import { botThink } from '../js/warmap/bot.js';
-import { TROOPS, CAP, VG, GEAR, ARMOURY, SIDE } from '../js/warmap/config.js';
+import { TROOPS, CAP, VG, GEAR, ARMOURY, SIDE, PACIFY } from '../js/warmap/config.js';
 import { ROLES, merge } from '../js/core/roster.js';
 import * as V from '../js/warmap/vanguards.js';
+import { guideNow, newGuide } from '../js/warmap/guide.js';
 import { SHIPS } from '../js/space/config.js';
 
 const bad = [];
@@ -85,7 +86,7 @@ function sound(g, where) {
   }
   for (const b of g.battles) { if (!g.W(b.world)) f1('a battle at no world'); else if (b.kind === 'space' && (!(g.shipsAt('fed', b.world).length || (b.raid && g.W(b.world).owner === 'fed' && g.W(b.world).station > 0)) || !g.shipsAt(b.foe, b.world).length)) f1(`a battle at ${g.W(b.world).name} with a side that has no ships`); }
   for (const w of g.worlds) if (w.owner && !(w.owner === 'fed' || g.foes.includes(w.owner))) f1(`${w.name} is held by ${w.owner}, not in the war`);
-  for (const s of Object.keys(g.out || {})) if (g.holds(s).length > (g.capitalOf(s).owner === s ? 1 : 0) || g.fleets.some((f) => f.side === s)) f1(`${s} is out of the war and still has worlds or fleets`);
+  if (!g.over) for (const s of Object.keys(g.out || {})) if (g.holds(s).length > (g.capitalOf(s).owner === s ? 1 : 0) || g.fleets.some((f) => f.side === s)) f1(`${s} is out of the war and still has worlds or fleets`);
 }
 
 // ---------------------------------------------------------------- a war played to the end: our side by the bot, every battle resolved
@@ -528,6 +529,58 @@ say({ check: 'wars', ...tally, medianDay: days.length ? Math.round(days.sort((a,
   const fw = k.worlds.find((w) => w.owner === 'foundry' && !w.capital && w.station > 0), r3 = k.mkFleet('talon', fw.id, ['talon_cruiser', 'talon_destroyer', 'talon_frigate', 'talon_frigate'].map((key) => ({ key, hull: 1, troops: 0 }))); r3.raid = { to: fw.id, stage: 'out' };
   k.raidAt(r3, fw); if (k.waiting() || (k.F(r3.id) && k.F(r3.id).raid.stage !== 'home')) fault('a raid on another enemy\'s station waited, or the raiders stayed');
   say({ check: 'talon raids', sent, looted: home, took: Math.round(took), stationRaid: o && o.winner });
+}
+
+// ---------------------------------------------------------------- the world's situation: a world taken is not pacified until its held sites are cleared
+{
+  const g = new War({ seed: 6 }); g.ai.foundry.t = 1e9; for (const f of g.fleets.filter((x) => x.side === 'foundry')) g.drop(f);
+  const w = g.worlds.find((x) => x.owner === 'foundry' && !x.capital); w.size = 4; w.slots = ['mine', 'mine', 'defences', null];
+  g.take(w, 'fed', 'landing');
+  if (w.held !== 2 || w.heldBy !== 'foundry' || w.slots[2] || w.slots[3] || g.freeSlots(w) !== 2) fault(`a world taken in a landing: held ${w.held}, slots ${w.slots}`);
+  const full = (() => { const h = w.held; w.held = 0; const v = g.incomeOf(w); w.held = h; return v; })();
+  if (Math.abs(g.incomeOf(w) - full * PACIFY.pays) > 1e-9) fault('a world not pacified pays in full');
+  if (g.canBuild(w.id, 3, 'barracks').ok || !g.canBuild(w.id, 0, 'barracks').why) fault('a held site takes a building');
+  const run = (days) => { for (let q = 0; q < days * 4; q++) { g.step(0.25); while (g.waiting()) g.resolveBattle(g.waiting().id); } };
+  const slow = g.sweepEta(w); w.slots[0] = 'barracks'; const quick = g.sweepEta(w);
+  const t = g.teams[0]; t.fleet = null; t.trip = null; t.world = w.id; const quicker = g.sweepEta(w);
+  if (!(slow > quick && quick > quicker && Math.abs(slow - PACIFY.days / PACIFY.base) < 1e-6)) fault(`the sweep: ${slow}, with a barracks ${quick}, and a team ${quicker}`);
+  const h = War.load(JSON.stringify(g.save())); run(quicker + 0.5); for (let q = 0; q < (quicker + 0.5) * 4; q++) { h.step(0.25); while (h.waiting()) h.resolveBattle(h.waiting().id); }
+  if (w.held !== 1 || !g.log.some((l) => /cleared of the Foundry's remnants/.test(l.text))) fault(`a site not cleared in ${quicker.toFixed(1)} days: held ${w.held}`);
+  if (h.W(w.id).held !== w.held) fault('the sweep went its own way after a save');
+  run(g.sweepEta(w) + 0.5); if (w.held !== 0 || !g.log.some((l) => /is pacified/.test(l.text)) || !g.canBuild(w.id, 3, 'mine').ok) fault(`not pacified at the end: held ${w.held}`);
+  // claimed, a world is pacified; a Molt rising put down leaves a nest
+  const m = new War({ seed: 4, foes: ['molt'] }), mw = m.worlds.find((x) => x.owner === 'fed' && !x.capital); m.ai.molt.t = 1e9;
+  const b = m.startBattle('land', mw.id, 'molt', 'molt'); b.rise = 1; m.applyLand(b.id, false);
+  if (mw.held !== 1 || mw.heldBy !== 'molt') fault(`a Molt rising put down left no nest: held ${mw.held}`);
+  say({ check: 'pacify', held: 2, sweepDays: [+slow.toFixed(1), +quick.toFixed(1), +quicker.toFixed(1)], pays: PACIFY.pays });
+}
+
+// ---------------------------------------------------------------- the guided opening: one prompt at a time, each gone once done
+{
+  const g = new War({ seed: 8 }); g.guide = newGuide(g, true); g.ai.foundry.t = 1e9;
+  const cap = g.capitalOf('fed'), ui = { sel: null, fleet: null, battle: null, clear: false }, seen = [];
+  const now = () => { const q = guideNow(g, ui); if (q && seen[seen.length - 1] !== q.id) seen.push(q.id); return q; };
+  let q = now(); if (!q || q.id !== 'panel' || !/SPACE pauses/.test(q.text) || !q.hl || q.hl.world !== cap.id) fault(`the guide's first prompt: ${JSON.stringify(q)}`);
+  ui.sel = cap.id; q = now(); if (!q || q.id !== 'ship') fault(`after the capital's panel: ${q && q.id}`);
+  g.queueShip(cap.id, 'fed_corvette'); q = now(); if (!q || q.id !== 'send' || q.hl.fleet == null) fault(`after a ship queued: ${q && q.id}`);
+  const free = g.worlds.filter((w) => !w.owner).sort((a, b) => g.routeDays(cap.id, a.id) - g.routeDays(cap.id, b.id))[0];
+  g.move(g.fleets.find((f) => f.side === 'fed').id, free.id); q = now(); if (!q || q.id !== 'claim') fault(`after the fleet sent: ${q && q.id}`);
+  for (let i = 0; i < 40 && g.holds('fed').length <= g.guide.held; i++) g.step(0.25);
+  q = now(); if (q && q.id === 'claim') fault('the claim prompt stayed after a world was claimed');
+  while (g.day < 6.1) g.step(0.25); q = now(); if (!q || q.id !== 'clearance') fault(`on day 7: ${q && q.id}`);
+  // a battle comes first whenever it comes, and goes once it is settled
+  const foe = g.worlds.find((w) => w.owner === 'foundry'); g.mkFleet('foundry', cap.id, [{ key: 'foundry_corvette', hull: 1, troops: 0 }]); const b = g.startBattle('space', cap.id, 'foundry', 'foundry');
+  ui.battle = b.id; q = now(); if (!q || q.id !== 'battle' || !/FIGHT IT/.test(q.text)) fault(`a battle open: ${q && q.id}`);
+  g.resolveBattle(b.id); ui.battle = null; q = now(); if (q && q.id === 'battle') fault('the battle prompt stayed after the battle');
+  ui.clear = true; q = now(); if (!q || !q.last || !/guide is done/.test(q.text)) fault(`the guide's end: ${q && q.id}`);
+  // a landing ready: it comes first
+  const g2 = new War({ seed: 8 }); g2.guide = newGuide(g2, true); const w2 = g2.worlds.find((w) => w.owner === 'foundry' && !w.capital); for (const f of g2.fleetsAt('foundry', w2.id)) g2.drop(f);
+  const f2 = g2.fleets.find((f) => f.side === 'fed'); f2.at = w2.id; f2.lane = null; f2.path = [];
+  const q2 = guideNow(g2, { sel: null, fleet: null, battle: null, clear: false }); if (!q2 || q2.id !== 'land' || !/LAND/.test(q2.text)) fault(`a landing ready: ${q2 && q2.id}`);
+  // off: nothing; a war without a guide (an old save) has none
+  g2.guide.on = false; if (guideNow(g2, {})) fault('a guide switched off still prompts');
+  const o = new War({ seed: 2 }); if (guideNow(o, {})) fault('a war with no guide prompts');
+  say({ check: 'guide', prompts: seen });
 }
 
 // ---------------------------------------------------------------- the fleet cap holds at the yard

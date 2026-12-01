@@ -24,7 +24,8 @@
 // Worlds: { id, name, x, y, type, size, bonus, owner: 'fed'|an enemy|null, capital: side|null, station: 0..5,
 //   sBuild: { to, left }|null, yard: [{ key, left }], slots: [kind|null] (size of them), gBuild: { slot, kind, left }|null,
 //   hurt (garrison lost, mending), claim: { side, t }|null, landT, seen: what you last saw there { day, owner, station, foe },
-//   blight: (step 5) the Molt's infestation, 0 to 1 (MOLT),
+//   blight: (step 5) the Molt's infestation, 0 to 1 (MOLT), held: sites (the last of its slots) held by what is left of an
+//   enemy, heldBy: whose, sweep: days of clearing the next (PACIFY; a world of ours with none held is pacified),
 //   post: { base, orbit }: what FOB Commander and the station game reported when last left (null: never opened) }
 // Fleets: { id, side, name, ships: [{ key, hull: 0..1, troops }], at: worldId|null, lane: { from, to, t, days }|null,
 //   path: [worldIds still to go], from: the world it last left, raid: (step 5, the Talon's) { to, stage: 'out'|'home' } }
@@ -35,7 +36,7 @@ import { rand } from '../space/util.js';
 import { SHIPS } from '../space/config.js';
 import { resolve as spaceResolve } from '../space/resolve.js';
 import { stationGuard } from '../space/station.js';
-import { WM_VERSION, TIME, SIDE, ENEMIES, WORLD, BONUS, STATION, CAP, BUILD_DAYS, GROUND, TROOPS, SPEED, PULLBACK, LEVELS, START, AI, CLEARANCE, MAPS, MOLT, RAID } from './config.js';
+import { WM_VERSION, TIME, SIDE, ENEMIES, WORLD, BONUS, STATION, CAP, BUILD_DAYS, GROUND, TROOPS, SPEED, PULLBACK, LEVELS, START, AI, CLEARANCE, MAPS, MOLT, RAID, PACIFY } from './config.js';
 import { makeMap } from './map.js';
 import { think } from './ai.js';
 import * as VGR from './vanguards.js';
@@ -138,6 +139,7 @@ export class War {
     for (const k of w.slots) if (k && GROUND[k].income) v += GROUND[k].income;
     if (w.bonus && BONUS[w.bonus].income) v *= BONUS[w.bonus].income;
     if (w.owner !== 'fed') v *= LEVELS[this.level].income * Math.pow(AI.many, this.foes.length - 1);     // (step 5: several enemies earn less each)
+    else if (w.held > 0) v *= PACIFY.pays;     // (not pacified: it pays less)
     return v;
   }
   income(side) { return this.holds(side).reduce((a, w) => a + this.incomeOf(w), 0); }
@@ -246,6 +248,7 @@ export class War {
     // moving
     for (const f of [...this.fleets]) if (f.lane && (f.lane.t += dt) >= f.lane.days) this.arrive(f);
     if (this.foes.includes('molt') && !this.out.molt) this.spread(dt);     // (step 5) the Molt's way
+    this.pacify(dt);     // (the world's situation: worlds of ours not yet pacified are cleared, a site at a time)
     // taking unclaimed worlds; the enemies' landings
     for (const w of this.worlds) {
       // (step 5) enemies meeting in one orbit fight it out at once, resolved (never played), until one is left
@@ -301,6 +304,35 @@ export class War {
     const L = this.landingOf('molt', [], w, 0, 0, MOLT.rise);
     if (rand(this) < L.p) this.take(w, 'molt', 'spread');
     else { w.hurt = Math.min(this.garrison(w) - 1, w.hurt + L.A * 0.5); if (this._vis.has(w.id)) this.note(`The Molt rose on ${w.name}, ${theName(w.owner)}'s, and was put down.`, { world: w.id, tone: 'warn', kind: 'clash' }); }
+  }
+
+  // ---------------------------------------------------------------- the world's situation: pacified, or sites held by remnants
+  // how fast a world of ours is being cleared: its garrison slowly, a barracks there and a Vanguard team on the ground faster
+  sweepRate(w) { return w.owner === 'fed' && w.held > 0 ? PACIFY.base + (w.slots.includes('barracks') ? 1 : 0) + (this.teams && VGR.waitingAt(this, w.id).length ? 1 : 0) : 0; }
+  sweepEta(w) { const r = this.sweepRate(w); return r ? Math.max(0, PACIFY.days - (w.sweep || 0)) / r : Infinity; }
+  // the first slot a held site takes (they are the last of its slots)
+  freeSlots(w) { return w.size - (w.owner === 'fed' ? (w.held || 0) : 0); }
+  pacify(dt) {
+    for (const w of this.worlds) {
+      if (!(w.held > 0)) continue;
+      if (w.owner !== 'fed') { w.held = 0; w.sweep = 0; continue; }
+      const r = this.sweepRate(w); if (!r) continue;
+      if ((w.sweep = (w.sweep || 0) + r * dt) >= PACIFY.days) { w.sweep = 0; this.clearSite(w, 'map'); }
+    }
+  }
+  // a held site taken back (by the sweep on the map, or in the base): one fewer; none left, the world is pacified
+  clearSite(w, how = 'map') {
+    if (!(w.held > 0)) return;
+    w.held--; const by = theName(w.heldBy || this.foes[0]);
+    if (w.held > 0) this.note(`A site on ${w.name} is cleared of ${by}'s remnants${how === 'base' ? ' by the base' : ''}: ${w.held} still held.`, { world: w.id, tone: 'good', kind: 'built' });
+    else { w.heldBy = null; this.note(`${w.name} is pacified: the last of ${by}'s remnants are gone, and it pays in full.`, { world: w.id, tone: 'good', kind: 'taken' }); }
+  }
+  // remnants on a world of ours: n sites held by side (the last of its slots: what stood there is lost)
+  unrest(w, n, side) {
+    const k = Math.max(0, Math.min(w.size, Math.max(w.held || 0, n))); if (!k) return;
+    w.held = k; w.heldBy = side; w.sweep = 0;
+    for (let i = w.size - k; i < w.size; i++) w.slots[i] = null;
+    if (w.gBuild && w.gBuild.slot >= w.size - k) { this.credits.fed += w.gBuild.paid || 0; w.gBuild = null; }
   }
 
   // ---------------------------------------------------------------- (step 5) the Talon's way: they raid
@@ -428,6 +460,7 @@ export class War {
     if (G.later) return { ok: false, why: 'Comes later.' };
     if ((CLEARANCE.ground[kind] || 1) > this.clear[side]) return { ok: false, why: `Needs clearance ${CLEARANCE.ground[kind]}.`, cost: G.cost, days: G.days };
     if (!(slot >= 0 && slot < w.size) || w.slots[slot]) return { ok: false, why: 'That slot is taken.' };
+    if (slot >= this.freeSlots(w)) return { ok: false, why: `Held by ${theName(w.heldBy)}'s remnants: clear it first.` };
     if (w.gBuild) return { ok: false, why: 'Something is already being built here.' };
     if (kind === 'barracks' && w.slots.includes('barracks')) return { ok: false, why: 'One barracks a world.' };
     if (this.credits[side] < G.cost) return { ok: false, why: 'Not enough credits.', cost: G.cost, days: G.days };
@@ -443,7 +476,9 @@ export class War {
     w.yard = []; w.sBuild = null; w.gBuild = null; w.post = { base: null, orbit: null };     // its base and station are lost with it
     if (was) { w.station = Math.max(0, w.station - 1); w.slots = w.slots.map((k) => (k === 'defences' ? null : k)); }
     this.events.push({ t: 'owner', world: w.id, side, was, posts });
-    if (side === 'fed') this.note(how === 'claim' ? `${w.name} is ours: claimed.` : `${w.name} is ours: taken from ${theName(was)}.`, { world: w.id, tone: 'good', kind: 'taken' });
+    w.held = 0; w.heldBy = null; w.sweep = 0;
+    if (side === 'fed' && was && how !== 'claim') this.unrest(w, Math.ceil(w.size * PACIFY.share), was);     // (taken in a landing: not pacified yet)
+    if (side === 'fed') this.note(how === 'claim' ? `${w.name} is ours: claimed.` : `${w.name} is ours: taken from ${theName(was)}${w.held ? `; ${w.held} of its site${w.held > 1 ? 's are' : ' is'} still held by their remnants` : ''}.`, { world: w.id, tone: 'good', kind: 'taken' });
     else if (was === 'fed') { this.note(`${w.name} has fallen to ${theName(side)}.`, { world: w.id, tone: 'bad', kind: 'lost' }); if (this.teams) VGR.worldLost(this, w); }
     else if (this._vis.has(w.id)) this.note(how === 'spread' ? `${cap1(theName(side))} ${was ? `rose on ${w.name}, ${theName(was)}'s, and took it` : `has spread to ${w.name}`}.` : was ? `${cap1(theName(side))} has taken ${w.name} from ${theName(was)}.` : `${cap1(theName(side))} has claimed ${w.name}.`, { world: w.id, tone: 'warn', kind: 'claim' });
     w.blight = 0;
@@ -613,7 +648,7 @@ export class War {
     this.events.push({ t: 'result', ...out });
     // fought, it says what the odds were if it had been resolved
     const fought = how === 'played' || how === 'wave', vs = fought && est != null ? ` Resolved, the odds were ${Math.round(est * 100)} in 100.` : '', at = how === 'wave' ? `The wave at Fort ${w.name}` : `The ground fight at ${w.name}`;
-    if (b.rise) w.blight = 0;     // (the tide is spent, held or not)
+    if (b.rise) { w.blight = 0; if (!won && w.owner === 'fed') this.unrest(w, 1, 'molt'); }     // (the tide is spent; put down, it leaves a nest)
     if (won) { this.take(w, att, b.rise ? 'spread' : 'landing'); if (fought) this.note(`${at}: ${att === 'fed' ? 'won' : how === 'wave' ? 'the base was overrun' : 'lost'}.${vs}`, { world: w.id, tone: att === 'fed' ? 'good' : 'bad', kind: 'land' }); }
     else if (fought) { w.hurt = Math.min(this.garrison(w) - 1, w.hurt + L.A * 0.5); this.note(`${at}: ${att === 'fed' ? 'the landing was thrown back; the troops are lost' : 'held; their landing was thrown back'}.${vs}`, { world: w.id, tone: att === 'fed' ? 'bad' : 'good', kind: 'land' }); }
     else {
