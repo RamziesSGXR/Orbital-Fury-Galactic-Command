@@ -10,6 +10,7 @@ import { alertGroup } from './enemies.js';
 import { damageArea } from './combat.js';
 import { bark } from './chatter.js';
 import { aoX, aoY, inAO } from './ao.js';
+import { strainKit } from './strain.js';
 
 const POD_MULT = { L: 1, M: 1, H: 1, B: 0.2 };
 
@@ -84,6 +85,7 @@ export function spawnGroup(m, x, y, state = 'patrol', opts = {}) {
     if (kind === 'H') { e.speed = attackProfile(fac.id, 'H').speed * m.biome.speed; heavyKit(fac.id, e); }
     else if (special) specialKit(fac.id, e);
     else variantKit(m, fac.id, e);
+    if (m.strain > 0 && fac.id === 'bugs' && kind !== 'H') strainKit(m, e);     // (item 7) the Molt's strains
     g.members.push(e); m.enemies.push(e);
   }
   m.groups.push(g);

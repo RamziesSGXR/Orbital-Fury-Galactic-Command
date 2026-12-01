@@ -370,6 +370,13 @@ export const CONFIG = {
     bots:   { id: 'rkt',  share: 0.3, hp: 1.15, speed: 0.8, n: 6, gap: 0.14, flight: 0.9, scatter: 4.5, atk: { range: 64, dmg: 7, splash: 4, every: 8, acc: 0.7 } },
     lizards: { id: 'mort', share: 0.2, hp: 1.2, speed: 0.8, flight: 1.6, scatter: 3, atk: { range: 62, dmg: 22, splash: 6, every: 6, acc: 0.7 } },
   },
+  // (the ground fight's guide, item 7) THE MOLT'S STRAINS (sim/strain.js): how far they have changed, 0 to 1, is how far the world
+  // is blighted on the war map; in a battle of its own, the difficulty's (none at level 1, byLevel at level 10 and on). With it,
+  // each light and medium as it comes: plates (health up to 1 + plates), acid (up to acid.share of them burst when killed: acid.r
+  // metres, acid.dmg to ours in it), spitters (up to spit.share of the lights spit from spit.range instead of biting), and the
+  // bodies apart (size up to look.size either way, a sicklier or darker cast up to look.tint). Fliers: not yet (no model).
+  // tell: from this strain on, the team is told on landing what has changed
+  strain: { byLevel: 0.7, tell: 0.3, plates: 0.45, acid: { share: 0.5, r: 3.6, dmg: 14 }, spit: { range: 20, dmg: 6, every: 1.4, acc: 0.6, share: 0.4 }, look: { size: 0.14, tint: 0.22 } },
   // (0.54) How a group moves while it is not yet in the fight (the fight itself is C.enemies.tactics). Each group draws one at spawn.
   //   bots   LINE (one long rank abreast of the way they face) or SQUARE (a block, ranks one behind the other); the mediums (the
   //          leaders) are always at the back.

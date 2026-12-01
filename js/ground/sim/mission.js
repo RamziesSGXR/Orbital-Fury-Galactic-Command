@@ -50,6 +50,7 @@ import { initSupply, updateSupply } from './supply.js';
 import { initBoss, updateBoss } from './boss.js';
 import { pickAO, aoX, aoY, aoScale, aoClamp } from './ao.js';
 import { applyDifficulty, appliedLevel, clampAny, reward, warMinutes, LEVELS } from '../difficulty.js';
+import { strainOf, acidBurst, updateStrain } from './strain.js';
 
 const SIZE = C.world.size;
 const ORDER_KINDS = ['auto', 'move', 'protect', 'attack', 'escort'];
@@ -89,6 +90,7 @@ const SLIDE = [0.5, -0.5, 1.0, -1.0, 1.5, -1.5];   // how far (radians) a blocke
 // (0.62.3) What a step does, in order. Each part is named, so a fault can say where it was.
 const STAGES = [
   ['danger', (m) => buildDanger(m)],
+  ['strain', updateStrain],     // (item 7) the Molt's strains: told once, on landing
   ['posts', updatePosts],
   ['site', updateSite],     // (0.52)
   ['sam', (m) => updateSam(m)],
@@ -145,6 +147,8 @@ export class Mission {
     this.srng = new RNG((this.seed ^ 0x2c1b3c6d) >>> 0);   // which mediums come out special (kept apart, so the map does not change)
     this.rrng = new RNG((this.seed ^ 0x6a09e667) >>> 0);   // (0.31) off-map patrols and how many places a call comes in at (kept apart too)
     this.faction = FACTIONS[opts.faction];
+    this.mrng = new RNG((this.seed ^ 0x3c6ef372) >>> 0);   // (item 7) the Molt's strains, Molt by Molt (kept apart: nothing else changes)
+    this.strain = strainOf(opts);     // (item 7) how far the Molt here have changed, 0 to 1 (strain.js)
     this.groupSize = C.enemies.group[opts.faction] || C.enemies.groupSize;
     this.biome = BIOMES[opts.biome];
     this.terrain = getTerrain(opts.biome, this.seed);   // the ground: height, water depth, soft going (see terrain.js)
@@ -1095,6 +1099,7 @@ export class Mission {
     this.stats.kills[e.kind]++;
     const who = e.sub || e.v || e.kind; (this.stats.met ||= {})[who] = (this.stats.met[who] || 0) + 1;     // (0.62) for the career's collection
     if (e.sub) this.stats.specials = (this.stats.specials || 0) + 1;
+    if (e.acid) acidBurst(this, e);     // (item 7) a strain with acid in it bursts
     const sh = this.shooter, stm = by !== 'player' && sh && sh.type === 'H' && sh.team >= 0 ? this.teams[sh.team] : null;     // (the war map's teams) a member's own kills
     if (stm) stm.kills = (stm.kills || 0) + 1;
     if (by === 'player') {

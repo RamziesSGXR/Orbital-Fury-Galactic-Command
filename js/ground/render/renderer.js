@@ -33,6 +33,7 @@ import { propCols } from './terrain.js';
 import { OWN, sideMark } from '../data/side.js';
 import { ACT } from '../../core/sides.js';
 import { CutIns } from './cutin.js';
+import { strainTint } from '../sim/strain.js';
 
 const SIZE = C.world.size;
 export const MINI_Q = 0.9;      // the share of the round minimap's width the (round) area of operations fills
@@ -313,6 +314,7 @@ export class Renderer {
       case 'objective_done':
         fx.push({ k: 'ring', x: ev.x, y: ev.y, r: 90, t0: now, life: 1.6, a: 1, col: '#7dff9b' }); fx.push({ k: 'ring', x: ev.x, y: ev.y, r: 55, t0: now, life: 1.2, a: 1, col: '#ffe600' });
         break;
+      case 'acid': if (fx.length < 330) { fx.push({ k: 'smoke', x: ev.x, y: ev.y, r: ev.r * 1.4, t0: now, life: 1.4, drift: 0.4 }); fx.push({ k: 'ring', x: ev.x, y: ev.y, r: ev.r, t0: now, life: 0.5, a: 0.9 * flash, col: '#b6ff4a' }); } break;     // (item 7) a Molt strain bursts in acid
       case 'leap_land': fx.push({ k: 'ring', x: ev.x, y: ev.y, r: 4, t0: now, life: 0.3, a: 0.5 * flash, col: '#fff3d0' }); break;
       case 'kill': fx.push({ k: 'ring', x: ev.x, y: ev.y, r: SUBTYPES[ev.kind].r * 2.2, t0: now, life: 0.3, a: 0.7, col: this.enemyColor(m) }); break;
       case 'ally_fire': fx.push({ k: 'line', x: ev.x, y: ev.y, x2: ev.tx, y2: ev.ty, t0: now, life: 0.1, col: '#bfe4ff' }); break;
@@ -877,7 +879,7 @@ export class Renderer {
         else raiseUnit(ctx, br * 0.34, wallE, (c) => drawBossBody(c, e, fid, br, pal.enemy, now, px, t - e.hurtAt < 0.06, t));
       }
       else if (u3) { if ((e.atk || 0) > (e._pa ?? 0) + 0.15) e._at = t; e._pa = e.atk || 0;     // (GC 0.31) its attack timer has just been wound again: it has just struck
-        u3.push({ k: fid + ':' + (e.sub || e.v || e.kind), alt: fid + ':' + e.kind, lod: far3.includes(e.kind), jump: !!e.air, atk: t - (e._at ?? -9) < 0.3, x: e.x, y: e.y, r: enemyR(e, SUBTYPES[e.kind], pxU) * 1.25 * KU, face: easeFace(e, e.face), tint: WOUND(e), flash: t - e.hurtAt < 0.1, dim: e.vis >= 2 ? 1 : 0.6, up: e.air ? e.air * 4 : 0, walk: !e.air && walking(e, (e.vx || 0) ** 2 + (e.vy || 0) ** 2) ? t * (fid === 'bugs' ? 15 : 10) + e.id : null }); }
+        u3.push({ k: fid + ':' + (e.sub || e.v || e.kind), alt: fid + ':' + e.kind, lod: far3.includes(e.kind), jump: !!e.air, atk: t - (e._at ?? -9) < 0.3, x: e.x, y: e.y, r: enemyR(e, SUBTYPES[e.kind], pxU) * 1.25 * KU * (e.look ? e.look.s : 1), face: easeFace(e, e.face), tint: WOUND(e) || strainTint(e), flash: t - e.hurtAt < 0.1, dim: e.vis >= 2 ? 1 : 0.6, up: e.air ? e.air * 4 : 0, walk: !e.air && walking(e, (e.vx || 0) ** 2 + (e.vy || 0) ** 2) ? t * (fid === 'bugs' ? 15 : 10) + e.id : null }); }
       else drawEnemyBody(ctx, e, fid, enemyR(e, SUBTYPES[e.kind], px), pal.enemy, now, px, t - e.hurtAt < 0.06);
       if (up) dropUnit(ctx, up);
       ctx.globalAlpha = 1;

@@ -186,7 +186,7 @@ function shared(m, a, q) {
   return false;
 }
 // An enemy's attack: its kind's for the faction, or a special medium's own (CONFIG.special).
-export const profileOf = (fid, e) => (e.sub ? C.special[fid].atk : e.v && C.variants[fid].atk ? C.variants[fid].atk : C.combat.atk[fid][e.kind]);   // (0.54: a variant's own, if it has one)
+export const profileOf = (fid, e) => (e.spit ? C.strain.spit : e.sub ? C.special[fid].atk : e.v && C.variants[fid].atk ? C.variants[fid].atk : C.combat.atk[fid][e.kind]);   // (0.54: a variant's own, if it has one)
 
 // Ground movement goes round deep water: NAV is the mission's terrain for this tick, and steer() picks the point to walk to.
 // AOB is the mission's area of operations: every goal is pulled inside it, and nobody walks out of it (a route can only be found

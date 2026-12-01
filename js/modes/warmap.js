@@ -430,7 +430,7 @@ function fightGround(b, w) {
   // (the ground fight's item 3) the fleet overhead is the gunner's arsenal: our ships in orbit over the world, by key
   // ('fed_frigate'...); none there, and the gunner has only the flagship's own gun and scan (js/ground/data/fleet.js)
   const fleet = g.shipsAt('fed', w.id).map((s) => s.key);
-  app.door('ground', { system: { id: 9005, name: `LANDING AT ${w.name.toUpperCase()}` }, warmap: { side: atk ? 'atk' : 'def', faction: b.foe || 'foundry', biome: GROUND_OF[w.type] || 'grass', place: w.name, seed: b.seed, level, support, tier, fleet, team, troopsOnly: !team } });     // (troopsOnly: no team going down, so the ground fight sends sergeants of the line in the Vanguards' place)
+  app.door('ground', { system: { id: 9005, name: `LANDING AT ${w.name.toUpperCase()}` }, warmap: { side: atk ? 'atk' : 'def', faction: b.foe || 'foundry', biome: GROUND_OF[w.type] || 'grass', place: w.name, seed: b.seed, blight: b.foe === 'molt' ? (w.blight || 0) : null, level, support, tier, fleet, team, troopsOnly: !team } });     // (troopsOnly: no team going down, so the ground fight sends sergeants of the line in the Vanguards' place)
 }
 // (step 3) an enemy landing on a world with a base of ours: FOB Commander's wave (docs/vision/fob-commander.md section 6):
 // the base opens with the wave coming from a side after a short countdown, its size the landing's; HELD throws the landing
