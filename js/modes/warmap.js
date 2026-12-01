@@ -445,7 +445,7 @@ function back(out) {
       if (out.credits != null && Number.isFinite(out.credits)) g.credits.fed = out.credits;     // one purse: what the post spent, upkeep and wages too, even past nothing
       // the map's ground slots are what stands on the base's sites now (one thing, both ways; a slot being built on the map keeps its place)
       // (a lab stays where it is: the base has no lab building yet)
-      if (p.post === 'base' && Array.isArray(out.slots)) { const keep = w.gBuild ? w.gBuild.slot : -1, list = out.slots.filter(Boolean); w.slots = w.slots.map((k, i) => (k === 'lab' ? 'lab' : i === keep ? null : list.length ? list.shift() : null)); }
+      if (p.post === 'base' && Array.isArray(out.slots)) { const keep = w.gBuild ? w.gBuild.slot : -1, list = out.slots.filter(Boolean); w.slots = w.slots.map((k, i) => (i === keep ? null : list.length ? list.shift() : null)); }     // (the lab too: the base builds it on a site now)
       if (p.post === 'base') { w.post.base = { level: out.level || 1, charter: out.charter || '', def: out.def || 0, troops: out.troops || 0, day: g.day }; if (!p.wave) ui.message(`FORT ${w.name.toUpperCase()}: DEFENCE ${Math.round(out.def || 0)}`, 3600); }
       else { if (w.sBuild) g.cancelStation(w.id); w.station = Math.max(1, out.level || 1); w.post.orbit = { level: w.station, tier: out.tier || '', day: g.day }; ui.message(`${w.name.toUpperCase()} STATION: ${String(out.tier || '').toUpperCase()}`, 3600); }
     }

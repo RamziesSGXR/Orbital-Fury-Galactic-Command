@@ -36,7 +36,7 @@ const baseFaction = (sys) => ({ ...structuredClone(app.faction), base: `Fort ${s
 const BIOME_FOR = { highlands: 'steppe', desert: 'desert', jungle: 'jungle', ice: 'ice', moon: 'ash', city: 'steppe' };
 // (the war map) the map's ground slots and the base's buildings are one (Ramzies): a slot building is one of these, standing
 // on a site; the map's slot kind for each
-const SLOT_OF = { barracks: 'barracks', mine: 'mine', extractor: 'mine', turret: 'defences', shield: 'defences', vbay: 'factory' };
+const SLOT_OF = { barracks: 'barracks', mine: 'mine', extractor: 'mine', turret: 'defences', shield: 'defences', vbay: 'factory', lab: 'lab' };     // (the lab: the war's research, in a campaign only)
 const siteHolds = (q) => sim.b.find((b) => SLOT_OF[b.type] && Math.hypot(b.x + b.w / 2 - q.x - 0.5, b.z + b.d / 2 - q.z - 0.5) <= 5) || null;
 // what stands on each site, as the map's slot kinds (null: nothing)
 const siteSlots = () => (sim.sites || []).map((q) => { const b = siteHolds(q); return b ? SLOT_OF[b.type] : null; });
@@ -45,14 +45,14 @@ const siteMarks = () => (sim.sites || []).map((q) => { const b = siteHolds(q); r
 // a slot built on the map and not yet in the base arrives as a blueprint on the best free site for it (paid already: the
 // base's crews build it; Ramzies). A mine goes on a deposit (an ore field takes an Ore Mine, a seep a Biofuel Extractor),
 // defences on high ground, the rest on open flats.
-const PREFER = { mine: ['ore', 'seep', 'flat', 'ridge'], defences: ['ridge', 'flat', 'ore', 'seep'], barracks: ['flat', 'ridge', 'ore', 'seep'], factory: ['flat', 'ridge', 'ore', 'seep'] };
+const PREFER = { mine: ['ore', 'seep', 'flat', 'ridge'], defences: ['ridge', 'flat', 'ore', 'seep'], barracks: ['flat', 'ridge', 'ore', 'seep'], factory: ['flat', 'ridge', 'ore', 'seep'], lab: ['flat', 'ridge', 'ore', 'seep'] };
 function deliverSlots(want) {
   const have = {}; for (const k of siteSlots()) if (k) have[k] = (have[k] || 0) + 1;
-  const owed = []; for (const k of want) { if (k === 'lab') continue; if (have[k] > 0) have[k]--; else owed.push(k); }     // (the lab is the map's alone until the base has one)
+  const owed = []; for (const k of want) { if (have[k] > 0) have[k]--; else owed.push(k); }     // (the lab too: a slot building like the rest, campaign only)
   let n = 0;
   for (const k of owed) {
     const free = (sim.sites || []).filter((q) => !siteHolds(q)), q = (PREFER[k] || ['flat']).map((kind) => free.find((x) => x.kind === kind)).find(Boolean); if (!q) continue;
-    const type = k === 'mine' ? (q.kind === 'seep' ? 'extractor' : 'mine') : k === 'defences' ? 'turret' : k === 'factory' ? 'vbay' : 'barracks';
+    const type = k === 'mine' ? (q.kind === 'seep' ? 'extractor' : 'mine') : k === 'defences' ? 'turret' : k === 'factory' ? 'vbay' : k === 'lab' ? 'lab' : 'barracks';
     // the nearest spot round the site's middle that the building fits (on the deposit, for a mine)
     let best = null;
     for (let r = 0; r <= 4 && !best; r++) for (let dz = -r; dz <= r && !best; dz++) for (let dx = -r; dx <= r; dx++) {

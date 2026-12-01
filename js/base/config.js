@@ -227,7 +227,7 @@ export const B = {
   solar:    { name: 'Solar Array', group: 'power', w: 2, d: 1, cost: 90, up: 5, pw: 4,
               desc: 'Clean, quiet, on-brand power. Not much of it.' },
   lab:      { staff: 2, name: 'Science Lab', group: 'industry', w: 3, d: 2, cost: 320, up: 18, pw: -3, crew: 1, needs: ['comms'], lab: true,
-              desc: 'Research is gone: upgrades come with milestones now (the Offices, POPULATION). The lab keeps its records; demolish it for the refund.' },
+              desc: 'In a campaign, built on one of the world’s sites: a research lab for the war (CLEARANCE, on the map). Played alone the base has no research: upgrades come with milestones; an old lab keeps its records.' },
   gen:      { name: 'Biofuel Generator', group: 'power', w: 2, d: 2, cost: 220, up: 15, pw: 14, crew: 1, need: { fuel: 30 }, burn: { fuel: 8 },
               desc: 'Lots of power, but it burns Biofuel fuel, which has to be trucked in.' },
 

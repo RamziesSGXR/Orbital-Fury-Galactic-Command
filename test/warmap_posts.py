@@ -64,17 +64,21 @@ with sync_playwright() as pw:
     # away twenty days on the map: opened again, the base first runs ten of its own (half pace)
     wk0 = pg.evaluate("(() => { const k = Object.keys(localStorage).find(k => k.startsWith('ofgc.warmap.site.base.')); return JSON.parse(localStorage.getItem(k)).week; })()")
     G(f"g.W({cap}).post.base.day -= 20; return 1;")
-    # and a slot built from the map's panel while the base is shut comes in as a blueprint when it is opened again
-    G(f"const w = g.W({cap}), i = w.slots.indexOf(null); g.credits.fed += 1000; g.clear.fed = Math.max(2, g.clear.fed); g.buildGround(w.id, i, 'defences'); w.gBuild.left = 0.01; g.tick(0.05); return w.slots;")
+    # and a slot built from the map's panel while the base is shut comes in as a blueprint when it is opened again: a research
+    # lab (the lab is a slot building in a campaign, both ways)
+    G(f"const w = g.W({cap}), i = w.slots.indexOf(null); g.credits.fed += 1000; g.buildGround(w.id, i, 'lab'); w.gBuild.left = 0.01; g.tick(0.05); return w.slots;")
     pick_capital(); pg.click('#wm-world [data-act=post][data-kind=base]')
     pg.wait_for_function("gc.state === 'base' && document.getElementById('trans').hidden && gc.mode.sim", timeout=120000); pg.wait_for_timeout(1200)
     wk1 = pg.evaluate("gc.mode.sim.week"); feed = pg.evaluate("document.getElementById('th-feed').innerText")
     print('away: base day', wk0, '->', wk1, '|', feed.replace('\n', ' ')[:160])
     assert wk1 - wk0 >= 9, 'the base did not keep working while away'
-    tur = pg.evaluate("gc.mode.sim.b.filter(b => b.type === 'turret').map(b => b.done ? 'built' : 'blueprint')"); print('turrets in the base:', tur)
-    assert len(tur) >= 2, "a slot built from the map did not come into the base (as a blueprint, built by its crews in the days it ran)"
+    tur = pg.evaluate("gc.mode.sim.b.filter(b => b.type === 'lab').map(b => b.done ? 'built' : 'blueprint')"); print('labs in the base:', tur)
+    assert len(tur) >= 1, "a slot built from the map (a lab) did not come into the base (as a blueprint, built by its crews in the days it ran)"
+    ind = pg.evaluate("(() => { document.querySelector('#fb-groups [data-g=industry]').click(); return [...document.querySelectorAll('#fb-items [data-b]')].map((b) => b.dataset.b); })()"); print('industry:', ind)
+    assert 'lab' in ind, 'the Science Lab is not offered in a campaign'
     pg.screenshot(path=f'{out}/warmap-blueprint.png')
     pg.click('#th-leave'); pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden", timeout=60000); pg.wait_for_timeout(800)
+    assert 'lab' in G(f"return g.W({cap}).slots;"), 'the lab did not come back to the map as a slot'
     # the station
     pick_capital(); lv0 = G(f"return g.W({cap}).station;"); cr = G('return Math.floor(g.credits.fed);')
     pg.click('#wm-world [data-act=post][data-kind=orbit]')
