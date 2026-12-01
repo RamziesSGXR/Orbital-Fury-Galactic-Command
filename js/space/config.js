@@ -234,6 +234,10 @@ export const BATTLE = {
   quiet: 90,              // (GC 0.99.9) s: an AI side that has hurt no hull this long (after it first did) and has no station there pulls back
   raidStall: 20,          // (GC 0.99.9) s: a raid where nothing of the raiders' can still reach or hurt us this long, and they jump out
   raidTime: 360,          // (GC 0.99.9) s: a raid is a quick strike; by this the system's patrols are coming, and they jump out
+  // (DIRECTION.md: "battles stay short (today's two to six minutes is the right length)") s: the length a battle is made for,
+  // min to max (test/space.mjs fails a battle past max); past press every AI side closes in to finish it (js/space/ai.js)
+  length: { min: 120, max: 360, press: 240 },
+  decided: 2.5,           // a side worth this many times the other has the fight won: it closes in to finish it (and a side that never runs, beaten so, closes for one last blow)
   hitR: 0.42,             // a shell hits inside an ellipsoid this fraction of the ship's size
   partShare: 0.6,         // aimed at a part: this share of hits land on it
   stances: { close: 0.35, range: 0.75, away: 1.05 },      // the distance kept, as a fraction of the ship's longest gun

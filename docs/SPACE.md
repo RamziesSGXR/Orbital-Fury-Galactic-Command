@@ -24,7 +24,7 @@ You come out of the jump at the edge of orbit, the world turning below, its sun 
 Foundry line, three heavy ships and their drone screen. You pause, pick your cruiser, and order it to hold at long range
 and fire on the lead ship's engines. You send your frigates wide to flank, and launch the carrier's bombers behind the
 corvettes, whose guns will thin the drones. Unpause. Shells you can see crawl across the gap; missiles streak out and
-most are shot down; the bombers get through and the lead ship's engines go dark, so it drifts out of the line. Ten
+most are shot down; the bombers get through and the lead ship's engines go dark, so it drifts out of the line. Four
 minutes later the last Foundry ship breaks up, venting, and what is left of your fleet goes back to the map.
 
 ## The field
@@ -38,7 +38,7 @@ minutes later the last Foundry ship breaks up, venting, and what is left of your
 - **Camera**: it orbits round whatever it looks at; zoom from the whole field down to one ship; focus on the selected
   ships; follow one; a key for the tactical view (the whole field as icons, heights and ranges, the way Homeworld's
   sensors view works), where orders can be given too.
-- **Size**: 5 to 25 ships a side, and fighter wings on top. Ten to fifteen minutes a battle.
+- **Size**: 5 to 25 ships a side, and fighter wings on top. Two to six minutes a battle (DIRECTION.md; `BATTLE.length`, below).
 
 ## The ships
 
@@ -195,6 +195,14 @@ They are platforms like our station's: fixed, they cannot jump, and they alone d
 **A fight gone quiet (0.99.9):** an AI side that has hurt no hull for `BATTLE.quiet` seconds (90) after it first did, and has
 no station there, pulls back, unless it never runs (the Foundry and the Molt) (a station it cannot hurt, an enemy that will not come out; a shield that soaks it all is no
 progress). Attacking a Talon spire no longer ends in a draw at the safety limit.
+**Two to six minutes (0.99.13**, DIRECTION.md: "battles stay short (today's two to six minutes is the right length)"):
+`BATTLE.length` (min 120 s, max 360 s, press 240 s). The end game: past four minutes, or once a side is worth `BATTLE.decided`
+(2.5) times the other, an AI side's line closes in to finish it and its hurt ships stop hiding behind wrecks; a side that never
+runs (the Foundry, the Molt), beaten so, closes for one last blow. And as six minutes come, an AI side that can jump and has not
+finished it goes home with what it has, its jump done by six (a side with a station there stays). Before, AI against AI, 2 of
+the test's 10 battles ran past six (526 s against the Foundry, 401 s against the Molt: the last of two fleets trading shots at long range,
+or unable to reach each other); now none of 42 does (half over by 202 s against the Foundry, 128 s the Talon, 129 s the Molt).
+test/space.mjs fails a battle past six.
 **Attacking their station (0.99.9**, played through): a station is a fortress. A small or medium fleet never broke a Foundry
 station or a Molt hive, even one of level 1; a large one against a level 3 station did, five and six times in six. So in the
 setup, THEIRS: ATTACK IT takes a large fleet (the size is set to LARGE, the others say why), and their own fleet there is half
