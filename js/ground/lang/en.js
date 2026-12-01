@@ -563,8 +563,8 @@ export default {
   'pause.close': 'Close and resume',
   'pause.title': 'PAUSED',
   'pause.resume': 'RESUME',
-  'pause.retire': 'RETIRE',
-  'pause.confirm': 'Retiring fails the mission, even with the objective done: you can retry it or end the operation. Tap again to confirm.',
+  'pause.retire': 'ABORT', 'pause.where': 'FIRE SUPPORT', 'pause.livery': 'LIVERY',     // (GC 0.99.13, the one menu: the frame calls the way out ABORT too)
+  'pause.confirm': 'Aborting fails the mission, even with the objective done: you can retry it or end the operation. Tap again to confirm.',
   'set.close': 'Close settings',
   'set.done': 'DONE',
   'set.on': 'ON',
@@ -1402,7 +1402,7 @@ export default {
   ],
   'man.l.session': [
     'An operation is mission after mission, each harder than the last. Credits, rank and everything you buy carry over.',
-    'A failed mission ends it, unless you retry. SAVE GAME in the pause menu keeps it; LOAD GAME on the title screen brings it back.',
+    'A failed mission ends it, unless you retry. SAVE in the pause menu keeps it; LOAD GAME on the title screen brings it back.',
     'Your score is what you earned on the way.',
   ],
   // ---------- 0.16: enemies, posts, the tactical menu, the four-corner HUD ----------
@@ -1541,7 +1541,7 @@ export default {
   'title.load': 'LOAD GAME',
   'title.loadSub': '{n} of {of} save slots in use',
   'title.loadNone': 'Your operations save themselves here after every mission',
-  'pause.save': 'SAVE GAME',
+  'pause.save': 'SAVE',
   'sv.close': 'Close',
   'sv.saveH': 'SAVE GAME',
   'sv.loadH': 'LOAD GAME',

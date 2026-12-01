@@ -1210,12 +1210,10 @@ body.touch #dk-tac { display: flex; align-items: center; justify-content: center
 body.touch #dk-tac .n { font-size: 11px; color: #bfe9ff; letter-spacing: 0.12em; font-weight: 700; }
 /* the pause menu: RESUME, two short rows, the way out; small links under it */
 #s-pause .card { width: min(92vw, 400px); }
-.pm { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
-.pm .btn { min-height: 44px; padding: 6px 8px; }
-.pm .pm-w { grid-column: 1 / -1; }
-.pm .pm-out { margin-top: 8px; }
+.pm { display: flex; flex-direction: column; gap: 8px; }     /* (GC 0.99.13, the one menu: one column of full-width buttons) */
+.pm .btn { width: 100%; min-height: 44px; padding: 6px 8px; }
+.pm .pm-out { border-color: rgba(255, 106, 77, 0.6); }
 .pm .hidden { display: none; }
-#s-pause.out .pm #btn-home-m { grid-column: 1 / -1; }
 .pm-foot { display: flex; justify-content: center; align-items: center; gap: 10px; margin-top: 14px; font-size: 11px; letter-spacing: 0.12em; color: var(--g-dim); }
 .pm-foot a, .pm-foot button { color: var(--g-dim); background: none; border: 0; padding: 4px 2px; font: inherit; letter-spacing: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .pm-foot a:hover, .pm-foot button:hover { color: var(--g); }
@@ -2386,8 +2384,6 @@ body.lay-phone.lay-land.radio-open #hud #minimap, body.lay-phone.lay-land.radio-
 #s-radio #radio-body { text-align: left; max-height: min(60dvh, 560px); overflow-y: auto; margin: 8px 0 12px; padding: 4px 12px 8px; background: rgba(2, 12, 6, 0.55); border: 1px solid rgba(var(--g-rgb), 0.18); border-radius: 6px; }
 #s-radio .rl-body .rl-l { font-size: 13px; }
 /* the pause menu's RADIO LOG: only in the tutorial */
-#s-pause .radio-only { display: none; }
-body.radio-on #s-pause .radio-only { display: block; grid-column: 1 / -1; }
 
 /* ======================= 0.36: demolition ======================= */
 #hud .tsd.demo { color: #ffb08f; border-color: rgba(255, 106, 74, 0.7); }
@@ -2791,22 +2787,22 @@ body.rts.hud2 #hud #tactical[data-tab="units"] .frm .n { margin: 0; font-size: 8
 /* (GC 0.61) the boxes over the ground game take the main menu's look: a square frame in pale line on near-black, and the
    pause box's heading set to the left over a dashed rule */
 .card { border: 2px solid rgba(230, 234, 220, 0.6); border-radius: 0; background: rgba(5, 7, 6, 0.92); box-shadow: none; }
-#s-pause .card > h2 { text-align: left; font-size: 17px; letter-spacing: 0.16em; margin: 0 0 14px; padding-bottom: 6px; background: linear-gradient(90deg, rgba(230, 234, 220, 0.7) 50%, transparent 50%) left bottom / 10px 2px repeat-x; background-size: 10px 2px; background-clip: border-box; width: fit-content; padding-right: 30px; }
 #s-pause .card .btn { border-radius: 0; }
 
-/* (GC 0.61) the pause box as Galactic Command's in-game menu: the bar along the top, the panel under it on the left */
-#s-pause { align-items: flex-start; justify-content: flex-start; padding: clamp(10px, 2.2vh, 26px) 2.5vw; background: rgba(5, 7, 6, 0.95); }
-#s-pause .gbar { display: flex; align-items: center; gap: 14px; margin-bottom: clamp(10px, 2.4vh, 26px); width: 100%; }
-#s-pause .gbar img { height: clamp(44px, 7.4vh, 62px); width: auto; }
-#s-pause .gname { display: flex; flex-direction: column; line-height: 1.05; margin-right: 38px; white-space: nowrap; }
-#s-pause .gname span { font-size: 10px; letter-spacing: 5px; color: #7fe9e0; font-weight: 600; }
-#s-pause .gname b { font-size: clamp(15px, 2.4vh, 21px); letter-spacing: 2.5px; color: #f5d547; }
-#s-pause .gtabs { display: flex; flex: 1; max-width: 480px; border-left: 2px solid #e6eadc; border-right: 2px solid #e6eadc; }
-#s-pause .gtabs button { flex: 1 1 0; height: clamp(36px, 5.6vh, 46px); background: rgba(5, 7, 6, 0.9); color: rgba(230, 234, 220, 0.6); border: 0; border-right: 2px solid rgba(230, 234, 220, 0.55); font: 600 clamp(12px, 1.9vh, 15px) var(--mono); letter-spacing: 2px; cursor: pointer; position: relative; }
-#s-pause .gtabs button:last-child { border-right: 0; } #s-pause .gtabs button:hover { color: #e6eadc; }
-#s-pause .gtabs button.on { background: rgba(230, 234, 220, 0.16); color: #e6eadc; } #s-pause .gtabs button.on::after { content: ''; position: absolute; left: 0; right: 0; bottom: -5px; height: 2px; background: #e6eadc; }
-#s-pause .card { margin: 24px 0 0; width: min(620px, 100%); text-align: left; overflow: visible; }
-#s-pause .card > h2 { position: absolute; left: -2px; top: -26px; height: 24px; margin: 0; padding: 3px 28px 0 8px; font-size: 13px; letter-spacing: 1.5px; color: #e6eadc; background: rgba(5, 7, 6, 0.92); border: 2px solid rgba(230, 234, 220, 0.6); border-bottom: 0; clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 100%, 0 100%); }
+/* (GC 0.99.13, FEEDBACK.md, every game: "can you move menus to be more center and have them all match") THE ONE MENU: the pause
+   box as every game's (css/gc.css #menu .gm-*): one panel in the middle of the screen, the game's mark and PAUSED at its head */
+#s-pause { align-items: center; justify-content: center; padding: 24px 16px; background: rgba(5, 7, 6, 0.86); }
+#s-pause .card { position: relative; margin: 0; width: min(400px, 100%); padding: 20px 22px 16px; text-align: left; overflow: visible; }
+#s-pause .gm-head { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+#s-pause .gm-head img { width: 40px; height: 40px; }
+#s-pause .gm-head .tname { display: flex; flex-direction: column; line-height: 1.15; }
+#s-pause .gm-head .tname span { font: 400 11px var(--mono); letter-spacing: 2px; color: var(--g-dim); }
+#s-pause .gm-head .tname b { font: 700 22px var(--hd, var(--mono)); letter-spacing: 5px; color: #f5d547; }
+#s-pause .pm-foot { margin-top: 14px; }
+/* PAUSED on the field, as every game says it: the amber frame, PAUSED at its top (css/gc.css #th-stage.paused::after) */
+#softpause .sp-frame { border: 3px solid #f5d547; background: rgba(245, 213, 71, 0.04); box-shadow: none; }
+#softpause .sp-frame::after { content: 'PAUSED'; position: absolute; left: 0; right: 0; top: 8px; text-align: center; font: 700 13px var(--hd, var(--mono)); letter-spacing: 4px; color: #f5d547; }
+#softpause .sp-bar > b { display: none; }
 
 /* ---------------------------------------------------------------- (the ground fight's guide, piece 5) THE GUNNER'S CONSOLE
    A desktop with room (body.rts.hud2, main.js dockGame adds .console): a frame round the view like a weapons display, and

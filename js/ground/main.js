@@ -1643,9 +1643,9 @@ function togglePause(force) {
   if (UI.isOn('s-credits')) { closeCredits(); return; }
   if (UI.isOn('s-radio')) { closeRadioLog(); return; }
   if (UI.isOn('s-names')) { closeNames(false); return; }
-  if (state === 'brief' || state === 'shop' || state === 'next') { if (!UI.isOn('s-settings')) outMenu(force !== undefined ? force : !UI.isOn('s-pause')); return; }
+  if (UI.isOn('s-settings')) { if (settingsReturn) closeSettings(); return; }     // (GC 0.99.13, the one menu: Esc goes back from SETTINGS to the list)
+  if (state === 'brief' || state === 'shop' || state === 'next') { outMenu(force !== undefined ? force : !UI.isOn('s-pause')); return; }
   if (state !== 'play' || !mission || mission.over) return;
-  if (UI.isOn('s-settings')) return;
   if (soft) { soft = false; hud.setSoft(false); paused = false; force = true; }   // a soft pause opens into the full menu
   paused = force !== undefined ? force : !paused;
   firePending = false; setPlacing(null); setDrawing(false); disarm(); setTac(false); if (mission) mission.setFiring(false);
@@ -1802,6 +1802,7 @@ function openInfo(from) {
   infoFrom = from || (soft ? 'soft' : paused ? 'pause' : 'play');
   paused = true; firePending = false; setPlacing(null); setDrawing(false); mission.setFiring(false);
   UI.fillMissionInfo(mission, info);
+  $('btn-armory-m').classList.toggle('hidden', !(session && session.tutorial)); $('btn-radio-m').classList.toggle('hidden', !(radioLog.items.length || hud.radioOn));
   UI.overlay('s-pause', false); UI.overlay('s-info', true);
 }
 function closeInfo() {
@@ -2001,7 +2002,9 @@ $('info-close').onclick = closeInfo;
 $('arm-close').onclick = closeArmory;
 $('btn-credits-t').onclick = () => { audio.unlock(); openCredits('title'); };
 $('btn-credits-m').onclick = () => openCredits('pause');
-$('btn-radio-m').onclick = () => openRadioLog('pause');
+// (GC 0.99.13, the one menu) ARMORY and RADIO LOG are MISSION INFO's: from there, and back to where it was opened from
+function fromInfo(open) { const f = infoFrom || 'play'; UI.overlay('s-info', false); infoFrom = null; if (f === 'pause') UI.overlay('s-pause', true); else if (f === 'play') paused = false; open(f); }
+$('btn-radio-m').onclick = () => fromInfo(openRadioLog);
 $('btn-radio-d').onclick = () => openRadioLog('end');
 $('btn-radio-g').onclick = () => openRadioLog('end');
 $('radio-close').onclick = closeRadioLog;
@@ -2029,12 +2032,8 @@ $('btn-notice-set').onclick = () => openSettings('notice');
 $('btn-resume').onclick = () => beginSession(true);
 $('btn-settings').onclick = () => { audio.unlock(); openSettings('title'); };
 $('btn-settings-m').onclick = () => openSettings('pause');
-// (GC 0.61) the pause box wears Galactic Command's menu: the game's icon, PAUSED, and a bar of tabs over a panel. GAME is the
-// box itself; SETTINGS and HELP open the screens those buttons always opened.
-{ const bar = document.createElement('header'); bar.className = 'gbar';
-  bar.innerHTML = '<img src="assets/icon.svg" alt=""><div class="gname"><span>ORBITAL FURY</span><b>PAUSED</b></div><nav class="gtabs"><button type="button" class="on" data-gt="game">GAME</button><button type="button" data-gt="settings">SETTINGS</button><button type="button" data-gt="help">HELP</button></nav>';
-  bar.onclick = (e) => { const b = e.target.closest('[data-gt]'); if (!b || b.dataset.gt === 'game') return; $(b.dataset.gt === 'settings' ? 'btn-settings-m' : 'btn-ctl-m').click(); };
-  $('s-pause').prepend(bar); }
+{ const lv = (() => { try { return window.parent !== window && typeof window.parent.gcLivery === 'function' ? window.parent.gcLivery : null; } catch { return null; } })();     // (GC 0.99.13, the one menu)
+  $('btn-livery-m').classList.toggle('hidden', !lv); $('btn-livery-m').onclick = () => { audio.click(); if (lv) lv(); }; }
 $('btn-settings-close').onclick = closeSettings;
 $('btn-names-t').onclick = () => { audio.click(); openNames('lock'); };
 $('btn-op-roll').onclick = () => { audio.click(); rollOpName(); };     // (0.45)
@@ -2068,7 +2067,7 @@ $('ctl-tab-d').onclick = () => fillControls('desk');
 $('ctl-tab-t').onclick = () => fillControls('touch');
 $('sp-resume').onclick = () => softPause(false);
 $('sp-menu').onclick = () => togglePause();
-$('btn-armory-m').onclick = () => openArmory('pause');
+$('btn-armory-m').onclick = () => fromInfo(openArmory);
 $('btn-abort').onclick = () => {
   if (!wantAbort) { wantAbort = true; $('abort-confirm').classList.remove('hidden'); return; }
   UI.overlay('s-pause', false); paused = false;

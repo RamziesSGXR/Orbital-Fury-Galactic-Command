@@ -117,6 +117,13 @@ export const app = {
   door(kind, args) { if (!mode || !(state === 'warmap' || (state === 'orbit' && solo === 'orbit' && !tutorial))) return; door = { from: state, args: state === 'warmap' ? null : frameUi.args }; try { mode.leave(); } catch (err) { console.error(err); } mode = null; enterTheatre(kind, args, true); },
 };
 window.gc = { app, get state() { return state; }, get mode() { return mode; } };     // for the browser checks
+// (GC 0.99.13, the one menu) the ground fight's LIVERY: the one livery page, over the fight. The keys come here while it is open
+// (Esc closes it), and go back to the fight when it closes
+window.gcLivery = () => {
+  openMenu('livery'); try { window.focus(); } catch { /* the page keeps the keys */ }
+  const m = $('menu'), o = new MutationObserver(() => { if (!m.hidden) return; o.disconnect(); const f = $('g-frame'); try { if (f) f.contentWindow.focus(); } catch { /* gone */ } });
+  o.observe(m, { attributes: true, attributeFilter: ['hidden'] });
+};
 // (step 6) the browser checks' way into a game on its own (the old war room was theirs): the ground fight as a landing of the
 // war map's on a test world, or a base or a station on one. o: { name, seed, side, foe, biome, level, tier, team (CAMPAIGN.md step 4) }
 window.gc.openGame = async (kind, o = {}) => {
