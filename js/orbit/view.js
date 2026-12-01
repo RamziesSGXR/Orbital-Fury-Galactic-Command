@@ -1046,6 +1046,10 @@ export class View {
     const count = {}, fig = this.figOn, m4 = this._m4, qa = this._qa, qb = this._qb, sc = this._sc, v3 = this._v3, tintc = this._col;
     let crates = 0;
     this.liftRider.clear();
+    // (the station's guide, section 9 item 3: zero g is the rule, only what turns has gravity) in a part that does not turn, people
+    // float: a little off the deck and turned a little off true, drifting; going somewhere, head first along the way, hand over hand
+    const still = new Map(), zeroG = (p) => { let v = still.get(p.id); if (v === undefined) { v = typeof this.st.spins === 'function' && !this.st.spins(p); still.set(p.id, v); } return v; };
+    const eu = this._eu ||= new THREE.Euler(), qp = this._qp ||= new THREE.Quaternion(), upv = this._upv ||= new THREE.Vector3();
     for (const a of this.st.agents) {
       if (a.eva) continue;
       const P = this.agentPos(a, now);
@@ -1057,18 +1061,26 @@ export class View {
       let fk = a.role;
       if (fk === 'resident') fk = RESIDENTS[Math.floor(a.seed * 4) % 4];
       if (fk === 'gunner') { const hp = this.st.parts.get(a.home), ht = hp ? hp.type : ''; fk = ht === 'barracks' ? 'trooper' : ht === 'strikerhangar' || ht === 'dshipbay' ? (a.seed < 0.5 ? 'pilot' : 'gunner') : 'gunner'; }
-      const walking = a.path.length > 0 && !P[5], ck = walking ? `w${fk}` : fk;
-      const im = (walking ? this.figsW : this.figs)[fk] || this.figs.resident, i = count[ck] = (count[ck] || 0), part = this.st.parts.get(a.at);
+      const walking = a.path.length > 0 && !P[5], part = this.st.parts.get(a.at), fl = !!part && zeroG(part), stride = walking && !fl, ck = stride ? `w${fk}` : fk;
+      const im = (stride ? this.figsW : this.figs)[fk] || this.figs.resident, i = count[ck] = (count[ck] || 0);
       if (!model) { if (i >= im.instanceMatrix.count) continue; count[ck] = i + 1; }
-      if (P[3] !== null && P[3] !== undefined) qa.setFromAxisAngle(UP, P[3] + Math.sin(now * 9 + a.seed * 30) * 0.1);
-      else { qa.set(...part.quat); qb.setFromAxisAngle(UP, P[4] !== null && P[4] !== undefined ? P[4] + Math.sin(now * 0.4 + a.seed * 20) * 0.25 : a.seed * 6.283); qa.multiply(qb); }
-      v3.set(P[0], P[1], P[2]);
-      const step = Math.sin(now * 7 + a.seed * 40), bob = walking ? 1 - Math.abs(step) * 0.03 : 1;
       const ps = this.personK();
+      if (P[3] !== null && P[3] !== undefined) {
+        qa.setFromAxisAngle(UP, P[3] + Math.sin(now * (fl ? 1.3 : 9) + a.seed * 30) * 0.1);
+        if (fl) { qb.setFromAxisAngle(XAXIS, 1.2 + Math.sin(now * 1.1 + a.seed * 9) * 0.12); qa.multiply(qb); }     // (head first along the way)
+        upv.copy(UP);
+      } else {
+        qp.set(...part.quat); qa.copy(qp); qb.setFromAxisAngle(UP, P[4] !== null && P[4] !== undefined ? P[4] + Math.sin(now * 0.4 + a.seed * 20) * 0.25 : a.seed * 6.283); qa.multiply(qb);
+        if (fl) { eu.set(Math.sin(now * 0.31 + a.seed * 11) * 0.35, 0, Math.sin(now * 0.23 + a.seed * 17) * 0.3); qb.setFromEuler(eu); qa.multiply(qb); }     // (drifting, a little off true)
+        upv.set(0, 1, 0).applyQuaternion(qp);
+      }
+      v3.set(P[0], P[1], P[2]);
+      if (fl) v3.addScaledVector(upv, (walking ? 0.16 : 0.05 + 0.04 * Math.sin(now * 0.7 + a.seed * 10)) * ps);     // (off the deck)
+      const step = Math.sin(now * 7 + a.seed * 40), bob = stride ? 1 - Math.abs(step) * 0.03 : 1;
       if (model) {     // (GC 0.42) the person is the model made in Blender, walking on its own legs
         const k = folk.ready(fk) ? fk : 'resident', s = ps * (0.33 / 1.8) / folk.unit(k), ph = now * 7 + a.seed * 40, st = Math.floor((((ph % 6.2832) + 6.2832) % 6.2832) / 6.2832 * 8) % 8;
-        folk.put(k, walking ? 'w' + st : 'stand', m4.compose(v3, qa, sc.set(s, s, s)));
-      } else { m4.compose(v3, qa, sc.set(walking && step < 0 ? -ps : ps, ps * bob, ps)); im.setMatrixAt(i, m4); }
+        folk.put(k, stride ? 'w' + st : 'stand', m4.compose(v3, qa, sc.set(s, s, s)));
+      } else { m4.compose(v3, qa, sc.set(stride && step < 0 ? -ps : ps, ps * bob, ps)); im.setMatrixAt(i, m4); }
       if (a.carry && crates < this.crateIM.instanceMatrix.count) { v3.set(0, 0.2 * ps, 0.08 * ps).applyQuaternion(qa).add(sc.set(P[0], P[1], P[2])); m4.compose(v3, qa, sc.set(ps * 1.3, ps * 1.3, ps * 1.3)); this.crateIM.setMatrixAt(crates++, m4); }
     }
     if (fig0) folk.end();
