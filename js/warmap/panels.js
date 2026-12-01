@@ -26,7 +26,7 @@ export const shape = (side, cls = '') => `<svg class="wm-sh ${side || 'none'} ${
 export const days = (d) => (d < 0.95 ? 'under a day' : `${Math.round(d)} day${Math.round(d) === 1 ? '' : 's'}`);
 const dShort = (d) => (d < 0.95 ? '<1d' : `${Math.round(d)}d`);
 const ownerName = (o) => (o ? SIDE[o].name : NONE.name);
-const KEYS = { corvette: 'Q', frigate: 'W', transport: 'E', destroyer: 'R', cruiser: 'T', carrier: 'Y' };
+const KEYS = { corvette: '1', frigate: '2', transport: '3', destroyer: '4', cruiser: '5', carrier: '6' };     // (FEEDBACK.md: the tools on 1 to 9, nothing on W A S D)
 export const YARD_KEYS = Object.fromEntries(Object.entries(KEYS).map(([c, k]) => [k.toLowerCase(), c]));
 
 // ---------------------------------------------------------------- the top strip's numbers
@@ -117,7 +117,7 @@ export function worldHtml(g, id, ui) {
     if (w.station >= 1) h += `<button class="plate btn sm wm-wide wm-open" data-act="post" data-kind="orbit"><span>OPEN THE STATION <kbd>O</kbd></span><small>${O ? `${esc(O.tier || '')} · as you left it on day ${Math.floor(O.day) + 1}` : 'the station game, on this world: its credits are the war’s'}</small></button>`;
     // (the station's guide, section 9 item 2) a new station is built for a job: a Shipyard, a Fortress or a Harbour
     if (!O && !w.station && !w.sBuild) h += `<p class="dim sm">BUILD A STATION · ${q.cost} CR · ${q.days} DAYS, built for:</p><div class="wm-stypes">${Object.entries(STYPE.names).map(([k, n]) => `<button class="plate btn sm" data-act="raise" data-type="${k}" ${q.ok ? '' : 'disabled'} title="${esc(q.ok ? STYPE.text[k] : q.why || '')}"><b>${n.toUpperCase()}</b><small>${esc(STYPE.text[k])}</small></button>`).join('')}</div>`;
-    else if (!O && w.station < 5 && !w.sBuild) h += `<button class="plate btn sm wm-wide" data-act="raise" ${q.ok ? '' : 'disabled'} title="${esc(q.why || '')}">RAISE TO LEVEL ${q.to} · ${q.cost} CR · ${q.days} DAYS <kbd>S</kbd></button>`;
+    else if (!O && w.station < 5 && !w.sBuild) h += `<button class="plate btn sm wm-wide" data-act="raise" ${q.ok ? '' : 'disabled'} title="${esc(q.why || '')}">RAISE TO LEVEL ${q.to} · ${q.cost} CR · ${q.days} DAYS <kbd>R</kbd></button>`;
     else if (w.sBuild) h += `<button class="plate btn sm wm-wide" data-act="unraise">CANCEL THE STATION ${w.sBuild.refit ? `REFIT TO A ${STYPE.names[w.sBuild.stype].toUpperCase()}` : 'WORK'} (REFUND)</button>`;
     if (w.station > 0 && !w.sBuild && w.stype) h += `<div class="wm-refit">${Object.entries(STYPE.names).filter(([k]) => k !== w.stype).map(([k, n]) => { const r = g.canRefit(id, k); return `<button class="plate btn sm" data-act="refit" data-type="${k}" ${r.ok ? '' : 'disabled'} title="${esc(r.ok ? STYPE.text[k] : r.why || '')}">REFIT AS A ${n.toUpperCase()} · ${r.cost || STYPE.refit.cost * w.station} CR</button>`; }).join('')}</div>`;
     if (blk) h += '<p class="wm-warn">The enemy is in orbit: the yard and the station wait.</p>';

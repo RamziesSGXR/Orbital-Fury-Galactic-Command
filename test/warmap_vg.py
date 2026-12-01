@@ -78,7 +78,7 @@ with sync_playwright() as pw:
     pg.click('#wm-world .wm-vgl'); pg.wait_for_timeout(300); assert pg.is_visible('#wm-vg .vg-pan'), 'the team line did not open the screen'
     pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
     # kept: to the menu and back, CONTINUE
-    pg.keyboard.press('Escape'); pg.wait_for_timeout(400); pg.click('#menu [data-act=title]'); pg.wait_for_function("gc.state === 'title'", timeout=30000); pg.wait_for_timeout(600)
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(300); pg.evaluate("document.getElementById('menu').hidden") and pg.keyboard.press('Escape'); pg.wait_for_timeout(300); pg.click('#menu [data-act=title]'); pg.wait_for_function("gc.state === 'title'", timeout=30000); pg.wait_for_timeout(600)
     pg.click('#b-continue'); war(pg)
     kept = pg.evaluate("[gc.mode.war.teams[0].name, gc.mode.war.teams[0].members[2].name, gc.mode.war.wall.length]"); print('after CONTINUE:', kept)
     assert kept == ['Nightshade', 'Ana Reyes', 1], 'the names or the wall were not kept in the save'

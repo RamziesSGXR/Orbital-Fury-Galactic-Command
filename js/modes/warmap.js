@@ -330,6 +330,19 @@ function bindInput() {
   window.addEventListener('keydown', (e) => { if (mode.off || !vg || e.key !== 'Escape' || !$('menu').hidden || !$('modal').hidden) return; e.preventDefault(); e.stopPropagation(); closeVg(); }, true);
   window.addEventListener('resize', () => { if (view && !mode.off) view.resize(); });
 }
+// (FEEDBACK.md, the controls the same in every game) W A S D and the arrows move the view while held: each its drag on the board
+// (a drag moves the board with the hand, so the view goes the other way), at PAN_SPEED pixels a second
+const PAN = { w: [0, 1], arrowup: [0, 1], s: [0, -1], arrowdown: [0, -1], a: [1, 0], arrowleft: [1, 0], d: [-1, 0], arrowright: [-1, 0] }, PAN_SPEED = 900, held = new Set();
+const TURN = { q: 1, e: -1 }, TURN_SPEED = 1.4;     // (Q and E turn it, as on the base and the station)
+addEventListener('keyup', (e) => held.delete(e.key.toLowerCase())); addEventListener('blur', () => held.clear());
+// Esc (main.js asks the game first): what is in hand (a tool, the clearance panel), then the selection; false: open the menu
+function escape() {
+  if (!g || mode.off) return false;
+  if (tool) { tool = null; tip(''); drawPanels(true); return true; }
+  if (clearOpen) { clearOpen = false; drawPanels(true); return true; }
+  if (sel != null || fleet != null || pick.size) { sel = null; fleet = null; slot = null; pick = new Set(); tip(''); drawPanels(true); return true; }
+  return false;
+}
 function setSpeed(s) { ui.speed = s; $('th-speed').textContent = s + '×'; if (ui.paused) $('th-pause').click(); else audio.click(); }
 function onKey(e) {
   if (mode.off || !g) return; if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return; if (!$('modal').hidden || !$('menu').hidden) return;
@@ -337,7 +350,8 @@ function onKey(e) {
   if (vg) { if (k === 'v') closeVg(); if (k === ' ' || k === 'tab') e.preventDefault(); return; }     // (step 4) the Vanguards screen: the map waits under it
   if (battleOpen != null) { if (k === 'v') return battleAct('team'); if (k === 'r') battleAct('resolve'); else if (k === 'p') battleAct(g.B(battleOpen) && g.B(battleOpen).kind === 'land' ? 'calloff' : 'pull'); else if (k === 'f') battleAct('fight'); if (k === ' ') e.preventDefault(); return; }
   if (k === ' ') { e.preventDefault(); $('th-pause').click(); return; }
-  if (k === '1' || k === '2' || k === '3') return setSpeed(TIME.speeds[+k - 1]);
+  if (PAN[k] || TURN[k]) { e.preventDefault(); held.add(k); return; }     // (the view, moved in frame)
+  if (k === '[' || k === ']') { const i = Math.max(0, TIME.speeds.indexOf(ui.speed)); return setSpeed(TIME.speeds[Math.max(0, Math.min(TIME.speeds.length - 1, i + (k === ']' ? 1 : -1)))]); }     // (the war's speed: [ slower, ] faster)
   if (k === 'm') return act('send', {});
   if (k === 'tab') { e.preventDefault(); const l = g.fleets.filter((f) => f.side === 'fed' && f.guard == null); if (!l.length) return; const i = l.findIndex((f) => f.id === fleet); const n = l[(i + (e.shiftKey ? -1 : 1) + l.length) % l.length]; selectFleet(n.id); const p = view.fleetPos(g, n); view.focus(p.x, p.z, Math.max(view.zoom, 2)); return; }
   if (k === 'f' && sel != null) return swoop(sel);
@@ -348,7 +362,7 @@ function onKey(e) {
   if (sel == null) return;
   if (k === 'o') return openPost('orbit');
   if (k === 'b') return openPost('base');
-  if (k === 's') return act('raise', {});
+  if (k === 'r') return act('raise', {});
   if (k === 'l') return act('land', {});
   if (P.YARD_KEYS[k] && g.W(sel).owner === 'fed') return act('queue', { key: 'fed_' + P.YARD_KEYS[k] });
 }
@@ -511,11 +525,13 @@ const mode = {
     start(w);
   },
   askLeave() { store(); app.leavePost(); },
+  escape,
   report() { return { warmap: true }; },
   store,
   leave() { store(); if (vg) { vg = null; vgPaused = false; $('wm-vg').classList.add('hidden'); $('wm-vg').innerHTML = ''; } mode.off = true; hud.classList.add('hidden'); $('th-stage').classList.remove('wm', 'paused', 'alert', 'vgopen'); closeBattle(); $('modal').hidden = true; tool = null; },
   frame(dt, t, real) {
     if (!g) return; now += real;
+    if (held.size && battleOpen == null && !vg && $('menu').hidden) { let x = 0, y = 0, r = 0; for (const k of held) { if (PAN[k]) { x += PAN[k][0]; y += PAN[k][1]; } else if (TURN[k]) r += TURN[k]; } if (x || y) view.pan(x * PAN_SPEED * real, y * PAN_SPEED * real); if (r) view.turn(r * TURN_SPEED * real); }
     if (dt > 0 && !g.over) { g.step(dt / TIME.daySec); if (!told && g.day > 6) { told = true; tip(''); } }
     // what happened: a sound for each thing that matters
     for (const e of g.events) {

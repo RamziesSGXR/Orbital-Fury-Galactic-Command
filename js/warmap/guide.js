@@ -34,7 +34,7 @@ export const STEPS = [
     done: (c) => c.g.holds('fed').length > c.G.held || c.g.worlds.some((w) => w.claim && w.claim.side === 'fed') },
   { id: 'panel', text: (c) => `Now home: click ${c.cap.name}, your capital. Its panel shows what it can build.`,
     hl: (c) => ({ world: c.cap.id }), done: (c) => c.ui.sel === c.cap.id },
-  { id: 'ship', text: () => 'This is a world\'s panel. ORBIT: its station builds ships. GROUND: buildings on its slots. Queue a corvette here: CORVETTE, or Q.',
+  { id: 'ship', text: () => 'This is a world\'s panel. ORBIT: its station builds ships. GROUND: buildings on its slots. Queue a corvette here: CORVETTE, or 1.',
     hl: () => ({ sel: '#wm-world [data-key="fed_corvette"]' }), done: (c) => c.g.worlds.some((w) => w.owner === 'fed' && w.yard.length) || shipsOf(c.g) > c.G.ships },
   // (the play-through: after the opening there was nothing that pointed at the enemy) the first fight: meet them where they
   // are claiming, or at one of their worlds; done once a battle has come (or a fleet of ours is on its way to them)
