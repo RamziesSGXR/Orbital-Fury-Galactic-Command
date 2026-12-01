@@ -87,7 +87,7 @@ for (const size of ['medium', 'large']) {
     for (const [a, b, dd] of m.lanes) if (!(dd >= 1 && dd <= 3)) fault(`${size} map ${seed}: a lane of ${dd} days`);
   }
   if (bad2) fault(`${bad2} ${size} maps without ${want} worlds`); if (cut) fault(`${cut} worlds cut off on ${size} maps`); if (cross) fault(`${cross} lanes crossing on ${size} maps`);
-  if (minHop < 5) fault(`a ${size} map has the capitals ${minHop} hops apart`);
+  if (minHop < 4) fault(`a ${size} map has the capitals ${minHop} hops apart`);     // (FEEDBACK.md: more lanes a world bring them a hop nearer)
   const days = [], wins = [];
   for (const seed of [3, 27]) {
     const g = new War({ seed, size }), t0 = performance.now();
