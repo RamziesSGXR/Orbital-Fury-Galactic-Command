@@ -45,10 +45,10 @@ export function pageStore() {
   return `<div class="stp st-${sub}">${top}${sub === 'roster' ? pageRoster() : sub === 'upgrades' ? pageUpgrades() : pageShelf(sub)}</div>`;
 }
 
-// ROSTER: the four, and what the one picked carries
+// ROSTER: the five, and what the one picked carries
 function pageRoster() {
   const r = roster(), sq = squad(r), nm = names();
-  pick = Math.max(0, Math.min(3, pick));
+  pick = Math.max(0, Math.min(SLOTS.length - 1, pick));
   const cards = SLOTS.map((L, i) => {
     const s = r.slots[i], R = ROLES[s.role], Pe = PERSONAS[s.persona];
     return `<div class="vcard${i === pick ? ' on' : ''}" data-st="slot" data-i="${i}" role="button" tabindex="0"><div class="vtop"><b class="vlet">${L}</b>${pic(R.icon, 'big')}</div>

@@ -1,6 +1,6 @@
 # (the ground fight's guide; DIRECTION.md "Next") Browser check of a landing with troops only: the war map sends a landing down
 # with no Vanguard team (warmap troopsOnly), and the fight is played as ever with a sergeant of the line leading each group in a
-# Vanguard's place: four drop, in the Infantry's kit and no more (less to them, two grenades and a stim fewer), named as the
+# Vanguard's place: five drop, in the Infantry's kit and no more (less to them, two grenades and a stim fewer), named as the
 # Infantry's sergeants, drawn as the Infantry; one killed goes on no memorial wall, and none of them is anyone's on a team.
 # python3 test/troops.py [out]  (BASE: the server, :8080 by default)
 import json, os, sys
@@ -27,17 +27,17 @@ with sync_playwright() as pw:
         pg.wait_for_timeout(500)
     assert f.evaluate("__game.state") == 'play', 'the mission did not start'
     pg.keyboard.press('Enter')
-    f.wait_for_function("__game.mission.vgAlive.length === 4 && __game.mission.t > __game.mission.dropAt + 3", timeout=120000)
-    # 1. four sergeants drop, one for each group, in the Infantry's kit
+    f.wait_for_function("__game.mission.vgAlive.length === 5 && __game.mission.t > __game.mission.dropAt + 3", timeout=120000)
+    # 1. five sergeants drop, one for each group (the frame of five), in the Infantry's kit
     st = f.evaluate("""(async () => { const m = __game.mission, C = (await import('./js/ground/config.js')).CONFIG;
       return { vg: m.teams.map((t) => t.vg ? { name: t.vg.name, trooper: !!t.vg.trooper, hp: t.vg.maxHp, gren: t.vg.grenMax, stims: t.vg.stimMax } : null),
         absent: m.teams.map((t) => !!t.absent), troopers: !!(m.roster && m.roster.troopers), gren: C.vg.grenades, stims: C.vg.stims,
         rows: [...document.querySelectorAll('#hdrows .hr')].map((r) => r.textContent) }; })()""")
     print('in:', json.dumps(st))
-    assert st['troopers'] and all(v and v['trooper'] for v in st['vg']) and st['absent'] == [False] * 4, 'four sergeants of the line, one for each group'
-    assert all(v['name'].startswith('SGT ') for v in st['vg']) and len({v['name'] for v in st['vg']}) == 4, 'named as the Infantry\'s sergeants, all different'
+    assert st['troopers'] and all(v and v['trooper'] for v in st['vg']) and st['absent'] == [False] * 5, 'five sergeants of the line, one for each group'
+    assert all(v['name'].startswith('SGT ') for v in st['vg']) and len({v['name'] for v in st['vg']}) == 5, 'named as the Infantry\'s sergeants, all different'
     assert all(v['gren'] == st['gren'] - 2 and v['stims'] == st['stims'] - 1 for v in st['vg']), 'two grenades and a stim fewer than a Vanguard'
-    assert all('SGT' in r for r in st['rows'][:4]), 'the team panel shows the sergeants'
+    assert all('SGT' in r for r in st['rows'][:5]), 'the team panel shows the sergeants'
     # drawn as the Infantry: what the 3D figures are asked for, for the sergeants
     figs = f.evaluate("__game.mission.vgAlive.map((a) => a.trooper)")
     assert all(figs), 'every one on the ground is a trooper'

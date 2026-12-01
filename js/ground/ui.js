@@ -2034,7 +2034,7 @@ export function renderLiveArmory(root, opts) {
 export function buildNames(names) {
   const body = $('names-body'); body.innerHTML = '';
   body.appendChild(el('div', 'nrow nhead', `<b></b><span>${t('names.ship')}</span><span>${t('names.vg')}</span>`));
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < LETTERS.length; i++) {
     const r = el('div', 'nrow'); r.style.setProperty('--tc', TEAM_COLOR[i]);
     r.innerHTML = `<b>${LETTERS[i]}</b><input class="nship" maxlength="${MAX_NAME}" placeholder="${esc(t('names.randomShip'))}" spellcheck="false" autocomplete="off"><input class="nvg" maxlength="${MAX_NAME}" placeholder="${esc(t('names.auto', { l: LETTERS[i] }))}" spellcheck="false" autocomplete="off">`;
     r.querySelector('.nship').value = names.ships[i] || ''; r.querySelector('.nvg').value = names.vg[i] || '';

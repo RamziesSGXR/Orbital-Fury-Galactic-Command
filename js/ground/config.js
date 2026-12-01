@@ -38,7 +38,7 @@ export const CONFIG = {
   // Four Vanguards, one per call-in group, and no replacements: the shared lives, the replacement pods and the insurance went
   // with the ground fight's guide, piece 4 (call 9). The whole team down at once and the mission is lost.
   // countdown (0.18): seconds of real time the player gets before the Vanguards drop (the game runs; DEPLOY NOW sends them early)
-  vanguards: { start: 4, max: 4, dropDelaySec: 5, initialDropSec: 3, podRadius: 10, podDmg: 500, countdown: 30 },
+  vanguards: { start: 5, max: 5, dropDelaySec: 5, initialDropSec: 3, podRadius: 10, podDmg: 500, countdown: 30 },
   // (piece 4) A Vanguard who takes the last of their health goes down (sim/downed.js). bleedSec: how long they last with nobody
   // working on them (Ramzies: a slow bleed-out); downHp: what a downed Vanguard can still take, as a share of their health,
   // before a hit finishes them; finishR, finishDps: an enemy standing over them (within finishR metres) takes that much a
@@ -706,7 +706,8 @@ export const CONFIG = {
   callin: {
     // callSec: every call takes this long on top of the callin's own delay (the beacon is thrown and the ship lines up), so the
     // marked ground shows for longer; the Vanguards aim where the enemy will be by then, and only inside their own strike zone.
-    slots: 16, groups: 4, perGroup: 4, dmgMul: 0.2, swMul: 0.37, cdMul: 1.5, callGapSec: 1.2, startDelaySec: [8, 30], callSec: 2.2, leadMax: 45,
+    slots: 15, groups: 5, perGroup: 3,     // (the frame of five: five groups of three, about the four of four they were)
+    dmgMul: 0.2, swMul: 0.37, cdMul: 1.5, callGapSec: 1.2, startDelaySec: [8, 30], callSec: 2.2, leadMax: 45,
     // (0.26) heavy weapons in the draw: each Vanguard gets one this often, and in the rest of the draw one is this many times as
     // likely as anything else (about 1.2 each on average)
     heavyW: { each: 0.9, weight: 3 },

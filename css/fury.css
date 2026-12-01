@@ -2842,7 +2842,7 @@ body.rts.hud2.console #hud::before { content: ''; position: absolute; inset: 3px
 #landline b { display: block; font-size: 26px; letter-spacing: 6px; color: var(--yellow); text-shadow: 0 0 12px rgba(0, 0, 0, 0.9); }
 #landline span { display: block; margin-top: 6px; font-size: 13px; letter-spacing: 2px; color: rgba(230, 234, 220, 0.9); text-shadow: 0 0 8px rgba(0, 0, 0, 0.9); }
 /* (item 5) the debrief: the team by name and face, the facts, the news line; the old report folded under them */
-.d-team { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 10px 0 8px; }
+.d-team { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 10px 0 8px; }     /* (the frame of five) */
 .d-team .dt { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px 8px; border: 1px solid rgba(230, 234, 220, 0.16); background: rgba(5, 7, 6, 0.6); text-align: center; }
 .d-team .dt img { width: 84px; height: 84px; object-fit: cover; background: radial-gradient(circle at 50% 40%, rgba(127, 233, 224, 0.16), transparent 70%); }
 .d-team .dt.gone img { filter: grayscale(1) brightness(0.55); }

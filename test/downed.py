@@ -22,20 +22,20 @@ def start(br):
         if pg.evaluate("__game.state") == 'play': break
         pg.wait_for_timeout(500)
     pg.keyboard.press('Enter')
-    pg.wait_for_function("__game.mission.vgAlive.length === 4 && __game.mission.t > __game.mission.dropAt + 2", timeout=120000)
+    pg.wait_for_function("__game.mission.vgAlive.length === 5 && __game.mission.t > __game.mission.dropAt + 2", timeout=120000)     # (the frame of five)
     return pg
 
 with sync_playwright() as pw:
     br = pw.chromium.launch(executable_path=os.environ.get('CHROME', '/usr/bin/google-chrome'), args=['--mute-audio', '--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader'])
     pg = start(br)
     assert pg.evaluate("__game.mission.vg.lives === 0 && !document.getElementById('hud').innerText.includes('LIVES')"), 'there are no lives any more'
-    # 1. down, not dead: a hit that takes the last of A's health puts them down; the squad goes on with three
+    # 1. down, not dead: a hit that takes the last of A's health puts them down; the squad goes on with four
     a = pg.evaluate("(async () => { %s const a = m.vgAlive.find((x) => x.team === 0); K.hurtAlly(m, a, 1e6, 'player', true); return { id: a.id, down: !!a.down, dead: a.dead, hp: a.hp }; })()" % MODS)
     pg.wait_for_timeout(300)
     st = pg.evaluate("(() => { const m = __game.mission; return { up: m.vgAlive.length, down: m.vgDown.map((x) => x.team), row: document.querySelector('#hdrows .hr').textContent, bar: document.getElementById('lives').textContent }; })()")
     print('down:', a, st)
-    assert a['down'] and not a['dead'] and st['up'] == 3 and st['down'] == [0], 'A should be down, not dead'
-    assert 'DOWN' in st['row'] and '3/4' in st['bar'].replace(' ', ''), 'the HUD shows A down, and three of four standing'
+    assert a['down'] and not a['dead'] and st['up'] == 4 and st['down'] == [0], 'A should be down, not dead'
+    assert 'DOWN' in st['row'] and '4/5' in st['bar'].replace(' ', ''), 'the HUD shows A down, and four of five standing'
     pg.screenshot(path=f'{out}/downed-1-down.png')
     # 2. a teammate gets them up: B is put beside A, and works on them
     pg.evaluate("(() => { const m = __game.mission, a = m.vgDown[0], b = m.vgAlive.find((x) => x.team === 1); b.x = a.x + 4; b.y = a.y; })()")
@@ -46,7 +46,7 @@ with sync_playwright() as pw:
     pg.evaluate("(async () => { %s C.downed.seekR = 0; C.downed.bleedSec = 4; const c = m.vgAlive.find((x) => x.team === 2); K.hurtAlly(m, c, 1e6, 'player', true); })()" % MODS)
     pg.wait_for_function("__game.mission.teams[2].gone", timeout=60000)
     c = pg.evaluate("(() => { const m = __game.mission, d = m.deaths.find((x) => x.type === 'H' && x.team === 2); return { gone: m.teams[2].gone, cause: d && d.cause, up: m.vgAlive.length }; })()")
-    print('bled out:', c); assert c['gone'] and 'NOBODY' in c['cause'] and c['up'] == 3, c
+    print('bled out:', c); assert c['gone'] and 'NOBODY' in c['cause'] and c['up'] == 4, c
     # 4. the enemy on a downed Vanguard finishes them: D down, then hit where they lie
     pg.evaluate("(async () => { %s C.downed.bleedSec = 90; const d = m.vgAlive.find((x) => x.team === 3); K.hurtAlly(m, d, 1e6, 'player', true); })()" % MODS)
     pg.wait_for_timeout(200)
@@ -57,7 +57,7 @@ with sync_playwright() as pw:
     pg.wait_for_function("__game.mission.over", timeout=30000)
     r = pg.evaluate("(() => { const m = __game.mission, r = m.result(); return { outcome: r.outcome, left: r.livesLeft, max: r.livesMax, team: r.team.map((q) => q.state + ':' + q.downs) }; })()")
     print('all down:', r)
-    assert r['outcome'] in ('defeat', 'complete') and r['left'] == 0 and r['max'] == 4 and r['team'] == ['gone:2', 'gone:1', 'gone:1', 'gone:1'], r
+    assert r['outcome'] in ('defeat', 'complete') and r['left'] == 0 and r['max'] == 5 and r['team'] == ['gone:2', 'gone:1', 'gone:1', 'gone:1', 'gone:1'], r
     pg.wait_for_timeout(2500); pg.screenshot(path=f'{out}/downed-2-lost.png'); pg.close()
     # 6. carried out: the dropship called, a teammate picks a downed Vanguard up and they board together
     pg = start(br)

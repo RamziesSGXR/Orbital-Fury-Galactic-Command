@@ -153,7 +153,7 @@ export const getSettings = () => ({ ...DEFAULT_SETTINGS, ...load('settings', {})
 export const MAX_NAME = 18;
 export function getNames() {
   const n = load('names', null) || {};
-  const fix = (a) => Array.from({ length: 4 }, (_, i) => String((a && a[i]) || '').slice(0, MAX_NAME));
+  const fix = (a) => Array.from({ length: 5 }, (_, i) => String((a && a[i]) || '').slice(0, MAX_NAME));     // (the frame of five)
   return { ships: fix(n.ships), vg: fix(n.vg || n.hd) };     // (GC 0.77: names saved before were kept under hd)
 }
 export const saveNames = (names) => save('names', names);

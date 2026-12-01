@@ -353,7 +353,7 @@ button small { display: block; font: 9.5px var(--mono); letter-spacing: 0.5px; o
 .sico.big { width: 34px; height: 34px; stroke-width: 1.3; color: var(--cyan); }
 .stro { grid-template-columns: 1fr minmax(250px, 30%); }
 .stro > .tpan:first-child { gap: 10px; }
-.vgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.vgrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
 .vcard { display: flex; flex-direction: column; gap: 3px; padding: 8px 9px; border: 1px solid rgba(230, 234, 220, 0.28); background: linear-gradient(180deg, rgba(20, 26, 24, 0.85), rgba(8, 10, 9, 0.97)); cursor: pointer; min-width: 0; }
 .vcard:hover, .vcard:focus-visible { border-color: var(--amber); outline: none; } .vcard.on { border-color: var(--amber); box-shadow: 0 0 0 1px var(--amber) inset; background: linear-gradient(180deg, rgba(245, 213, 71, 0.12), rgba(8, 10, 9, 0.97)); }
 .vtop { display: flex; justify-content: space-between; align-items: flex-start; }
