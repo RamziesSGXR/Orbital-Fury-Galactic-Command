@@ -67,21 +67,18 @@ the map, in orbit, on the ground and at the base.
 - **The Molt:** grown, not built (call 10), direction E, "Thorn" (Ramzies' pick from their board: a twisted spindle, spiral ridges lit in the grooves, raked thorns, a bone ram, frayed tendrils): wet chitin, bone, dark green-brown,
   sickly green bioluminescence, sacs and spines, spore smoke; no two alike.
 
-**Where it doesn't match yet (30 November 2026):**
-- *The Foundry:* its ground troops (`foundry_L`, `foundry_M`, `foundry_H`, `foundry_foreman`, `foundry_rocketeer`,
-  `foundry_siege`) and buildings and posts (`prop_fab`, `prop_turret_bots`, the `*_bots` sites, `drop_foundry`) predate
-  direction E. Its ships and its station match.
-- *The Molt:* its ground troops and buildings are the old banded orange-and-brown shell (`molt_*`, `prop_hive`,
-  `prop_bughole`, the `*_bugs` sites, `poi_spore`); ships and station built in their chosen direction, awaiting Ramzies' look.
-- *The Talon:* its ground troops and buildings are violet-skinned lizards with lime crystals and standing stones
-  (`talon_*`, the `*_lizards` sites, `drop_talon`); ships and station built in their chosen direction, awaiting Ramzies' look.
-- *The Federation:* the station game's parts (`station`, station.py) are to be checked against the thrust-tower look and
-  checklist 6 (spin); the troops (`soldier`, `vanguard`) and FOB's buildings against call 14's Cyberpunk on the ground.
+**Where it doesn't match yet (30 November 2026, after 0.99.9):**
+- *The Foundry:* matches everywhere: ships, station, ground troops, buildings, posts, jammer and dropship (direction E).
+- *The Molt:* ships, station, its six ground troops and its ten buildings and posts match (the thorn). Check anything
+  of the Molt's left in the old banded orange-and-brown shell (a dropship, loose props).
+- *The Talon:* ships, station and its six ground troops match (the crescent). Its buildings, posts and dropship (the
+  `*_lizards` sites, `drop_talon`) are still violet standing stones with lime crystals.
+- *The Federation:* the fleet is "keel and frame" and the station has its real paints and turning rims. The troops
+  (`soldier`, `vanguard`) and FOB's buildings are still to be checked against call 14's Cyberpunk on the ground.
 
-**Who does it:** the enemies' ground troops, buildings and posts, the ground fight session (its guide's item 7, the
-three enemies worked for realism), starting with the Foundry; the Molt's and the Talon's ships and stations, the fleet
-battle session, once Ramzies has picked; the Federation's station, troops and buildings, after those. Before-and-after
-renders to Ramzies for every model before it lands.
+**Who does it:** the enemies' ground troops, buildings and posts, the ground fight session (its guide's item 7); ships
+and stations, the fleet battle session; the Federation's troops and buildings, after those. Pictures of every model go
+in the notes folder; a session decides by this file and the direction (DIRECTION.md, "How questions are settled").
 
 ## To merge (the duplicates found on 30 November 2026)
 

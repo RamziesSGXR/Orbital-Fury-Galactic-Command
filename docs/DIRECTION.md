@@ -240,17 +240,41 @@ vision guides for the look, docs/ASSETS.md for the models.
 5. **Clearance and bigger maps**, CAMPAIGN.md step 5's map side. *Done* (30 November 2026): clearance 1 to 5 for each side
    (labs, forges; ships, stations, buildings and armoury ranks by level); small, medium and large maps with seats for
    the Molt and the Talon. The Molt's and the Talon's fleets and stations are built as models (Ramzies, 30 November 2026:
-   "good to go"; Talon C the crescent, Molt E the thorn). *Left:* the two as enemies that fight in the fleet battle
-   (the Talon's shields, the Molt's smoke and boarding), their ground troops (the Foundry's are done), then each one's
-   own AI and side in the war map's rules.
-6. **The ground fight to its guide** (docs/vision/ground-fight.md section 9): publicity out, the gunner's console, the
-   six world types, the Vanguards downed not dead, the side colours. *Under way.*
+   "good to go"; Talon C the crescent, Molt E the thorn), and both fight in the fleet battle, each its own way (the
+   Talon's strong shields, beams and breaking off; the Molt's smoke and boarding). *Left:* each one's own AI and side in
+   the war map's rules.
+6. **The ground fight to its guide** (docs/vision/ground-fight.md section 9). *Done:* publicity out, the side colours and
+   shapes, the six world types, the Vanguards downed not dead, the gunner's console, the fleet overhead as the gunner's
+   arsenal, the drop from orbit and the debrief back to the map, a landing's Vanguard team in and out. Each enemy in its
+   side's design language on the ground: the Foundry's troops, buildings, jammer and dropship; the Talon's six troops;
+   the Molt's six troops and its ten buildings and posts. *Left:* the Talon's buildings, posts and dropship; a landing
+   with troops only.
+7. **The Vanguard teams**, CAMPAIGN.md step 4. *Done* (30 November 2026): the team of five in the war and the VANGUARDS
+   screen, landings with the team, repair, scars, the memorial wall and recruits, teams on the map (aboard a fleet, on
+   the ground at a world, in their own boat; more teams as the fleet grows). *Left:* the armoury (the look and rules as
+   mocked up), then ranks.
+8. **The old campaign retired and the menu's new look**, CAMPAIGN.md step 6. *Done:* the war map is the Galactic
+   Campaign, js/galaxy is gone, publicity is out of what the war reads, the STORE's war chest is retired; the menu is
+   "the contractor's terminal" over the fleet in orbit.
+9. **The Federation fleet as "keel and frame"** (Ramzies' D and E), the cruiser's keel gun, the Federation station's
+   real paints and turning rims, a raid on your station played alone. *Done.*
 
-**Pushing** (Ramzies, 30 November 2026): nothing goes to GitHub until the redesign is further on.
+**How questions are settled** (Ramzies, 30 November 2026): "use our direction as the guide and as best you can just
+answer the questions and build it out, we'll do tons of changes based on player feedback, but we need to be able to
+test our ideas". A session decides by this file's identity block, CAMPAIGN.md, ASSETS.md and its guide, builds, and
+writes the decision in its notes under "Decided by the direction". He is asked only when two readings of the direction
+would give very different games.
 
-**Next** (CAMPAIGN.md's steps, each with its guide): bases and stations on the map (step 3; fob-commander.md,
-station.md); the Vanguard teams and the STORE as their armoury (step 4); clearance, the Molt and the Talon in every game,
-medium and large maps (step 5); the old campaign retired, and publicity with it (step 6).
+**Pushing** (Ramzies, 30 November 2026): 0.99.9 goes to GitHub at his word ("update the git"), with screenshots first.
+
+**Next** (decided by the direction, 30 November 2026):
+- *The war map:* the Vanguards' armoury; then the Molt and the Talon as sides on the map with their own ways of war (the
+  Molt spread, the Talon raid), the enemies fighting each other where their fleets meet (resolved, never played), and a
+  raid on a station sent from the map.
+- *The fleet battle:* satellites as gun platforms round a station; the corvette's and frigate's keel guns firing only
+  where the bow points; a raid that crippled raiders cannot drag on; then its guide's list.
+- *The ground fight:* the Talon's buildings, posts and dropship; a landing with troops only; then its guide's list.
+- *Later in step order:* FOB Commander's own guide (enemy-held sites, the lab, publicity out of the base played alone).
 
 **Later:** bug rounds across every game, as many as it takes; then the passes (fun, smoothness, graphics and style).
 

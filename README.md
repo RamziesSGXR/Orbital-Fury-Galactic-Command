@@ -76,6 +76,8 @@ it are deleted.
   own news.
 - **The STORE**: the war chest, the Network deal and the reserve contracts are retired, each paid back once.
 - **Play the latest build on Windows**: `tools\app\latest\build.ps1` puts **Galactic Command (latest)** on the desktop.
+- **Fixed**: in FOB Commander, a 3D view the browser dropped and gave back came back a third darker (the sky's light
+  was not made again).
 - Still to come: the Vanguards' armoury, the Molt and the Talon as sides on the map, satellites round a station, and
   rounds of bug fixes across every game.
 
