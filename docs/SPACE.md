@@ -219,18 +219,23 @@ difficulty. Win and it pays into the STORE and CAREER like the other games. Or a
 shows a newcomer, a short ladder that teaches each enemy in turn and gives playing alone a reason to go on. Four battles in
 order, each the same battle every time (its fleets, world, light and seed set, at NORMAL), each opening when the one before
 it is won (kept in this browser):
-1. **First contact**, the Foundry: "come at them from the side, and knock out their engines first".
+1. **First contact**, the Foundry: "put every gun on the nearest of them and knock out its engines first (click ENGINES on
+   the target), then the next".
 2. **Shields**, the Talon: "keep your fleet together, put every gun on the nearest of them, and let the ones that run go".
 3. **Into the smoke**, the Molt: "close in with destroyers and corvettes, and turn point defence up (PD+) when the swarms
    come".
-4. **Hold the station**, a Talon raid: "give its guns a target, launch its squadron, keep the guard close, and hold until the
-   patrols come".
+4. **Hold the station**, a Foundry raid: "put its guns, its squadron and its guard on the raider nearest it, one at a time,
+   and hold until the patrols come".
 Each step's one plain line is said in the setup, the briefing and the first callout as it begins; lost, the debrief says it
 again with TRY AGAIN; won, NEXT opens the next. The battles are set so that an admiral who gives no orders loses and one who
-does what the line says wins (fitted with a script of each line, AI against AI, 13 battles a step: no orders 1, 1, 3 and 0
-won; the line 10, 12, 13 and 12; on each step's own seed, no orders loses and the line wins; the Talon's refit lighter when
-they took to hiding behind wrecks: no orders 3, the line 13). Fitting them showed the Talon's
-runners are better let go than chased (the whole fleet chasing splits it): the callout for one breaking off says so now.
+does what the line says wins, as the screen lets a player do it (0.99.9, played through: fitted with a script of each line
+giving its orders every 6 to 12 seconds, 13 battles a step: no orders 7, 3, 3 and 2 won; the line 11, 13, 13 and 11; on each
+step's own seed no orders loses and the line wins; and each won through the screen by a player doing what it says). Playing
+them through changed two: the Foundry's line was "come at them from the side", which is no one order on the screen (going
+after the weakest instead of the nearest lost too), and the first battle has a corvette more; the raid was a Talon raid,
+where sending the guard after the raiders lost to them, and is now Foundry raiders, who teach the station plainly. Fitting
+them showed the Talon's runners are better let go than chased (the whole fleet chasing splits it): the callout for one
+breaking off says so.
 
 ## Resolving it
 
