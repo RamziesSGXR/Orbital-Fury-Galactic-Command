@@ -132,9 +132,7 @@
 /* the theatre's bottom bars are not used here */
 #th-stage.wm ~ #th-tabs, #th-stage.wm ~ #th-bar, #th-stage.wm ~ #th-sel { display: none; }
 
-/* paused: the frame says so */
-#th-stage.wm.paused::after { content: 'PAUSED'; position: absolute; inset: 0; pointer-events: none; border: 3px solid var(--amber); background: rgba(245, 213, 71, 0.03);
-  display: flex; align-items: flex-start; justify-content: center; padding-top: 6px; font: 700 13px var(--head); letter-spacing: 4px; color: var(--amber); z-index: 3; }
+/* paused: the frame says so, as every game's does (css/gc.css, #th-stage.paused) */
 
 /* the setup and the end */
 .wm-setup { max-width: 560px; } .wm-setup h2 small { font-size: 12px; color: var(--amber); letter-spacing: 2px; margin-left: 6px; }
@@ -358,3 +356,6 @@
   filter: drop-shadow(0 0 4px rgba(245, 213, 71, 0.75)); animation: wm-sel 1.4s ease-in-out infinite; }
 .wm-sel.fleet { background-size: 12px 3px, 3px 12px, 12px 3px, 3px 12px, 12px 3px, 3px 12px, 12px 3px, 3px 12px; }
 @keyframes wm-sel { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }     /* (no scale: it would scale the mark's place too) */
+
+/* (FEEDBACK.md: the livery worn) the Vanguards' screen in our colour: its cyan is our side's, so it is the livery's glow (--wm-own) */
+#wm-vg { --cyan: var(--wm-own); }
