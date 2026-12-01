@@ -12,7 +12,8 @@ with sync_playwright() as pw:
     title = lambda: pg.wait_for_function("gc.state === 'title'", timeout=20000)
     tab = lambda t: (pg.click(f'#t-tabs [data-tab={t}]'), pg.wait_for_timeout(250))
     def leave():     # out of a post by its pause menu
-        pg.keyboard.press('Escape')
+        pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
+        if pg.evaluate("document.getElementById('menu').hidden && gc.state !== 'title'"): pg.keyboard.press('Escape')     # (a base's landing has the Command Post in hand: Esc puts that down first, then opens the menu)
         try: pg.wait_for_selector('#m-title', timeout=20000)
         except Exception:
             print('  no menu after Escape:', pg.evaluate("[gc.state, document.getElementById('menu').hidden, document.getElementById('modal').hidden, document.activeElement.tagName + '#' + document.activeElement.id, document.getElementById('menu').innerHTML.slice(0, 1400), document.getElementById('menu').innerHTML.length]")); pg.screenshot(path=f'{out}/menu-fail.png'); raise

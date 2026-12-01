@@ -79,8 +79,9 @@ export const CONDITION = 'Condition: every building wears a little each day, and
 // The orders: what to do next, in the order a base is built. Each is done when its test passes.
 // (GC 0.85) [a short line for the board, the whole of it for its tip, the test]
 const ORDERS = [
+  ['Set down the Command Post', 'Choose where the base begins: the Command Post is in your hand. Click open ground to set it down; R turns it. It can be moved later from its card (MOVE)', (s) => !s.callIn],
   ['Draw a road from the command post', 'Draw a road from the command post (BUILD, then ROADS: drag)', (s) => s.net.segs.some((q) => !isLine(q.k))],
-  ['The groundwork: depot, barracks, range', 'Put up the groundwork: a Supply Depot, Barracks and a Firing Range. As tents they go on bare ground with their door on the road', (s) => s.founded()],
+  ['The groundwork: pad, depot, barracks, range', 'Put up the groundwork: a Landing Pad (supplies and recruits come in on it), a Supply Depot, Barracks and a Firing Range. As tents they go on bare ground with their door on the road', (s) => s.founded()],
   ['Lay a foundation by the road', 'Lay a foundation beside a road (BUILD, then FOUNDATIONS: pick a kind and drag on the ground). Anything better than a tent stands on one of its kind', (s) => s.slabs().some((x) => x.done)],
   ['Power the base: a generator', 'Power the base: a Biofuel Generator on a Utilities foundation (BUILD, then FOUNDATIONS; then POWER). It powers its foundation and every foundation a paved road joins to it; dirt roads carry nothing', (s) => s.b.some((b) => b.done && B[b.type].pw > 0 && b.type !== 'hq')],
   ['Wall the base in, with a Lookout', 'Wall the base in and put up a Lookout Tower (DEFEND): inside a closed wall everything produces 5% more and morale is +3; with a tower, 10% and +6', (s) => s.wallBonus().tower],
@@ -237,6 +238,8 @@ export function makeHud(o) {
     const s = sim(), items = [], done = ORDERS.map((q) => { try { return !!q[2](s); } catch { return false; } }), nd = done.filter(Boolean).length, next = done.indexOf(false);
     let h = '';
     if (next >= 0) h += `<div class="tb-next" title="${esc(words(ORDERS[next][1]))}"><i>${nd + 1}/${ORDERS.length}</i><b>${esc(ORDERS[next][0])}</b><span class="tb-prog"><u style="width:${nd / ORDERS.length * 100}%"></u></span></div>`;
+    // (the landing) nothing is running yet: the board says the one thing to do, and nothing else
+    if (s.callIn) { lastWarn = []; $('fb-n').textContent = ''; const el = $('fb-body'); if (h !== boardSig && !held(el)) { boardSig = h; el.innerHTML = h; } const pn = $('fb-orders'); if (pn) pn.classList.toggle('empty', !h); return; }
     // the Offices' calls: set aside what they ask for by a day, or pay for ignoring them
     for (const c of s.calls.filter((x) => !x.acc)) {
       const q = CALLS[c.k], have = s.have(c.g);
@@ -320,6 +323,13 @@ export function makeHud(o) {
     const cw = wordOf(group)[0]; lastIn[cw] = group;
     const gh = WORDS.map(([k, n, gs, desc]) => `<button class="bg${k === cw ? ' on' : ''}${k === cw && buildOpen ? ' open' : ''}" data-w="${k}" title="${esc(desc)}">${icon(gs[0])}<span>${n}</span></button>`).join('');
     if (force || gh !== groupsSig) { groupsSig = gh; $('fb-groups').innerHTML = gh; }
+    $('fb-groups').classList.toggle('landing', !!s.callIn);
+    if (s.callIn) {     // (the landing) nothing is offered but the Command Post, until it stands
+      $('fb-items').hidden = false;
+      const html = `<div class="bi-head"><b>THE LANDING</b><span class="bi-crews">${s.heads()} PEOPLE · ${fmt(s.supplies)} SUPPLIES · NOTHING BUILT</span><em>Choose where the base begins. The clock waits until the Command Post is down.</em></div><div class="bi-row"><button class="bi found${tool === 'hq' ? ' on' : ''}" data-b="hq">${pic('hq')}<b>${esc(B.hq.name)}</b><span class="why">The heart of the base: set it down anywhere, turn it with R</span><span class="cost">FREE · CAN BE MOVED</span></button></div>`;
+      if (force || (html !== itemsSig && !held($('fb-items')))) { itemsSig = html; $('fb-items').innerHTML = html; }
+      return;
+    }
     $('fb-items').hidden = !buildOpen;
     if (!buildOpen) return;
     const G = TABS.find((x) => x[0] === group) || TABS[0];
@@ -480,7 +490,7 @@ export function makeHud(o) {
     const btns = [b.done && b.cond < 100 ? `<button class="plate btn sm" data-fb="rep" title="${esc(CONDITION)}" ${s.supplies < s.repairCost(b) ? 'disabled' : ''}>REPAIR · ${s.repairCost(b)}</button>` : '',
       b.done && d.crew ? `<button class="plate btn sm${b.first ? ' on' : ''}" data-fb="first" title="Crew this before anything else, taking hands from the least needed if nobody is free">CREW FIRST</button>` : '',
       b.done && (d.crew || d.pw < 0) ? `<button class="plate btn sm${b.off ? ' on' : ''}" data-fb="off">${b.off ? 'SWITCH ON' : 'SWITCH OFF'}</button>` : '', upg,
-      d.fixed || b.type === 'hq' ? '' : `<button class="plate btn sm danger" data-fb="del">${b.done ? 'DEMOLISH +' + Math.round((b.cost ?? d.cost) * C.REFUND) : 'CANCEL +' + (b.cost ?? d.cost)}</button>`].filter(Boolean).join('');
+      b.type === 'hq' ? `<button class="plate btn sm" data-b="hq" title="Strike the Command Post and set it up somewhere else: pick the new spot on the ground (R turns it). ${s.postMoveCost() ? s.postMoveCost() + ' supplies.' : 'Free while it stands alone.'} Not while the base is under attack.">MOVE${s.postMoveCost() ? ' · ' + s.postMoveCost() : ''}</button>` : d.fixed ? '' : `<button class="plate btn sm danger" data-fb="del">${b.done ? 'DEMOLISH +' + Math.round((b.cost ?? d.cost) * C.REFUND) : 'CANCEL +' + (b.cost ?? d.cost)}</button>`].filter(Boolean).join('');
     return `<div class="fph"><span>${esc(d.name.toUpperCase())}</span><button class="fx" data-fb="close" aria-label="Close">×</button></div>${top}<div class="sp-body">${bits.join('')}<p>${esc(d.desc || '')}</p>${crew ? `<p>On duty: ${crew}</p>` : ''}</div><div class="sp-btns">${btns}</div>`;
   }
 
@@ -490,7 +500,7 @@ export function makeHud(o) {
     if (offices.click(e)) return;     // (GC 0.82) the Offices' window and the dock
     { const mk = e.target.closest('[data-mk]'); if (mk) { o.select(+mk.dataset.mk); return; } }     // (GC 0.85) a mark over a building: its card
     { const ln = e.target.closest('[data-lens]'); if (ln) { offices.open(ln.dataset.lens); audio.click(); return; } }     // a fix on the board: the lens that shows it
-    const wd = e.target.closest('[data-w]'); if (wd && root.contains(wd)) { const W = WORDS.find((x) => x[0] === wd.dataset.w); if (W) { if (wordOf(group)[0] === W[0]) buildOpen = !buildOpen; else { buildOpen = true; group = lastIn[W[0]] || W[2][0]; } if (o.tool()) o.setTool(o.tool()); audio.click(); buildBar(true); } return; }     // (a build word)
+    const wd = e.target.closest('[data-w]'); if (wd && root.contains(wd)) { if (s.callIn) { flash('Set down the Command Post first: the base begins there.'); audio.deny(); return; } const W = WORDS.find((x) => x[0] === wd.dataset.w); if (W) { if (wordOf(group)[0] === W[0]) buildOpen = !buildOpen; else { buildOpen = true; group = lastIn[W[0]] || W[2][0]; } if (o.tool()) o.setTool(o.tool()); audio.click(); buildBar(true); } return; }     // (a build word)
     const g = e.target.closest('[data-g]'); if (g && root.contains(g)) { const k = g.dataset.g; buildOpen = k === group && !g.closest('#fb-items') ? !buildOpen : true; group = k; if (o.tool()) o.setTool(o.tool()); audio.click(); buildBar(true); return; }
     const sv = e.target.closest('[data-slv]'); if (sv) { const k = +sv.dataset.slv, L = SLAB_LV[k]; if (L.stage && (s.stage || 0) < L.stage) { flash(L.desc.split('. ').pop()); audio.deny(); return; } o.setSlabLv(k); audio.click(); buildBar(true); return; }     // (GC 0.87)
     const sd = e.target.closest('[data-std]'); if (sd) { const k = +sd.dataset.std, lk = s.stdLock(k); if (lk) { flash(lk + '.'); audio.deny(); return; } s.setStd(k); thumbs = {}; audio.click(); buildBar(true); return; }
@@ -648,21 +658,21 @@ export function makeHud(o) {
   const REACH = { pw: ['power', 'Power'], wa: ['drop', 'Water'], se: ['potty', 'Sewage'], fu: ['box', 'Fuel'] };
   function placeCard(k, c, x, y, at) {
     if (!k) { pointerTip(null); return; }
-    const s = sim(), d = B[k], spec = o.specOf(k), cost = s.costOf(k, spec), sup = Math.round(typeof cost === 'object' ? cost.sup ?? cost.cost ?? 0 : cost);
+    const s = sim(), d = B[k], spec = o.specOf(k), cost = s.costOf(k, spec), sup = k === 'hq' ? (s.post() ? s.postMoveCost() : 0) : Math.round(typeof cost === 'object' ? cost.sup ?? cost.cost ?? 0 : cost);
     const up = d.up ? ` · −${perWatch(d.up * (s.hasStd(k) ? STD[s.std].up : 1))}/watch` : '', pw = d.pw < 0 ? ` · ${d.pw}⚡` : '';
     let reach = '';
     // (GC 0.88) a source: the network it would put its service on and how many on it draw that; a Substation or a Water Tower: how
     // many networks it would join
     const link = k === 'substation' ? 'pw' : B[k].relay === 'wa' ? 'wa' : null, ks = link ? [link] : s.serves ? s.serves({ type: k }) : [], ck = ks[0];
-    if (ck && at && s.netsAt) {
+    if (ck && at && s.netsAt && k !== 'hq') {
       const [w, dd] = at.rot % 2 ? [d.d, d.w] : [d.w, d.d], ns = s.netsAt(at.x, at.z, w, dd);
       if (link) { const r = s.coverOf({ type: k })[link]; reach = `<span class="pc-r">${icon(REACH[ck][0])}${REACH[ck][1]} · joins networks within <em>${r} tiles</em></span>`; }
       else if (!ns.size) reach = `<span class="pc-r">${icon(REACH[ck][0])}<span class="warn">${REACH[ck][1]} for its foundation once it is down</span></span>`;
       else { const n = s.servedList({ id: -1, type: k, x: at.x, z: at.z, w, d: dd }, ck).length; reach = `<span class="pc-r">${icon(REACH[ck][0])}${REACH[ck][1]} · <em>serves ${n} on its network</em></span>`; }
     }
     if (d.look) reach += `<span class="pc-r">${icon('beauty')}Looks +${d.look}</span>`;
-    const ok = c.ok ? `<span class="pc-ok">✓ CAN BUILD HERE</span>` : `<span class="pc-no">✕ ${esc(words(c.why || 'Not here'))}</span>`;
-    tip(`<div class="pc"><b>${esc(d.name.toUpperCase())}</b><span class="pc-c${s.supplies < sup ? ' poor' : ''}">${sup} SUP${up}${pw}</span>${reach}${ok}</div>`, x + 130, y + 4, false);
+    const ok = c.ok ? `<span class="pc-ok">✓ ${k === 'hq' ? (s.post() ? 'MOVE IT HERE' : 'THE BASE BEGINS HERE') + ' · R TURNS IT' : 'CAN BUILD HERE'}</span>` : `<span class="pc-no">✕ ${esc(words(c.why || 'Not here'))}</span>`;
+    tip(`<div class="pc"><b>${esc(d.name.toUpperCase())}</b><span class="pc-c${s.supplies < sup ? ' poor' : ''}">${k === 'hq' && !sup ? 'FREE' : sup + ' SUP'}${up}${pw}</span>${reach}${ok}</div>`, x + 130, y + 4, false);
     $('fb-tip').classList.add('pcard'); curTip = true;
   }
   function flash(text, cls = 'warn') { const top = $('fb-build').getBoundingClientRect().top || innerHeight - 200; tip(`<span class="${cls}">${esc(words(text))}</span>`, innerWidth / 2, top - 8, true); flashT = cls === 'warn' ? 2.4 : 4; }

@@ -22,7 +22,7 @@ for (const [k, s] of Object.entries(SLABS)) {
   for (const t of s.also || []) KIND[t] = k;
 }
 // bare ground will do for these (and so will any slab)
-export const BARE = new Set(['hq', 'pad', 'seflag', 'starter', 'flag', 'banner', 'hdbanner', 'speaker', 'billboard', 'tree', 'lookout', 'flood', 'turret', 'shelter']);
+export const BARE = new Set(['hq', 'pad', 'seflag', 'flag', 'banner', 'hdbanner', 'speaker', 'billboard', 'tree', 'lookout', 'flood', 'turret', 'shelter']);
 // these need a slab, of any kind: gardens and the bigger monuments
 export const ANY = new Set(['planter', 'garden', 'fountain', 'park', 'pool', 'plaque', 'statue', 'memorial', 'halls', 'partyhq', 'palace', 'monument']);
 // an old save's zones, as the foundation kind laid under what stands in them

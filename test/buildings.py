@@ -11,6 +11,7 @@ with sync_playwright() as pw:
     pid = 1     # (step 6: a test world of its own)
     pg.evaluate(f'gc.openGame("base")')
     pg.wait_for_function("gc.state === 'base' && document.getElementById('trans').hidden", timeout=120000)
+    pg.evaluate('gc.mode.settle()')     # (the landing: the Command Post and a pad set down for the check)
     pg.wait_for_timeout(5000)
     info = pg.evaluate("""(async () => { const { BLD, buildModel } = await import('/js/base/models.js'), { B } = await import('/js/base/config.js'), v = gc.mode.view; let on = 0, all = 0, bad = [];
       for (const g of v.bm.values()) { all++; let has = false; g.traverse(o => { if (o.userData.model3) has = true; }); if (has) on++; }
