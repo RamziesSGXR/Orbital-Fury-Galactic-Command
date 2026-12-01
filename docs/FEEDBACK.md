@@ -65,9 +65,9 @@ the start. At lease when it comes to resource gathering rts, but it's a wave as 
 | What he said | Who | Where it stands |
 |---|---|---|
 | "Models don't load" (picture: our ships as plain wedges in a battle from the war map) | hub, fleet battle | fixed, b95e3ec and a8e8af5: a model file that could not be read once stayed missing for the whole sitting; it is asked for again, and a ship drawn as a stand-in gets its hull inside the same battle. A check now fails if any hull in a battle is a stand-in |
-| "Moving my view around doesn't seem to work well." | fleet battle | on main, 8b272fd: W A S D and the arrows move the view, abilities on 1 to 4, the pan by distance, no lurch after F. Still open: the pan runs slower at a low frame rate |
-| "There is some high piched audio hum that is increably annyoying" | fleet battle | open |
-| "Can't seem to send ships to attack a place" | fleet battle | open |
+| "Moving my view around doesn't seem to work well." | fleet battle | on main, 8b272fd and 78d08cf: W A S D and the arrows move the view, abilities on 1 to 4, the pan by distance, no lurch after F; the view moves as far at a low frame rate as at a high one (its own real-time clock) |
+| "There is some high piched audio hum that is increably annyoying" | fleet battle | on main, 78d08cf (0141b66 with d61712f): the high-pitched hum out |
+| "Can't seem to send ships to attack a place" | fleet battle | on main, 78d08cf (8e9744d): attack-move (ATTACK then a place, or a right click while it is armed), order lines, a crosshair, a first-time callout |
 
 ### The ground fight
 
