@@ -331,6 +331,27 @@ try {
   say({ check: 'attacking a Talon spire ends', t: ts });
 } catch (e) { fault('enemy defences check threw: ' + e.message + ' ' + String(e.stack).split(String.fromCharCode(10))[1]); }
 
+// ---------------------------------------------------------------- (GC 0.99.9) enemy ships use wrecks as cover
+// a Talon breaking off with a big wreck near goes behind it (the wreck between it and our fleet), and says so; a Foundry ship,
+// badly hurt, does not (they never run)
+try {
+  const { killShip } = await import('../js/space/combat.js');
+  const c = new Battle({ seed: 5, a: { faction: 'fed', ships: ['fed_cruiser', 'fed_cruiser', 'fed_frigate'] }, b: { faction: 'talon', ships: ['talon_cruiser', 'talon_frigate', 'molt_corvette'.replace('molt', 'talon')] }, ai: { a: false, b: true } });
+  for (const s of c.ships) s.order = { k: 'hold' };
+  const ours = c.ships.filter((s) => s.side === 'a'), tc = ours[1], tf = c.ships.find((s) => s.key === 'talon_frigate');     // (the wreck one of ours: theirs lost would send them home)
+  const C = [0, 1, 2].map((i) => ours.reduce((a, s) => a + s.pos[i], 0) / ours.length);
+  tc.pos = [C[0] + 400, C[1], C[2] + 3000]; tc.vel = [0, 0, 0]; killShip(c, tc);     // (a big wreck between us and them)
+  tf.pos = [C[0] - 300, C[1], C[2] + 3600]; tf.vel = [0, 0, 0]; tf.shield = 0.2 * tf.shieldMax;     // (low: it breaks off)
+  let said = 0; run(c, 25, (e) => { if (e.t === 'cover' && e.ship === tf.id) said++; });
+  const P = tc.wreck.pcs.filter((q) => q.pos), behind = P.some((q) => { const toW = q.pos.map((v, i) => v - C[i]), toS = tf.pos.map((v, i) => v - C[i]), dw = Math.hypot(...toW), ds = Math.hypot(...toS); return ds > dw && (toW[0] * toS[0] + toW[1] * toS[1] + toW[2] * toS[2]) / (dw * ds) > 0.97; });
+  say({ check: 'cover: a Talon breaking off', said, behind, d: Math.round(Math.hypot(...tf.pos.map((v, i) => v - C[i]))) });
+  if (!said || !behind) fault(`cover: a Talon breaking off did not go behind the wreck (said ${said}, behind ${behind})`);
+  const f = new Battle({ seed: 5, a: { faction: 'fed', ships: ['fed_cruiser', 'fed_cruiser'] }, b: { faction: 'foundry', ships: ['foundry_cruiser', 'foundry_frigate'] }, ai: { a: false, b: true } });
+  const fc = f.ships.find((s) => s.key === 'foundry_cruiser'), ff = f.ships.find((s) => s.key === 'foundry_frigate'); killShip(f, fc); ff.hull = 0.2 * ff.hullMax;
+  let fsaid = 0; run(f, 20, (e) => { if (e.t === 'cover') fsaid++; ff.hurt = ff.hullMax * 0.05; });
+  if (fsaid) fault('cover: a Foundry ship took cover (they never run)');
+} catch (e) { fault('cover check threw: ' + e.message + ' ' + String(e.stack).split(String.fromCharCode(10))[1]); }
+
 // ---------------------------------------------------------------- (GC 0.99.9) the set battles
 // four steps in order (the Foundry, the Talon, the Molt, a raid), each with one plain line; a step opens when the one before is
 // won; each is a battle the rules take; and on each one's own seed, an admiral who gives no orders loses (doing what its line

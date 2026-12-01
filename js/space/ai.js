@@ -25,6 +25,22 @@ const PREF = {
 const pdOf = (S) => { let n = 0; for (const g of S.guns) if (g.w === 'pd' && gunLive(S, g)) n++; return n; };
 const centroid = (list) => { const c = [0, 0, 0]; for (const s of list) { c[0] += s.pos[0]; c[1] += s.pos[1]; c[2] += s.pos[2]; } return [c[0] / list.length, c[1] / list.length, c[2] / list.length]; };
 
+// (GC 0.99.9) cover: the far side of a big wreck (wrecks.js) from the enemy's middle, big enough to hide the ship, the nearest
+// within reach; null if there is none
+export function coverSpot(b, s, ec, within = 3500) {
+  const L = b._cover; if (!L || !L.length) return null; const R = info(s.key).R; let best = null, bd = within;
+  for (const o of L) {
+    if (o.r < R * 0.6) continue;
+    const away = norm(sub(o.c, ec), [0, 0, 1]), k = o.r + R + 80, spot = [o.c[0] + away[0] * k, o.c[1] + away[1] * k, o.c[2] + away[2] * k];
+    const d = dist(spot, s.pos); if (d < bd) { bd = d; best = spot; }
+  }
+  return best;
+}
+function toCover(b, s, spot, ec) {
+  const fresh = !s.order || s.order.k !== 'move' || dist(s.order.to, spot) > 300;
+  if (fresh) { b.order([s.id], { k: 'move', to: spot, face: norm(sub(ec, spot), s.fwd) }); if (!s.inCover) b.events.push({ t: 'cover', ship: s.id, at: spot.slice() }); }
+  s.inCover = true; s.stance = 'away';
+}
 export function aiStep(b, side) {
   const S = b.sides[side], mine = [], foes = [];
   for (const s of b.ships) if (!s.dead && !s.gone) (s.side === side ? mine : foes).push(s);
@@ -65,11 +81,15 @@ export function aiStep(b, side) {
       if (up && s.shield < 0.3 * s.shieldMax && s.hull > 0.12 * s.hullMax) s.run = true;
       if (s.run && (!up || s.shield > 0.85 * s.shieldMax)) s.run = false;
       if (s.run && !jumping) {
+        const cv = coverSpot(b, s, ec); if (cv) { toCover(b, s, cv, ec); continue; }     // (GC 0.99.9) behind a wreck, if there is one near, to recharge
         const away = norm(sub(s.pos, ec), [0, 0, side === 'a' ? -1 : 1]), want = [s.pos[0] + away[0] * 3200, s.pos[1] + away[1] * 1200 + 300, s.pos[2] + away[2] * 3200];
         if (!s.order || s.order.k !== 'move' || dist(s.order.to, want) > 1200) b.order([s.id], { k: 'move', to: want });
         s.stance = 'away'; continue;
       }
     }
+    // (GC 0.99.9) badly hurt and under fire: behind a wreck, if one is near (not those who never run: the Foundry, the Molt)
+    if (S.retreatAt > 0 && !jumping && s.cls !== 'platform' && s.hull < 0.35 * s.hullMax && s.hurt > 0.01 * s.hullMax) { const cv = coverSpot(b, s, ec, 2500); if (cv) { toCover(b, s, cv, ec); continue; } }
+    s.inCover = false;
     if ((s.cls === 'carrier' || s.cls === 'transport' || !gun) && !front.length && (!gun || s.cls === 'transport')) {
       // nothing in front of it and nothing to fight with: it holds where it is
       if (!s.order || s.order.k !== 'hold') b.order([s.id], { k: 'hold' });

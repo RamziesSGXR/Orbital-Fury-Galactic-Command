@@ -306,6 +306,7 @@ function hear(events) {
     // (GC 0.99.8) the Molt's boarders and the Talon's beams and shields, called as they come
     else if (e.t === 'board') { const s = ship(e.ship); if (s && s.side === 'a' && !(b.t - (boardT.get(s.id) ?? -99) < 15)) { boardT.set(s.id, b.t); call(`Boarders on the ${nameOf(s)}: the crew is fighting them`, 'warn', `${nameOf(s)}, we have boarders`, s.id, 2); } }
     else if (e.t === 'repelled') { const s = ship(e.ship); if (s && s.side === 'a') call(`Boarders thrown off the ${nameOf(s)}`, 'good', null, null, 1); }
+    else if (e.t === 'cover') { const s = ship(e.ship); if (s && s.side === 'b' && !told.has('cover')) { told.add('cover'); call(`The ${nameOf(s)} is taking cover behind a wreck: come round it, or keep at the ones in the open`, '', 'They are hiding behind the wreck', null, 1); } }     // (GC 0.99.9)
     else if (e.t === 'taken') { const s = ship(e.ship); if (s && s.side === 'a') call(`The ${nameOf(s)} is taken: its crew is gone`, 'bad', `We've lost the ${nameOf(s)} to boarders`, null, 3); }
     else if (e.t === 'hit' && e.shield && !told.has('strong')) { const s = ship(e.ship); if (s && s.side === 'b' && s.faction === 'talon') { told.add('strong'); call('Their shields take everything until they are down: aim at the shield generators', '', 'Their shields are holding', null, 1); } }
   }

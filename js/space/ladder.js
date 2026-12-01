@@ -17,7 +17,7 @@ export const LADDER = [
   { id: 'talon', name: 'SHIELDS', enemy: 'talon', seed: 2204, world: 'ice', orbit: 'terminator',
     lesson: 'The Talon hide behind shields that stop everything until they drop, then break off to recharge: keep your fleet together, put every gun on the nearest of them, and let the ones that run go.',
     a: ['fed_cruiser', 'fed_destroyer', 'fed_frigate', 'fed_frigate', 'fed_frigate', 'fed_corvette', 'fed_corvette'],
-    b: ['talon_cruiser', 'talon_cruiser', 'talon_destroyer', 'talon_frigate', 'talon_frigate', 'talon_corvette'] },
+    b: ['talon_cruiser', 'talon_cruiser', 'talon_frigate', 'talon_frigate', 'talon_frigate', 'talon_corvette'] },     /* (refit with their ships hiding behind wrecks to recharge) */
   { id: 'molt', name: 'INTO THE SMOKE', enemy: 'molt', seed: 3307, world: 'jungle', orbit: 'shadow',
     lesson: 'The Molt hide in spore smoke and board your ships: guns only reach into the smoke close up, so close in with destroyers and corvettes, and turn point defence up (PD+) when the swarms come.',
     a: ['fed_destroyer', 'fed_destroyer', 'fed_destroyer', 'fed_frigate', 'fed_corvette', 'fed_corvette', 'fed_corvette', 'fed_corvette'],

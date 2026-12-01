@@ -34,6 +34,7 @@
 //                       //   (GC 0.99.8) { t: 'beam', ship, gun, w, from, to, hit } (a beam's light: its 'hit' comes with it)
 //                       //   { t: 'board', ship, craft, at } (a tick aboard) | { t: 'repelled', ship } | { t: 'taken', ship } (its crew lost: dead, not blown up)
 //                       //   (GC 0.99.9) { t: 'wreckHit', at, w, kind, ship } (a shot or a beam stopped by a wreck: ship is the wreck's; js/space/wrecks.js)
+//                       //   { t: 'cover', ship, at } (an AI ship making for cover behind a wreck: a Talon breaking off, a ship badly hurt)
 //                       //   a big ship killed carries s.wreck: { t: when it breaks, fwd, pcs: [{ zc, hl, dv, pos, vel }] } (its pieces, pos null till then)
 //   b.clouds            // (GC 0.99.8) the Molt's spore smoke: [{ id, side, pos, vel, r0, r, age, from }] (js/space/enemies.js); a ship in one has smoke: true
 //                       //   ships also carry crew, crewMax, boarders (a count) and, taken, taken: true; the Talon's run: true while they break off

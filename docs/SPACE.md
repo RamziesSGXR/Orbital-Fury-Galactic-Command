@@ -76,7 +76,10 @@ Real, then readable:
   missile or torpedo that meets one stops there, a beam ends on it, and a gun's fire control holds fire through one and
   fires on what it can see instead. Small wrecks are no cover. The pieces are the rules' (`js/space/wrecks.js`, saved with
   the battle); the view draws them where they are. AI against AI it stops one to five shots in a hundred, mostly missiles
-  crossing the field, and changes neither who wins nor how long it takes; the ships do not yet seek it out.
+  crossing the field, and changes neither who wins nor how long it takes. (0.99.9) Enemy ships use it: a Talon breaking off
+  goes behind the nearest big wreck to recharge, and a badly hurt ship of a side that retreats takes cover there; the
+  Foundry and the Molt never do. The first time one does, a callout says so ("come round it, or keep at the ones in the
+  open"). AI against AI a few times a battle, changing neither who wins nor how long it takes.
 - **Each side protects itself its own way** (Ramzies, 29 November 2026):
   - **The Federation**: armour, with **light shields** that stop the small fast stuff (point-defence rounds, fighters'
     guns, splinters) and recharge; heavy shells and torpedoes go through them to the armour.
@@ -225,7 +228,8 @@ it is won (kept in this browser):
 Each step's one plain line is said in the setup, the briefing and the first callout as it begins; lost, the debrief says it
 again with TRY AGAIN; won, NEXT opens the next. The battles are set so that an admiral who gives no orders loses and one who
 does what the line says wins (fitted with a script of each line, AI against AI, 13 battles a step: no orders 1, 1, 3 and 0
-won; the line 10, 12, 13 and 12; on each step's own seed, no orders loses and the line wins). Fitting them showed the Talon's
+won; the line 10, 12, 13 and 12; on each step's own seed, no orders loses and the line wins; the Talon's refit lighter when
+they took to hiding behind wrecks: no orders 3, the line 13). Fitting them showed the Talon's
 runners are better let go than chased (the whole fleet chasing splits it): the callout for one breaking off says so now.
 
 ## Resolving it
