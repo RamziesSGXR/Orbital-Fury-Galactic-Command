@@ -276,7 +276,7 @@ needs to be heard. 30 to 144 frames a second with 50 ships and hundreds of shots
 
 **Sound (built, 0.99.2; `js/space/sound.js`)**, through the hull as the vision guide's section 5 has it, all of it made in
 the browser on the game's one sound engine, so the AUDIO options apply. Heard from where the camera looks, as far off as
-the camera is, so zooming out quietens the guns; in the tactical view the sensor room's quiet takes over. The hull: a
+the camera is, so zooming out quietens the guns; in the tactical view the sensor room's quiet takes over. (0.99.13, Ramzies: "high pitched audio hum": the sensor room's quiet was two steady tones, 620 and 931 Hz, and a high hiss, loudest zoomed out; it is a low air bed and a soft deep note now, nothing steady above a few hundred hertz, and point defence's buzz is a low thud.) The hull: a
 low hum, and a drive rumble when our ships near the camera burn hard; our heavy guns as a deep thud, light guns a
 smaller one, missile cells and torpedo tubes as a thump and a hiss; our point defence as a fast buzz; hits on our plating
 as dull clangs, on our shields as a fizz; a part knocked out as a clunk with the sensors' two notes (up for theirs, down
