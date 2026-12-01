@@ -75,7 +75,12 @@ the map, in orbit, on the ground and at the base.
 - *The Talon:* matches on the ground: its six ground troops, its buildings, posts, jammer, ruins and dropship (the
   crescent), as its ships and station; its mothership in the ground fight is its carrier (below).
 - *The Federation:* the fleet is "keel and frame" and the station has its real paints and turning rims. The troops
-  (`soldier`, `vanguard`) and FOB's buildings are still to be checked against call 14's Cyberpunk on the ground.
+  (`soldier`, `vanguard`) are made over for call 14 (1 December 2026, people.py): the soldier a corporate security trooper
+  (a wraparound visor with a lit slit, a respirator with lit filters, a high collar, a lit ID strip, the company's patch on
+  both shoulders, a power pack with lit cells), the Vanguard with its chrome (a chrome jaw, a chrome right arm with a lit
+  seam, lit ports in the neck, lit seams down the chest and back, a lit visor slit); both rifles with lit sights. FOB's
+  buildings are still to be checked against call 14's Cyberpunk on the ground. Lit parts are bright colour, not light: they
+  do not glow at night yet (js/surface.js has no kind for a light that shines).
 - *The Federation's station, its look (0.99.12, `tools/blender/station.py`; station.md section 4 and item 10):* the parts
   keep the station game's own shapes (every join and size as it builds them) and wear the fleet's hardware over them, each
   surface a material of its own so a game can dress it: bare aluminium armour rings round the modules and along the spine

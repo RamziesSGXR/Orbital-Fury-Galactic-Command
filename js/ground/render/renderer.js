@@ -32,6 +32,7 @@ import { Lighting, ambient, washKey, bakeWash } from './light.js';
 import { propCols } from './terrain.js';
 import { OWN, sideMark } from '../data/side.js';
 import { ACT } from '../../core/sides.js';
+import { CutIns } from './cutin.js';
 
 const SIZE = C.world.size;
 export const MINI_Q = 0.9;      // the share of the round minimap's width the (round) area of operations fills
@@ -134,6 +135,7 @@ export class Renderer {
     this.terrain = null; this.decal = null;
     this.fx = []; this.shake = 0; this.craters = []; this.prints = []; this._fp = new Map();     // (0.58) craters, footprints
     this.launch = new Launch(this);   // bodies thrown by blasts (launch.js)
+    this.cut = new CutIns();     // (the ground fight's guide, item 5) the brief cut-ins: a downed Vanguard's helmet camera (cutin.js)
     this.ov = document.createElement('canvas');
     // The screen overlay (scanlines, grain, vignette, frame corners) never changes during play, so it is its own layer over the
     // view, composited by the browser, instead of a full-screen draw every frame.
@@ -232,6 +234,7 @@ export class Renderer {
   handle(ev, wall, m) {
     const now = this.fxNow(m);
     this.launch.onEvent(ev, now);
+    this.cut.onEvent(ev, m);
     const fx = this.fx;
     // (0.62.5) a full list turns effects away, but never the player's own gun or strikes: in a big fight (the list sat at 321)
     // every round of the ship gun was dropped here, so it hit and showed nothing. Those get through up to a higher ceiling.
@@ -522,6 +525,7 @@ export class Renderer {
       const f = Math.min(1, Math.max(0, (t - t0) / FALL)); return f * f;
     };
     const RUIN = '#8f8880';
+    for (const p of m.fwd || []) { if (!near(p)) continue; const f = fall(p, p.dead, tk); if (f === undefined) continue; out.push({ k: tk, x: p.x, y: p.y, s: Math.max(1.3, p.r * 1.1) * (p.build < 1 ? 0.55 + 0.45 * p.build : 1), rot: face(p.face), tint: f != null ? RUIN : hit(p) || (tk === 'turret' ? pal.enemy : null), flash: f == null && fl(p), fall: f }); }     // (item 7) the Foundry's forward posts
     for (const b of m.bases || []) {
       if (!near(b)) continue;
       if (b.spawners) {
@@ -729,6 +733,12 @@ export class Renderer {
     if (!(VIEW.p3 && VIEW.m3.has('prop_fortwall'))) drawCitadelWalls(ctx, m, pal.enemy, px);
     // Bases: always known from orbit.
     const sqBase = m.squad.base, tgBs = infantryTargets(m), nm0 = labels.length;
+    for (const T of m.fwd || []) {     // (item 7) the Foundry's forward posts: a base's turret, put up where a war party stopped (flat; in 3D a model)
+      const R = Math.max(T.r, px(5));
+      if (T.dead) { ctx.fillStyle = 'rgba(30,30,30,0.7)'; ctx.beginPath(); ctx.arc(T.x, T.y, R, 0, TAU); ctx.fill(); continue; }
+      if (!VIEW.p3) raise(ctx, T, T.x, T.y, R * 2.6, R * 0.7, (c) => drawTurretArt(c, T.x, T.y, T.face || 0, R * (T.build < 1 ? 0.55 + 0.45 * T.build : 1), pal.enemy, px, t - (T.hurtAt ?? -99) < 0.1, t - (T.firedAt ?? -9)), { ...RAISE_B, live: true, sig: Math.round((T.face || 0) * 12) * 4 + (t - (T.hurtAt ?? -99) < 0.1 ? 1 : 0) + (t - (T.firedAt ?? -9) < 0.12 ? 2 : 0) + Math.round(T.build * 8) * 64 });
+      if (T.build < 1 && !hideUi) { ctx.strokeStyle = 'rgba(255,120,80,0.8)'; ctx.lineWidth = px(2.4); ctx.beginPath(); ctx.arc(T.x, T.y, R * 1.6, -Math.PI / 2, -Math.PI / 2 + TAU * T.build); ctx.stroke(); }     // going up
+    }
     for (const b of m.bases) {
       const r = Math.max(b.r || C.bases.radius, px(9));
       if (b.destroyed) { drawBaseRuin(ctx, b, now, px); continue; }
@@ -1046,6 +1056,7 @@ export class Renderer {
         const tc = performance.now(); ctx.drawImage(g3.cv, 0, 0); ctx.filter = 'none'; this._g3on = true; const t1 = performance.now(); this.t3 = (this.t3 || 0) + (t1 - t0 - (this.t3 || 0)) * 0.08; this.t3c = (this.t3c || 0) + (t1 - tc - (this.t3c || 0)) * 0.08; }     // (GC 0.80.1) t3c: the finished 3D picture copied onto the screen's canvas     // (the sight: infrared white-hot, black-hot, or plain colour)
       else { ctx.translate(v.px, v.py); ctx.rotate(cam.yaw); ctx.drawImage(wc, -S / 2, -S / 2); }
     }
+    try { this.cut.frame(this._g3on ? g3 : null, m, cam.livery); } catch (err) { this.cut.stop(); console.warn('cut-in', err); }     // (item 5) after the copy: the helmet camera's picture goes into its own frame
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     this._drawLabels(ctx, w2sx, w2sy);
     // a selection box being dragged round Infantry troopers

@@ -10,6 +10,8 @@ import { softNear, baseNear } from './pois.js';
 import { bark } from './chatter.js';
 import { dropNear } from './reinforce.js';
 import { turretStep } from './eturret.js';
+import { fwdNear, hurtFwd } from './forward.js';
+import { aoX, aoY } from './ao.js';
 import { claim, claimedBy } from './vanguard.js';
 
 const DIRS = ['e', 'ne', 'n', 'nw', 'w', 'sw', 's', 'se'];
@@ -102,9 +104,15 @@ export function updateAllies(m, dt) {
           }
         } else {
           // No enemy: shoot a point of interest or a breach that is close.
-          const soft = !e && !breakIt && softNear(m, a.x, a.y, 30);
+          const fw = !e && !breakIt ? fwdNear(m, a.x, a.y, C.structure.range) : null;     // (item 7) a Foundry forward post close by: shoot it down
+          const soft = !e && !breakIt && !fw && softNear(m, a.x, a.y, 30);
           const bs = breakIt ? tb : !e && !soft ? baseNear(m, a.x, a.y, C.structure.range, H ? m.squad && m.squad.base : null) : null;     // (0.53.4: the base the squad is after first)
-          if (soft) {
+          if (fw) {
+            a.atk += G.burst;
+            const hit = m.rng.next() < G.acc;
+            m.emit('tracer', { x: a.x, y: a.y, tx: fw.x, ty: fw.y, s: 'a', hit, big: false, fl: 0, snd: H ? 'rifle' : 'smg' });
+            if (hit) hurtFwd(m, fw, G.dmg * (a.dmgMul || 1) * (a.bldMul || 1) * (H ? C.structure.rifleH : C.structure.rifleS), 'squad');
+          } else if (soft) {
             a.atk += G.burst;
             const dmg = G.dmg * (a.dmgMul || 1) * (a.bldMul || 1) * (soft.kind === 'hole' ? C.reinf.bugs.rifle : P.rifleMul) * (m.rng.next() < G.acc ? 1 : 0);   // a burrow wants explosives
             m.emit('tracer', { x: a.x, y: a.y, tx: soft.x, ty: soft.y, s: 'a', hit: true, big: false, fl: 0, snd: H ? 'rifle' : 'smg' });
@@ -725,6 +733,16 @@ function cavStep(g, tgt, engaged, dt) {
   else if (g.cav === 'charge') { g.cavT += dt; if (g.cavT >= K.chargeSec || !g.members.some((e) => !e.dead && rides(e) && e.cavHit !== g.cavN)) { g.cav = 'wheel'; g.cavT = 0; } }
   else { g.cavT += dt; if (g.cavT >= K.wheelSec) { g.cav = 'form'; g.cavT = 0; } }
 }
+// (item 7) how weak a point one of ours is to a Talon party, as a weight on how far it is: troops, civilians, a Vanguard with nobody of
+// the team close by (or down) count as nearer; the team together as farther
+function raidWeight(m, a, R) {
+  if (a.type === 'H') {
+    if (a.down) return R.lone;
+    for (const o of m.vgAlive) if (o !== a && (o.x - a.x) ** 2 + (o.y - a.y) ** 2 < R.loneR * R.loneR) return R.team;
+    return R.lone;
+  }
+  return a.type === 'S' ? R.troops : 1;
+}
 // Who charges: the riders and the skirmishers. Slingers, herd beasts and war beasts do not.
 const rides = (e) => e.kind !== 'H' && !e.sub && e.v !== 'mort' && !e.boss;
 // To its own place in the school. (0.62.2) One that has fallen a long way behind it (a lake in the way, a wall, a place that
@@ -871,6 +889,14 @@ export function updateEnemies(m, dt) {
       continue;
     }
 
+    // (item 7) a Talon party pulling back after its raid: away from what it struck, not fighting, till its shields are back
+    if (g.pull > t) {
+      const o = g.mv || (g.mv = { x: 0, y: 0, nv: null, nvc: null }); o.x = g.cx; o.y = g.cy; o.nv = g.nv;
+      moveToward(o, g.pullTo.x, g.pullTo.y, minSpeed * 1.5, dt, size); g.cx = o.x; g.cy = o.y; g.nv = o.nv;
+      for (const e of g.members) { if (e.dead) continue; e.tgt = null; if (e.stunUntil > t) { e.vx = 0; e.vy = 0; continue; } schoolTo(m, g, e, dt, size); }
+      g.alertT = Math.max(g.alertT, A.loseSec * 0.5); g.engaged = false;
+      continue;
+    }
     // A group told to hold (g.hold) stands still until its hold time is over.
     if (g.hold > t) {
       for (const e of g.members) { if (!e.dead) { e.vx = 0; e.vy = 0; e.tgt = null; } }
@@ -882,20 +908,21 @@ export function updateEnemies(m, dt) {
     g.targetT -= dt;
     if (g.targetT <= 0) {
       g.targetT = 0.5;
-      let best = null, bd = Infinity;
+      let best = null, bd = Infinity, bw = Infinity;
+      const raid = fac.id === 'lizards' ? T.raid : null;     // (item 7) the Talon raid: the weak point first
       for (const a of m.alive) {
-        const d2 = (a.x - g.cx) ** 2 + (a.y - g.cy) ** 2;
-        if (d2 < bd) { bd = d2; best = a; }
+        const d2 = (a.x - g.cx) ** 2 + (a.y - g.cy) ** 2, w = raid ? d2 * raidWeight(m, a, raid) : d2;
+        if (w < bw) { bw = w; bd = d2; best = a; }
       }
       for (const s of m.assets) {
         if (s.dead || s.kind === 'mines' || s.fallen || s.dormant || s.asleep) continue;     // (0.52: a fallen work site is left; 0.53: the gun before its crew; 0.53.6: a site not yet worked)
         const d2 = (s.x - g.cx) ** 2 + (s.y - g.cy) ** 2;
-        if (d2 < bd) { bd = d2; best = s; }
+        if (d2 < bw) { bw = d2; bd = d2; best = s; }
       }
       for (const c of m.civs) {     // civilians on an evacuation are fair game
         if (c.dead || c.safe) continue;
-        const d2 = (c.x - g.cx) ** 2 + (c.y - g.cy) ** 2;
-        if (d2 < bd) { bd = d2; best = c; }
+        const d2 = (c.x - g.cx) ** 2 + (c.y - g.cy) ** 2, w = raid ? d2 * raid.civ : d2;
+        if (w < bw) { bw = w; bd = d2; best = c; }
       }
       g.target = best;
       g.fuzzT -= 0.5;
@@ -927,6 +954,14 @@ export function updateEnemies(m, dt) {
 
     const tgt = g.target && !g.target.dead ? g.target : null;
     if (fac.id === 'lizards') cavStep(g, tgt, engaged, dt);
+    if (fac.id === 'lizards' && tgt && g.cav === 'wheel' && (g.cavN || 0) >= T.raid.charges) {     // (item 7) struck: away under their shields, then back
+      const dx = g.cx - tgt.x, dy = g.cy - tgt.y, d = Math.hypot(dx, dy) || 1, R = T.raid;
+      g.pull = t + R.pullSec; g.pullTo = { x: aoX(m, g.cx + (dx / d) * R.pullDist, 20), y: aoY(m, g.cy + (dy / d) * R.pullDist, 20) };
+      g.cavN = 0; g.cav = 'form'; g.cavT = 0; g.raids = (g.raids || 0) + 1;
+      m.emit('raid_pull', { x: g.cx, y: g.cy });
+      if (!m.raidSeen && m.visLevel(g.cx, g.cy) > 0) { m.raidSeen = true; m.notice(tr('n.raidPull'), 'warn'); }     // the first time: so the pull-back reads as their way, not a rout
+      continue;
+    }
     if (!engaged && g.tp) {
       const o = g.mv || (g.mv = { x: 0, y: 0, nv: null, nvc: null }); o.x = g.cx; o.y = g.cy; o.nv = g.nv;
       moveToward(o, g.tp.x, g.tp.y, minSpeed * (fac.id === 'lizards' ? schoolPace(g) : 1), dt, size);

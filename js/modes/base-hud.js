@@ -313,7 +313,7 @@ export function makeHud(o) {
   // chips over the cards (the guide's first cut: BUILD, LIVE, MAKE, POWER, DEFEND, PACIFY)
   const WORDS = [['build', 'BUILD', ['roads', 'found'], 'Roads and foundations: the ground the base stands on.'], ['live', 'LIVE', ['living', 'income', 'beauty'], 'Bunks and homes, shops and clubs, and what the base looks like.'],
     ['make', 'MAKE', ['logistics', 'industry', 'training'], 'Supplies in and stored, industry, and troopers trained.'], ['power', 'POWER', ['power'], 'Power, water, sewage and fuel.'],
-    ['defend', 'DEFEND', ['defence', 'command'], 'The wall, its guns and lights; patrols, command and medicine.'], ['pacify', 'PACIFY', ['truth'], 'Banners, loudspeakers and monuments: morale, and in a campaign the world pacified.']];
+    ['defend', 'DEFEND', ['defence', 'guns', 'command'], 'The wall, its guns and lights; patrols, command and medicine.'], ['pacify', 'PACIFY', ['truth'], 'Banners, loudspeakers and monuments: morale, and in a campaign the world pacified.']];
   const wordOf = (g) => WORDS.find((w) => w[2].includes(g)) || WORDS[0], lastIn = {};
   function buildBar(force) {
     const s = sim(), tool = o.tool();
@@ -418,7 +418,7 @@ export function makeHud(o) {
     if (d.pad) { const r = s.rates(); v += ((r.sup.deploy || 0) + (r.cr.deploy || 0) * crp) / Math.max(1, s.count('pad')); }
     return v;
   }
-  const GOLD = { beauty: '#7cc96a', roads: '#9aa3a0', logistics: '#e6eadc', training: '#f5d547', living: '#7fe9e0', income: '#59ff8a', power: '#ffb03a', defence: '#ff6a4d', truth: '#c98bff', command: '#6aa8ff', industry: '#c8705a' };
+  const GOLD = { beauty: '#7cc96a', roads: '#9aa3a0', logistics: '#e6eadc', training: '#f5d547', living: '#7fe9e0', income: '#59ff8a', power: '#ffb03a', defence: '#ff6a4d', guns: '#ff6a4d', truth: '#c98bff', command: '#6aa8ff', industry: '#c8705a' };
   const roleOf = (k) => (GROUPS.find((g) => g[3].includes(k)) || ['command', 'COMMAND'])[0];
   function selPanel() {
     const s = sim(), p = $('fb-selp'), id = o.sel(), b = id && s.byId(id);

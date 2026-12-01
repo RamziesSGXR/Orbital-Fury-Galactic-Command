@@ -43,6 +43,7 @@ import { initReinf, updateReinf, damageDrop, callReinforcements } from './reinfo
 import { updateExtract } from './extract.js';
 import { updateDowned, leaveDowned } from './downed.js';
 import { updateMedevac } from './medevac.js';
+import { initForward, updateForward } from './forward.js';
 import { initFleet, updateFleet, useWork } from './fleet.js';
 import { hurtCiv, updateCivs } from './civilians.js';
 import { initSupply, updateSupply } from './supply.js';
@@ -103,6 +104,7 @@ const STAGES = [
   ['allies', updateAllies],
   ['gait', updateGait],     // (GC 0.50) how fast each of yours is going, for the picture
   ['enemies', updateEnemies],
+  ['forward', updateForward],     // (item 7) the Foundry build forward as they come (forward.js)
   ['lockScan', (m, dt) => m._lockScan(dt)],
   ['radar', (m) => m._radar()],
   ['callin', updateCallin],
@@ -208,6 +210,7 @@ export class Mission {
     this.ups = { ...(opts.ups || {}) };     // (GC 0.69) the STORE's upgrades for the ground (core/roster.js; none since piece 4)
     this.vg = { lives: 0, max: 0 };     // (piece 4: no lives, no replacements; only the unreachable last stand still counts them)
     initFleet(this);     // (item 3) the fleet overhead, from the kit data/fleet.js made
+    initForward(this);     // (item 7) the Foundry's forward posts (forward.js)
     this.wiped = false;
     this.infantry = initInfantry();
     this.support = { spawnT: 0, lastSpawn: -99, scanT: 0, near: 0 };

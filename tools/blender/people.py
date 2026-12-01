@@ -43,6 +43,14 @@ def shoe(name, parent, k, m, m_sole, boot=False):
 # The fleet's colour is the fatigues and the helmet; its armband and trim are small (a band on the arm, a stripe, an edge).
 glove = mat('c_glove', '#2a2b28'); tread = mat('c_tread', '#18191a'); poly = mat('c_poly', '#6a6250'); maskm = mat('c_mask', '#43484c', rough=0.6)
 visorv = mat('c_visor_v', '#16262c', emit=0.35, metal=0.4, rough=0.2); lampd = mat('c_lamp_dim', '#9fe8ff', emit=1.2)
+chrome = mat('c_chrome', '#d6dce0', metal=1.0, rough=0.16)     # (call 14) the Vanguards' cyberware
+# (the ground fight's guide; ASSETS.md: the Federation's troops against Ramzies' call 14, "full Cyberpunk 2077 where people
+# live (neon, holo-adverts, corporate branding, chrome cyberware on the Vanguards)") THE TROOPERS IN THE FLEET'S CYBERPUNK. The
+# same joints, lengths and poses. The soldier is a corporate security trooper: a wraparound visor with a lit slit across it, a
+# respirator with two lit filter rings, a high collar, comm pods, a sensor fin, a lit ID strip on the chest, the company's patch
+# on both shoulders, a lit stripe on the armband, a power pack with three lit cells. The Vanguard keeps the heavy plate and gets
+# the chrome: a chrome jaw, a chrome right arm (the forearm and hand bare, ringed, a lit seam down it), lit ports in the neck,
+# a lit slit in the visor, lit seams down the chest and the spine of the back unit. Both rifles carry a lit sight line.
 def trooper(van):
     def bx(n, size, loc, bevel=0.0, **kw):     # (a small part's edges are not cut: at the size it is seen it looks the same, in a third of the corners)
         return box(n, size, loc, bevel=0.0 if (max(size) < 0.1 or min(size) < 0.03) else bevel, **kw)
@@ -89,6 +97,10 @@ def trooper(van):
         bx(PRE + 'backunit', (0.28, 0.15, 0.33), (0, 0.205, 0.27), m=plated, parent=tor, bevel=0.04)
         for x in (-0.085, 0.085): bx(PRE + 'vent', (0.07, 0.03, 0.16), (x, 0.285, 0.26), m=plate, parent=tor, bevel=0.01)
         bx(PRE + 'strobe', (0.045, 0.02, 0.03), (0, 0.285, 0.41), m=lampd, parent=tor)
+        for x in (-0.1, 0.1):     # (call 14) the lit seams, the ports
+            bx(PRE + 'seam', (0.007, 0.007, 0.13), (x, -0.126, 0.31), m=glow, parent=tor)
+            bx(PRE + 'port', (0.01, 0.018, 0.018), (x * 1.42, 0.0, 0.448), m=glow, parent=tor)
+        bx(PRE + 'spine', (0.014, 0.008, 0.26), (0, 0.284, 0.27), m=glow, parent=tor)
         cyl(PRE + 'aerial', (0.11, 0.25, 0.42), (0.125, 0.27, 0.8), 0.006, m=gunm, parent=tor, sides=4)
     else:
         loft(PRE + 'cummerbund', [((0, 0, 0.13), 0.168, 0.118), ((0, 0, 0.25), 0.18, 0.122)], sides=10, m=kit, parent=tor, cap=False)
@@ -97,32 +109,38 @@ def trooper(van):
         for x in (-0.095, 0.095): bx(PRE + 'strap', (0.055, 0.23, 0.025), (x, 0.0, 0.448), m=kit, parent=tor, bevel=0.006)
         for i in range(3): bx(PRE + 'mag%d' % i, (0.062, 0.045, 0.095), ((i - 1) * 0.07, -0.158, 0.215), m=kit, parent=tor, bevel=0.01)
         bx(PRE + 'admin', (0.15, 0.03, 0.07), (0, -0.148, 0.37), m=unid, parent=tor, bevel=0.008)
+        bx(PRE + 'idlit', (0.11, 0.006, 0.012), (0, -0.165, 0.39), m=glow, parent=tor)     # (call 14) the lit ID strip
         bx(PRE + 'radio', (0.05, 0.07, 0.12), (0.18, 0.03, 0.25), m=kit, parent=tor, bevel=0.01)
-        bx(PRE + 'pack', (0.26, 0.13, 0.3), (0, 0.2, 0.25), m=kit, parent=tor, bevel=0.035)
-        bx(PRE + 'packlid', (0.24, 0.12, 0.06), (0, 0.205, 0.415), m=unid, parent=tor, bevel=0.02)
-        for x in (-0.15, 0.15): bx(PRE + 'packside', (0.05, 0.1, 0.18), (x, 0.2, 0.22), m=kit, parent=tor, bevel=0.015)
+        bx(PRE + 'pack', (0.25, 0.11, 0.3), (0, 0.19, 0.25), m=kit, parent=tor, bevel=0.03)     # (call 14) a power pack
+        bx(PRE + 'packlid', (0.23, 0.1, 0.05), (0, 0.195, 0.415), m=unid, parent=tor, bevel=0.018)
+        for x in (-0.15, 0.15): bx(PRE + 'packside', (0.05, 0.09, 0.18), (x, 0.19, 0.22), m=kit, parent=tor, bevel=0.015)
+        for i in range(3): bx(PRE + 'cell%d' % i, (0.034, 0.008, 0.075), ((i - 1) * 0.06, 0.247, 0.27), m=glow, parent=tor)     # its three cells, lit
     # the head: small, in a close helmet; the face behind a dark visor and a respirator
     head = joint('head', (0, 0, 0.52), tor)
     hg = joint('headgear', (0, 0, -0.028), head)     # (the head sits a little lower on the neck than the joint the poses turn)
     cyl(PRE + 'neck', (0, 0.005, -0.03), (0, 0.005, 0.08), 0.056, m=plated if van else unid, parent=hg, sides=10)
-    if not van: loft(PRE + 'gaiter', [((0, 0.006, -0.05), 0.074, 0.072), ((0, 0.006, 0.02), 0.068, 0.068), ((0, 0.006, 0.07), 0.062, 0.064)], sides=10, m=unid, parent=hg, cap=False)     # a neck gaiter
+    if not van: loft(PRE + 'collar', [((0, 0.006, -0.06), 0.09, 0.086), ((0, 0.008, 0.02), 0.082, 0.08), ((0, 0.012, 0.075), 0.08, 0.078)], sides=10, m=unid, parent=hg, cap=False)     # (call 14) a high collar
     blob(PRE + 'skull', 0.1, (0.9, 1.02, 1.12), (0, 0.006, 0.145), sub=1, m=plated if van else unid, parent=hg)
     if van:
         dome(PRE + 'helmet', (0, 0.006, 0.0), (0.124, 0.136), top=0.3, eq=0.17, rim=lambda a: 0.05 + 0.03 * max(0.0, math.sin(a)), rings=3, segs=14, flare=1.02, m=plate, parent=hg)
         shell(PRE + 'visor', (0, 0.006), (0.127, 0.139), (0.13, 0.142), z=(0.135, 0.185), arc=(-math.pi / 2 - 0.95, -math.pi / 2 + 0.95), segs=8, t=0.01, m=visorv, parent=hg)
-        shell(PRE + 'jaw', (0, 0.006), (0.128, 0.14), (0.128, 0.14), z=(0.05, 0.12), arc=(-math.pi / 2 - 0.8, -math.pi / 2 + 0.8), segs=8, t=0.014, m=plated, parent=hg)
+        shell(PRE + 'visorlit', (0, 0.006), (0.136, 0.148), (0.136, 0.148), z=(0.155, 0.165), arc=(-math.pi / 2 - 0.85, -math.pi / 2 + 0.85), segs=8, t=0.004, m=glow, parent=hg)     # (call 14) the lit slit
+        shell(PRE + 'jaw', (0, 0.006), (0.128, 0.14), (0.128, 0.14), z=(0.05, 0.12), arc=(-math.pi / 2 - 0.8, -math.pi / 2 + 0.8), segs=8, t=0.014, m=chrome, parent=hg)     # a chrome jaw
         for sx in (1, -1): bx(PRE + 'comm', (0.03, 0.07, 0.06), (sx * 0.13, 0.01, 0.14), m=plated, parent=hg, bevel=0.01)
         loft(PRE + 'crest', [((0, 0.006 + 0.142 * math.sin(t), 0.17 + 0.134 * math.cos(t)), 0.014, 0.006) for t in [math.radians(d) for d in (-62, -40, -15, 10, 35, 60, 78)]], sides=6, m=trim, parent=hg)     # a stripe over the crown in the team's colour
         bx(PRE + 'helmlamp', (0.022, 0.03, 0.02), (0.125, -0.05, 0.2), m=lampd, parent=hg)
     else:
         dome(PRE + 'helmet', (0, 0.008, 0.0), (0.117, 0.131), top=0.282, eq=0.2, rim=lambda a: 0.095 + 0.1 * max(0.0, -math.sin(a)) ** 2 + 0.03 * max(0.0, abs(math.cos(a)) - 0.75) * 4, rings=3, segs=14, flare=1.03, m=helm, parent=hg)
-        shell(PRE + 'visor', (0, 0.006), (0.099, 0.11), (0.104, 0.115), z=(0.128, 0.19), arc=(-math.pi / 2 - 0.95, -math.pi / 2 + 0.95), segs=8, t=0.008, m=visor, parent=hg)
+        shell(PRE + 'visor', (0, 0.006), (0.104, 0.116), (0.108, 0.12), z=(0.124, 0.183), arc=(-math.pi / 2 - 1.2, -math.pi / 2 + 1.2), segs=10, t=0.008, m=visor, parent=hg)     # (call 14) wraparound
+        shell(PRE + 'visorlit', (0, 0.006), (0.111, 0.123), (0.111, 0.123), z=(0.153, 0.163), arc=(-math.pi / 2 - 1.1, -math.pi / 2 + 1.1), segs=10, t=0.004, m=glow, parent=hg)     # the lit slit
         shell(PRE + 'mask', (0, 0.006), (0.092, 0.104), (0.097, 0.108), z=(0.058, 0.122), arc=(-math.pi / 2 - 0.75, -math.pi / 2 + 0.75), segs=8, t=0.012, m=maskm, parent=hg)
-        cyl(PRE + 'filter', (0, -0.11, 0.09), (0, -0.14, 0.082), 0.024, m=maskm, parent=hg, sides=8)
         for sx in (1, -1):
-            blob(PRE + 'earpro', 0.036, (0.6, 1.0, 1.15), (sx * 0.1, 0.012, 0.145), sub=1, m=kit, parent=hg)
-            bx(PRE + 'rail', (0.012, 0.09, 0.016), (sx * 0.114, 0.01, 0.178), m=gunm, parent=hg)
-        bx(PRE + 'nvgmount', (0.042, 0.025, 0.034), (0, -0.125, 0.212), m=gunm, parent=hg, bevel=0.006)
+            cyl(PRE + 'filter', (sx * 0.052, -0.092, 0.085), (sx * 0.07, -0.12, 0.078), 0.02, m=maskm, parent=hg, sides=8)     # two filters, each with a lit ring
+            cyl(PRE + 'filterlit', (sx * 0.07, -0.12, 0.078), (sx * 0.0715, -0.1235, 0.0775), 0.011, m=glow, parent=hg, sides=8)
+            blob(PRE + 'pod', 0.034, (0.6, 1.0, 1.1), (sx * 0.102, 0.012, 0.145), sub=1, m=kit, parent=hg)     # comm pods
+        bx(PRE + 'podlit', (0.008, 0.024, 0.008), (0.124, -0.012, 0.15), m=glow, parent=hg)
+        bx(PRE + 'fin', (0.012, 0.08, 0.034), (-0.12, 0.03, 0.2), m=gunm, parent=hg, bevel=0.004)     # a sensor fin, its eye lit
+        bx(PRE + 'finlit', (0.014, 0.012, 0.012), (-0.12, -0.012, 0.205), m=glow, parent=hg)
     # arms: a shoulder, an arm that tapers, a sleeve, a glove
     sho = joint('sho.L', (0.2 * k, 0, 0.43), tor)
     blob(PRE + 'deltoid.L', 0.062 * k, (0.92, 1.04, 1.0), (0.002, 0, -0.026), sub=2, m=top, parent=sho)
@@ -138,13 +156,25 @@ def trooper(van):
         loft(PRE + 'vambrace.L', [((0, -0.004, -0.03), 0.056, 0.058), ((0, 0, -0.19), 0.045, 0.047)], sides=9, m=plate, parent=elb, cap=False)
     else:
         loft(PRE + 'band.L', [((0, 0, -0.09), 0.058, 0.06), ((0, 0, -0.125), 0.056, 0.058)], sides=9, m=band, parent=sho, cap=False)
+        loft(PRE + 'bandlit.L', [((0, 0, -0.126), 0.058, 0.06), ((0, 0, -0.132), 0.057, 0.059)], sides=9, m=glow, parent=sho, cap=False)     # (call 14)
+        bx(PRE + 'patch.L', (0.012, 0.055, 0.05), (0.06, 0, -0.05), m=trim, parent=sho)     # the company's patch
         bx(PRE + 'elbowpad.L', (0.07, 0.05, 0.075), (0, 0.04, 0.0), m=kit, parent=elb, bevel=0.016)
     mirror_x(sho)
+    if van:     # (call 14) the right arm is chrome from the elbow: the forearm and hand bare, ringed, a lit seam down it
+        bpy.data.objects.remove(bpy.data.objects[PRE + 'vambrace.R'], do_unlink=True)
+        for nm in ('fore.R', 'cuff.R', 'hand.R'):
+            o = bpy.data.objects[PRE + nm]; o.data.materials.clear(); o.data.materials.append(chrome)
+        er = J('elbow.R')
+        blob(PRE + 'cyelbow', 0.042, (1.0, 1.0, 1.0), (0, 0, 0.0), sub=1, m=chrome, parent=er)
+        for i, z in enumerate((-0.07, -0.185)): loft(PRE + 'cyring%d' % i, [((0, 0, z), 0.05, 0.052), ((0, 0, z - 0.016), 0.048, 0.05)], sides=9, m=plated, parent=er, cap=False)
+        bx(PRE + 'cyseam', (0.006, 0.006, 0.16), (0, -0.05, -0.11), m=glow, parent=er)
     # the rifle: a carbine with a rail, an optic and a polymer stock (the Vanguard's is heavier, with a launcher under it)
     g = joint('gun', (-0.1, -0.2, 0.2), tor); w = 1.15 if van else 1.0
     bx(PRE + 'receiver', (0.05 * w, 0.24, 0.075 * w), (0, -0.06, 0.0), m=gunm, parent=g, bevel=0.008)
     bx(PRE + 'toprail', (0.03, 0.3, 0.012), (0, -0.1, 0.045 * w), m=gunm, parent=g)
     bx(PRE + 'optic', (0.032, 0.07, 0.04), (0, -0.05, 0.075 * w), m=gunm, parent=g, bevel=0.008)
+    bx(PRE + 'opticlit', (0.024, 0.004, 0.022), (0, -0.087, 0.075 * w), m=glow, parent=g)     # (call 14) the sight lit
+    bx(PRE + 'gunlit', (0.004, 0.17, 0.008), (0.027 * w, -0.07, 0.012), m=glow, parent=g)     # and a lit line along the receiver
     bx(PRE + 'handguard', (0.052 * w, 0.22, 0.06 * w), (0, -0.27, 0.005), m=gunm if van else poly, parent=g, bevel=0.012)
     cyl(PRE + 'barrel', (0, -0.38, 0.01), (0, -0.5, 0.01), 0.011 * w, m=gunm, parent=g, sides=6)
     cyl(PRE + 'muzzle', (0, -0.5, 0.01), (0, -0.545, 0.01), 0.016 * w, m=gunm, parent=g, sides=8)
