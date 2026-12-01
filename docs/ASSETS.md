@@ -71,8 +71,8 @@ the map, in orbit, on the ground and at the base.
 - *The Foundry:* matches everywhere: ships, station, ground troops, buildings, posts, jammer and dropship (direction E).
 - *The Molt:* ships, station, its six ground troops and its ten buildings and posts match (the thorn). Check anything
   of the Molt's left in the old banded orange-and-brown shell (a dropship, loose props).
-- *The Talon:* ships, station and its six ground troops match (the crescent). Its buildings, posts and dropship (the
-  `*_lizards` sites, `drop_talon`) are still violet standing stones with lime crystals.
+- *The Talon:* matches on the ground: its six ground troops, its buildings, posts, jammer, ruins and dropship (the
+  crescent), as its ships and station. The ground fight's mothership over the defence gun is still the 2D jellyfish (below).
 - *The Federation:* the fleet is "keel and frame" and the station has its real paints and turning rims. The troops
   (`soldier`, `vanguard`) and FOB's buildings are still to be checked against call 14's Cyberpunk on the ground.
 

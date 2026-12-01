@@ -93,7 +93,11 @@ sh_glow = mat('w_m_hot_cap', '#ff9a3a', emit=1.6); sh_glow2 = mat('w_m_hot_spot'
 # (the Molt in direction E, "the thorn": what is left of a grown wall is old chitin gone grey-green, resin lit sickly green, thorns)
 r_bug = mat('w_m_ruin', '#3b3e2a', rough=0.8); r_bug_d = mat('w_m_ruin_d', '#23261a', rough=0.85); r_resin = mat('w_m_resin_glow', '#86b03a', emit=1.0); r_thorn = mat('w_m_chitin', '#1b1d13', rough=0.35)
 b_earth = mat('w_m_earth', '#3e3122', rough=1.0); b_earth_l = mat('w_m_earth_l', '#54432f', rough=1.0); b_bone = mat('w_m_bone_dark', '#5a5140', rough=0.72); b_flesh = mat('w_m_flesh', '#432a1f', rough=0.3); b_glow = mat('w_m_deep_glow', '#86b03a', emit=1.2)
-r_liz = mat('w_t_ruin', '#7d7392', rough=1.0); r_liz_d = mat('w_t_ruin_d', '#463f58', rough=1.0); r_glyph = mat('w_t_glyph', '#78f0ff', emit=1.8)
+# (the Talon in direction C, "the crescent": what is left of the old empire's walls is worn stone banded in old bronze gone green,
+# a crescent on its face, a relic's violet still lit in one crack of it)
+r_liz = mat('w_t_ruin', '#6f675c', rough=0.95); r_liz_d = mat('w_t_ruin_d', '#4a443c', rough=0.95); r_relic = mat('w_t_relic_glow', '#7d4fd8', emit=1.0)
+w_bz = mat('w_t_bronze', '#7a5c36', rough=0.46, metal=0.35); w_bz_d = mat('w_t_bronze_d', '#4d3923', rough=0.52, metal=0.35); w_verd = mat('w_t_verdigris', '#4b5f55', rough=0.88, metal=0.1)
+w_red = mat('w_t_cloth_red', '#5a2a1f', rough=0.95)
 def _shroom(name, cap, spot):
     start(name)
     loft('stalk', [((0, 0, 0), 0.26, 0.26), ((0.02, 0, 0.5), 0.2, 0.2), ((0.05, 0.02, 1.0), 0.17, 0.17), ((0.05, 0.02, 1.1), 0.19, 0.19)], sides=9, m=sh_stalk, rough=0.05, seed=2)
@@ -125,7 +129,20 @@ def _ruin_bugs_extra(rnd):     # resin in its cracks, faintly lit; thorns raked 
     for i, x in enumerate((-0.8, -0.32, 0.22, 0.72)):
         s = 1 if i % 2 else -1; _thorn_up('thorn%d' % i, (x, s * 0.12, 0.06), (0.15 * s, s, 0.3), 0.5, 0.055, r_thorn if i % 3 else b_bone)
 def ruin_bugs(): _ruin('prop_ruin_bugs', r_bug, r_bug_d, _ruin_bugs_extra)
-def ruin_lizards(): _ruin('prop_ruin_lizards', r_liz, r_liz_d, lambda rnd: [box('glyph%d' % i, (0.1, 0.03, 0.18), (-0.45 + i * 0.45, -0.18, 0.45 - 0.1 * abs(i - 1)), m=r_glyph) for i in range(3)])
+def _arc(name, c, r, tube, plane, m, gap=0.95, n=12):
+    """A crescent drawn as a tube round an arc, horns up (plane 'xz': on a wall's face, at c) or forward (plane 'xy': lying flat)."""
+    secs = []
+    for k in range(n + 1):
+        t = k / n; a = math.pi / 2 + gap + t * (TAU - 2 * gap); s = max(0.2, math.sin(math.pi * t)) ** 0.8
+        u, v = math.cos(a) * r, math.sin(a) * r
+        secs.append(((c[0] + u, c[1], c[2] + v) if plane == 'xz' else (c[0] + u, c[1] - v, c[2]), tube * s, tube * s))
+    return loft(name, secs, sides=6, m=m)
+def _ruin_lizards_extra(rnd):     # bands of old bronze through the wall, a crescent on its face with a relic still lit in it, and a
+    # standard's crescent fallen at its foot
+    for i, (x, m) in enumerate(((-0.42, w_bz_d), (0.36, w_verd))): box('band%d' % i, (0.3, 0.4, 0.06), (x, 0, 0.32), m=m, bevel=0.008)
+    _arc('cres', (0.04, -0.186, 0.6), 0.15, 0.03, 'xz', w_bz); box('relic', (0.05, 0.03, 0.1), (0.04, -0.18, 0.6), m=r_relic)
+    _arc('fallen', (0.62, -0.42, 0.034), 0.17, 0.034, 'xy', w_bz)
+def ruin_lizards(): _ruin('prop_ruin_lizards', r_liz, r_liz_d, _ruin_lizards_extra)
 
 # (GC 0.72, Ramzies: "breaches look like 2d holes", "some craters after blowing things up look 2d") a burrow and a
 # crater's rim, a radius of one. The burrow: a ring of heaved earth round a dark pit, chitin spikes in the rim, clods thrown out.
@@ -230,12 +247,18 @@ def spire():    # a Molt side site: spore towers
     for i, (x, y, h, r) in enumerate([(0, 0.05, 2.6, 0.3), (0.5, -0.3, 1.6, 0.22), (-0.48, -0.26, 1.3, 0.2)]):
         loft('ch%d' % i, [((x, y, 0.08), r * 1.25, r * 1.25), ((x + 0.04, y, h * 0.45), r * 0.8, r * 0.8), ((x - 0.03, y + 0.02, h * 0.82), r * 0.62, r * 0.62), ((x, y, h), r * 0.95, r * 0.95)], sides=7, m=m_light if i else m_mound, rough=0.1, seed=i)
         ball('puff%d' % i, (x, y, h - 0.04), m_hot, r * 0.5); ball('sac%d' % i, (x + r * 0.8, y, h * 0.4), m_hot if i % 2 == 0 else m_dark, r * 0.36)
-def totem():    # a Talon side site: a standing bone, a hide wrapped round it, a living crystal
+def totem():    # a Talon side site (direction C, "the crescent"): a worn standing stone banded in old bronze, a bronze standard from
+    # its top crowned with a crescent (horns up), red banners on a crossbar, bronze stakes round it
     start('prop_totem')
-    disc('base', 0.9, 0.2, 0, t_dark, 9, r2=0.8); cyl('bone', (0, 0, 0.2), (0, 0, 2.7), 0.11, m=t_bone, sides=6, r2=0.07); box('bar', (1.5, 0.1, 0.1), (0, 0, 2.3), m=t_bone, rot=(0, R(7), 0))
-    loft('wrap', [((0, 0, 0.3), 0.4, 0.4), ((0, 0, 1.4), 0.13, 0.13)], sides=7, m=t_hide, cap=False); blob('crystal', r=0.16, scale=(1, 1, 1.6), loc=(0, 0, 2.95), sub=1, m=t_lit)
-    for s in (-1, 1): box('hang%d' % s, (0.12, 0.02, 0.5), (s * 0.66, 0, 2.02), m=t_hide_d)
-    for i in range(4): a = i / 4 * TAU + 0.4; cyl('stake%d' % i, (math.cos(a) * 0.82, math.sin(a) * 0.82, 0.1), (math.cos(a) * 0.74, math.sin(a) * 0.74, 1.05), 0.03, m=t_bone, sides=4, r2=0.012)
+    disc('base', 0.9, 0.2, 0, r_liz_d, 9, r2=0.8)
+    box('stone', (0.42, 0.3, 1.9), (0, 0, 1.15), m=r_liz, taper=0.7, bevel=0.02)
+    for i, (z, w, m) in enumerate(((0.62, 0.41, w_bz_d), (1.62, 0.34, w_verd))): box('band%d' % i, (w + 0.02, 0.32 - 0.04 * i, 0.08), (0, 0, z), m=m)
+    _arc('glyph', (0, -0.15 + 0.012, 1.15), 0.1, 0.022, 'xz', w_bz)
+    cyl('mast', (0, 0, 2.02), (0, 0, 2.78), 0.04, m=w_bz_d, sides=6)
+    _arc('crown', (0, 0, 2.98), 0.22, 0.045, 'xz', w_bz)
+    box('bar', (1.3, 0.06, 0.06), (0, 0, 2.48), m=w_bz_d)
+    for s in (-1, 1): box('hang%d' % s, (0.2, 0.02, 0.56), (s * 0.48, -0.035, 2.2), m=w_red, taper=0.8)
+    for i in range(4): a = i / 4 * TAU + 0.4; cyl('stake%d' % i, (math.cos(a) * 0.82, math.sin(a) * 0.82, 0.1), (math.cos(a) * 0.74, math.sin(a) * 0.74, 1.05), 0.03, m=w_bz_d, sides=4, r2=0.012)
 def turret():   # a gun on a mount, facing -Y here (the game's forward)
     start('prop_turret')
     disc('ring', 0.78, 0.3, 0, gun_d, 10, r2=0.7); disc('table', 0.5, 0.14, 0.3, gun, 10)
