@@ -276,7 +276,8 @@ function act(a, d) {
     case 'split': { if (!f) return; const n = g.split(f.id, [...pick]); if (n) { audio.click(); fleet = n.id; pick = new Set(); tip(`${n.name} split off. SEND it, or JOIN THE OTHERS.`); } return drawPanels(true); }
     case 'merge': { if (!f) return; const o = g.fleetsAt('fed', f.at).find((x) => x !== f && x.guard == null); if (o && g.merge(o.id, f.id)) audio.click(); pick = new Set(); return drawPanels(true); }
     case 'land': { const b = g.land(sel); if (b) { audio.click(); openBattle(b.id); } else audio.deny(); return; }
-    case 'raise': if (g.raiseStation(sel)) audio.coin(); else audio.deny(); return drawPanels(true);
+    case 'raise': if (g.raiseStation(sel, 'fed', d.type || null)) audio.coin(); else audio.deny(); return drawPanels(true);
+    case 'refit': if (g.refitStation(sel, d.type)) audio.coin(); else audio.deny(); return drawPanels(true);     // (the station's guide: another type)
     case 'unraise': g.cancelStation(sel); audio.click(); return drawPanels(true);
     case 'queue': if (g.queueShip(sel, d.key)) audio.coin(); else audio.deny(); return drawPanels(true);
     case 'unqueue': g.cancelShip(sel, +d.i); audio.click(); return drawPanels(true);
@@ -392,7 +393,7 @@ function openPost(kind) {
   const w = sel != null ? g.W(sel) : null; if (!w || w.owner !== 'fed' || battleOpen != null) return audio.deny();
   if (kind === 'orbit' && w.station < 1) { app.toast('Build a station here first.'); return audio.deny(); }
   audio.click(); pending = { post: kind, world: w.id }; store();
-  app.door(kind, { system: { id: postId(w), name: w.name, worlds: [{ name: w.name, type: w.type, size: w.size }], key: 0, kind: w.capital ? 'capital' : 'colony' }, warmap: { credits: Math.floor(g.credits.fed), world: w.id, level: w.station, catchUp: catchUp(w, kind), slots: w.slots.filter(Boolean), held: w.held || 0, heldBy: w.heldBy || null } });
+  app.door(kind, { system: { id: postId(w), name: w.name, worlds: [{ name: w.name, type: w.type, size: w.size }], key: 0, kind: w.capital ? 'capital' : 'colony' }, warmap: { credits: Math.floor(g.credits.fed), world: w.id, level: w.station, stype: w.stype || null, catchUp: catchUp(w, kind), slots: w.slots.filter(Boolean), held: w.held || 0, heldBy: w.heldBy || null } });
 }
 // (step 3, agreed with the fleet battle through the hub) what the fight did to a station of ours goes back into its save:
 // result.station = { hull, parts: [{ id, hp }], lost: [part ids], destroyed }. A destroyed station falls off the world.
@@ -452,7 +453,7 @@ function back(out) {
       if (p.post === 'base' && typeof out.held === 'number') while (w.held > out.held) g.clearSite(w, 'base');     // (the world's situation: sites taken in the base)
       if (p.post === 'base' && Array.isArray(out.slots)) { const keep = w.gBuild ? w.gBuild.slot : -1, list = out.slots.filter(Boolean); w.slots = w.slots.map((k, i) => (i === keep ? null : list.length ? list.shift() : null)); }     // (the lab too: the base builds it on a site now)
       if (p.post === 'base') { w.post.base = { level: out.level || 1, charter: out.charter || '', def: out.def || 0, troops: out.troops || 0, day: g.day }; if (!p.wave) ui.message(`FORT ${w.name.toUpperCase()}: DEFENCE ${Math.round(out.def || 0)}`, 3600); }
-      else { if (w.sBuild) g.cancelStation(w.id); w.station = Math.max(1, out.level || 1); w.post.orbit = { level: w.station, tier: out.tier || '', day: g.day, def: out.def || null }; ui.message(`${w.name.toUpperCase()} STATION: ${String(out.tier || '').toUpperCase()}`, 3600); }
+      else { if (w.sBuild) g.cancelStation(w.id); w.station = Math.max(1, out.level || 1); w.post.orbit = { level: w.station, tier: out.tier || '', day: g.day, def: out.def || null }; if (out.stype && out.stype !== w.stype) w.stype = out.stype; ui.message(`${w.name.toUpperCase()} STATION: ${String(out.tier || '').toUpperCase()}`, 3600); }
     }
     // the landing's wave: held, the landing is thrown back; overrun, the world falls; left before the end, it is resolved on the map
     if (p.wave && g.B(p.id)) {

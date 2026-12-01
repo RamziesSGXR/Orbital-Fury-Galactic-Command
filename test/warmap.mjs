@@ -7,7 +7,7 @@
 import { War } from '../js/warmap/sim.js';
 import { makeMap, hops } from '../js/warmap/map.js';
 import { botThink } from '../js/warmap/bot.js';
-import { TROOPS, CAP, VG, GEAR, ARMOURY, SIDE, PACIFY, MOLT, STATION, GUARD, stationDefOf } from '../js/warmap/config.js';
+import { TROOPS, CAP, VG, GEAR, ARMOURY, SIDE, PACIFY, MOLT, STATION, GUARD, STYPE, stationDefOf } from '../js/warmap/config.js';
 import { stationGuard, standIn } from '../js/space/station.js';
 import { ROLES, merge } from '../js/core/roster.js';
 import * as V from '../js/warmap/vanguards.js';
@@ -643,6 +643,37 @@ say({ check: 'wars', ...tally, medianDay: days.length ? Math.round(days.sort((a,
   if (val(k.stationGuns(pw).map((x) => x.slice(4))) !== val(k.gunsOf(pw.post.orbit.def))) fault('a played station does not fight with what was built on it');
   const json = JSON.stringify(k.save()), back = War.load(json); if (!back.guardOf(back.capitalOf('fed'))) fault('the guard is not in the save');
   say({ check: 'station guard', start: gd.ships.length, rebuiltDays: d, standIns: lv5.join(' '), big, crippledTwice: hurt });
+}
+
+// ---------------------------------------------------------------- the station's guide, item 2: every station built for a job
+// the capital a Shipyard, a colony a Fortress; fleet ships only at a Shipyard; a new station built for the job chosen; a refit;
+// a Fortress's guard and guns a level up; a Harbour's world pays more and mends fleets fastest
+{
+  const g = new War({ seed: 21 }), cap = g.capitalOf('fed'); g.credits.fed = 1e5; g.clear.fed = 5;
+  const col = g.worlds.find((w) => w.owner === 'fed' && !w.capital && w.station > 0) || Object.assign(g.worlds.find((w) => w.owner === 'fed' && !w.capital), { station: 2, stype: 'fortress' });
+  if (cap.stype !== 'shipyard' || col.stype !== 'fortress') fault(`the start's types: capital ${cap.stype}, colony ${col.stype}`);
+  cap.station = col.station = 3;
+  const atCap = g.canQueue(cap.id, 'fed_destroyer'), atCol = g.canQueue(col.id, 'fed_destroyer'), small = g.canQueue(col.id, 'fed_frigate');
+  if (!atCap.ok || atCol.ok || !atCol.shipyard || !small.ok) fault(`fleet ships: at the Shipyard ${atCap.ok}, at the Fortress ${atCol.ok} (${atCol.why}), a frigate at the Fortress ${small.ok}`);
+  // a new station, built for the job chosen
+  const empty = g.worlds.find((w) => w.owner === 'fed' && !w.station) || Object.assign(g.worlds.find((w) => w.owner === 'fed' && w !== cap && w !== col), { station: 0, stype: null });
+  empty.station = 0; empty.sBuild = null; g.raiseStation(empty.id, 'fed', 'harbour'); for (let d = 0; d < 12 && empty.sBuild; d += 0.25) g.tick(0.25);
+  if (empty.station !== 1 || empty.stype !== 'harbour') fault(`a new station built as a Harbour: level ${empty.station}, ${empty.stype}`);
+  // the Harbour's world pays more; a refit makes it a Shipyard in its days
+  const inc = g.incomeOf(empty); empty.stype = 'fortress'; const inc2 = g.incomeOf(empty); empty.stype = 'harbour';
+  if (!(Math.abs(inc / inc2 - STYPE.income) < 0.01)) fault(`a Harbour's world pays ${inc}, a Fortress's ${inc2}`);
+  const c0 = g.credits.fed; if (!g.refitStation(empty.id, 'shipyard') || g.credits.fed !== c0 - STYPE.refit.cost * empty.station) fault('the refit was not paid for');
+  for (let d = 0; d < STYPE.refit.days + 1 && empty.sBuild; d += 0.25) g.tick(0.25);
+  if (empty.stype !== 'shipyard' || empty.station !== 1) fault(`after the refit: ${empty.stype}, level ${empty.station}`);
+  // a Fortress: its guard and its guns a level up
+  const f3 = g.guardWant(col).length, gun3 = g.stationGuns(col).length; col.stype = 'harbour'; const h3 = g.guardWant(col).length, hun3 = g.stationGuns(col).length; col.stype = 'fortress';
+  if (!(f3 > h3) || !(gun3 >= hun3)) fault(`a Fortress's guard ${f3} (a Harbour's ${h3}), guns ${gun3} (${hun3})`);
+  // mending: a hurt ship in a quiet orbit of a station of ours mends; fastest at a Harbour
+  const k = new War({ seed: 21 }); for (const s of k.foes) k.ai[s].t = 1e9;
+  const kc = k.capitalOf('fed'), kf = k.fleetsAt('fed', kc.id).find((f) => f.guard == null), s0 = kf.ships[0]; s0.hull = 0.4; k.tick(1);
+  const slow = s0.hull - 0.4; kc.stype = 'harbour'; s0.hull = 0.4; k.tick(1); const fast = s0.hull - 0.4;
+  if (!(slow > 0.01) || !(fast > slow * 2)) fault(`mending a day: ${slow.toFixed(3)} at a Shipyard, ${fast.toFixed(3)} at a Harbour`);
+  say({ check: 'station types', capital: cap.stype, colony: col.stype, fortressGuard: [f3, h3], harbourPays: +(inc / inc2).toFixed(2), mendADay: [+slow.toFixed(3), +fast.toFixed(3)], refit: empty.stype });
 }
 
 // ---------------------------------------------------------------- the fleet cap holds at the yard

@@ -79,7 +79,7 @@ export class Station {
     this.sandbox = mode === 'sandbox';
     this.t = 0;
     this.credits = this.sandbox ? C.sandbox.credits : C.start.credits;
-    this.tax = C.start.tax;
+    this.tax = C.start.tax; this.type = C.typeDefault; this.refit = null;     // (the station's guide: its type, set by whoever founds it)
     this.tier = this.sandbox ? C.tiers.length - 1 : 0;
     this.radius = C.tiers[this.tier].radius;
     this.div = {};
@@ -200,7 +200,7 @@ export class Station {
     // Parts may nest (a ring inside a ring, a module in the open middle of a disc), but one hull may not run through another.
     const hit = this.clashWith(type, host, pl);
     if (hit) return { ok: false, why: `It would run into ${hit === host ? `${this.name(host)}, the part it joins` : this.name(hit)}`, turn: true };
-    if (this.credits < d.cost) return { ok: false, why: 'Not enough credits' };
+    if (this.credits < this.priceOf(type)) return { ok: false, why: 'Not enough credits' };
     return { ok: true, why: '' };
   }
   // WHAT GOES WHERE (C.joins): why this kind of part may not go on that port, or '' if it may. Nothing here depends on how the
@@ -264,12 +264,37 @@ export class Station {
     const chk = this.canBuild(type, hostId, pi, rot);
     if (!chk.ok) return chk;
     const host = this.parts.get(hostId), pl = this.placement(type, host, pi, rot);
-    this._money(-C.parts[type].cost, 'build');
-    const p = this._make(type, host.id, pi, rot, pl.pos, pl.quat, pl.base, pl.join);
+    const paid = this.priceOf(type); this._money(-paid, 'build');
+    const p = this._make(type, host.id, pi, rot, pl.pos, pl.quat, pl.base, pl.join); p.paid = paid;
     if (type === 'billboard' && this.screenDefault) p.show = this.screenDefault;      // a new screen shows what the others were set to in the livery
     host.used.add(pi); host.kids.push(p.id);
     this.events.push({ type: 'build', part: p });
     return { ok: true, why: '', id: p.id };
+  }
+  // (the station's guide, section 9 item 2) the station's type: what a part costs here (another type's own part costs more)
+  typeOf() { return C.types[this.type] ? this.type : C.typeDefault; }
+  offType(type) { const T = this.typeOf(); return !C.types[T].own.includes(type) && Object.values(C.types).some((x) => x.own.includes(type)); }
+  priceOf(type) { const c = C.parts[type].cost; return this.offType(type) ? Math.round(c * C.typeOff) : c; }
+  // a refit to another type: credits by the station's level, and days; under way, it finishes by itself (refitTick)
+  canRefit(to) {
+    if (!C.types[to] || to === this.typeOf()) return { ok: false, why: '' };
+    if (this.refit) return { ok: false, why: `Already refitting as a ${C.types[this.refit.to].name}` };
+    const cost = C.refit.cost * (this.tier + 1);
+    if (!this.sandbox && this.credits < cost) return { ok: false, why: `It costs ${cost} CR`, cost };
+    return { ok: true, why: '', cost, days: C.refit.days };
+  }
+  startRefit(to) {
+    const q = this.canRefit(to); if (!q.ok) return q;
+    if (!this.sandbox) this._money(-q.cost, 'build');
+    this.refit = { to, left: C.refit.days * C.time.daySec };
+    this.say('office', `Refit ordered: the station becomes a ${C.types[to].name} in ${C.refit.days} days. The Head Office has noted the cost.`);
+    return q;
+  }
+  refitTick(dt) {
+    if (!this.refit || (this.refit.left -= dt) > 0) return;
+    this.type = this.refit.to; this.refit = null; this._refresh();
+    this.say('office', `Refit complete: the station is a ${C.types[this.type].name} now.`, { gold: true });
+    this.events.push({ type: 'refit', to: this.type });
   }
   canDemolish(id) {
     const p = this.parts.get(id);
@@ -283,7 +308,7 @@ export class Station {
     const chk = this.canDemolish(id);
     if (!chk.ok) return chk;
     const p = this.parts.get(id);
-    if (p.state === 'building') { this._money(this.def(p).cost, 'build'); this._remove(p); return chk; }
+    if (p.state === 'building') { this._money(p.paid ?? this.def(p).cost, 'build'); this._remove(p); return chk; }
     p.state = 'demolish'; p.prog = 0;
     this.events.push({ type: 'demolish', part: p });
     this._refresh();
@@ -677,13 +702,13 @@ export class Station {
         if (p.prog >= 1) { p.state = 'active'; p.prog = 1; changed = true; this.events.push({ type: 'built', part: p }); }
       } else if (p.state === 'demolish') {
         p.prog += dt / C.demolish.sec;
-        if (p.prog >= 1) { this._money(Math.round(this.def(p).cost * C.demolish.refund), 'build'); this._remove(p); }
+        if (p.prog >= 1) { this._money(Math.round((p.paid ?? this.def(p).cost) * C.demolish.refund), 'build'); this._remove(p); }
       } else if (!p.fault && !STRUCTURAL.has(p.type) && this.rng.chance(dt / meanSec)) { this._fault(p); changed = true; }
     }
     if (changed) this._refresh();
     this._staff();
     this._ships(dt);
-    this._residents(dt);
+    this._residents(dt); this.refitTick(dt);
     for (const a of [...this.agents]) this._agent(a, dt);
     const k = dt / 60;
     const inc = this.incomePerMin(); if (inc) this._money(inc * k, 'income');

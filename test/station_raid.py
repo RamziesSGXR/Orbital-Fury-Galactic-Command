@@ -14,7 +14,7 @@ with sync_playwright() as pw:
     pg.goto(BASE + '/'); pg.evaluate("localStorage.clear(); localStorage.setItem('ofgc.guide.orbit','1')"); pg.reload(); pg.wait_for_function("gc.state === 'title'", timeout=20000); pg.wait_for_timeout(500)
     def open_station():
         pg.click('#t-tabs [data-tab=play]'); pg.wait_for_timeout(300); pg.click('#t-page .gcard[data-g=orbit]'); pg.wait_for_timeout(800)
-        for sel in ['#f-go', '#modal [data-x=close]', '[data-act=slot][data-g=orbit][data-n="0"]']:
+        for sel in ['#f-go', '#modal [data-x=close]', '.or-setup [data-g=go]', '[data-act=slot][data-g=orbit][data-n="0"]']:
             if pg.evaluate(f"(() => {{ const e = document.querySelector('{sel}'); return !!e && e.offsetParent !== null; }})()"): pg.click(sel); pg.wait_for_timeout(500)
         pg.wait_for_function("gc.state === 'orbit' && document.getElementById('trans').hidden && gc.mode.station", timeout=120000); pg.wait_for_timeout(1500)
     open_station()

@@ -120,8 +120,8 @@ function thumb(t) { if (!(t in thumbs)) { try { thumbs[t] = view.thumb(t) || '';
 function bar(force) {
   if (edit) { palette(force); return; }
   const html = partsOf(group).map((t) => {
-    const d = C.parts[t], open = st.partOpen(t), poor = st.credits < d.cost, pic = thumb(t);
-    return `<button class="plate btn tool pic${tool === t ? ' on' : ''}" data-op="${t}" ${open ? '' : 'disabled'}>${pic ? `<img src="${pic}" alt="">` : ''}<div><b>${esc(d.name)}</b><span${poor && open ? ' class="rd2"' : ''}>${open ? d.cost + ' CR' : C.tiers[d.tier].name}</span></div></button>`;
+    const d = C.parts[t], open = st.partOpen(t), price = st.priceOf(t), poor = st.credits < price, pic = thumb(t), off = st.offType(t);     // (another type's own part costs more here)
+    return `<button class="plate btn tool pic${tool === t ? ' on' : ''}" data-op="${t}" ${open ? '' : 'disabled'}${off ? ` title="${esc(`Not a ${C.types[st.typeOf()].name}'s own part: ${Math.round((C.typeOff - 1) * 100)}% dearer here`)}"` : ''}>${pic ? `<img src="${pic}" alt="">` : ''}<div><b>${esc(d.name)}</b><span${poor && open ? ' class="rd2"' : ''}>${open ? price + ' CR' + (off ? '<i class="off">+</i>' : '') : C.tiers[d.tier].name}</span></div></button>`;
   }).join('');
   if (force || html !== barSig) { barSig = html; $('th-bar').innerHTML = html; }
 }
@@ -208,7 +208,7 @@ function partCard(p) {
   setCard(`<div class="ch"><b>${esc(st.name(p).toUpperCase())}</b>${chips ? `<span class="chips">${chips}</span>` : `<span class="dim">${esc(d.about || '')}</span>`}</div>`
     + `<div class="stl">${stat('STATUS', state)}${stat('POWER', pw(d))}${stat('UPKEEP', `${d.up}/min`)}${extra}</div>`
     + `<div class="acts"><button class="plate btn sm" data-oc="focus">FOCUS <small>F</small></button>${ed ? `<button class="plate btn sm hl" data-oc="edit" ${p.state === 'active' ? '' : 'disabled'}>FIT OUT ROOMS <small>I</small></button>` : ''}`
-    + `${d.fixed ? '' : `<button class="plate btn sm" data-od="1" ${cd.ok ? '' : 'disabled'} title="${esc(cd.why || '')}">DEMOLISH <small>X</small>${cd.ok ? ` +${Math.round(d.cost * C.demolish.refund)} CR` : ''}</button>`}<button class="plate btn sm" data-ox="1" aria-label="Close">×</button></div>`, 'part');
+    + `${d.fixed ? '' : `<button class="plate btn sm" data-od="1" ${cd.ok ? '' : 'disabled'} title="${esc(cd.why || '')}">DEMOLISH <small>X</small>${cd.ok ? ` +${Math.round((p.paid ?? d.cost) * C.demolish.refund)} CR` : ''}</button>`}<button class="plate btn sm" data-ox="1" aria-label="Close">×</button></div>`, 'part');
 }
 function personCard(a) {
   const k = C.divOrder.find((d) => C.div[d].staff === a.role), home = st.parts.get(a.home), at = st.parts.get(a.at), F = k && C.factions[k];
@@ -248,7 +248,7 @@ function card(force) {
   const sig = `${tool}|${say}|${hot ? 1 : 0}|${hotFit && hotFit.ok}`;
   if (!force && sig === cardSig) return; cardSig = sig;
   el.classList.remove('hidden', 'ocard'); el.classList.add('build'); selSig = '';
-  el.innerHTML = `<b>BUILD · ${esc(d.name)}</b><span class="cost">${d.cost} CR</span><span class="grow say ${tone}">${esc(say)}</span>` +
+  el.innerHTML = `<b>BUILD · ${esc(d.name)}</b><span class="cost">${st.priceOf(tool)} CR</span><span class="grow say ${tone}">${esc(say)}</span>` +
     `<button class="plate btn sm" data-ob="turn" title="R">TURN</button><button class="plate btn sm bgo" data-ob="go" ${hot && hotFit && hotFit.ok ? '' : 'disabled'}>BUILD</button><button class="plate btn sm" data-ob="x" title="Cancel (Esc)" aria-label="Cancel">×</button>`;
 }
 // Why the part fits nowhere: the reason most of the free ports give.
@@ -305,6 +305,7 @@ function drain() {
         else if (e.state === 'over') { if (!e.won) { audio.baseDown(); ui.message(`${st.foe ? st.foe.name.toUpperCase() : 'THE RAIDERS'} GOT THROUGH`, 4000); } else { audio.win(); ui.message('RAID DRIVEN OFF', 4000); } }
         break;
       case 'fire': try { view.fire(e); } catch { /* a shot not drawn */ } break;
+      case 'refit': audio.win(); ui.message(`A ${C.types[e.to].name.toUpperCase()} NOW`, 4000); $('th-where').textContent = `${st.faction.station} · ${C.types[e.to].name.toUpperCase()}`; thumbs = {}; bar(true); break;
       case 'tier': { audio.win(); if (!app.tutorial) best({ stationTier: e.tier + 1 }); ui.message(`${C.tiers[e.tier].name} STATUS GRANTED`, 5000); thumbs = {}; bar(true);
         const T = C.tiers[e.tier], u = st.unlocksOf(e.tier), nw = [...u.parts, ...u.rooms]; P.radio('office', `${T.name} status granted. The build zone grows to ${T.radius}.${nw.length ? ` New: ${nw.join(', ')}.` : ''}`, { gold: true }); break; }
       default:
@@ -441,6 +442,8 @@ const mode = {
     if (saved && !loaded && app.siteBad) app.siteBad('orbit', sys.id, saved);     // (GC 0.98.2) set aside, not written over
     st = loaded || new Station(1000 + sys.id * 37 + ((app.camp.war && app.camp.war.seed) || app.camp.soloSeed || 0) % 1000, 'run');
     if (!loaded && !app.tutorial && !a.warmap) st.credits += upgrade('grant');     // (GC 0.69) the STORE's docking grant (not in a campaign: one purse)
+    if (!loaded && a.alone && C.types[a.alone.type]) st.type = a.alone.type;     // (the station's guide: built for a job, chosen on its setup)
+    if (a.warmap && C.types[a.warmap.stype]) st.type = a.warmap.stype;     // (in the war: the map's)
     st.faction = stationFaction(sys); st._noAdvice = !app.settings.hints || app.tutorial; st.foe = foeOf(sys);     // (0.76) the divisions' advice, on the comms, follows HINTS
     // (the war map) opened from the new map: its credits are the war's (one purse), its enemy the Foundry, and its attacks come
     // from the map as space battles (hub call 12), not from its own raid timer
@@ -463,7 +466,7 @@ const mode = {
     ui.speeds = [0.5, 1, 2, 4, 8];     // (0.76) half speed to watch people work, up to 8× to get on
     P.reset(); P.show(true); layout();
     view.showPorts(null); view.setGhost(null, null, 0);
-    $('th-where').textContent = st.faction.station;
+    $('th-where').textContent = `${st.faction.station} · ${C.types[st.typeOf()].name.toUpperCase()}`;     // (the station's guide: built for a job)
     tabs(); bar(true); stats(); desk(); selBar();
     tut0 = st.parts.size; tut = app.tutorial || (!loaded && app.settings.hints && !guideSeen(TUT_KEY)) ? makeGuide(TUT, { key: TUT_KEY, tutorial: app.tutorial, words, audio, exit: () => app.leavePost() }) : null; if (tut) tut.tick(); else { const co = $('th-coach'); if (co) co.hidden = true; }
     if (!loaded) { ui.message('A NEW STATION', 2600); P.radio('office', `Welcome aboard, Commander. ${st.faction.station} is yours, with an Outpost permit and ${Math.round(st.credits).toLocaleString('en-US')} CR. Start with a gun from FIRE SUPPORT, a Docking Port, and somewhere to put the cargo.`); P.radio('office', 'Lay the station out, then let your people at it. They will change it to suit themselves, and only trouble will reach your desk. The accounts are under COMMANDER.', { dim: true }); }
@@ -475,7 +478,7 @@ const mode = {
     a.back = null;
   },
   store() { if (st && args) app.siteSave('orbit', args.system.id, st.save()); },
-  report() { let net = 0; try { net = st.ledger().credits.net; } catch { /* no accounts yet */ } return { ...(args && args.warmap ? { credits: st.credits } : {}), profit: (st.t || 0) >= 60 ? net > 0.05 : null, net, level: Math.min(4, st.tier + 1), tier: C.tiers[st.tier].name, cap: st.capability(), def: stationDefOf([...st.parts.values()]) }; },
+  report() { let net = 0; try { net = st.ledger().credits.net; } catch { /* no accounts yet */ } return { ...(args && args.warmap ? { credits: st.credits } : {}), profit: (st.t || 0) >= 60 ? net > 0.05 : null, net, level: Math.min(4, st.tier + 1), tier: C.tiers[st.tier].name, cap: st.capability(), def: stationDefOf([...st.parts.values()]), stype: st.typeOf() }; },
   leave() {
     mode.store(); mode.off = true; if (tut) tut.hide(); tut = null;
     { const m = $('modal'); if (m.querySelector('.or-raid')) { m.hidden = true; m.onclick = null; m.innerHTML = ''; } }     // (a raid left waiting asks again next time) tool = null; hot = null; hotFit = null; view.showPorts(null); view.setGhost(null, null, 0);

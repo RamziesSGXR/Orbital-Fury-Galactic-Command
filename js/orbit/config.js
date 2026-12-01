@@ -196,6 +196,19 @@ export const C = {
       orders: { mix: [['all', 'All traffic'], ['freight', 'Freighters only'], ['colonists', 'Liberty shuttles only']], rate: [['low', 'Light'], ['normal', 'Normal'], ['high', 'Heavy']] } },
   },
   divOrder: ['supply', 'maintenance', 'security', 'medical', 'command', 'science', 'gunnery', 'traffic'],     // (the station's guide, section 9 item 1: the Publicity Office and its Studio are gone)
+  // (the station's guide, section 9 item 2: decided by the direction, the hub, 1 December 2026) EVERY STATION IS BUILT FOR A
+  // JOB, chosen when it is placed (alone, on its setup; in the war, when it is raised on the map) and changed only by a long,
+  // costly refit. Any type builds any part; the parts that are another type's own cost `typeOff` times as much. A Harbour's
+  // crates pay `trade` times as much. `refit`: credits a level of the station, and station days.
+  types: {
+    shipyard: { name: 'Shipyard', own: ['drydock', 'fabshop', 'dshipbay', 'cargo', 'rack', 'tanks', 'refinery', 'longcore'],
+      text: 'The slip: the only place fleet ships (destroyers and up) are built. Its drydock, fabrication shops and industry come cheaper.' },
+    fortress: { name: 'Fortress', own: ['gunmount', 'battery', 'lance', 'dronebay', 'relay', 'barracks', 'strikerhangar', 'turret', 'shield', 'reactor'],
+      text: 'Guns, shields, point defence and hangars come cheaper: strongest in the fight over its world, and the fire support for the troops below.' },
+    harbour: { name: 'Harbour', own: ['dockport', 'pylon', 'bigring', 'hangar', 'drydock', 'cargo', 'rack', 'tanks', 'refinery'], trade: 1.25,
+      text: 'Docks, drydocks, fuel and cargo come cheaper: its trade pays the most, and fleets docked here are mended fastest.' },
+  },
+  typeOff: 1.4, typeDefault: 'harbour', refit: { cost: 1200, days: 3 },
   // Supplies come in on freighters, one unit a crate. (the station's guide, section 9 item 1: a few supplies as bars, no weekly
   // allotments) Three: rations, spare parts and ammunition. Everyone in a place is on duty, and each draws `per` of its
   // division's supply a week, a day at a time; the crew eat rations besides. `fold`: an old save's supplies, into these.

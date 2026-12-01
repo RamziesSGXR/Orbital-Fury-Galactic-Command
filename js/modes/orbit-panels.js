@@ -68,11 +68,10 @@ export function makePanels(o) {
       const fa = e.target.closest('[data-fa]'); if (fa) { const r = st().answer(+fa.dataset.req, +fa.dataset.fa); if (r && r.ok === false) { audio.deny(); if (r.why) toast(r.why); } else audio.click(); facSig = ''; drawFac(); o.changed(); return; }
       const pp = e.target.closest('[data-pp]'); if (pp) { const a = st().agents.find((x) => x.id === +pp.dataset.pp); if (a) { o.pickPerson(a.id); view().lookAtAgent(a); } return; }
       const sec = e.target.closest('[data-sec]'); if (sec) { openLedger(sec.dataset.sec); }
+      const rf = e.target.closest('[data-refit]'); if (rf) { const r = st().startRefit(rf.dataset.refit); if (!r.ok) { audio.deny(); if (r.why) toast(r.why); } else { audio.click(); upgHTML = ''; drawUpg(); o.changed(); } return; }     // (the station's guide: a refit to another type)
     });
     // a way to raise morale that is an order, given on the spot (on press: the page redraws as numbers change)
     root.addEventListener('pointerdown', (e) => { const b = e.target.closest('[data-do]'); if (!b || !WAYS[b.dataset.do]) return; e.preventDefault(); const r = WAYS[b.dataset.do](); if (r && r.ok === false) { audio.deny(); toast(r.why); } else audio.click(); cmdrText(); });
-    root.addEventListener('input', (e) => {
-    });
   }
   function show(on) { if (root) root.hidden = !on; if (!on) { hideTip(); clearBubbles(); } }
   function reset() {
@@ -299,7 +298,10 @@ export function makePanels(o) {
       return `<div class="tier ${s}"><div class="tn"><span class="tnum">${NUM[i] || i + 1}</span><b>${esc(T.name)}</b><em>${label}</em><span class="tz">BUILD ZONE ${T.radius}</span></div><p>${esc(T.about)}</p>${req}`
         + (parts.length || rooms.length ? `<div class="unl">${parts.map((t) => `<span class="up-p" title="${esc(C.parts[t].name)}">${partIcon(t)}<small>${esc(C.parts[t].name)}</small></span>`).join('')}${rooms.map((r) => `<span class="up-r" style="--c:${C.rooms[r].col}" title="${esc(C.rooms[r].about || '')}">${esc(C.rooms[r].name)}</span>`).join('')}</div>` : '') + '</div>';
     }).join('');
-    if (h !== upgHTML) { upgHTML = h; $('op-body').innerHTML = `<div class="up-list">${h}</div>`; }
+    // (the station's guide, section 9 item 2) what the station is built for, and a refit to another type
+    const T = S.typeOf(), R = S.refit, types = Object.entries(C.types).map(([k, x]) => { const q = S.canRefit(k); return k === T ? '' : `<button type="button" class="plate btn sm" data-refit="${k}" ${q.ok ? '' : 'disabled'} title="${esc(q.why || x.text)}">REFIT AS A ${x.name.toUpperCase()} · ${q.cost || C.refit.cost * (S.tier + 1)} CR · ${C.refit.days} DAYS</button>`; }).join('');
+    const ty = `<div class="tier now up-type"><div class="tn"><b>A ${esc(C.types[T].name.toUpperCase())}</b><em>${R ? `REFITTING AS A ${esc(C.types[R.to].name.toUpperCase())}: ${Math.ceil(R.left / C.time.daySec)} DAYS` : 'BUILT FOR THIS'}</em></div><p>${esc(C.types[T].text)} Another type's own parts cost ${Math.round((C.typeOff - 1) * 100)}% more here.</p>${R ? '' : `<div class="row wrap">${types}</div>`}</div>`;
+    if (ty + h !== upgHTML) { upgHTML = ty + h; $('op-body').innerHTML = `<div class="up-list">${ty}${h}</div>`; }
   }
 
   // ---------------------------------------------------------------- hover tips

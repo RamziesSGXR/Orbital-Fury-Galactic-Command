@@ -323,3 +323,6 @@
 /* (the play-through) the guide sits low on the left, over the table's rim, not over the worlds; a claim in its claimer's colour */
 #wm-marks .wm-wl em.cl.foundry { color: #ff6a4d; } #wm-marks .wm-wl em.cl.molt { color: #ff9a3d; } #wm-marks .wm-wl em.cl.talon { color: #b58cff; }
 @media (max-width: 1100px) { #wm-guide { width: calc(100% - 40px); bottom: 76px; } }
+/* (the station's guide, section 9 item 2) a station built for a job: the three to choose from, and a refit */
+.wm-stypes { display: grid; gap: 4px; margin: 4px 0 6px; } .wm-stypes .btn { display: flex; flex-direction: column; align-items: flex-start; text-align: left; } .wm-stypes small { font: 400 11px var(--body, sans-serif); color: var(--dim); text-transform: none; letter-spacing: 0; }
+.wm-refit { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; } .wm-refit .btn { flex: 1 1 45%; font-size: 10px; }

@@ -17,7 +17,7 @@ with sync_playwright() as pw:
     pg = br.new_page(viewport={'width': 1600, 'height': 900}); pg.on('pageerror', lambda e: errs.append(str(e)))
     pg.goto(__import__('os').environ.get('BASE', 'http://localhost:8080').rstrip('/') + '/'); pg.evaluate("localStorage.clear(); localStorage.setItem('ofgc.guide.orbit','1')"); pg.reload(); pg.wait_for_timeout(1500)
     pg.click('#t-tabs [data-tab=play]'); pg.wait_for_timeout(300); pg.click('#t-page .gcard[data-g=orbit]'); pg.wait_for_timeout(800)
-    for sel in ['#f-go', '#modal [data-x=close]']:
+    for sel in ['#f-go', '#modal [data-x=close]', '.or-setup [data-g=go]']:     # (a new station alone is set up first: js/orbit/setup.js)
         if pg.evaluate(f"!!document.querySelector('{sel}') && document.querySelector('{sel}').offsetParent !== null"): pg.click(sel); pg.wait_for_timeout(500)
     pg.wait_for_function("gc.state === 'orbit' && document.getElementById('trans').hidden", timeout=120000); pg.wait_for_timeout(2500)
     S = lambda js: pg.evaluate(f"(() => {{ const st = gc.mode.station; return {js}; }})()")

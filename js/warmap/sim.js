@@ -37,7 +37,7 @@ import { SHIPS } from '../space/config.js';
 import { resolve as spaceResolve } from '../space/resolve.js';
 import { stationGuard } from '../space/station.js';
 import { defShips } from '../orbit/defence.js';
-import { WM_VERSION, TIME, SIDE, ENEMIES, WORLD, BONUS, STATION, CAP, BUILD_DAYS, GROUND, TROOPS, SPEED, PULLBACK, LEVELS, START, AI, CLEARANCE, MAPS, MOLT, RAID, PACIFY, GUARD } from './config.js';
+import { WM_VERSION, TIME, SIDE, ENEMIES, WORLD, BONUS, STATION, CAP, BUILD_DAYS, GROUND, TROOPS, SPEED, PULLBACK, LEVELS, START, AI, CLEARANCE, MAPS, MOLT, RAID, PACIFY, GUARD, STYPE } from './config.js';
 import { makeMap } from './map.js';
 import { think } from './ai.js';
 import * as VGR from './vanguards.js';
@@ -82,7 +82,7 @@ export class War {
     for (const side of ['fed', ...this.foes]) {
       const S = START[side];
       for (const w of this.worlds.filter((x) => x.owner === side)) {
-        const o = w.capital ? S.capital : S.colony; w.station = o.station; o.slots.forEach((k, i) => { if (i < w.size) w.slots[i] = k; });
+        const o = w.capital ? S.capital : S.colony; w.station = o.station; if (side === 'fed' && w.station > 0) w.stype = w.capital ? 'shipyard' : 'fortress'; o.slots.forEach((k, i) => { if (i < w.size) w.slots[i] = k; });
       }
       const cap = this.worlds.find((w) => w.capital === side), cols = this.worlds.filter((w) => w.owner === side && !w.capital);
       S.fleets.forEach((keys, i) => this.mkFleet(side, i === 0 ? cap.id : cols[i % cols.length].id, keys.map((key) => ({ key, hull: 1, troops: TROOPS.carry[key] || 0 }))));
@@ -110,6 +110,7 @@ export class War {
     if (!this.ai || this.ai.t !== undefined) this.ai = { foundry: this.ai || { t: AI.firstMove, mix: 0 } };
     for (const s of this.foes) { this.ai[s] ||= { t: AI.firstMove, mix: 0 }; this.clear[s] ??= 1; this.credits[s] ??= 0; this.n[s] ??= 0; }
     for (const w of this.worlds) if (w.key && !w.keyOf) w.keyOf = 'foundry';
+    for (const w of this.worlds) if (w.owner === 'fed' && w.station > 0 && !w.stype) w.stype = w.capital === 'fed' ? 'shipyard' : 'fortress';     // (a save from before the types)
     for (const b of this.battles) { b.foe ||= b.attacker !== 'fed' ? b.attacker : this.worlds[b.world].owner || this.foes[0]; if (b.kind === 'land') b.def ||= b.attacker === 'fed' ? b.foe : 'fed'; }
     this._adj = this.worlds.map(() => []);
     for (const [a, b, d] of this.lanes) { this._adj[a].push([b, d]); this._adj[b].push([a, d]); }
@@ -142,6 +143,7 @@ export class War {
     if (w.bonus && BONUS[w.bonus].income) v *= BONUS[w.bonus].income;
     if (w.owner !== 'fed') v *= LEVELS[this.level].income * Math.pow(AI.many, this.foes.length - 1);     // (step 5: several enemies earn less each)
     else if (w.held > 0) v *= PACIFY.pays;     // (not pacified: it pays less)
+    if (w.owner === 'fed' && w.stype === 'harbour' && w.station > 0) v *= STYPE.income;     // (a Harbour's trade)
     return v;
   }
   income(side) { return this.holds(side).reduce((a, w) => a + this.incomeOf(w), 0); }
@@ -236,7 +238,7 @@ export class War {
       if (!w.owner) continue;
       const blockaded = this.hostileAt(w.owner, w.id).length > 0;     // an enemy in orbit: the station and its yard wait
       const hf = w.owner === 'fed' && this.teams ? VGR.helpOf(this, w.id) : 1;     // (step 4, piece 3) a Vanguard team waiting here helps
-      if (w.sBuild && !blockaded && (w.sBuild.left -= dt * hf) <= 0) { w.station = w.sBuild.to; w.sBuild = null; this.events.push({ t: 'built', world: w.id, what: 'station' }); if (w.owner === 'fed') this.note(`The station at ${w.name} is level ${w.station}.`, { world: w.id, kind: 'built' }); }
+      if (w.sBuild && !blockaded && (w.sBuild.left -= dt * hf) <= 0) { w.station = w.sBuild.to; if (w.sBuild.stype) w.stype = w.sBuild.stype; w.sBuild = null; this.events.push({ t: 'built', world: w.id, what: 'station' }); if (w.owner === 'fed') this.note(`The station at ${w.name} is level ${w.station}.`, { world: w.id, kind: 'built' }); }
       if (w.yard.length && !blockaded && (w.yard[0].left -= dt) <= 0) this.shipDone(w, w.yard.shift());
       if (w.owner === 'fed' || w.guardT) this.guardTick(w, dt, blockaded);     // (the station's guard, built by itself)
       if (w.gBuild && (w.gBuild.left -= dt * hf) <= 0) { w.slots[w.gBuild.slot] = w.gBuild.kind; this.events.push({ t: 'built', world: w.id, what: w.gBuild.kind }); if (w.owner === 'fed') this.note(`${GROUND[w.gBuild.kind].name} built at ${w.name}.`, { world: w.id, kind: 'built' }); w.gBuild = null; }
@@ -247,6 +249,14 @@ export class War {
       if (f.at == null) continue; const w = this.worlds[f.at]; if (w.owner !== f.side) continue;
       if (f.side === 'fed' && !w.slots.includes('barracks')) continue;
       for (const s of f.ships) { const c = TROOPS.carry[s.key] || 0; if (c && s.troops < c) s.troops = Math.min(c, s.troops + TROOPS.refill * dt); }
+    }
+    // (the station's guide: the drydock) fleets mend in the orbit of a station of their side's, while it is quiet; fastest at
+    // a Harbour of ours
+    for (const f of this.fleets) {
+      if (f.at == null || f.lane) continue; const w = this.worlds[f.at];
+      if (w.owner !== f.side || !(w.station > 0) || this.battles.some((b) => b.world === w.id) || this.hostileAt(f.side, w.id).length) continue;
+      const r = (f.side === 'fed' && w.stype === 'harbour' ? STYPE.mend.harbour : STYPE.mend.station) * dt;
+      for (const s of f.ships) if (s.hull < 1) s.hull = Math.min(1, s.hull + r);
     }
     // moving
     for (const f of [...this.fleets]) if (f.lane && (f.lane.t += dt) >= f.lane.days) this.arrive(f);
@@ -381,7 +391,7 @@ export class War {
   }
   // (the station's guide, section 9 item 6) a station's guard: its own small ships, in its orbit for good (config.js GUARD)
   guardOf(w) { return this.fleets.find((f) => f.guard === w.id) || null; }
-  guardWant(w) { return w.owner === 'fed' && w.station > 0 ? stationGuard(w.station) : []; }
+  guardWant(w) { return w.owner === 'fed' && w.station > 0 ? stationGuard(Math.min(5, w.station + (w.stype === 'fortress' ? 1 : 0))) : []; }     // (a Fortress's guard is a level up)
   // the next ship the guard is short of (its level's list, against what it has), or null
   guardNext(w) {
     const f = this.guardOf(w), have = f ? f.ships.map((s) => s.key) : [];
@@ -451,6 +461,7 @@ export class War {
     const c = clsOf(key), cost = this.shipCost(w, key);
     if ((CLEARANCE.ships[c] || 9) > this.clear[side]) return { ok: false, why: `Needs clearance ${CLEARANCE.ships[c]}.`, cost, clearance: CLEARANCE.ships[c] };
     if (w.station < (STATION.needs[c] || 9)) return { ok: false, why: `Needs a level ${STATION.needs[c]} station.`, cost };
+    if (side === 'fed' && STYPE.fleet.includes(c) && w.stype !== 'shipyard') return { ok: false, why: 'Fleet ships are built at a Shipyard.', cost, shipyard: true };     // (the station's guide: the slip)
     if (c === 'transport' && !w.slots.includes('barracks')) return { ok: false, why: 'Needs a barracks on the ground.', cost };
     if (w.yard.length >= 4) return { ok: false, why: 'The yard\'s queue is full.', cost };
     if (this.used(side) + (CAP.cls[c] || 0) > this.cap(side)) return { ok: false, why: 'Over the fleet cap.', cost };
@@ -480,7 +491,18 @@ export class War {
     if (this.credits[side] < cost) return { ok: false, why: 'Not enough credits.', cost, to, days: STATION.days[to] };
     return { ok: true, cost, to, days: STATION.days[to] };
   }
-  raiseStation(wid, side = 'fed') { const q = this.canRaise(wid, side); if (!q.ok) return false; this.credits[side] -= q.cost; this.worlds[wid].sBuild = { to: q.to, left: q.days, paid: q.cost }; return true; }
+  // (the station's guide) a new station of ours is built for a job: `stype` (a Fortress if none is said)
+  raiseStation(wid, side = 'fed', stype = null) { const q = this.canRaise(wid, side); if (!q.ok) return false; const w = this.worlds[wid]; this.credits[side] -= q.cost; w.sBuild = { to: q.to, left: q.days, paid: q.cost, ...(side === 'fed' && w.station === 0 ? { stype: STYPE.names[stype] ? stype : 'fortress' } : {}) }; return true; }
+  // a refit of a station of ours to another type: credits by its level, days; the station keeps working meanwhile
+  canRefit(wid, stype) {
+    const w = this.worlds[wid]; if (!w || w.owner !== 'fed' || !(w.station > 0)) return { ok: false, why: 'No station of ours.' };
+    if (!STYPE.names[stype] || stype === w.stype) return { ok: false, why: '' };
+    if (w.sBuild) return { ok: false, why: 'The station is already at work.' };
+    const cost = STYPE.refit.cost * w.station, days = STYPE.refit.days;
+    if (this.credits.fed < cost) return { ok: false, why: 'Not enough credits.', cost, days };
+    return { ok: true, cost, days };
+  }
+  refitStation(wid, stype) { const q = this.canRefit(wid, stype); if (!q.ok) return false; const w = this.worlds[wid]; this.credits.fed -= q.cost; w.sBuild = { to: w.station, left: q.days, paid: q.cost, stype, refit: true }; return true; }
   canBuild(wid, slot, kind, side = 'fed') {
     const w = this.worlds[wid], G = GROUND[kind]; if (!w || !G || w.owner !== side) return { ok: false, why: 'Not yours.' };
     if (G.later) return { ok: false, why: 'Comes later.' };
@@ -498,10 +520,11 @@ export class War {
 
   // ---------------------------------------------------------------- worlds changing hands
   take(w, side, how) {
-    const was = w.owner, posts = w.post ? { base: !!w.post.base, orbit: !!w.post.orbit } : null; w.owner = side; w.claim = null; w.landT = 0; w.hurt = 0;
+    const was = w.owner, posts = w.post ? { base: !!w.post.base, orbit: !!w.post.orbit } : null; w.owner = side; w.claim = null; w.landT = 0; w.hurt = 0; w.stype = null;
     const gd = this.guardOf(w); if (gd) this.drop(gd); w.guardT = 0;     // (its station's guard is lost with it)
     w.yard = []; w.sBuild = null; w.gBuild = null; w.post = { base: null, orbit: null };     // its base and station are lost with it
     if (was) { w.station = Math.max(0, w.station - 1); w.slots = w.slots.map((k) => (k === 'defences' ? null : k)); }
+    if (side === 'fed' && w.station > 0) w.stype = 'fortress';     // (a station taken: a Fortress until refitted)
     this.events.push({ t: 'owner', world: w.id, side, was, posts });
     w.held = 0; w.heldBy = null; w.sweep = 0;
     if (side === 'fed' && was && how !== 'claim') this.unrest(w, Math.ceil(w.size * PACIFY.share), was);     // (taken in a landing: not pacified yet)
@@ -558,7 +581,8 @@ export class War {
   // (step 3) the station over a world fights for its owner: its guns, as its side's ships, for the resolve
   stationGuns(w) {
     if (!(w.owner && w.station > 0)) return [];
-    const O = w.owner === 'fed' && w.post && w.post.orbit, list = O && O.def ? this.gunsOf(O.def, O.hurt || 0) : STATION.guns[Math.min(5, w.station)] || [];
+    const O = w.owner === 'fed' && w.post && w.post.orbit, up = w.owner === 'fed' && w.stype === 'fortress' ? 1 : 0;     // (a Fortress: a level up)
+    const list = O && O.def ? this.gunsOf(O.def, O.hurt || 0) : STATION.guns[Math.min(5, w.station + up)] || [];
     return list.map((c) => `${w.owner}_${c}`).filter((k) => SHIPS[k]);
   }
   // (the station's guide, section 9) a station played in the station game: its own defences (config.js STATION.part), as ships

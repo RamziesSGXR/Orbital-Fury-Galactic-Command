@@ -6,7 +6,7 @@
 // the Talon), named by its own words (SIDE in config.js).
 // Plain HTML strings from the war's state; the mode (js/modes/warmap.js) puts them on screen and takes the clicks.
 import { SHIPS } from '../space/config.js';
-import { SIDE, NONE, TYPES, BONUS, STATION, CAP, BUILD_DAYS, GROUND, GROUND_LIST, CLASSES, TROOPS, CLEARANCE, MOLT, PACIFY, GUARD } from './config.js';
+import { SIDE, NONE, TYPES, BONUS, STATION, CAP, BUILD_DAYS, GROUND, GROUND_LIST, CLASSES, TROOPS, CLEARANCE, MOLT, PACIFY, GUARD, STYPE } from './config.js';
 import { countWords, shipName, theName, adjOf } from './sim.js';
 import { teamsWith, fitToFight, teamsAt, fitOf, tripEta, helpOf } from './vanguards.js';
 import { VG } from './config.js';
@@ -109,20 +109,23 @@ export function worldHtml(g, id, ui) {
   const land = mine ? null : g.canLand(id);
   if (land && land.ok && g.shipsAt('fed', id).length) h += `<button class="plate btn go wm-landb" data-act="land">LAND AT ${esc(w.name.toUpperCase())} <kbd>L</kbd><small>${land.troops.toFixed(1)} companies aboard against a garrison of ${Math.round(g.garrison(w))}</small></button>`;
   // ORBIT
-  h += `<section class="wm-half"><h4>ORBIT</h4><p>${w.station ? `Station level ${w.station}` : 'No station'}${w.sBuild ? ` · rising to ${w.sBuild.to}: ${days(w.sBuild.left)}` : ''}${mine ? ` · <span class="dim">${w.station * CAP.perStation} fleet cap</span>` : ''}</p>`;
+  h += `<section class="wm-half"><h4>ORBIT</h4><p>${w.station ? `Station level ${w.station}${w.owner === 'fed' && w.stype ? `, a ${STYPE.names[w.stype]}` : ''}` : 'No station'}${w.sBuild ? ` · rising to ${w.sBuild.to}: ${days(w.sBuild.left)}` : ''}${mine ? ` · <span class="dim">${w.station * CAP.perStation} fleet cap</span>` : ''}</p>`;
   if (mine) {
     const q = g.canRaise(id), blk = g.hostileAt('fed', id).length, O = w.post && w.post.orbit;
     // a station you have played is grown in the station game (Ramzies, step 3); until then the map raises it with credits
     if (w.station >= 1) h += `<button class="plate btn sm wm-wide wm-open" data-act="post" data-kind="orbit"><span>OPEN THE STATION <kbd>O</kbd></span><small>${O ? `${esc(O.tier || '')} · as you left it on day ${Math.floor(O.day) + 1}` : 'the station game, on this world: its credits are the war’s'}</small></button>`;
-    if (!O && w.station < 5 && !w.sBuild) h += `<button class="plate btn sm wm-wide" data-act="raise" ${q.ok ? '' : 'disabled'} title="${esc(q.why || '')}">${w.station ? `RAISE TO LEVEL ${q.to}` : 'BUILD A STATION'} · ${q.cost} CR · ${q.days} DAYS <kbd>S</kbd></button>`;
-    else if (w.sBuild) h += `<button class="plate btn sm wm-wide" data-act="unraise">CANCEL THE STATION WORK (REFUND)</button>`;
+    // (the station's guide, section 9 item 2) a new station is built for a job: a Shipyard, a Fortress or a Harbour
+    if (!O && !w.station && !w.sBuild) h += `<p class="dim sm">BUILD A STATION · ${q.cost} CR · ${q.days} DAYS, built for:</p><div class="wm-stypes">${Object.entries(STYPE.names).map(([k, n]) => `<button class="plate btn sm" data-act="raise" data-type="${k}" ${q.ok ? '' : 'disabled'} title="${esc(q.ok ? STYPE.text[k] : q.why || '')}"><b>${n.toUpperCase()}</b><small>${esc(STYPE.text[k])}</small></button>`).join('')}</div>`;
+    else if (!O && w.station < 5 && !w.sBuild) h += `<button class="plate btn sm wm-wide" data-act="raise" ${q.ok ? '' : 'disabled'} title="${esc(q.why || '')}">RAISE TO LEVEL ${q.to} · ${q.cost} CR · ${q.days} DAYS <kbd>S</kbd></button>`;
+    else if (w.sBuild) h += `<button class="plate btn sm wm-wide" data-act="unraise">CANCEL THE STATION ${w.sBuild.refit ? `REFIT TO A ${STYPE.names[w.sBuild.stype].toUpperCase()}` : 'WORK'} (REFUND)</button>`;
+    if (w.station > 0 && !w.sBuild && w.stype) h += `<div class="wm-refit">${Object.entries(STYPE.names).filter(([k]) => k !== w.stype).map(([k, n]) => { const r = g.canRefit(id, k); return `<button class="plate btn sm" data-act="refit" data-type="${k}" ${r.ok ? '' : 'disabled'} title="${esc(r.ok ? STYPE.text[k] : r.why || '')}">REFIT AS A ${n.toUpperCase()} · ${r.cost || STYPE.refit.cost * w.station} CR</button>`; }).join('')}</div>`;
     if (blk) h += '<p class="wm-warn">The enemy is in orbit: the yard and the station wait.</p>';
     // (the station's guide) its guard, built by itself: how far along, and the next ship
     if (w.station > 0) { const gd = g.guardOf(w), want = g.guardWant(w).length, have = gd ? gd.ships.length : 0, nx = g.guardNext(w);
       h += `<p class="dim sm wm-guard">Its guard: ${have} of ${want} ship${want === 1 ? '' : 's'}${nx ? `${blk ? ', waiting for a clear orbit' : `, a ${esc(shipName(nx).toLowerCase())} in ${esc(days(g.guardEta(w)))}`}` : ', at full strength'}. Built by the station itself, free; it stays with it.</p>`; }
     if (w.yard.length) h += `<div class="wm-yard">${w.yard.map((y, i) => `<span>${esc(shipName(y.key))} <small>${i === 0 ? days(y.left) : 'queued'}</small><button data-act="unqueue" data-i="${i}" aria-label="Cancel">×</button></span>`).join('')}</div>`;
-    if (w.station) h += `<div class="wm-build">${CLASSES.map((c) => { const key = `fed_${c}`, q2 = g.canQueue(id, key), D = SHIPS[key], cl = CLEARANCE.ships[c] > g.clear.fed, lock = w.station < STATION.needs[c];
-      return `<button class="plate btn sm" data-act="queue" data-key="${key}" ${q2.ok ? '' : 'disabled'} title="${esc(q2.ok ? `${D.role} ${BUILD_DAYS[c]} days, ${CAP.cls[c]} fleet cap.` : q2.why)}"><b>${esc(D.name.toUpperCase())}</b><small>${cl ? `CLEARANCE ${CLEARANCE.ships[c]}` : lock ? `STATION ${STATION.needs[c]}` : `${g.shipCost(w, key)} CR · ${BUILD_DAYS[c]}D · ${CAP.cls[c]} CAP`}</small><kbd>${KEYS[c]}</kbd></button>`; }).join('')}</div>`;
+    if (w.station) h += `<div class="wm-build">${CLASSES.map((c) => { const key = `fed_${c}`, q2 = g.canQueue(id, key), D = SHIPS[key], cl = CLEARANCE.ships[c] > g.clear.fed, lock = w.station < STATION.needs[c], yard = STYPE.fleet.includes(c) && w.stype !== 'shipyard';
+      return `<button class="plate btn sm" data-act="queue" data-key="${key}" ${q2.ok ? '' : 'disabled'} title="${esc(q2.ok ? `${D.role} ${BUILD_DAYS[c]} days, ${CAP.cls[c]} fleet cap.` : q2.why)}"><b>${esc(D.name.toUpperCase())}</b><small>${cl ? `CLEARANCE ${CLEARANCE.ships[c]}` : lock ? `STATION ${STATION.needs[c]}` : yard ? 'A SHIPYARD' : `${g.shipCost(w, key)} CR · ${BUILD_DAYS[c]}D · ${CAP.cls[c]} CAP`}</small><kbd>${KEYS[c]}</kbd></button>`; }).join('')}</div>`;
     else h += '<p class="dim sm">A station is needed to build ships here.</p>';
   }
   h += '</section>';

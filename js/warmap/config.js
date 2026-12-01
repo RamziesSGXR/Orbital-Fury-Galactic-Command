@@ -72,6 +72,16 @@ export function stationDefOf(parts) {
 // the fleet cap, and is lost covering a retreat from its orbit (it is built again once the orbit is clear). A station
 // standing when the war begins has its guard.
 export const GUARD = { every: 3 };
+// (the station's guide, section 9 item 2: every station built for a job; decided by the direction, the hub, 1 December 2026)
+// A station of ours is a Shipyard, a Fortress or a Harbour, chosen when it is first raised and changed by a refit (`refit`:
+// credits a level, and days). Fleet ships (`fleet`) are built only at a Shipyard. A Fortress's guns and guard are those of a
+// station a level higher. A Harbour's world pays `income` times as much, and fleets of ours in its orbit mend `mend.harbour`
+// of their hull a day (at any other station of its side's, `mend.station`). The capital starts a Shipyard, a colony a Fortress.
+export const STYPE = {
+  names: { shipyard: 'Shipyard', fortress: 'Fortress', harbour: 'Harbour' },
+  text: { shipyard: 'The slip: the only yard that builds fleet ships, destroyers and up.', fortress: 'Its guns and guard are a level up: strongest in the fight over its world.', harbour: 'Its world pays a quarter more, and fleets in its orbit mend fastest.' },
+  fleet: ['destroyer', 'cruiser', 'carrier'], income: 1.25, mend: { station: 0.03, harbour: 0.15 }, refit: { cost: 300, days: 6 },
+};
 // the fleet cap: command points
 export const CAP = { capital: 10, perStation: 2, cls: { corvette: 1, frigate: 2, transport: 1, destroyer: 3, cruiser: 5, carrier: 6 } };
 export const BUILD_DAYS = { corvette: 3, frigate: 4, transport: 3, destroyer: 6, cruiser: 9, carrier: 10 };

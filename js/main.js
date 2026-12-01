@@ -447,7 +447,9 @@ function soloGo(kind, fresh, tut = false) {
   const me = identity(); if (!me) return toFound(kind); baseSetupOr(kind, me);
 }
 // (FOB Commander's guide, items 4 and 5) a new base played alone is set up first: the world, its size, the enemy, its situation
+// (the station's guide, section 9 item 2) and a new station alone: what it is built for, a Shipyard, a Fortress or a Harbour
 function baseSetupOr(kind, me) {
+  if (kind === 'orbit' && !read(SOLO.orbit, null)) return import('./orbit/setup.js').then((m) => m.openSetup({ audio, modal: $('modal') }, (alone) => enterSolo(kind, me, alone))).catch((err) => { console.error(err); enterSolo(kind, me); });
   if (kind !== 'base' || read(SOLO.base, null)) return enterSolo(kind, me);
   import('./base/setup.js').then((m) => m.openSetup({ audio, modal: $('modal') }, (alone) => enterSolo(kind, me, alone))).catch((err) => { console.error(err); enterSolo(kind, me); });
 }
