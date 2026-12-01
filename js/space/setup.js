@@ -44,7 +44,10 @@ export function openSetup({ app, audio, modal }, go) {
   const S = { enemy: ENEMIES[was.enemy] && ENEMIES[was.enemy].ok ? was.enemy : 'foundry', size: SIZES[was.size] ? was.size : 'medium', level: LEVELS[was.level] ? was.level : 'normal', mix: MIXES[was.mix] || was.mix === 'custom' ? was.mix : 'balanced', world: was.world || 'random', orbit: ORBIT_NAME[was.orbit] ? was.orbit : 'random', station: STATION_NAME[was.station] ? was.station : 'none', counts: was.counts || null,
     kind: KIND_NAME[was.kind] ? was.kind : 'ladder', step: null, rstation: RAID_STATION[was.rstation] ? was.rstation : 'small' };
   let mine = null; try { mine = localStorage.getItem('ofgc.solo.orbit') ? 'ofgc.solo.orbit' : null; } catch { /* no storage */ }
-  const budget = () => SIZES[S.size].budget;
+  // (GC 0.99.9, played through: a small or medium fleet never broke a Foundry station or a Molt hive, a large one did) attacking
+  // their station takes a large fleet; their fleet there is half ours, the station and its defences the other half
+  const siege = () => S.station === 'theirs', size = () => (siege() ? 'large' : S.size);
+  const budget = () => SIZES[size()].budget;
   const fleet = () => S.mix === 'custom' ? CLASSES.flatMap((c) => Array(Math.max(0, (S.counts && S.counts[c]) || 0)).fill(keyOf('fed', c))) : buildFleet('fed', budget(), S.mix);
   // (GC 0.99.8) the raid: which station (yours only if one is saved), its level, its guard, and the raid sized to it
   const rst = () => (!RAID_STATION[S.rstation] || (S.rstation === 'yours' && !mine) ? 'small' : S.rstation), rlevel = () => RAID_STATION[rst()].level;
@@ -57,7 +60,7 @@ export function openSetup({ app, audio, modal }, go) {
   function draw() {
     const f = fleet(), spent = cost(f), over = spent > budget(), counts = {}, raid = S.kind === 'raid'; for (const k of f) counts[SHIPS[k].cls] = (counts[SHIPS[k].cls] || 0) + 1;
     const fleetPart = `
-      <h3>HOW BIG</h3><div class="row wrap">${Object.entries(SIZES).map(([k, z]) => chip('size', k, `${z.name} <small>${z.budget.toLocaleString('en-US')} CR · ${z.note}</small>`, S.size === k)).join('')}</div>
+      <h3>HOW BIG</h3><div class="row wrap">${Object.entries(SIZES).map(([k, z]) => chip('size', k, `${z.name} <small>${z.budget.toLocaleString('en-US')} CR · ${z.note}</small>`, size() === k, !siege() || k === 'large')).join('')}</div>${siege() ? '<p class="dim">A station is a fortress: attacking one takes a large fleet. Their own fleet there is half yours; the station and its defences are the rest.</p>' : ''}
       <h3>YOUR FLEET</h3><div class="row wrap">${Object.entries(MIXES).map(([k, m]) => chip('mix', k, m.name, S.mix === k)).join('')}${chip('mix', 'custom', 'YOUR OWN', S.mix === 'custom')}</div>
       <div class="sp-build">${CLASSES.map((c) => { const D = SHIPS[keyOf('fed', c)], n = counts[c] || 0; return `<div class="sp-cls"><b>${D.name.toUpperCase()}</b><small>${D.cost} CR · ${D.role}</small><span class="row"><button class="plate btn sm" data-g="dec" data-k="${c}">−</button><i>${n}</i><button class="plate btn sm" data-g="inc" data-k="${c}" ${spent + D.cost > budget() ? 'disabled' : ''}>+</button></span></div>`; }).join('')}</div>
       <p class="${over ? 'warn' : 'dim'}">${spent.toLocaleString('en-US')} of ${budget().toLocaleString('en-US')} CR · ${f.length} ship${f.length === 1 ? '' : 's'}${over ? ' · over the budget' : ''}</p>`;
@@ -104,7 +107,7 @@ export function openSetup({ app, audio, modal }, go) {
           station: { side: 'a', faction: 'fed', level: lv, world: null, name, save: k === 'yours' ? mine : null },
           a: { faction: 'fed', ships: stationGuard(lv) }, b: { faction: S.enemy, ships: raidFleet(S.enemy, Math.round(raidBudget(lv) * LEVELS[S.level].k), seed) } });
       }
-      const a = fleet(), enemyBudget = Math.round(cost(a) * LEVELS[S.level].k);
+      const a = fleet(), enemyBudget = Math.round(cost(a) * LEVELS[S.level].k * (siege() ? 0.5 : 1));     // (GC 0.99.9: at their station, half)
       const station = S.station === 'none' || (S.station === 'yours' && !mine) ? null : S.station === 'theirs' ? { side: 'b', faction: S.enemy, level: 3, world: null, name: (STATIONS[S.enemy + '_station'] || STATIONS.foundry_station).name, save: null } : { side: 'a', faction: 'fed', level: S.station === 'small' ? 2 : S.station === 'large' ? 4 : 3, world: null, name: S.station === 'yours' ? 'Your Station' : 'Station', save: S.station === 'yours' ? mine : null };
       modal.hidden = true; modal.onclick = null;
       return go({ seed, title: 'FLEET BATTLE', world: S.world === 'random' ? null : S.world, orbit: S.orbit === 'random' ? null : S.orbit, station, level: S.level,

@@ -10,18 +10,18 @@
 import { stationGuard, raidBudget, raidFleet } from './station.js';
 
 export const LADDER = [
-  { id: 'foundry', name: 'FIRST CONTACT', enemy: 'foundry', seed: 1101, world: 'highlands', orbit: 'day',
+  { id: 'foundry', name: 'FIRST CONTACT', enemy: 'foundry', seed: 1103, world: 'highlands', orbit: 'day',
     lesson: 'The Foundry are all armour and never run: put every gun on the nearest of them and knock out its engines first (click ENGINES on the target), then the next.',
     a: ['fed_cruiser', 'fed_destroyer', 'fed_frigate', 'fed_frigate', 'fed_corvette', 'fed_corvette', 'fed_corvette'],     /* (a corvette more: the first battle kinder to a player still learning the screen) */
-    b: ['foundry_cruiser', 'foundry_destroyer', 'foundry_frigate', 'foundry_frigate', 'foundry_frigate', 'foundry_corvette'] },
+    b: ['foundry_cruiser', 'foundry_cruiser', 'foundry_destroyer'] },     /* (two Bastions and a Breaker: few and tough, where putting every gun on one tells; won by its line at any pace) */
   { id: 'talon', name: 'SHIELDS', enemy: 'talon', seed: 2204, world: 'ice', orbit: 'terminator',
     lesson: 'The Talon hide behind shields that stop everything until they drop, then break off to recharge: keep your fleet together, put every gun on the nearest of them, and let the ones that run go.',
     a: ['fed_cruiser', 'fed_destroyer', 'fed_frigate', 'fed_frigate', 'fed_frigate', 'fed_corvette', 'fed_corvette'],
-    b: ['talon_cruiser', 'talon_cruiser', 'talon_frigate', 'talon_frigate', 'talon_frigate', 'talon_corvette'] },     /* (refit with their ships hiding behind wrecks to recharge) */
+    b: ['talon_cruiser', 'talon_cruiser', 'talon_frigate', 'talon_frigate', 'talon_corvette'] },     /* (refit with their ships hiding behind wrecks; a Sickle fewer, so its line wins at any pace) */
   { id: 'molt', name: 'INTO THE SMOKE', enemy: 'molt', seed: 3307, world: 'jungle', orbit: 'shadow',
     lesson: 'The Molt hide in spore smoke and board your ships: guns only reach into the smoke close up, so close in with destroyers and corvettes, and turn point defence up (PD+) when the swarms come.',
     a: ['fed_destroyer', 'fed_destroyer', 'fed_destroyer', 'fed_frigate', 'fed_corvette', 'fed_corvette', 'fed_corvette', 'fed_corvette'],
-    b: ['molt_carrier', 'molt_cruiser', 'molt_destroyer', 'molt_frigate', 'molt_frigate', 'molt_corvette', 'molt_corvette', 'molt_corvette'] },
+    b: ['molt_carrier', 'molt_cruiser', 'molt_destroyer', 'molt_frigate', 'molt_corvette', 'molt_corvette', 'molt_corvette'] },     /* (a Thorn fewer: its line wins at any pace) */
   { id: 'raid', name: 'HOLD THE STATION', enemy: 'foundry', seed: 4403, world: 'mars', orbit: 'day', raid: true, level: 3, k: 1.4,     /* (Foundry raiders: played through the screen, sending the guard after Talon raiders lost to them; the Foundry teach the station plainly) */
     lesson: 'Your station cannot move or jump: put its guns, its squadron and its guard on the raider nearest it, one at a time, and hold until the patrols come.' },
 ];

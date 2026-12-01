@@ -25,7 +25,7 @@ import { STATION_KEY, stationParts, standIn, stationDef, registerStation, enemyS
 let app, ui, audio, canvas, view = null, b = null, args = null, hud = null, sound = null;
 let sel = new Set(), focusEnemy = null, tool = null, disc = null, groups = {}, held = new Set(), hudT = 0, tactical = false, overShown = false, overT = null, lastTap = { id: null, t: 0 };
 let briefPending = false, dbf = { crippled: new Set(), crippledKills: 0, partsOut: 0 }, names = new Map(), v0 = { a: 1, b: 1 }, calls = [], shieldWas = new Map(), torpT = -99, own = '#7fe9e0', briefed = false;
-let told = new Set(), boardT = new Map();     // (GC 0.99.8) what the captains have told once a battle; when each ship's boarders were last called
+let told = new Set(), boardT = new Map(), quietT = 0, quietSaid = false;     // (GC 0.99.9) when anything last fired or hit, and whether the quiet has been called     // (GC 0.99.8) what the captains have told once a battle; when each ship's boarders were last called
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const pct = (v) => `${Math.round(Math.max(0, Math.min(1, v)) * 100)}%`;
@@ -34,6 +34,7 @@ const platformsOf = (st) => (b ? b.ships.filter((s) => s.side === st.side && s.c
 const ship = (id) => b && b.ships.find((s) => s.id === id);
 const nameOf = (s) => (s ? names.get(s.id) || SHIPS[s.key].name : '');
 const GLYPH = { corvette: '◆', frigate: '▲', destroyer: '⬥', cruiser: '⬢', carrier: '▬', transport: '■', station: '✦', platform: '◇' };
+const STPART = { power: 'A power plant', artillery: 'A siege driver', turret: 'A gun', pd: 'Point defence', hangar: 'A hangar', dock: 'The dock', shieldgen: 'A shield crown', launcher: 'A spine launcher' };     // (GC 0.99.9: an enemy station's parts by what they are)
 const PART = { power: 'POWER', dock: 'DOCKS', engine: 'ENGINES', turret: 'TURRETS', artillery: 'SIEGE DRIVERS', launcher: 'MISSILE CELLS', tube: 'TORPEDO TUBE', spinal: 'SPINAL DRIVER', pd: 'POINT DEFENCE', hangar: 'HANGARS', reactor: 'REACTOR', shieldgen: 'SHIELD GENERATOR' };
 const SHORT = { power: 'PWR', dock: 'DCK', engine: 'ENG', turret: 'GUN', artillery: 'GUN', launcher: 'MSL', tube: 'TRP', spinal: 'GUN', pd: 'PD', hangar: 'HGR', reactor: 'RCT', shieldgen: 'SHD' };
 const ABKEYS = ['q', 'w', 'e', 'r'];
@@ -97,10 +98,10 @@ function call(text, tone = '', said = null, who = null, pri = 1) { if (calls[0] 
   calls.unshift({ text, tone, t: performance.now() }); calls.length = Math.min(calls.length, 5); drawCalls(); if (said && tone !== 'cmd' && sound) sound.say(said, who, pri); }
 // (GC 0.99.9) the same kind of news close together is one line ("The Picket 3-45, the Lancer 2-17 and 2 more are breaking up"),
 // so a big battle's feed reads instead of scrolling past (it could run to 14 lines in 14 seconds); said aloud once
-function theList(names, cap = true) { const l = names.slice(0, 3).map((n) => 'the ' + n); if (names.length > 3) l.push(`${names.length - 3} more`); const s = l.length < 2 ? l[0] : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1]; return cap ? s[0].toUpperCase() + s.slice(1) : s; }
+function theList(names, cap = true) { const l = names.slice(-3).map((n) => 'the ' + n); if (names.length > 3) l.push(`${names.length - 3} more`); const s = l.length < 2 ? l[0] : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1]; return cap ? s[0].toUpperCase() + s.slice(1) : s; }     // (the latest three, then how many before them)
 function callMany(key, name, one, many, tone, said, who, pri) {
-  const c = b && calls.find((x) => x.key === key && b.t - x.bt < 6);
-  if (!c) { call(one(name), tone, said, who, pri); Object.assign(calls[0], { key, names: [name], bt: b ? b.t : 0 }); return; }
+  const c = b && calls.find((x) => x.key === key && b.t - x.bt < 6 && b.t - x.bt0 < 10);     // (a line gathers for ten seconds at most, then a new one starts)
+  if (!c) { call(one(name), tone, said, who, pri); Object.assign(calls[0], { key, names: [name], bt: b ? b.t : 0, bt0: b ? b.t : 0 }); return; }
   if (!c.names.includes(name)) c.names.push(name);
   c.text = many(c.names); c.t = performance.now(); c.bt = b.t; calls.splice(calls.indexOf(c), 1); calls.unshift(c); drawCalls();
 }
@@ -245,6 +246,10 @@ function drawHud(force = false) {
       <p class="dim">${sel.size ? 'Each part a button: aim at it. Or click a part on the drawing.' : 'Select ships of yours to give them this target.'}</p>${sel.size ? `<button class="plate btn sm" data-sp="hit">ATTACK THE SHIP</button>` : ''}`;
   }
   if (force || t !== sigT) { sigT = t; $('sp-target').innerHTML = t + (t ? '<button class="sp-x" data-sp="untarget" aria-label="Close">×</button>' : ''); $('sp-target').classList.toggle('hidden', !t); }
+  // (GC 0.99.9, played through: in a large battle the orders wrap to two rows and the callouts ran under them) the fleet and
+  // the callouts keep above the orders as they are now: the fleet list gives up the room (it scrolls)
+  const L = $('sp-left'), O = $('sp-orders');
+  if (L && O && !O.classList.contains('hidden')) { const mh = Math.max(160, Math.floor(O.getBoundingClientRect().top - L.getBoundingClientRect().top - 8)) + 'px'; if (L.style.maxHeight !== mh) L.style.maxHeight = mh; }
 }
 // (GC 0.99.5) the station's card: you command its guns (a target, or a part of one, as any ship's), its power between guns
 // and shields, its squadron (out to its target, or home), and you see what is left of its parts
@@ -307,11 +312,22 @@ function askPull() {
 
 // the captains' callouts: what happened that matters, from the battle's events
 function hear(events) {
+  if (events.some((e) => e.t === 'fire' || e.t === 'hit' || e.t === 'beam')) { quietT = b.t; quietSaid = false; }
+  // (GC 0.99.9, played through: with no orders given, a battle at their station sat for twenty minutes with nothing in reach)
+  // a fight gone quiet for half a minute: what is left of them, where, and what to do about it; once a quiet spell
+  if (!quietSaid && !b.over && b.t - quietT > 30) {
+    const ours = mine(), theirs = b.ships.filter((s) => s.side === 'b' && !s.dead && !s.gone);
+    if (ours.length && theirs.length) {
+      quietSaid = true; const c = centreOf(ours.map((s) => s.id)), near = theirs.slice().sort((x, y) => Math.hypot(...x.pos.map((q, i) => q - c[i])) - Math.hypot(...y.pos.map((q, i) => q - c[i])))[0], km = (Math.hypot(...near.pos.map((q, i) => q - c[i])) / 1000).toFixed(1);
+      if (theirs.every((s) => s.cls === 'station' || s.cls === 'platform')) call(`Their station is all that is left of them, ${km} km off: select your ships, ATTACK, and click it`, 'warn', 'Nothing in reach', null, 2);
+      else call(`Nothing of theirs in reach: the nearest, the ${nameOf(near)}, is ${km} km off. Select your ships and attack it`, 'warn', 'Nothing in reach', null, 2);
+    }
+  }
   for (const e of events) {
     if (e.t === 'partDown') { const s = ship(e.ship); if (!s) continue; const k = SHIPS[s.key].parts[e.part] && SHIPS[s.key].parts[e.part].kind, mineS = s.side === 'a'; if (!mineS) { dbf.partsOut++; dbf.crippled.add(s.id); }
       const what = { engine: 'Engines down', reactor: 'Reactor hit', shieldgen: 'Shield generator out', hangar: 'Hangar out', spinal: 'Spinal driver out', tube: 'Torpedo tube out' }[k];
       const theirs = { engine: 'Their engines are down', reactor: 'Their reactor is hit', shieldgen: 'Their shields are out', hangar: 'Their hangar is out', spinal: 'Their spinal gun is out', tube: 'Their torpedo tube is out' }[k];
-      if (s.cls === 'station') { const id = (SHIPS[s.key].partIds || [])[e.part], lp = (SHIPS[s.key].layout || []).find((q) => q.id === id); call(`${lp ? PART_NAME(lp.type) : 'A part'} knocked out on the ${nameOf(s)}`, mineS ? 'bad' : 'good', 'Station, part down', null, 2); continue; }
+      if (s.cls === 'station') { const id = (SHIPS[s.key].partIds || [])[e.part], lp = (SHIPS[s.key].layout || []).find((q) => q.id === id); call(`${lp ? PART_NAME(lp.type) : STPART[k] || 'A part'} knocked out on the ${nameOf(s)}`, mineS ? 'bad' : 'good', 'Station, part down', null, 2); continue; }
       // (GC 0.99.9) theirs only on a ship that matters now: the one you are after, or a big one (the rest are in the debrief)
       const after = !mineS && (s.id === focusEnemy || /^(destroyer|cruiser|carrier)$/.test(s.cls) || mine().some((x) => x.order && x.order.k === 'attack' && x.order.target === s.id));
       if (what && (mineS || after)) callMany(`part:${k}:${s.side}`, nameOf(s), (n) => `${what} on the ${n}`, (ns) => `${what} on ${theList(ns, false)}`, mineS ? 'bad' : 'good', mineS ? `${nameOf(s)}, ${what.toLowerCase()}` : theirs, mineS ? s.id : null, mineS ? 2 : 1); }
@@ -319,7 +335,7 @@ function hear(events) {
     else if (e.t === 'fire' && e.w === 'torpedo') { const s = ship(e.ship); if (s && s.side === 'a' && b.t - torpT > 8) { torpT = b.t; call('Torpedoes away', '', 'Torpedoes away', s.id); } }
     else if (e.t === 'jumpStart' && e.side === 'b') call(b.sides.b.late ? 'Our patrols are coming: the raiders are spinning up their jump drives' : 'They are spinning up their jump drives', 'good', 'They are running', null, 2);
     // (GC 0.99.8) the Molt's boarders and the Talon's beams and shields, called as they come
-    else if (e.t === 'board') { const s = ship(e.ship); if (s && s.side === 'a' && !(b.t - (boardT.get(s.id) ?? -99) < 15)) { boardT.set(s.id, b.t); call(`Boarders on the ${nameOf(s)}: the crew is fighting them`, 'warn', `${nameOf(s)}, we have boarders`, s.id, 2); } }
+    else if (e.t === 'board') { const s = ship(e.ship); if (s && s.side === 'a' && !(b.t - (boardT.get(s.id) ?? -99) < 15)) { boardT.set(s.id, b.t); callMany('board', nameOf(s), (n) => `Boarders on the ${n}: the crew is fighting them`, (ns) => `Boarders on ${theList(ns, false)}: their crews are fighting them`, 'warn', `${nameOf(s)}, we have boarders`, s.id, 2); } }
     else if (e.t === 'repelled') { const s = ship(e.ship); if (s && s.side === 'a') call(`Boarders thrown off the ${nameOf(s)}`, 'good', null, null, 1); }
     else if (e.t === 'cover') { const s = ship(e.ship); if (s && s.side === 'b' && !told.has('cover')) { told.add('cover'); call(`The ${nameOf(s)} is taking cover behind a wreck: come round it, or keep at the ones in the open`, '', 'They are hiding behind the wreck', null, 1); } }     // (GC 0.99.9)
     else if (e.t === 'taken') { const s = ship(e.ship); if (s && s.side === 'a') call(`The ${nameOf(s)} is taken: its crew is gone`, 'bad', `We've lost the ${nameOf(s)} to boarders`, null, 3); }
@@ -394,7 +410,7 @@ function showOver() {
 // ---------------------------------------------------------------- a battle
 let Sim = null;
 async function start(a) {
-  args = a; overShown = false; clearTimeout(overT); overT = null; sel = new Set(); focusEnemy = null; groups = {}; tool = null; disc = null; calls = []; shieldWas = new Map(); torpT = -99; told = new Set(); boardT = new Map(); endTool();
+  args = a; overShown = false; clearTimeout(overT); overT = null; sel = new Set(); focusEnemy = null; groups = {}; tool = null; disc = null; calls = []; shieldWas = new Map(); torpT = -99; told = new Set(); boardT = new Map(); quietT = 0; quietSaid = false; endTool();
   if (!Sim) Sim = await import('../space/sim.js');
   // (GC 0.99.5) over a station of ours (the war map's hand-off: a.station = { side, faction, level, world, name, save }): the station
   // game's own, from its save, or a stand-in of its level; a Foundry station is left out of a fought battle until it has a model
