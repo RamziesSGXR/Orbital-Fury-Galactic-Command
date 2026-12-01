@@ -311,10 +311,12 @@
 .wm-wl em.bl { color: #ff9a3d; border-color: rgba(255, 154, 61, 0.5); }
 .wm-blight { margin: 4px 0; font-size: 12.5px; } .wm-blight.molt { color: #ffb26b; }
 /* (the guided opening) one prompt at a time, above the hint; what it points at glows */
-#wm-guide { position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 5; width: min(560px, calc(100% - 660px)); min-width: 300px; display: grid; grid-template-columns: 1fr auto; gap: 4px 14px; align-items: center; padding: 9px 12px 10px 14px; background: rgba(5, 10, 11, 0.93); border: 1px solid var(--amber); border-left-width: 3px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6); }
+#wm-guide { position: absolute; left: 10px; bottom: 40px; z-index: 5; width: min(400px, calc(100% - 40px)); display: grid; grid-template-columns: 1fr auto; gap: 4px 14px; align-items: center; padding: 9px 12px 10px 14px; background: rgba(5, 10, 11, 0.93); border: 1px solid var(--amber); border-left-width: 3px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6); }
 #wm-guide i { grid-column: 1 / -1; font: 10.5px var(--mono); font-style: normal; letter-spacing: 2px; color: var(--amber); }
 #wm-guide p { margin: 0; font: 500 13.5px/1.45 var(--read, sans-serif); color: var(--text); }
 #wm-guide button { pointer-events: auto; align-self: end; white-space: nowrap; }
 @keyframes wm-hl { 0%, 100% { box-shadow: 0 0 0 1px var(--amber), 0 0 6px rgba(245, 213, 71, 0.35); } 50% { box-shadow: 0 0 0 2px var(--amber), 0 0 16px rgba(245, 213, 71, 0.7); } }
 #th-stage .wm-hl { animation: wm-hl 1.2s ease-in-out infinite; }
+/* (the play-through) the guide sits low on the left, over the table's rim, not over the worlds; a claim in its claimer's colour */
+#wm-marks .wm-wl em.cl.foundry { color: #ff6a4d; } #wm-marks .wm-wl em.cl.molt { color: #ff9a3d; } #wm-marks .wm-wl em.cl.talon { color: #b58cff; }
 @media (max-width: 1100px) { #wm-guide { width: calc(100% - 40px); bottom: 76px; } }

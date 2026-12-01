@@ -566,8 +566,9 @@ say({ check: 'wars', ...tally, medianDay: days.length ? Math.round(days.sort((a,
   const free = g.worlds.filter((w) => !w.owner).sort((a, b) => g.routeDays(cap.id, a.id) - g.routeDays(cap.id, b.id))[0];
   g.move(g.fleets.find((f) => f.side === 'fed').id, free.id); q = now(); if (!q || q.id !== 'claim') fault(`after the fleet sent: ${q && q.id}`);
   for (let i = 0; i < 40 && g.holds('fed').length <= g.guide.held; i++) g.step(0.25);
-  q = now(); if (q && q.id === 'claim') fault('the claim prompt stayed after a world was claimed');
-  while (g.day < 6.1) g.step(0.25); q = now(); if (!q || q.id !== 'clearance') fault(`on day 7: ${q && q.id}`);
+  q = now(); if (!q || q.id !== 'attack' || q.hl == null || q.hl.world == null) fault(`after the claim, the enemy: ${q && q.id}`);
+  { const foeW = g.worlds.filter((w) => w.owner === 'foundry').sort((a, b) => g.routeDays(cap.id, a.id) - g.routeDays(cap.id, b.id))[0]; g.move(g.fleets.find((f) => f.side === 'fed' && f.ships.length > 2).id, foeW.id); }
+  while (g.day < 6.1) g.step(0.25); q = now(); if (!q || q.id !== 'clearance') fault(`on day 7, the fleet sent at the enemy: ${q && q.id}`);
   // a battle comes first whenever it comes, and goes once it is settled
   const foe = g.worlds.find((w) => w.owner === 'foundry'); g.mkFleet('foundry', cap.id, [{ key: 'foundry_corvette', hull: 1, troops: 0 }]); const b = g.startBattle('space', cap.id, 'foundry', 'foundry');
   ui.battle = b.id; q = now(); if (!q || q.id !== 'battle' || !/FIGHT IT/.test(q.text)) fault(`a battle open: ${q && q.id}`);

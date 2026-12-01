@@ -28,18 +28,18 @@ with sync_playwright() as pw:
     pg.click('.wm-setup [data-g=size][data-k=small]'); pg.click('.wm-setup [data-g=new]'); war(pg)
     pg.click('#th-pause'); pg.wait_for_timeout(200)     # (paused, so the test reads at its own pace)
     cap = pg.evaluate("gc.mode.war.capitalOf('fed').id")
-    t = guide(pg, ('GUIDE 1 OF 5', f'#wm-marks .wm-wl[data-world="{cap}"]')); print('1:', t.replace('\n', ' '))     # (each waits for its prompt and glow)
+    t = guide(pg, ('GUIDE 1 OF 6', f'#wm-marks .wm-wl[data-world="{cap}"]')); print('1:', t.replace('\n', ' '))     # (each waits for its prompt and glow)
     assert 'SPACE pauses' in t, 'no first prompt'
     pg.screenshot(path=f'{out}/guide-1.png')
-    mark(pg, f'#wm-marks [data-world="{cap}"]'); t = guide(pg, ('GUIDE 2 OF 5', '#wm-world [data-key="fed_corvette"]')); print('2:', t.replace('\n', ' '))
+    mark(pg, f'#wm-marks [data-world="{cap}"]'); t = guide(pg, ('GUIDE 2 OF 6', '#wm-world [data-key="fed_corvette"]')); print('2:', t.replace('\n', ' '))
     pg.screenshot(path=f'{out}/guide-2.png')
     fl = pg.evaluate("(() => { const g = gc.mode.war; return g.fleets.filter((f) => f.side === 'fed').sort((a, b) => g.value(b.ships) - g.value(a.ships))[0].id; })()")
-    pg.click('#wm-world [data-key="fed_corvette"]'); t = guide(pg, ('GUIDE 3 OF 5', f'#wm-marks .wm-fc[data-fleet="{fl}"]')); print('3:', t.replace('\n', ' '))
+    pg.click('#wm-world [data-key="fed_corvette"]'); t = guide(pg, ('GUIDE 3 OF 6', f'#wm-marks .wm-fc[data-fleet="{fl}"]')); print('3:', t.replace('\n', ' '))
     pg.screenshot(path=f'{out}/guide-3.png')
     # the fleet sent to the nearest grey world
     free = pg.evaluate("(() => { const g = gc.mode.war, c = g.capitalOf('fed'); return g.worlds.filter((w) => !w.owner).sort((a, b) => g.routeDays(c.id, a.id) - g.routeDays(c.id, b.id))[0].id; })()")
     mark(pg, f'#wm-marks [data-fleet="{fl}"]'); pg.wait_for_timeout(300); pg.click('#wm-world [data-act=send]'); pg.wait_for_timeout(200); mark(pg, f'#wm-marks [data-world="{free}"]')
-    t = guide(pg, ('GUIDE 4 OF 5', None)); print('4:', t.replace('\n', ' '))
+    t = guide(pg, ('GUIDE 4 OF 6', None)); print('4:', t.replace('\n', ' '))
     assert 'Grey worlds' in t, 'the fourth prompt'
     pg.screenshot(path=f'{out}/guide-4.png')
     # SKIP THE GUIDE: gone, and off for the next war

@@ -88,6 +88,7 @@ function selectFleet(id) {
   fleet = id; pick = new Set(); tool = null; sel = f.at != null ? f.at : sel;
   if (f.side === 'fed') tip(`${f.name}: SEND (or M), then a world; or right click a world.`); else tip('');
   if (sel != null) keepClear(sel); drawPanels(true);
+  { const c = $('wm-world').querySelector('.wm-fl.on'); if (c && c.scrollIntoView) c.scrollIntoView({ block: 'nearest' }); }     // (its orders in sight)
 }
 function send(to) {
   const f = g.F(fleet); if (!f || f.side !== 'fed') return false;
