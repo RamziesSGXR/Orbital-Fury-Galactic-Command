@@ -17,6 +17,7 @@ async function built(level, foe = 'talon') {
   const st = new Station(7, 'run'), parts = await standIn(level, 7);
   st.parts = new Map(parts.map((p) => [p.id, { ...p, state: 'active', fault: false, fixer: 0, rooms: [], kids: [], used: new Set(), marks: [] }]));
   st.tier = level - 1; st.foe = { id: foe, name: foe === 'talon' ? 'The Talon' : 'The Foundry', color: 0xff5a3a }; st._refresh();
+  st.guard = stationGuard(level);     // (its guard, as a station that has been running has built it: the yard, item 6)
   return st;
 }
 

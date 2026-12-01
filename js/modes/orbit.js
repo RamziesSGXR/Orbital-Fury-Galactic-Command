@@ -75,7 +75,7 @@ function raidCard() {
   const foe = st.foe ? st.foe.name : 'Raiders', fight = canFight(), m = $('modal');
   m.innerHTML = `<div class="plate mbox wm-setup or-raid"><p class="dim">"${esc(RAID_LINES[Math.floor(r.seed * RAID_LINES.length) % RAID_LINES.length])}" Security</p>
     <h2>RAID ON ${esc(st.faction.station.toUpperCase())}</h2>
-    <div class="or-sides"><div><h3>YOURS</h3><ul><li>The station, level ${r.level}: ${defs ? esc(defs) : 'no guns built'}</li><li>${O.platforms} gun platform${O.platforms === 1 ? '' : 's'}</li><li>Its guard: ${esc(st.raidWords(O.guard))}</li></ul></div>
+    <div class="or-sides"><div><h3>YOURS</h3><ul><li>The station, level ${r.level}: ${defs ? esc(defs) : 'no guns built'}</li><li>${O.platforms} gun platform${O.platforms === 1 ? '' : 's'}</li><li>Its guard: ${O.guard.length ? esc(st.raidWords(O.guard)) : 'none built yet'}</li>${O.fleet.length ? `<li>Its own fleet: ${esc(st.raidWords(O.fleet))}</li>` : ''}</ul></div>
     <div><h3>${esc(foe.toUpperCase())}</h3><ul><li>${esc(st.raidWords())}</li></ul></div></div>
     <p>Resolved: <b>${esc(say)}</b>.${fight ? ' Fought, it is yours to win: you command the station\'s guns, its power and its squadron, and the guard.' : ''}</p>
     <div class="row">${fight ? '<button class="plate btn go" data-r="fight">FIGHT IT</button>' : ''}<button class="plate btn${fight ? '' : ' go'}" data-r="resolve">RESOLVE</button></div></div>`;
@@ -91,7 +91,7 @@ function fightRaid() {
   mode.store();
   app.door('space', { system: { id: 9003, name: T }, skirmish: { campaign: true, home: 'STATION', seed: 1 + Math.floor(r.seed * 99991), title: T, level: 'normal', raid: true,
     station: { side: 'a', faction: 'fed', level: r.level, world: null, name, save: app.siteKeyOf('orbit', args.system.id) },
-    a: { faction: 'fed', ships: O.guard }, b: { faction: r.faction, ships: r.ships } } });
+    a: { faction: 'fed', ships: [...O.guard, ...O.fleet] }, b: { faction: r.faction, ships: r.ships } } });     // (the yard: the guard as built, the station's own fleet)
 }
 
 // ---------------------------------------------------------------- the shared frame
@@ -481,8 +481,9 @@ const mode = {
     a.back = null;
   },
   store() { if (st && args) app.siteSave('orbit', args.system.id, st.save()); },
-  report() { let net = 0; try { net = st.ledger().credits.net; } catch { /* no accounts yet */ } return { ...(args && args.warmap ? { credits: st.credits } : {}), profit: (st.t || 0) >= 60 ? net > 0.05 : null, net, level: st.level(), tier: C.tiers[st.tier].name, cap: st.capability(), def: stationDefOf([...st.parts.values()]), stype: st.typeOf() }; },
+  report() { let net = 0; try { net = st.ledger().credits.net; } catch { /* no accounts yet */ } return { ...(args && args.warmap ? { credits: st.credits } : {}), profit: (st.t || 0) >= 60 ? net > 0.05 : null, net, level: st.level(), tier: C.tiers[st.tier].name, cap: st.capability(), def: stationDefOf([...st.parts.values()]), stype: st.typeOf(), built: args && args.warmap ? [...(st.fleet || [])] : [] }; },     // (built: the slip's ships, to the war)
   leave() {
+    if (args && args.warmap && st) st.fleet = [];     // (the slip's ships have gone to the war: report() handed them over)
     mode.store(); mode.off = true; if (tut) tut.hide(); tut = null;
     { const m = $('modal'); if (m.querySelector('.or-raid')) { m.hidden = true; m.onclick = null; m.innerHTML = ''; } }     // (a raid left waiting asks again next time) tool = null; hot = null; hotFit = null; view.showPorts(null); view.setGhost(null, null, 0);
     if (edit) { view.editPart(null); edit = null; } person = 0; follow = 0; held.clear(); P.show(false); ui.speeds = [1, 2, 4]; $('th-sel').classList.remove('ocard'); $('th-desk').classList.remove('op-comms');

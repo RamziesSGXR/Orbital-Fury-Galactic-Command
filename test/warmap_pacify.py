@@ -38,20 +38,27 @@ with sync_playwright() as pw:
     b = pg.evaluate("(() => { const s = gc.mode.sim; return { sites: s.sites.length, held: s.sites.filter((q) => q.held).map((q) => q.held) }; })()"); print('base:', b)
     assert b['sites'] == 4 and b['held'] == ['foundry', 'foundry'], 'the base does not have the held sites'
     pg.evaluate("(() => { gc.mode.view.zoomT = 46; })()"); pg.wait_for_timeout(2500); pg.screenshot(path=f'{out}/pacify-base.png'); pg.evaluate("(() => { gc.mode.view.zoomT = 16; })()")
-    put = pg.evaluate("""(() => { const s = gc.mode.sim, q = s.sites.find((x) => x.held);
-      for (let r = 3; r <= 12; r++) for (let a = 0; a < 16; a++) { const x = Math.round(q.x + Math.cos(a * 0.39) * r), z = Math.round(q.z + Math.sin(a * 0.39) * r);
-        if (s.fits('lookout', x, z, 0).ok) { const b = s.place('lookout', x, z, 0, true); if (b) { b.done = true; b.prog = 1; return { x, z }; } } }
-      return null; })()""")
-    print('lookout:', put); assert put, 'no room for a Lookout Tower by the held site'
+    # (in reach of one held site only where the land allows: two held sites close together are both taken, and that is right;
+    # js/modes/base.js HOLD.reach, measured from the tower's middle to the site's)
+    put = pg.evaluate("""(() => { const s = gc.mode.sim, held = s.sites.filter((x) => x.held), q = held[0], R = 14;
+      const reach = (b) => held.filter((h) => Math.hypot(b.x + b.w / 2 - h.x - 0.5, b.z + b.d / 2 - h.z - 0.5) <= R).length;
+      let best = null;
+      for (const one of [true, false]) { for (let r = 3; r <= 12 && !best; r++) for (let a = 0; a < 16 && !best; a++) { const x = Math.round(q.x + Math.cos(a * 0.39) * r), z = Math.round(q.z + Math.sin(a * 0.39) * r);
+          if (!s.fits('lookout', x, z, 0).ok) continue; const b = s.place('lookout', x, z, 0, true); if (!b) continue;
+          const n = reach(b); if (n >= 1 && (!one || n === 1)) { b.done = true; b.prog = 1; best = { x, z, inReach: n }; } else s.demolish(b.id); }
+        if (best) break; }
+      return best; })()""")
+    print('lookout:', put); assert put and put['inReach'] >= 1, 'no room for a Lookout Tower by the held site'
     pg.evaluate("(() => { const s = gc.mode.sim; for (let i = 0; i < 420; i++) s.step(1); })()")
-    try: pg.wait_for_function("gc.mode.sim.sites.filter((q) => q.held).length === 1", timeout=15000)     # (taken on the next frame)
+    want = 2 - put['inReach']
+    try: pg.wait_for_function(f"gc.mode.sim.sites.filter((q) => q.held).length === {want}", timeout=15000)     # (taken on the next frame)
     except Exception: pass
-    left = pg.evaluate("gc.mode.sim.sites.filter((q) => q.held).length"); print('held after half a day:', left)
-    assert left == 1, 'a strongpoint in reach did not take the site'
+    left = pg.evaluate("gc.mode.sim.sites.filter((q) => q.held).length"); print('held after half a day:', left, 'of 2, with', put['inReach'], 'in reach')
+    assert left == want, 'a strongpoint in reach did not take the site'
     pg.screenshot(path=f'{out}/pacify-taken.png')
     pg.click('#th-leave'); pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden", timeout=60000); pg.wait_for_timeout(1000)
     back = pg.evaluate(f"(() => {{ const g = gc.mode.war, w = g.W({W['id']}); return {{ held: w.held, log: g.log.slice(-4).map((l) => l.text).join(' | ') }}; }})()"); print('back:', back)
-    assert back['held'] == 1 and 'by the base' in back['log'], 'the site taken in the base did not come back to the map'
+    assert back['held'] == want and 'by the base' in back['log'], 'the site taken in the base did not come back to the map'
     br.close()
 print('no page errors' if not errs else 'page errors: ' + '; '.join(errs[:3]))
 sys.exit(1 if errs else 0)

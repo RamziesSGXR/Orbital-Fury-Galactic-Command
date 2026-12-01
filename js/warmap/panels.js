@@ -183,7 +183,9 @@ export function battleHtml(g, b, odds, o = {}) {
   let h = `<div class="plate wm-bp"><p class="wm-hc">${esc(line)}</p><h2>${land ? (b.rise ? 'THE MOLT RISING' : 'LANDING') : b.raid ? 'RAID' : 'BATTLE'} AT ${esc(w.name.toUpperCase())}</h2>`;
   if (!land) {
     const S = g.sides(b), st = (side) => (w.owner === side && w.station > 0 ? `<li class="wm-stn">${shape(side)}<b>S${w.station}</b> ${side === 'fed' ? 'our' : 'their'} station, level ${w.station}</li>` : '');
-    h += `<div class="wm-sides"><div><h4 class="own">YOURS</h4><ul>${S.fed.length ? sideList(S.fed.map((s) => s.key), 'fed') : ''}${st('fed')}</ul><p class="dim sm">${S.fed.length ? `hulls ${Math.round(S.fed.reduce((a, s) => a + s.hull, 0) / Math.max(1, S.fed.length) * 100)}%` : 'no fleet of ours here: the station holds alone'}</p></div>
+    // (the station's guide) the station's own guard, named apart from the fleets
+    const gd = S.fed.filter((s) => g.F(s.fleet) && g.F(s.fleet).guard != null), fl = S.fed.filter((s) => !gd.includes(s));
+    h += `<div class="wm-sides"><div><h4 class="own">YOURS</h4><ul>${fl.length ? sideList(fl.map((s) => s.key), 'fed') : ''}${st('fed')}${gd.length ? `<li class="wm-stn">${shape('fed')}the station's guard: ${esc(countWords(gd.map((s) => s.key)))}</li>` : ''}</ul><p class="dim sm">${S.fed.length ? `hulls ${Math.round(S.fed.reduce((a, s) => a + s.hull, 0) / Math.max(1, S.fed.length) * 100)}%` : 'no fleet of ours here: the station holds alone'}</p></div>
       <div class="${b.foe}"><h4 class="foe">${esc(SIDE[b.foe].short)}</h4><ul>${sideList(S.foe.map((s) => s.key), b.foe)}${st(b.foe)}</ul></div></div>`;
   } else {
     const L = g.landing(b), att = b.attacker;

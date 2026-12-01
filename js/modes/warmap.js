@@ -393,8 +393,10 @@ function openPost(kind) {
   const w = sel != null ? g.W(sel) : null; if (!w || w.owner !== 'fed' || battleOpen != null) return audio.deny();
   if (kind === 'orbit' && w.station < 1) { app.toast('Build a station here first.'); return audio.deny(); }
   audio.click(); pending = { post: kind, world: w.id }; store();
-  app.door(kind, { system: { id: postId(w), name: w.name, worlds: [{ name: w.name, type: w.type, size: w.size }], key: 0, kind: w.capital ? 'capital' : 'colony' }, warmap: { credits: Math.floor(g.credits.fed), world: w.id, level: w.station, stype: w.stype || null, catchUp: catchUp(w, kind), slots: w.slots.filter(Boolean), held: w.held || 0, heldBy: w.heldBy || null } });
+  app.door(kind, { system: { id: postId(w), name: w.name, worlds: [{ name: w.name, type: w.type, size: w.size }], key: 0, kind: w.capital ? 'capital' : 'colony' }, warmap: { credits: Math.floor(g.credits.fed), world: w.id, level: w.station, stype: w.stype || null, next: nextLandingAt(w), catchUp: catchUp(w, kind), slots: w.slots.filter(Boolean), held: w.held || 0, heldBy: w.heldBy || null } });
 }
+// (FOB Commander's guide, item 3: the slim top bar's clock) the nearest enemy fleet the map sees coming at this world
+function nextLandingAt(w) { const t = g.threats().filter((x) => x.to === w.id).sort((a, b) => a.eta - b.eta)[0]; return t ? { eta: t.eta, who: (SIDE[t.side] ? SIDE[t.side].short : 'THE ENEMY').toUpperCase() } : { eta: null }; }
 // (step 3, agreed with the fleet battle through the hub) what the fight did to a station of ours goes back into its save:
 // result.station = { hull, parts: [{ id, hp }], lost: [part ids], destroyed }. A destroyed station falls off the world.
 function stationBack(w, R) {
@@ -453,7 +455,7 @@ function back(out) {
       if (p.post === 'base' && typeof out.held === 'number') while (w.held > out.held) g.clearSite(w, 'base');     // (the world's situation: sites taken in the base)
       if (p.post === 'base' && Array.isArray(out.slots)) { const keep = w.gBuild ? w.gBuild.slot : -1, list = out.slots.filter(Boolean); w.slots = w.slots.map((k, i) => (i === keep ? null : list.length ? list.shift() : null)); }     // (the lab too: the base builds it on a site now)
       if (p.post === 'base') { w.post.base = { level: out.level || 1, charter: out.charter || '', def: out.def || 0, troops: out.troops || 0, day: g.day }; if (!p.wave) ui.message(`FORT ${w.name.toUpperCase()}: DEFENCE ${Math.round(out.def || 0)}`, 3600); }
-      else { if (w.sBuild) g.cancelStation(w.id); w.station = Math.max(1, out.level || 1); w.post.orbit = { level: w.station, tier: out.tier || '', day: g.day, def: out.def || null }; if (out.stype && out.stype !== w.stype) w.stype = out.stype; ui.message(`${w.name.toUpperCase()} STATION: ${String(out.tier || '').toUpperCase()}`, 3600); }
+      else { if (w.sBuild) g.cancelStation(w.id); w.station = Math.max(1, out.level || 1); w.post.orbit = { level: w.station, tier: out.tier || '', day: g.day, def: out.def || null }; if (out.stype && out.stype !== w.stype) w.stype = out.stype; if (Array.isArray(out.built) && out.built.length) g.launched(w.id, out.built); ui.message(`${w.name.toUpperCase()} STATION: ${String(out.tier || '').toUpperCase()}`, 3600); }
     }
     // the landing's wave: held, the landing is thrown back; overrun, the world falls; left before the end, it is resolved on the map
     if (p.wave && g.B(p.id)) {

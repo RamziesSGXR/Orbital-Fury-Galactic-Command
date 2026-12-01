@@ -11,6 +11,7 @@
 // The words are Galactic Command's (the Head Office, your own company's; High Command above it). Works the same alone and in the war.
 import { C } from '../orbit/config.js';
 import { partIcon } from '../orbit/parts.js';
+import { SHIPS } from '../space/config.js';     // (the yard: the fleet battle's own ships)
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
@@ -68,6 +69,7 @@ export function makePanels(o) {
       const fa = e.target.closest('[data-fa]'); if (fa) { const r = st().answer(+fa.dataset.req, +fa.dataset.fa); if (r && r.ok === false) { audio.deny(); if (r.why) toast(r.why); } else audio.click(); facSig = ''; drawFac(); o.changed(); return; }
       const pp = e.target.closest('[data-pp]'); if (pp) { const a = st().agents.find((x) => x.id === +pp.dataset.pp); if (a) { o.pickPerson(a.id); view().lookAtAgent(a); } return; }
       const sec = e.target.closest('[data-sec]'); if (sec) { openLedger(sec.dataset.sec); }
+      const ly = e.target.closest('[data-lay]'); if (ly) { const r = st().layDown(ly.dataset.lay); if (!r.ok) { audio.deny(); if (r.why) toast(r.why); } else { audio.click(); upgHTML = ''; drawUpg(); o.changed(); } return; }     // (the slip)
       const gr = e.target.closest('[data-great]'); if (gr) { const r = st().startGreat(); if (!r.ok) { audio.deny(); if (r.why) toast(r.why); } else { audio.click(); upgHTML = ''; drawUpg(); o.changed(); } return; }     // (the great work)
       const rf = e.target.closest('[data-refit]'); if (rf) { const r = st().startRefit(rf.dataset.refit); if (!r.ok) { audio.deny(); if (r.why) toast(r.why); } else { audio.click(); upgHTML = ''; drawUpg(); o.changed(); } return; }     // (the station's guide: a refit to another type)
     });
@@ -304,7 +306,13 @@ export function makePanels(o) {
     const ty = `<div class="tier now up-type"><div class="tn"><b>A ${esc(C.types[T].name.toUpperCase())}</b><em>${R ? `REFITTING AS A ${esc(C.types[R.to].name.toUpperCase())}: ${Math.ceil(R.left / C.time.daySec)} DAYS` : 'BUILT FOR THIS'}</em></div><p>${esc(C.types[T].text)} Another type's own parts cost ${Math.round((C.typeOff - 1) * 100)}% more here.</p>${R ? '' : `<div class="row wrap">${types}</div>`}</div>`;
     // (the station's guide, section 9 item 9) the great work, past CITADEL: its type's
     const G = C.great[T], gq = S.canGreat(), W = S.work, gw = `<div class="tier ${S.great ? 'done' : S.tier >= C.tiers.length - 1 ? 'next' : 'later'} up-great"><div class="tn"><span class="tnum">V</span><b>${esc(G.name.toUpperCase())}</b><em>${S.great ? 'DONE: LEVEL 5' : W ? `UNDER WAY: ${Math.ceil(W.left / C.time.daySec)} DAYS` : 'THE GREAT WORK'}</em></div><p>${esc(S.great ? C.great[S.great].done : G.text)} Done, the station is level 5${S.noRaids ? '' : ', and the game is won'}.</p>${S.great || W ? '' : `<div class="row"><button type="button" class="plate btn sm${gq.ok ? ' go' : ''}" data-great="1" ${gq.ok ? '' : 'disabled'} title="${esc(gq.why || '')}">BEGIN IT · ${G.cost.toLocaleString('en-US')} CR · ${G.days} DAYS</button>${gq.ok ? '' : `<small class="dim"> ${esc(gq.why)}</small>`}</div>`}</div>`;
-    if (ty + h + gw !== upgHTML) { upgHTML = ty + h + gw; $('op-body').innerHTML = `<div class="up-list">${ty}${h}${gw}</div>`; }
+    // (the station's guide, section 9 item 6) the yard: the guard it builds itself; at a Shipyard, the slip and its own fleet
+    const words = (keys) => { const c = {}; for (const k of keys) { const n = SHIPS[k] ? SHIPS[k].name.toLowerCase() : k; c[n] = (c[n] || 0) + 1; } return Object.entries(c).map(([n, k]) => `${k} ${n}${k > 1 ? 's' : ''}`).join(', ') || 'none'; };
+    const gWant = S.guardWant(), gHave = S.guard || [], sl = S.slip;
+    const slipH = T !== 'shipyard' ? '<p class="dim">The slip, where fleet ships are laid down, is a Shipyard’s.</p>' : sl ? `<p>On the slip: a ${esc(SHIPS[`fed_${sl.cls}`].name.toLowerCase())}, ${Math.ceil(sl.left / C.time.daySec)} days to launch.</p>`
+      : `<div class="row wrap">${Object.keys(C.yard.slip).map((c) => { const q = S.canLay(c), Y = C.yard.slip[c]; return `<button type="button" class="plate btn sm" data-lay="${c}" ${q.ok ? '' : 'disabled'} title="${esc(q.why || SHIPS[`fed_${c}`].role || '')}">LAY DOWN A ${esc(SHIPS[`fed_${c}`].name.toUpperCase())} · ${SHIPS[`fed_${c}`].cost} CR · ${Y.days} DAYS · ${Y.crew} CREW</button>`; }).join('')}</div>`;
+    const yd = `<div class="tier now up-yard"><div class="tn"><b>THE YARD</b><em>GUARD ${gHave.length} OF ${gWant.length}</em></div><p>Its guard, built a ship a day while no raid is on: ${esc(words(gHave))}.${(S.fleet || []).length ? ` Its own fleet, from the slip: ${esc(words(S.fleet))}.` : ''} They fight its raids${S.noRaids ? '; in the war, what the slip launches goes to the map' : ''}.</p>${slipH}</div>`;
+    if (ty + yd + h + gw !== upgHTML) { upgHTML = ty + yd + h + gw; $('op-body').innerHTML = `<div class="up-list">${ty}${yd}${h}${gw}</div>`; }
   }
 
   // ---------------------------------------------------------------- hover tips

@@ -5,6 +5,7 @@
 //   - a Harbour's crates pay more
 //   - a refit to another type: paid by the level, done in its days, refused while one is under way
 //   - the great work (section 9, item 9): its type's, at CITADEL; done, the station is level 5
+//   - the yard (item 6): the guard built a ship a day; a Shipyard's slip; the station's own ships in its raids
 import { Station } from '../js/orbit/sim.js';
 import { C } from '../js/orbit/config.js';
 const faults = []; const fault = (m) => { faults.push(m); console.log('FAULT ' + m); };
@@ -43,6 +44,23 @@ for (const t of Object.keys(C.types)) {
   if (st.great !== t || st.level() !== 5 || !st.events.some((e) => e.type === 'great') && st.great !== t) fault(`the ${t}'s great work: ${st.great}, level ${st.level()}`);
   great[t] = st.great ? Math.round(st.t / C.time.daySec) : null;
 }
-say({ check: 'station types', prices, harbourCrate: of('harbour').crateFee(), refit: C.refit, greatDays: great });
+// (item 6) the yard: the guard built a ship a day; the slip a Shipyard's, a ship laid down at a time; the station's own ships fight
+// its raids, and what a raid costs comes off them; in the save
+const yard = {};
+{
+  const st = of('shipyard'); st.tier = 2;
+  for (let s = 0; s < 2.5 * C.time.daySec; s += 1) st.step(1);
+  yard.guard = st.guard.length; if (st.guard.length < 2) fault(`the guard after two and a half days: ${st.guard.join(' ')}`);
+  if (of('harbour').canLay('destroyer').ok) fault('a Harbour has a slip');
+  st.crewN = () => 30; const q = st.layDown('destroyer'); if (!q.ok || st.canLay('destroyer').ok) fault(`laying down a destroyer: ${JSON.stringify(q)}`);
+  for (let s = 0; s < 14 * C.time.daySec && st.slip; s += 1) st.step(1);
+  yard.fleet = st.fleet.join(' '); if (!st.fleet.includes('fed_destroyer')) fault('the destroyer was not launched');
+  st.callRaid(); st.raid.state = 'wait'; const keys = st.raidSides().a.ships.map((x) => x.key);
+  if (!keys.includes('fed_destroyer') || keys.filter((k) => k === 'fed_corvette').length < 1) fault(`a raid's side of ours: ${keys.join(' ')}`);
+  const g0 = st.guard.length; st.raidFought({ winner: 'a', a: { lost: ['fed_corvette', 'fed_destroyer'] }, station: { parts: [], lost: [] } });
+  if (st.guard.length !== g0 - 1 || st.fleet.length) fault(`after a raid's losses: guard ${st.guard.length} (was ${g0}), fleet ${st.fleet.join(' ')}`);
+  const b = Station.load(JSON.parse(JSON.stringify(st.save()))); if (b.guard.length !== st.guard.length) fault('the guard is not in the save');
+}
+say({ check: 'station types', yard, prices, harbourCrate: of('harbour').crateFee(), refit: C.refit, greatDays: great });
 console.log(faults.length ? `${faults.length} fault(s)` : 'no faults found');
 process.exit(faults.length ? 1 : 0);

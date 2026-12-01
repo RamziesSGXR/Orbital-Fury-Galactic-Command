@@ -682,6 +682,8 @@ say({ check: 'wars', ...tally, medianDay: days.length ? Math.round(days.sort((a,
   zc.stype = 'shipyard'; z.move(zf.id, nb); const lslow = zf.lane.days; z.move(zf.id, zc.id); for (let i = 0; i < 80 && zf.at !== zc.id; i++) z.tick(0.1);
   zc.stype = 'harbour'; z.move(zf.id, nb); const lquick = zf.lane ? zf.lane.days : 0;
   if (!(d5 < d4) || !(g5 >= 2 * 3) || !(lquick < lslow * 0.6)) fault(`the great works: a destroyer ${d4} → ${d5} days, the bastion's guns ${g4} → ${g5}, a lane ${lslow.toFixed(2)} → ${lquick.toFixed(2)}`);
+  // (item 6) ships launched from a played station's slip: a fleet of ours at its world
+  const lf = z.launched(zc.id, ['fed_destroyer', 'fed_cruiser']); if (!lf || !lf.ships.some((s) => s.key === 'fed_cruiser') || lf.guard != null) fault('the slip’s ships did not come to the map');
   say({ check: 'great works', slipDays: [d4, +d5.toFixed(1)], bastionGuns: [g4, g5], laneDays: [+lslow.toFixed(2), +lquick.toFixed(2)] });
   say({ check: 'station types', capital: cap.stype, colony: col.stype, fortressGuard: [f3, h3], harbourPays: +(inc / inc2).toFixed(2), mendADay: [+slow.toFixed(3), +fast.toFixed(3)], refit: empty.stype });
 }

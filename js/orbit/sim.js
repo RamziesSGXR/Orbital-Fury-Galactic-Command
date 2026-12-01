@@ -11,6 +11,8 @@ import { installStory } from './story.js';
 import { installLedger } from './ledger.js';
 import { installMarket } from './market.js';
 import { solidOf, inSolid, inDeep } from './solid.js';
+import { SHIPS } from '../space/config.js';     // (the yard: the fleet battle's own ships)
+import { stationGuard } from '../space/station.js';
 
 const NAMES = ['Honest Work', 'Steady Progress', 'Fair Weather', 'Good Neighbors', 'Quiet Resolve', 'Open Skies', 'Sturdy Headlines',
   'Shared Prosperity', 'Cheerful Compliance', 'Sensible Shoes', 'Unanimous Consent', 'Bright Mornings', 'Fair Play', 'Civic Duty',
@@ -79,7 +81,7 @@ export class Station {
     this.sandbox = mode === 'sandbox';
     this.t = 0;
     this.credits = this.sandbox ? C.sandbox.credits : C.start.credits;
-    this.tax = C.start.tax; this.type = C.typeDefault; this.refit = null; this.work = null; this.great = null;     // (the station's guide: its type, set by whoever founds it)
+    this.tax = C.start.tax; this.type = C.typeDefault; this.refit = null; this.work = null; this.great = null; this.guard = []; this.fleet = []; this.slip = null; this.guardT = 0;     // (the station's guide: its type, set by whoever founds it)
     this.tier = this.sandbox ? C.tiers.length - 1 : 0;
     this.radius = C.tiers[this.tier].radius;
     this.div = {};
@@ -320,6 +322,38 @@ export class Station {
     this.events.push({ type: 'great', what: this.great });
   }
   level() { return this.great ? 5 : Math.min(4, this.tier + 1); }
+  // (the station's guide, section 9 item 6) THE YARD: the guard it builds itself, and a Shipyard's slip
+  guardWant() { return stationGuard(this.level()); }
+  guardNext() { const have = [...(this.guard || [])]; for (const k of this.guardWant()) { const i = have.indexOf(k); if (i < 0) return k; have.splice(i, 1); } return null; }
+  canLay(cls) {
+    const S = C.yard.slip[cls], key = `fed_${cls}`; if (!S || !SHIPS[key]) return { ok: false, why: '' };
+    if (this.typeOf() !== 'shipyard') return { ok: false, why: 'Only a Shipyard has a slip' };
+    if (this.slip) return { ok: false, why: `The slip is busy with a ${SHIPS[`fed_${this.slip.cls}`].name.toLowerCase()}` };
+    if (this.level() < S.level) return { ok: false, why: `Needs a level ${S.level} station` };
+    if (this.crewN() < S.crew) return { ok: false, why: `Needs ${S.crew} crew on duty (${this.crewN()} now)` };
+    const cost = SHIPS[key].cost;
+    if (!this.sandbox && this.credits < cost) return { ok: false, why: `It costs ${cost} CR`, cost };
+    return { ok: true, why: '', cost, days: S.days };
+  }
+  layDown(cls) {
+    const q = this.canLay(cls); if (!q.ok) return q;
+    if (!this.sandbox) this._money(-q.cost, 'build');
+    this.slip = { cls, left: q.days * C.time.daySec, days: q.days };
+    this.say('office', `A ${SHIPS[`fed_${cls}`].name.toLowerCase()} is laid down on the slip: ${q.days} days. The Head Office would like it on budget.`);
+    return q;
+  }
+  yardTick(dt) {
+    if (!this.guard) this.guard = []; if (!this.fleet) this.fleet = [];
+    // the guard, a ship a day while no raid is on
+    if (!this.raid && this.guardNext()) { if ((this.guardT = (this.guardT || 0) + dt) >= C.yard.guardDays * C.time.daySec) { this.guardT = 0; const k = this.guardNext(); this.guard.push(k); this.events.push({ type: 'yard', what: k, guard: true }); } }
+    else this.guardT = 0;
+    // the slip, at a Shipyard (slower short of power)
+    if (this.slip && (this.slip.left -= dt * (0.5 + 0.5 * this.eff)) <= 0) {
+      const key = `fed_${this.slip.cls}`; this.fleet.push(key); this.slip = null;
+      this.say('office', `The ${SHIPS[key].name.toLowerCase()} is launched from the slip${this.noRaids ? ': she goes to the war' : ': she joins the station\'s own'}.`, { gold: true });
+      this.events.push({ type: 'yard', what: key, launched: true });
+    }
+  }
   refitTick(dt) {
     if (!this.refit || (this.refit.left -= dt) > 0) return;
     this.type = this.refit.to; this.refit = null; this._refresh();
@@ -741,7 +775,7 @@ export class Station {
     if (changed) this._refresh();
     this._staff();
     this._ships(dt);
-    this._residents(dt); this.refitTick(dt); this.greatTick(dt);
+    this._residents(dt); this.refitTick(dt); this.greatTick(dt); this.yardTick(dt);
     for (const a of [...this.agents]) this._agent(a, dt);
     const k = dt / 60;
     const inc = this.incomePerMin(); if (inc) this._money(inc * k, 'income');

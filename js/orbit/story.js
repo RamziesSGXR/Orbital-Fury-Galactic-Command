@@ -361,11 +361,12 @@ export function installStory(Station) {
     raidWords(keys = this.raid ? this.raid.ships : []) { const c = {}; for (const k of keys) { const n = SHIPS[k] ? SHIPS[k].name.toLowerCase() : k; c[n] = (c[n] || 0) + 1; } return Object.entries(c).map(([n, k]) => `${k} ${n}${k > 1 ? 's' : ''}`).join(', '); },
     _defence() { return Math.round(this.defence + this.staff.officer * 0.5); },
     // what the station puts in the fight: its guard of small ships, its gun platforms, the parts that fight (by type)
-    raidOurs() { const L = this.raid ? this.raid.level : this.raidLevel(); return { guard: stationGuard(L), platforms: stationPlatforms(L).length, def: stationDefOf([...this.parts.values()]) }; },
+    // (item 6, the yard) the guard as built, and the station's own fleet from its slip
+    raidOurs() { const L = this.raid ? this.raid.level : this.raidLevel(); return { guard: [...(this.guard || [])], fleet: [...(this.fleet || [])], platforms: stationPlatforms(L).length, def: stationDefOf([...this.parts.values()]) }; },
     // the resolve's two sides: the guard and the platforms as they are, the station's own defences weighed as ships
     raidSides() {
       const r = this.raid, O = this.raidOurs(), one = (key) => ({ key, hull: 1 });
-      return { a: { faction: 'fed', ships: [...O.guard, ...Array(O.platforms).fill('fed_platform'), ...defShips(O.def).map((c) => `fed_${c}`)].filter((k) => SHIPS[k]).map(one) }, b: { faction: r.faction, ships: r.ships.map(one) } };
+      return { a: { faction: 'fed', ships: [...O.guard, ...O.fleet, ...Array(O.platforms).fill('fed_platform'), ...defShips(O.def).map((c) => `fed_${c}`)].filter((k) => SHIPS[k]).map(one) }, b: { faction: r.faction, ships: r.ships.map(one) } };
     },
     // the chance of driving it off, resolved (n tries)
     raidOdds(n = 9) {
@@ -390,6 +391,7 @@ export function installStory(Station) {
       const X = this.raidSides(), res = spaceResolve({ seed: 1 + Math.floor(r.seed * 999983), a: X.a, b: X.b });
       const val = (list) => list.reduce((a, s) => a + (SHIPS[s.key] ? SHIPS[s.key].cost : 0) * Math.max(0, s.hull == null ? 1 : s.hull), 0);
       const won = res.winner === 'a', left = val((res.b && res.b.left) || []), had = Math.max(1, val(X.b.ships));
+      this.shipsLost((res.a && res.a.lost) || []);     // (the guard's and the fleet's losses: the guard is built again)
       return this.raidOver(won, { hits: won ? 0 : Math.max(1, Math.min(C.raid.maxHits, Math.round(C.raid.maxHits * left / had + 0.5))) }, 'resolved');
     },
     // FIGHT IT: the fleet battle's result (its report's result: { winner: 'a' | 'b' | null, station: { parts: [{ id, hp }],
@@ -397,8 +399,14 @@ export function installStory(Station) {
     raidFought(result) {
       const r = this.raid; if (!r || r.state !== 'wait') return null;
       const S = result && result.station, lost = new Set((S && S.lost) || []), hit = [];
+      this.shipsLost((result && result.a && result.a.lost) || []);
       if (S) for (const q of S.parts || []) { const p = this.parts.get(q.id); if (p && (lost.has(q.id) || q.hp < 0.5)) hit.push(p); }
       return this.raidOver(!!result && result.winner === 'a', { parts: hit, destroyed: !!(S && S.destroyed) }, 'fought');
+    },
+    // ships of ours lost in a raid (keys, or { key }): off the guard first, then the fleet
+    shipsLost(list) {
+      for (const x of list) { const k = typeof x === 'string' ? x : x && x.key; if (!k || k === 'fed_platform' || k === 'fed_station') continue;
+        const i = (this.guard || []).indexOf(k); if (i >= 0) { this.guard.splice(i, 1); continue; } const j = (this.fleet || []).indexOf(k); if (j >= 0) this.fleet.splice(j, 1); }
     },
     raidOver(won, dmg, how) {
       const r = this.raid; if (!r) return null;

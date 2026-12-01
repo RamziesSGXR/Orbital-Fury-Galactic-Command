@@ -414,6 +414,14 @@ export class War {
     w.guardT = 0; if (f) f.ships.push({ key: k, hull: 1, troops: 0 }); else this.mkGuard(w, [k]);
     this.events.push({ t: 'built', world: w.id, what: k, guard: true });
   }
+  // (the station's guide, item 6) ships launched from a played station's slip: a fleet of ours at its world
+  launched(wid, keys) {
+    const w = this.worlds[wid], ships = keys.filter((k) => SHIPS[k]).map((key) => ({ key, hull: 1, troops: 0 })); if (!w || !ships.length) return null;
+    const rest = this.fleetsAt('fed', wid).find((f) => !f.path.length && !f.lane && f.guard == null);
+    if (rest) rest.ships.push(...ships); const f = rest || this.mkFleet('fed', wid, ships);
+    this.note(`Launched from the slip at ${w.name}: ${countWords(keys)}.`, { world: wid, tone: 'good', kind: 'built' });
+    return f;
+  }
   // a fleet goes: joined to `heir`, or lost (its Vanguard teams go with the heir, or get back on their own: js/warmap/vanguards.js)
   drop(f, heir = null) { if (f.side === 'fed' && this.teams) VGR.fleetGone(this, f, heir); this.fleets = this.fleets.filter((x) => x !== f); }
   // send a fleet to a world; on a lane, it finishes the hop it is on (or turns back, if the way is back)

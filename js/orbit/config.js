@@ -219,6 +219,12 @@ export const C = {
     fortress: { name: 'The bastion', cost: 22000, days: 10, cap: 400, text: 'Arm the station to hold its world\'s sky alone: no fleet need stand over it.', done: 'The bastion stands. No fleet needs to stand over this world again.' },
     harbour: { name: 'The jump gate', cost: 26000, days: 12, cap: 400, text: 'Build the gate: the lanes from this world become short ones.', done: 'The jump gate is open. The lanes from this world are short ones now.' },
   },
+  // (the station's guide, section 9 item 6: the yard; decided by the direction, the hub, 1 December 2026) EVERY STATION builds
+  // its own guard of small ships (js/space/station.js STATION_GUARD by its level), a ship every `guardDays` while no raid is on,
+  // free; they fight its raids, and what a raid costs it is built again. AT A SHIPYARD, the slip: fleet ships laid down one at a
+  // time, each needing a level of the station, so many of its crew on duty, credits (the war's own prices) and days. Done, a
+  // ship joins the station's own fleet: alone it fights the raids with the guard; in the war it goes to the map.
+  yard: { guardDays: 1, slip: { destroyer: { level: 2, crew: 6, days: 6 }, cruiser: { level: 3, crew: 10, days: 9 }, carrier: { level: 4, crew: 12, days: 10 } } },
   // Supplies come in on freighters, one unit a crate. (the station's guide, section 9 item 1: a few supplies as bars, no weekly
   // allotments) Three: rations, spare parts and ammunition. Everyone in a place is on duty, and each draws `per` of its
   // division's supply a week, a day at a time; the crew eat rations besides. `fold`: an old save's supplies, into these.

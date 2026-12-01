@@ -22,8 +22,11 @@ with sync_playwright() as pw:
     paused = lambda: pg.evaluate("document.getElementById('th-pause').classList.contains('on')")
     def raid():     # a raid of a level 3 station, brought to the door
         if paused(): pg.click('#th-pause')
-        S("(st.tier = Math.max(st.tier, 2), st.raid = null, st.callRaid(), st.raid.t = 9999, 1)")
+        S("(st.tier = Math.max(st.tier, 2), st.guard = st.guardWant(), st.raid = null, st.callRaid(), st.raid.t = 9999, 1)")     # (its guard as built by a station that has been running: the yard)
         pg.wait_for_selector('.or-raid', timeout=20000); pg.wait_for_timeout(300)
+    # a station of a few parts, built (under three, the fleet battle puts a stand-in of its level in the fight, whose parts are not these)
+    S("(st.credits += 5000, [['core', 1, 1], ['gunmount', 1, 0], ['dockport', 1, 2], ['solar', 1, 5]].forEach(([t, h, q]) => { const r = st.build(t, h, q, 0); const p = r.ok && st.parts.get(r.id); if (p) { p.state = 'active'; p.prog = 1; } }), st._refresh(), gc.mode.store(), 1)")
+    print('parts:', S("[...st.parts.values()].map((p) => p.type).join(' ')"))
     # 1. arrived: the card; RESOLVE
     raid()
     card = pg.inner_text('.or-raid'); print('card:', card.replace('\n', ' | ')[:300])
