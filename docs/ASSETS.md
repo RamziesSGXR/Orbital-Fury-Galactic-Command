@@ -96,7 +96,14 @@ the map, in orbit, on the ground and at the base.
   role's geometry its `uv`). Every part has a far form (`lod`); the pack has no colour a triangle (its games dress each
   role). 3.0 MB, with the coordinates and far forms (1.4 before the look). The fleet battle draws all of it; the station
   game draws its roles as before until it dresses the new ones (the war map session; what it needs is in
-  tools/blender/station.py's head). Not yet: the types' new parts (the Shipyard's slip, the Fortress's gun deck).
+  tools/blender/station.py's head). The types' new parts (the war map session's names): the Shipyard's slip is the
+  `drydock`, now with a gantry over its bay (a hazard-painted crane beam), hazard paint at its mouth and base, floodlight
+  masts (`s_flood`) and a cradle down its floor, and the cradle's place in the model (`nodes.slip_cradle`: the bay's centre,
+  +x along it, and the room a hull has there, 14 x 3.6 x 4.2 units); `greatslip`, its level-5 great slip, the same twice as
+  long (29 units of hull); `gundeck`, the Fortress's gun deck, an armoured octagon with longcore's length and spine joins,
+  armour rings and seams, four gun ports on its flats (ring4(1.2, 1.6)) with a pad and hazard paint round each. The
+  station game adds `greatslip` and `gundeck` to its parts when it draws them (they have no code shapes: all their roles
+  come from the model).
 
 **Who does it:** the enemies' ground troops, buildings and posts, the ground fight session (its guide's item 7); ships
 and stations, the fleet battle session; the Federation's troops and buildings, after those. Pictures of every model go

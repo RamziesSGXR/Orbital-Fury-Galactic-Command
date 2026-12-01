@@ -71,7 +71,7 @@ function standIn(L, W, H) {
 }
 // (GC 0.99.12) GRAPHICS AUTO's level on this machine: read, or (given one) kept
 function autoLevel(q) { try { if (q == null) return Math.min(3, Math.max(0, +localStorage.getItem('ofgc.space.autoq') || 0)); localStorage.setItem('ofgc.space.autoq', String(q)); } catch { /* (no storage: AUTO starts at full each battle) */ } return q ?? 0; }
-const ST_LOOK = new Set(['alu', 'foil', 'foil2', 'solar', 'radiator', 'truss', 'hazard', 'seam', 'window', 'light', 'light2']);     // (GC 0.99.12) the station's look's roles
+const ST_LOOK = new Set(['alu', 'foil', 'foil2', 'solar', 'radiator', 'truss', 'hazard', 'seam', 'window', 'light', 'light2', 'flood']);     // (GC 0.99.12) the station's look's roles
 // (GC 0.99.12) the station's look by its texture coordinates (the model's own, tools/blender/station.py): the hazard paint a yellow and a
 // black stripe a repeat, slanted; a solar cell a repeat, dark blue with its silver grid
 function stTex(kind) {
@@ -291,7 +291,7 @@ export class SpaceView {
       alu: S({ color: 0xa7abad, metalness: 0.85, roughness: 0.35 }), foil: S({ color: 0xc8a24a, metalness: 0.9, roughness: 0.3 }), foil2: S({ color: 0xb9bcbf, metalness: 0.9, roughness: 0.32 }),
       solar: S({ map: stTex('solar'), metalness: 0.5, roughness: 0.22 }), radiator: S({ color: 0xe4e6e2, metalness: 0.1, roughness: 0.55 }), truss: S({ color: 0x4a4f55, metalness: 0.7, roughness: 0.6 }),
       hazard: S({ map: stTex('hazard'), metalness: 0.05, roughness: 0.6 }), seam: S({ color: 0x3a3f45, roughness: 0.7, metalness: 0.3 }),
-      window: new THREE.MeshBasicMaterial({ color: 0xffcf8a, toneMapped: false }), light: new THREE.MeshBasicMaterial({ color: 0xff3b30, toneMapped: false }), light2: new THREE.MeshBasicMaterial({ color: 0x34c759, toneMapped: false }) };
+      window: new THREE.MeshBasicMaterial({ color: 0xffcf8a, toneMapped: false }), light: new THREE.MeshBasicMaterial({ color: 0xff3b30, toneMapped: false }), light2: new THREE.MeshBasicMaterial({ color: 0x34c759, toneMapped: false }), flood: new THREE.MeshBasicMaterial({ color: 0xfff1d6, toneMapped: false }) };
     return M;
   }
   // (GC 0.99.12) what only the station's model has (the look's own surfaces: the station game's parts.js draws only the roles its code
@@ -323,7 +323,7 @@ export class SpaceView {
   }
   _stationDark(v, id) {
     const pg = v.parts.get(id); if (!pg || pg.userData.dark) return; pg.userData.dark = true; const M = this._stMats();
-    pg.traverse((x) => { const r = x.userData.role; if (!r || !x.visible) return; if (r === 'glow' || r === 'blue' || r === 'screen' || r === 'window' || r === 'light' || r === 'light2') x.visible = false; else if (x.isMesh && r !== 'glass') x.material = M.dead; });
+    pg.traverse((x) => { const r = x.userData.role; if (!r || !x.visible) return; if (r === 'glow' || r === 'blue' || r === 'screen' || r === 'window' || r === 'light' || r === 'light2' || r === 'flood') x.visible = false; else if (x.isMesh && r !== 'glass') x.material = M.dead; });
   }
 
   // ---------------------------------------------------------------- buffers for the many small things
