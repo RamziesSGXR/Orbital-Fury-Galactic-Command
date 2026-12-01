@@ -177,7 +177,7 @@ function onKey(e) {
   if (ABKEYS.includes(k)) return useAbility(ABKEYS.indexOf(k));
   if (k === 'm') return startMove();
   if (k === 'h') return orderSel({ k: 'hold' });
-  if (k === 'f') return view.focus(sel.size ? [...sel] : mine().map((s) => s.id));
+  if (k === 'f') return view.focus(sel.size ? [...sel] : mine().map((s) => s.id), false, true);     // (GC 0.99.9: and what they are fighting)
   if (k === 't') { tactical = !tactical; return; }
   if (k === 'tab') { e.preventDefault(); const l = mine(); if (!l.length) return; const i = l.findIndex((s) => sel.has(s.id)); const n = l[(i + (e.shiftKey ? -1 : 1) + l.length) % l.length]; select([n.id]); view.focus([n.id]); return; }
 }
