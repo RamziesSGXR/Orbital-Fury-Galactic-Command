@@ -135,6 +135,10 @@ with sync_playwright() as pw:
     r = pg.evaluate("(() => { const s = gc.mode.sim; return { raid: s.raid && { map: s.raid.map, size: s.raid.size, k: s.raid.k }, foe: s.foe() }; })()")
     print('the wave:', r)
     assert r['raid'] and r['raid']['map'] and r['foe'] == 'bots', 'the base did not get the map\'s wave'
+    # (FOB Commander's guide, section 6) the landing's briefing, one card: who, how many, which side; READY and the base runs
+    pg.wait_for_selector('#modal [data-x=ready]', timeout=15000); brief = pg.inner_text('#modal').replace('\n', ' '); print('briefing:', brief[:200])
+    assert 'LANDING AT' in brief and 'The Foundry is coming down' in brief and 'from the' in brief, 'no briefing card for the landing'
+    pg.screenshot(path=f'{out}/warmap-brief.png'); pg.click('#modal [data-x=ready]'); pg.wait_for_timeout(300)
     # the countdown, then the wave (stepped here at speed), then it is beaten off at once (no one through): HELD
     pg.evaluate("(() => { const s = gc.mode.sim; for (let i = 0; i < 4000 && !s.wave; i++) s.step(0.1); })()"); pg.wait_for_timeout(2500)
     pg.screenshot(path=f'{out}/warmap-wave.png')

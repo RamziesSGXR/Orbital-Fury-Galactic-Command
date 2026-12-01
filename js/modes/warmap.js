@@ -455,7 +455,7 @@ function back(out) {
     if (p.wave && g.B(p.id)) {
       if (out.wave === 'repelled' || out.wave === 'held') res = g.applyLand(p.id, false, 'wave', p.est);
       else if (out.wave === 'overrun') res = g.applyLand(p.id, true, 'wave', p.est);
-      else { res = g.resolveBattle(p.id); g.note(`The wave at ${w.name} was left before it ended: resolved on the map.`, { world: w.id, tone: 'warn', kind: 'land' }); }
+      else { const left = typeof out.waveLeft === 'number' ? Math.max(0, Math.min(1, out.waveLeft)) : 1; res = g.resolveBattle(p.id, left); g.note(`The wave at ${w.name} was left before it ended, ${Math.round(left * 100)}% of it still standing: settled on the map from there.`, { world: w.id, tone: 'warn', kind: 'land' }); }     // (FOB Commander's guide: from where it stands)
     }
     swoop(w.id); selectWorld(w.id, false); drawPanels(true); store();
     if (res) settled(res); else if (g.waiting()) openBattle(g.waiting().id);

@@ -555,6 +555,21 @@ say({ check: 'wars', ...tally, medianDay: days.length ? Math.round(days.sort((a,
   say({ check: 'pacify', held: 2, sweepDays: [+slow.toFixed(1), +quick.toFixed(1), +quicker.toFixed(1)], pays: PACIFY.pays });
 }
 
+// ---------------------------------------------------------------- a landing fought part-way and left (FOB Commander's wave): settled from where it stands
+{
+  let held = 0, taken = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    for (const left of [0, 1]) {
+      const g = new War({ seed }), cap = g.capitalOf('fed'); g.ai.foundry.t = 1e9; for (const f of g.fleetsAt('fed', cap.id)) g.drop(f);
+      g.mkFleet('foundry', cap.id, Array(6).fill(0).map(() => ({ key: 'foundry_cruiser', hull: 1, troops: 1 })));
+      const b = g.startBattle('land', cap.id, 'foundry'); g.resolveBattle(b.id, left);
+      if (left === 0 && cap.owner === 'fed') held++; if (left === 1 && cap.owner !== 'fed') taken++;
+    }
+  }
+  if (held !== 12 || taken < 9) fault(`a wave left with nothing standing still took the world (${12 - held} of 12), or a whole one did not (${taken} of 12)`);
+  say({ check: 'wave left', heldWithNothingLeft: held, takenWhole: taken });
+}
+
 // ---------------------------------------------------------------- the guided opening: one prompt at a time, each gone once done
 {
   const g = new War({ seed: 8 }); g.guide = newGuide(g, true); g.ai.foundry.t = 1e9;
