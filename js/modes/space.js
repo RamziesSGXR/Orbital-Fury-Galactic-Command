@@ -34,9 +34,9 @@ const platformsOf = (st) => (b ? b.ships.filter((s) => s.side === st.side && s.c
 const ship = (id) => b && b.ships.find((s) => s.id === id);
 const nameOf = (s) => (s ? names.get(s.id) || SHIPS[s.key].name : '');
 const GLYPH = { corvette: '◆', frigate: '▲', destroyer: '⬥', cruiser: '⬢', battleship: '⬣', carrier: '▬', transport: '■', station: '✦', platform: '◇' };
-const STPART = { power: 'A power plant', artillery: 'A siege driver', turret: 'A gun', pd: 'Point defence', hangar: 'A hangar', dock: 'The dock', shieldgen: 'A shield crown', launcher: 'A spine launcher' };     // (GC 0.99.9: an enemy station's parts by what they are)
-const PART = { power: 'POWER', dock: 'DOCKS', engine: 'ENGINES', turret: 'TURRETS', artillery: 'SIEGE DRIVERS', launcher: 'MISSILE CELLS', tube: 'TORPEDO TUBE', spinal: 'SPINAL DRIVER', pd: 'POINT DEFENCE', hangar: 'HANGARS', reactor: 'REACTOR', shieldgen: 'SHIELD GENERATOR' };
-const SHORT = { power: 'PWR', dock: 'DCK', engine: 'ENG', turret: 'GUN', artillery: 'GUN', launcher: 'MSL', tube: 'TRP', spinal: 'GUN', pd: 'PD', hangar: 'HGR', reactor: 'RCT', shieldgen: 'SHD' };
+const STPART = { gate: 'The jump gate', power: 'A power plant', artillery: 'A siege driver', turret: 'A gun', pd: 'Point defence', hangar: 'A hangar', dock: 'The dock', shieldgen: 'A shield crown', launcher: 'A spine launcher' };     // (GC 0.99.9: an enemy station's parts by what they are)
+const PART = { gate: 'JUMP GATE', power: 'POWER', dock: 'DOCKS', engine: 'ENGINES', turret: 'TURRETS', artillery: 'SIEGE DRIVERS', launcher: 'MISSILE CELLS', tube: 'TORPEDO TUBE', spinal: 'SPINAL DRIVER', pd: 'POINT DEFENCE', hangar: 'HANGARS', reactor: 'REACTOR', shieldgen: 'SHIELD GENERATOR' };
+const SHORT = { gate: 'GTE', power: 'PWR', dock: 'DCK', engine: 'ENG', turret: 'GUN', artillery: 'GUN', launcher: 'MSL', tube: 'TRP', spinal: 'GUN', pd: 'PD', hangar: 'HGR', reactor: 'RCT', shieldgen: 'SHD' };
 const ABKEYS = ['q', 'w', 'e', 'r'];
 const ABSHORT = { pdBoost: 'PD+', salvo: 'SALVO', torpSpread: 'SPREAD', flank: 'FLANK', strike: 'STRIKE', brace: 'BRACE', overcharge: 'CHARGE', swarm: 'SWARM', mainBattery: 'BATTERY' };
 // the sides' colours and shapes (docs/vision/README.md, calls 1, 6 and 7)

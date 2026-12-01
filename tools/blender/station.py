@@ -49,7 +49,11 @@ for _d in ('export', 'renders'): os.makedirs(os.path.join(ROOT, _d), exist_ok=Tr
 wipe()
 PLANS = json.load(open(_arg('--plans', os.path.join(ROOT, 'scripts', 'station_plans.json'))))
 # (GC 0.99.12) THE TYPES' NEW PARTS (the war map session's names, 1 December 2026; it adds them to js/orbit/config.js when these land):
-#   greatslip  the Shipyard's level-5 great slip: the drydock (its join block kept, x 0..2) with its bay twice as long (x 2..32)
+#   greatslip  the Shipyard's level-5 great slip: the drydock (its join block kept, x 0..2) with its bay twice as long (x 2..32);
+#              the battleship is drawn in it at a share of its size, as the slip's ships are in the drydock
+#   jumpgate   the Harbour's level-5 jump gate: a join block and an armoured pylon out along +x (one port at the origin facing -x,
+#              as the pylon's), a great ring at its end (about the docking ring's size, twice its depth) standing across the
+#              pylon's line, its axis along z: ships go through it. Its inner face (s_gate) the game lights cyan while it is open
 #   gundeck    the Fortress's gun deck: an armoured spine segment with longcore's length and joins (spine ports at y = +-3) and
 #              four gun ports on its armour flats, ring4(1.2, 1.6) (a gunmount or a battery seats there and hangs down the deck)
 # Their plans are made here in the game's frame (x, y up, z), as dump_station.py writes the others.
@@ -60,11 +64,29 @@ def _prism(n, r, y0, y1, ph):
         v += [x0, y0, z0, x1, y0, z1, x1, y1, z1, x0, y0, z0, x1, y1, z1, x0, y1, z0, 0, y0, 0, x1, y0, z1, x0, y0, z0, 0, y1, 0, x0, y1, z0, x1, y1, z1]
     return v
 TAU = math.pi * 2
+SLIP = {'drydock': 17.0, 'greatslip': 32.0}      # the bay's far end (x); it runs from x = 2, 4.6 units across
 if 'drydock' in PLANS and 'greatslip' not in PLANS:
-    PLANS['greatslip'] = [dict(p, v=[(x if i % 3 or x <= 2.0 else 2.0 + (x - 2.0) * 2.0) for i, x in enumerate(p['v'])]) for p in PLANS['drydock']]
+    _k = (SLIP['greatslip'] - 2.0) / (SLIP['drydock'] - 2.0)
+    PLANS['greatslip'] = [dict(p, v=[(x if i % 3 or x <= 2.0 else 2.0 + (x - 2.0) * _k) for i, x in enumerate(p['v'])]) for p in PLANS['drydock']]
+def _box(x0, x1, y0, y1, z0, z1):
+    P = [(x, y, z) for x in (x0, x1) for y in (y0, y1) for z in (z0, z1)]; v = []
+    for f in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)):
+        a, b, c, d = (P[i] for i in f); v += [*a, *b, *c, *a, *c, *d]
+    return v
+def _torus(cx, R, rr, rz, n=48, m=8):
+    """A ring round an axis along z through (cx, 0, 0): its tube's section an ellipse rr across (radial) and rz deep (along z)."""
+    def pt(i, j):
+        a = TAU * i / n; b = TAU * j / m; r = R + rr * math.cos(b); return (cx + r * math.cos(a), r * math.sin(a), rz * math.sin(b))
+    v = []
+    for i in range(n):
+        for j in range(m): a, b, c, d = pt(i, j), pt(i + 1, j), pt(i + 1, j + 1), pt(i, j + 1); v += [*a, *b, *c, *a, *c, *d]
+    return v
+GATE = {'R': 12.0, 'rr': 1.0, 'rz': 2.0, 'cx': 7.4 + 1.0 + 12.0}      # the ring: its middle 12 out from its centre, which is past the pylon
+if 'jumpgate' not in PLANS:
+    PLANS['jumpgate'] = [{'r': 'hull', 'v': _box(0.0, 1.4, -0.7, 0.7, -0.7, 0.7)}, {'r': 'hull', 'v': _box(1.4, 7.6, -0.7, 0.7, -0.7, 0.7)},
+                         {'r': 'hull', 'v': _torus(GATE['cx'], GATE['R'], GATE['rr'], GATE['rz'])}]
 if 'gundeck' not in PLANS:
     PLANS['gundeck'] = [{'r': 'hull', 'v': _prism(8, 1.3, -2.7, 2.7, math.pi / 8)}, {'r': 'hull', 'v': _prism(24, 1.2, 2.7, 3.0, 0.0)}, {'r': 'hull', 'v': _prism(24, 1.2, -3.0, -2.7, 0.0)}]
-SLIP = {'drydock': 17.0, 'greatslip': 32.0}      # the bay's far end (x); it runs from x = 2, 4.6 units across
 NODES = {}      # named places in a part, in the game's frame (written in the model as `nodes`)
 TAU = math.pi * 2
 def V(*a): return Vector(a)
@@ -73,11 +95,11 @@ def G(x, y, z): return V(x, -z, y)      # the game's (x, y up, z) in Blender's f
 # The colours in Blender and in the pack (the game dresses each role its own way): the guide's palette (station.md section 4)
 TONE = {'hull': '#c8ccc6', 'trim': '#3f6f9e', 'inner': '#59636b', 'hall': '#6b757d', 'wall': '#7b858c', 'dark': '#2a2e33', 'pod': '#a8b0b4',
         'alu': '#a7abad', 'foil': '#c8a24a', 'foil2': '#b9bcbf', 'solar': '#1b2433', 'radiator': '#e4e6e2', 'truss': '#4a4f55',
-        'hazard': '#e8b923', 'seam': '#3a3f45', 'window': '#ffcf8a', 'light': '#ff3b30', 'light2': '#34c759', 'flood': '#fff1d6'}
+        'hazard': '#e8b923', 'seam': '#3a3f45', 'window': '#ffcf8a', 'light': '#ff3b30', 'light2': '#34c759', 'flood': '#fff1d6', 'gate': '#5ad6e8'}
 if PLAIN: TONE.update({'hull': '#8c9690', 'trim': '#f5d547'})     # (as the parts were before the look)
 FINISH = {'alu': (0.35, 0.85), 'foil': (0.28, 1.0), 'foil2': (0.3, 1.0), 'solar': (0.18, 0.5), 'radiator': (0.55, 0.1), 'truss': (0.6, 0.7),
           'hazard': (0.6, 0.0), 'seam': (0.7, 0.3), 'dark': (0.7, 0.2), 'hull': (0.62, 0.15), 'trim': (0.5, 0.2)}
-EMIT = {'window': 2.5, 'light': 6.0, 'light2': 6.0, 'flood': 8.0}
+EMIT = {'window': 2.5, 'light': 6.0, 'light2': 6.0, 'flood': 8.0, 'gate': 4.0}
 def smat(role):
     rough, metal = FINISH.get(role, (0.75, 0.0)); fresh = bpy.data.materials.get('s_' + role) is None
     m = mat('s_' + role, TONE.get(role, '#7a848a'), emit=EMIT.get(role, 0.0), rough=rough, metal=metal)
@@ -371,6 +393,13 @@ def slip(typ):
     hazard paint at the bay's mouth and its base, floodlight masts at the four top corners, and a cradle down the bay's floor
     (a keel beam and saddles) where the hull being built lies: `slip_cradle` at the bay's centre, +x along it."""
     x1 = SLIP[typ]; L = x1 - 2.0; h = 2.3; X, Y, Z = V(1, 0, 0), V(0, 1, 0), V(0, 0, 1)
+    # the frame's girders: a square every 3 units joining the four rails (the game draws them as lines; in the model they hold the
+    # rails up), and struts from the join block's corners to the rails, so nothing of the slip floats
+    xs = [2.0 + 3.0 * i for i in range(int(L / 3.0) + 1)] + ([x1] if (L / 3.0) % 1 else [])
+    for x in xs:
+        for (y0, z0), (y1, z1) in (((h, h), (h, -h)), ((h, -h), (-h, -h)), ((-h, -h), (-h, h)), ((-h, h), (h, h))): rod('truss', G(x, y0, z0), G(x, y1, z1), 0.06, 6)
+    for y in (h, -h):
+        for z in (h, -h): rod('truss', G(2.0, y * 0.39, z * 0.52), G(2.0, y, z), 0.07, 6)
     for gx in ([2.0 + L * 0.35] if typ == 'drydock' else [2.0 + L * 0.25, 2.0 + L * 0.62]):      # the gantries
         for z in (h, -h): rod('truss', G(gx, h, z), G(gx, h + 0.75, z), 0.07, 6)
         obox('hazard', G(gx, h + 0.82, 0), X, Y, Z, 0.16, h + 0.25, 0.1)      # (the beam, across the bay: game z is Blender -y)
@@ -400,8 +429,23 @@ def gundeck():
         obox('alu', c + d * 0.03, d, sd, up, 0.03, 0.42, 0.42)
         for o, hs, hu in ((sd * 0.5, 0.07, 0.57), (-sd * 0.5, 0.07, 0.57), (up * 0.5, 0.43, 0.07), (-up * 0.5, 0.43, 0.07)): obox('hazard', c + d * 0.035 + o, d, sd, up, 0.035, hs, hu)
     for z, rl in ((1.0, 'light'), (-1.0, 'light2')): obox(rl, G(0, 2.5, z * (1.3 * 1.0 + 0.09)), X, Y, Z, 0.04, 0.04, 0.04)
+def jumpgate():
+    """The gate's look: armour clamps round the ring (its field emitters), its inner face lit (s_gate), hazard paint where the pylon
+    meets the block and the ring, running lights round the ring's outer face."""
+    X, Y, Z = V(1, 0, 0), V(0, 1, 0), V(0, 0, 1); R, rr, rz, cx = GATE['R'], GATE['rr'], GATE['rz'], GATE['cx']
+    for i in range(16):      # the emitters: an armour clamp round the tube, sixteen of them
+        a = TAU * (i + 0.5) / 16; d = G(math.cos(a), math.sin(a), 0); t = G(-math.sin(a), math.cos(a), 0)
+        obox('alu', G(cx + R * math.cos(a), R * math.sin(a), 0), d, t, d.cross(t), rr + 0.18, 0.45, rz * 0.62)
+    shell('gate', G(cx, 0, 0), 1, R - rr - 0.02, R - rr + 0.06, -rz * 0.45, rz * 0.45, 48, 0.0)      # (game z is Blender -y: axis 1)
+    for x, w in ((1.55, 0.15), (7.3, 0.3)): obox('hazard', G(x, 0, 0), X, Y, Z, w, 0.72, 0.72)
+    for sy in (1, -1):      # two struts bracing the ring to the pylon
+        rod('alu', G(4.2, sy * 0.6, 0), G(cx + R * math.cos(math.radians(150)), sy * R * math.sin(math.radians(150)), 0), 0.28, 8)
+    for k, rl in ((0, 'light'), (1, 'light2'), (2, 'light'), (3, 'light2')):
+        a = TAU * (k + 0.25) / 4; obox(rl, G(cx + (R + rr + 0.06) * math.cos(a), (R + rr + 0.06) * math.sin(a), 0), X, Y, Z, 0.08, 0.08, 0.08)
 def special(typ):
     if typ in SLIP: slip(typ)
+    if typ == 'pylon':      # the beacon ring held to the mast by four struts (the game lights its own over them)
+        for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1)): rod('alu', G(5 + dx * 0.26, 4.7, dz * 0.26), G(5 + dx * 0.66, 4.7, dz * 0.66), 0.04, 6)
     """The parts the game draws a wing or a panel on by itself (js/orbit/parts.js): the look over its own sizes."""
     if typ == 'solar':      # two wings 2.2 x 5.2 at x 0.1..2.3, z = +-(0.8..6.0), 0.06 thick: cells on both faces, an aluminium frame
         for s in (1, -1):
@@ -427,6 +471,7 @@ def lit(S, R=None):
     return any(all(lo[k] - m <= p[k] <= hi[k] + m for k in range(3)) and (R is None or abs(((p - S['c']) - frame(S['ax'])[0] * (p - S['c']).dot(frame(S['ax'])[0])).length - R) < 0.25) for p in GLOWS)
 def dress(typ, infos):
     if typ == 'gundeck': return gundeck()      # (its own: an armoured block, no rooms, no windows)
+    if typ == 'jumpgate': return jumpgate()
     longs = []; TRIMS.clear(); GLOWS.clear()
     for role, pts in infos:
         if role == 'glow': GLOWS.append(sum(pts, V(0, 0, 0)) / len(pts))
@@ -559,7 +604,7 @@ if not NORENDER and OUT:
     cam = look_setup(); tag = 'plain' if PLAIN else 'look'; RD = os.path.join(ROOT, 'renders', 'station'); os.makedirs(RD, exist_ok=True)
     allp = [o for o in bpy.data.objects if o.type == 'MESH']
     lo, hi = bounds(allp); aim(cam, lo, hi, 30, 32, (1800, 1100), 50); bpy.context.scene.render.filepath = os.path.join(RD, '%s_all.png' % tag); bpy.ops.render.render(write_still=True)
-    for typ in [t for t in ('core', 'hab', 'ring', 'solar', 'radiator', 'truss', 'dockport', 'hangar', 'reactor', 'cargo', 'tanks', 'command', 'drum', 'gunmount', 'bigring', 'drydock', 'greatslip', 'gundeck') if t in OUT]:
+    for typ in [t for t in ('core', 'hab', 'ring', 'solar', 'radiator', 'truss', 'dockport', 'hangar', 'reactor', 'cargo', 'tanks', 'command', 'drum', 'gunmount', 'bigring', 'drydock', 'greatslip', 'gundeck', 'jumpgate') if t in OUT]:
         objs = [o for o in bpy.data.collections['stn_' + typ].all_objects if o.type == 'MESH']
         for c_ in bpy.data.collections:
             if c_.name.startswith('stn_'): c_.hide_render = c_.name != 'stn_' + typ

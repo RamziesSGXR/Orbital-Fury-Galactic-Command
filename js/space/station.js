@@ -26,9 +26,10 @@ const FIGHT = {
   reactor:  { kind: 'power', hp: 1000 }, solar: { kind: 'power', hp: 320 },
   shield:   { kind: 'shieldgen', hp: 420, shield: 160 },
   dockport: { kind: 'dock', hp: 450 }, pylon: { kind: 'dock', hp: 450 }, bigring: { kind: 'dock', hp: 1600 }, drydock: { kind: 'dock', hp: 1200 },
+  greatslip: { kind: 'dock', hp: 1800 }, jumpgate: { kind: 'gate', hp: 2400 },     // (GC 0.99.13) the great works' parts (the gun deck is structure, its guns its own parts')
 };
 // the rest is structure: it carries the hull
-const STRUCT = { command: 2200, core: 900, longcore: 1500, junction: 700, ring: 1800, drum: 1300, disc: 1000, tower: 1500, hab: 600, cargo: 600, dome: 500, refinery: 800, barracks: 700, fabshop: 700, dshipbay: 700 };
+const STRUCT = { command: 2200, core: 900, longcore: 1500, gundeck: 2400, junction: 700, ring: 1800, drum: 1300, disc: 1000, tower: 1500, hab: 600, cargo: 600, dome: 500, refinery: 800, barracks: 700, fabshop: 700, dshipbay: 700 };
 export const PART_NAME = (type) => (OC.parts[type] ? OC.parts[type].name : type);
 
 const rot = (q, a) => {     // a vector turned by a quaternion [x, y, z, w]
