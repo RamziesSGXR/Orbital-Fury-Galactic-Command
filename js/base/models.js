@@ -2,7 +2,7 @@
 // through the materials, so the same standard-issue buildings look like they belong to whoever built them.
 // A model's origin is the centre of its footprint at ground level, front facing +z, one tile = one unit.
 import * as THREE from './vendor/three.js';
-import { staticGeo } from '../model3d.js';
+import { staticGeo, fetchJSON } from '../model3d.js';
 import { pbr } from '../surface.js';
 import { logoCanvas, lookOf } from './logo.js';
 import { SLABS, SLAB_LV } from './config.js';
@@ -1350,11 +1350,11 @@ export const SHARED = {
 };
 export function loadBuildings(done) {
   if (BLD.asked || typeof fetch !== 'function') return; BLD.asked = true;
-  fetch('assets/models/buildings.json').then((r) => (r.ok ? r.json() : null)).then((pack) => {     // (every building and its early forms, in one file)
+  fetchJSON('assets/models/buildings.json').then((pack) => {     // (every building and its early forms, in one file)
     for (const [k, d] of Object.entries(pack || {})) if (d && d.frames) BLD.data.set(k, d);
     const files = new Set(LINES); for (const s of Object.values(SHARED)) { files.add(s.file); if (s.spin) files.add(s.spin); }
-    return Promise.all([...['veh_lrv', 'veh_dropship'].map((f) => fetch(`assets/models/${f}.json`).then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && d.frames) BLD.veh[f] = d; }).catch(() => {})),
-      ...[...files].map((f) => fetch(`assets/models/${f}.json`).then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && d.frames) BLD.shared[f] = d; }).catch(() => {}))]);
+    return Promise.all([...['veh_lrv', 'veh_dropship'].map((f) => fetchJSON(`assets/models/${f}.json`).then((d) => { if (d && d.frames) BLD.veh[f] = d; }).catch(() => {})),
+      ...[...files].map((f) => fetchJSON(`assets/models/${f}.json`).then((d) => { if (d && d.frames) BLD.shared[f] = d; }).catch(() => {}))]);
   }).then(() => { if (BLD.data.size && done) done(); }).catch(() => {});
 }
 // the meshes of a building that are its plain structure (the rest is alive in some way and stays as made)
