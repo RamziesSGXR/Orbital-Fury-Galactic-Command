@@ -73,7 +73,7 @@ the map, in orbit, on the ground and at the base.
   (the spore towers' fallback, the growths on a world it holds, the capital's walls) (the thorn). It has no dropship: it
   comes up through its burrows.
 - *The Talon:* matches on the ground: its six ground troops, its buildings, posts, jammer, ruins and dropship (the
-  crescent), as its ships and station. The ground fight's mothership over the defence gun is still the 2D jellyfish (below).
+  crescent), as its ships and station; its mothership in the ground fight is its carrier (below).
 - *The Federation:* the fleet is "keel and frame" and the station has its real paints and turning rims. The troops
   (`soldier`, `vanguard`) and FOB's buildings are still to be checked against call 14's Cyberpunk on the ground.
 
@@ -116,11 +116,10 @@ in the notes folder; a session decides by this file and the direction (DIRECTION
     (the realism checklist, 5).
   - *Sizes.* The station draws its shuttle and dropship about 25 m long, fitted to its berths; the ground fight draws
     them 16 m and 13 m. One true size each, when the station's docks are remade to its guide's scale.
-- **The Talon's ships, three designs today** (found on the one-model branch; for CAMPAIGN.md step 5). The ground fight
-  draws the Talon mothership over the defence gun, and the Talon host in its opening film, as a jellyfish painted in 2D
-  (`js/ground/render/jelly.js`, `cinema.js`); the old war room draws `ship_talon`, a pale blade between two horns; and the
-  hub's call 4 makes the Talon relic predators in bronze and old plate. When the Talon's space-battle classes are made,
-  settle one design, and make the ground fight's mothership one of those classes, read by name.
+- **The Talon's ships: one design** (settled 30 November 2026, decided by the direction). The ground fight's mothership (over the
+  map, over the defence gun, its wreck, and the Talon host in its films) is their carrier, `sp_talon_carrier`, read by name
+  (`js/ground/render/units3d.js` 'mom'; flat and in the films `js/ground/render/talonship.js`); the jellyfish is retired. Left:
+  the old war room's `ship_talon` (a pale blade between two horns), until CAMPAIGN.md step 5.
 - **Turrets: checked, nothing to merge** (one-model branch). Hull turrets (`sp_fed_turret`, `sp_foundry_turret`,
   `sp_foundry_artillery`, `sp_pd`, ...) are only ever on hulls, set from `sp_parts.json` by the one loader. The ground
   fight's Heavy Turret Nest and FOB Commander's Defence Turret are one model (`prop_post_mg` with its gun,
