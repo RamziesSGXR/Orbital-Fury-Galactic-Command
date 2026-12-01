@@ -64,7 +64,7 @@ export const SMOKE = { every: 5, life: 24, see: 1500, grow: 0.5, drift: 0.35, r:
 // (GC 0.99.8) boarding: a boarder (a Molt tick that reaches a hull) fights the crew. Each second a boarder kills `bite` of
 // the crew, and the crew kills `repel` of a boarder for each of its own; a ship whose crew is gone is taken (lost, dark,
 // drifting). crew: by class (the transport's troops fight too; a station's are many).
-export const BOARD = { bite: 0.8, repel: 0.006, crew: { corvette: 30, frigate: 45, destroyer: 70, cruiser: 120, carrier: 100, transport: 170, station: 320 } };
+export const BOARD = { bite: 0.8, repel: 0.006, crew: { corvette: 30, frigate: 45, destroyer: 70, cruiser: 120, carrier: 100, transport: 170, station: 320, platform: 6 } };     // (a platform: a watch of six)
 
 // ---------------------------------------------------------------- the ships
 // L W H: size in metres. speed (m/s), accel (m/s2), turn (degrees a second). hull: hit points. armour: rating 0..1 and wear
@@ -97,6 +97,12 @@ export const SHIPS = {
                    wings: [['fed_fighter', 2], ['fed_bomber', 2]], cost: 2000, ability: 'strike', role: 'Launches fighter and bomber wings. Weak guns of its own: keep it back.' },
   fed_transport: { faction: 'fed', cls: 'transport', name: 'Transport', L: 160, W: 40, H: 34, speed: 72, accel: 14, turn: 12, hull: 2100, armour: { rating: 0.3, wear: 720 }, shield: 80,
                    guns: [['pd', 1]], parts: [P('engine', 360, -0.92, 0, 0), P('pd', 120, 0.2, 0, 0.95)], cost: 400, ability: null, campaign: true, role: 'Carries the troops and the Vanguards. It has to live for the landing.' },
+  // (GC 0.99.9, the hub for Ramzies: satellites are gun platforms) a gun platform in orbit round our station: an armoured frame with a
+  // heavy mass-driver turret on top, point defence on top and under it, its reactor aft; no drive, only thrusters to turn it. It
+  // fires with the station's guns (sim.js), cannot jump, and does not hold a battle open by itself. One for each station level.
+  fed_platform:  { faction: 'fed', cls: 'platform', name: 'Gun platform', L: 40, W: 18, H: 12, speed: 0, accel: 0, turn: 8, hull: 1100, armour: { rating: 0.45, wear: 440 }, shield: 50,
+                   guns: [['mdHeavy', 0], ['pd', 1], ['pd', 2]], parts: [P('turret', 300, 0.25, 0, 0.9), P('pd', 100, -0.45, 0, 0.9), P('pd', 100, 0, 0, -0.9), P('reactor', 260, -0.6, 0, 0)],
+                   cost: 300, ability: null, platform: true, role: "A gun platform round the station: a heavy mass driver and point defence, no drive. It fires with the station's guns." },
   // ---- the Foundry: slower, heavier, all armour, never runs
   foundry_corvette:  { faction: 'foundry', cls: 'corvette', name: 'Picket', L: 80, W: 26, H: 18, speed: 125, accel: 30, turn: 30, hull: 1200, armour: { rating: 0.45, wear: 600 }, shield: 0,
                        guns: [['mdLight', -1], ['pd', 1], ['pd', 2]], parts: [P('engine', 220, -0.9, 0, 0), P('pd', 120, 0.2, 0.9, 0.4), P('pd', 120, 0.2, -0.9, 0.4)],

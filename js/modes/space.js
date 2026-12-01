@@ -19,7 +19,7 @@ import { SpaceView, K } from '../space/view.js';
 import { SHIPS, CRAFT, WEAPONS, ABILITIES, BATTLE, FACTIONS } from '../space/config.js';
 import { livery } from '../core/livery.js';
 import { FleetSound } from '../space/sound.js';
-import { STATION_KEY, stationParts, standIn, stationDef, registerStation, enemyStationDef, enemyStationKey, PART_NAME } from '../space/station.js';
+import { STATION_KEY, stationParts, standIn, stationDef, registerStation, enemyStationDef, enemyStationKey, PART_NAME, stationPlatforms } from '../space/station.js';
 
 let app, ui, audio, canvas, view = null, b = null, args = null, hud = null, sound = null;
 let sel = new Set(), focusEnemy = null, tool = null, disc = null, groups = {}, held = new Set(), hudT = 0, tactical = false, overShown = false, overT = null, lastTap = { id: null, t: 0 };
@@ -28,10 +28,11 @@ let told = new Set(), boardT = new Map();     // (GC 0.99.8) what the captains h
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const pct = (v) => `${Math.round(Math.max(0, Math.min(1, v)) * 100)}%`;
-const mine = () => (b ? b.ships.filter((s) => s.side === 'a' && !s.dead && !s.gone) : []);
+const mine = () => (b ? b.ships.filter((s) => s.side === 'a' && !s.dead && !s.gone && s.cls !== 'platform') : []);     // (GC 0.99.9: the gun platforms are commanded with the station)
+const platformsOf = (st) => (b ? b.ships.filter((s) => s.side === st.side && s.cls === 'platform') : []);
 const ship = (id) => b && b.ships.find((s) => s.id === id);
 const nameOf = (s) => (s ? names.get(s.id) || SHIPS[s.key].name : '');
-const GLYPH = { corvette: '◆', frigate: '▲', destroyer: '⬥', cruiser: '⬢', carrier: '▬', transport: '■', station: '✦' };
+const GLYPH = { corvette: '◆', frigate: '▲', destroyer: '⬥', cruiser: '⬢', carrier: '▬', transport: '■', station: '✦', platform: '◇' };
 const PART = { power: 'POWER', dock: 'DOCKS', engine: 'ENGINES', turret: 'TURRETS', artillery: 'SIEGE DRIVERS', launcher: 'MISSILE CELLS', tube: 'TORPEDO TUBE', spinal: 'SPINAL DRIVER', pd: 'POINT DEFENCE', hangar: 'HANGARS', reactor: 'REACTOR', shieldgen: 'SHIELD GENERATOR' };
 const SHORT = { power: 'PWR', dock: 'DCK', engine: 'ENG', turret: 'GUN', artillery: 'GUN', launcher: 'MSL', tube: 'TRP', spinal: 'GUN', pd: 'PD', hangar: 'HGR', reactor: 'RCT', shieldgen: 'SHD' };
 const ABKEYS = ['q', 'w', 'e', 'r'];
@@ -74,7 +75,8 @@ function buildHud() {
 }
 
 // ---------------------------------------------------------------- selection and orders
-function select(ids, add = false) { if (!add) sel.clear(); for (const id of ids) { const s = ship(id); if (s && s.side === 'a' && !s.dead) sel.has(id) && add && ids.length === 1 ? sel.delete(id) : sel.add(id); } view.sel = sel; drawHud(true); }
+function select(ids, add = false) { if (!add) sel.clear(); for (let id of ids) { let s = ship(id); if (s && s.cls === 'platform') { s = b.ships.find((x) => x.side === s.side && x.cls === 'station' && !x.dead); id = s ? s.id : null; }     // (GC 0.99.9: a platform picks its station)
+    if (s && s.side === 'a' && !s.dead) sel.has(id) && add && ids.length === 1 ? sel.delete(id) : sel.add(id); } view.sel = sel; drawHud(true); }
 function orderSel(o, ids = [...sel]) { if (!ids.length) return false; b.order(ids, o); audio.click(); drawHud(true); return true; }
 function centreOf(ids) { const l = ids.map(ship).filter((s) => s && !s.dead); const c = [0, 0, 0]; for (const s of l) for (let k = 0; k < 3; k++) c[k] += s.pos[k] / l.length; return c; }
 function startMove() {
@@ -178,7 +180,7 @@ function topStrip() {
 }
 function shipLine(s) {
   const D = SHIPS[s.key], hf = s.hull / s.hullMax, down = [...new Set((s.parts || []).filter((p) => !p.alive).map((p) => SHORT[p.kind] || p.kind))], g = Object.keys(groups).find((k) => groups[k].includes(s.id));
-  return `<div class="sp-row${sel.has(s.id) ? ' on' : ''}" data-ship="${s.id}"><span class="gl">${GLYPH[D.cls] || '•'}</span><b>${s.cls === 'station' ? '' : esc(D.name) + ' '}${esc(nameOf(s))}${g ? ` <em>${g}</em>` : ''}</b>${down.length ? `<small>${esc(down.join(' '))}</small>` : ''}${s.jump != null ? `<small>JUMP ${Math.ceil(s.jump)}</small>` : ''}${s.boarders > 0 ? `<small>BOARDED ${Math.ceil(s.boarders)}</small>` : ''}${bar(hf, hf < 0.3 ? 'r' : hf < 0.6 ? 'a' : '')}${s.shieldMax ? bar(s.shield / s.shieldMax, 'c') : ''}${s.crewMax && s.crew < s.crewMax - 0.5 ? bar(s.crew / s.crewMax, 'a') : ''}</div>`;
+  return `<div class="sp-row${sel.has(s.id) ? ' on' : ''}" data-ship="${s.id}"><span class="gl">${GLYPH[D.cls] || '•'}</span><b>${s.cls === 'station' ? '' : esc(D.name) + ' '}${esc(nameOf(s))}${g ? ` <em>${g}</em>` : ''}</b>${s.cls === 'station' && platformsOf(s).length ? `<small>${GLYPH.platform} ${platformsOf(s).filter((p) => !p.dead).length}/${platformsOf(s).length}</small>` : ''}${down.length ? `<small>${esc(down.join(' '))}</small>` : ''}${s.jump != null ? `<small>JUMP ${Math.ceil(s.jump)}</small>` : ''}${s.boarders > 0 ? `<small>BOARDED ${Math.ceil(s.boarders)}</small>` : ''}${bar(hf, hf < 0.3 ? 'r' : hf < 0.6 ? 'a' : '')}${s.shieldMax ? bar(s.shield / s.shieldMax, 'c') : ''}${s.crewMax && s.crew < s.crewMax - 0.5 ? bar(s.crew / s.crewMax, 'a') : ''}</div>`;
 }
 // a ship from the side, stern to the left: its hull, and each part where it is, lit by how much is left of it
 function schematic(T) {
@@ -239,6 +241,7 @@ function stationCard(s) {
   const T = s.order && s.order.k === 'attack' ? ship(s.order.target) : null, pw = s.power ?? 0.5;
   const ring = (k, i) => { const cd = (s.ability && s.ability.cd) || 0, A = ABILITIES[k], frac = A.cool ? Math.max(0, Math.min(1, cd / A.cool)) : 0, C = 2 * Math.PI * 21;
     return `<button class="sp-ab${cd > 0 ? ' cd' : ''}" data-ab="${k}" ${cd > 0 ? 'disabled' : ''} title="${esc(A.desc)}"><svg viewBox="0 0 48 48"><circle class="tr" cx="24" cy="24" r="21"/><circle class="fg" cx="24" cy="24" r="21" style="stroke-dasharray:${C};stroke-dashoffset:${C * frac}"/></svg><b>${esc(ABSHORT[k] || A.name)}</b><kbd>${ABKEYS[i] ? ABKEYS[i].toUpperCase() : ''}</kbd>${cd > 0 ? `<small>${Math.ceil(cd)}s</small>` : ''}</button>`; };
+  const pf = platformsOf(s); if (pf.length) kinds.platforms = { up: pf.filter((p) => !p.dead).length, n: pf.length };     // (GC 0.99.9) its gun platforms fire with its guns
   return `<div class="sp-sum"><b>${esc(nameOf(s).toUpperCase())}</b><span>${T ? `guns on the ${esc(nameOf(T))}` : 'guns at will'} · ${Object.entries(kinds).map(([k, g]) => `${k.toUpperCase()} ${g.up}/${g.n}`).join(' · ')}</span></div>
     <div class="sp-grp"><h4>GUNS</h4><div><button class="plate btn sm${tool === 'attack' ? ' on' : ''}" data-sp="attack">ATTACK</button><button class="plate btn sm" data-sq="free">AT WILL</button></div></div>
     <div class="sp-grp"><h4>POWER</h4><div>${POWERS.map(([v, n]) => `<button class="plate btn sm${Math.abs(pw - v) < 0.05 ? ' on' : ''}" data-pw="${v}">${n}</button>`).join('')}<i class="spb c" title="to the guns"><u style="width:${pct(pw)}"></u></i></div></div>
@@ -371,7 +374,7 @@ async function start(a) {
     let parts = []; try { const raw = a.station.save ? localStorage.getItem(a.station.save) : null; parts = raw ? stationParts(JSON.parse(raw)) : []; } catch { parts = []; }
     if (parts.length < 3) parts = await standIn(a.station.level || 3, (a.seed || 1) + 11);
     stDef = stationDef(parts, { level: a.station.level || 3, name: a.station.name || 'Station' }); registerStation(stDef);
-    sideA = { ...a.a, ships: [...a.a.ships, STATION_KEY] };
+    sideA = { ...a.a, ships: [...a.a.ships, STATION_KEY, ...stationPlatforms(a.station.level || 3)] };     // (GC 0.99.9) and its gun platforms round it
   }
   // (GC 0.99.6) over an enemy's station (we attack it): its own model, its hull by its level, behind their line (GC 0.99.8: the
   // Foundry's, the Talon's or the Molt's, by the station's faction, or the enemy's)
@@ -381,7 +384,8 @@ async function start(a) {
   if (stDef) { const st = b.ships.find((s) => s.cls === 'station'); if (st) for (const i of stDef.faults) { st.parts[i].alive = false; st.parts[i].hp = 0; } }     // (its dark parts do not work)
   // names: ours from the list, theirs a designation; the battle is named for the world
   names = new Map(); let ni = (a.seed || 1) % FED_NAMES.length;
-  for (const s of b.ships) if (s.cls !== 'station') names.set(s.id, s.side === 'a' ? FED_NAMES[ni++ % FED_NAMES.length] : `${SHIPS[s.key].name} ${1 + ((s.id * 7 + (a.seed || 1)) % 9)}-${10 + ((s.id * 37 + (a.seed || 1) * 3) % 89)}`);
+  let pn = 0; for (const s of b.ships) if (s.cls === 'platform') names.set(s.id, `Platform ${'ABCDEFGH'[pn++ % 8]}`);
+  for (const s of b.ships) if (s.cls !== 'station' && s.cls !== 'platform') names.set(s.id, s.side === 'a' ? FED_NAMES[ni++ % FED_NAMES.length] : `${SHIPS[s.key].name} ${1 + ((s.id * 7 + (a.seed || 1)) % 9)}-${10 + ((s.id * 37 + (a.seed || 1) * 3) % 89)}`);
   for (const s of b.ships) if (s.cls === 'station') names.set(s.id, (a.station && a.station.name) || (s.side === 'a' ? 'Station' : SHIPS[s.key].name));
   a.title = a.title && a.title !== 'FLEET BATTLE' ? a.title : `${a.raid ? 'RAID' : 'BATTLE'} AT ${WORLD_NAMES[(a.seed || 1) % WORLD_NAMES.length].toUpperCase()}`;     // (GC 0.99.8: a raid on our station)
   v0 = { a: Math.max(1, valueOf('a')), b: Math.max(1, valueOf('b')) };

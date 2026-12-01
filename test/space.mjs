@@ -316,7 +316,7 @@ try {
 // the raid are what they say; a raid ends in a few minutes and can go either way; the station never moves; pulled back, the
 // guard leaves and the station stays and fights on
 try {
-  const { standIn, stationDef, registerStation, STATION_KEY, STATION_GUARD, stationGuard, raidBudget, raidFleet } = await import('../js/space/station.js');
+  const { standIn, stationDef, registerStation, STATION_KEY, STATION_GUARD, stationGuard, raidBudget, raidFleet, stationPlatforms } = await import('../js/space/station.js');
   for (let lv = 1; lv <= 5; lv++) {
     const g = stationGuard(lv), want = STATION_GUARD[lv].reduce((a, [, n]) => a + n, 0);
     if (g.length !== want || g.some((k) => !/^fed_(corvette|frigate)$/.test(k))) fault(`raid level ${lv}: the guard is ${g.join(',')}`);
@@ -330,14 +330,17 @@ try {
   for (const lv of [2, 4]) {
     registerStation(stationDef(await standIn(lv, 7), { level: lv }));
     for (const E of ['foundry', 'talon', 'molt']) for (const seed of [3, 8]) {
-      const b = new Battle({ seed, a: { faction: 'fed', ships: [...stationGuard(lv), STATION_KEY] }, b: { faction: E, ships: raidFleet(E, raidBudget(lv), seed) }, ai: { a: true, b: true }, raid: true });
+      const b = new Battle({ seed, a: { faction: 'fed', ships: [...stationGuard(lv), STATION_KEY, ...stationPlatforms(lv)] }, b: { faction: E, ships: raidFleet(E, raidBudget(lv), seed) }, ai: { a: true, b: true }, raid: true });
       b.sides.a.retreatAt = 0;     // (an admiral who stays with the station)
       const st = b.ships.find((s) => s.cls === 'station'), p0 = st.pos.slice(), where = `raid level ${lv} ${E} ${seed}`;
+      const pl = b.ships.filter((s) => s.cls === 'platform'), pl0 = pl.map((s) => s.pos.slice());
+      if (pl.length !== lv || pl.some((q) => { const d = Math.hypot(q.pos[0] - st.pos[0], q.pos[1] - st.pos[1], q.pos[2] - st.pos[2]); return d < 250 || d > 1400; })) fault(`${where}: ${pl.length} platforms, not ${lv} in a ring round the station`);
       while (!b.over && b.t < 1500) { b.step(DT); b.events.length = 0; }
       finite(b, where); n++; ts.push(Math.round(b.t)); if (b.over && b.over.winner === 'a') held++;
       if (!b.over) fault(`${where}: not over in ${Math.round(b.t)} s`);
       if (b.t > BATTLE.raidTime + BATTLE.jump + 1) fault(`${where}: ran ${Math.round(b.t)} s, past the patrols' ${BATTLE.raidTime} s and the jump`);
       if (Math.hypot(st.pos[0] - p0[0], st.pos[1] - p0[1], st.pos[2] - p0[2]) > 0.5) fault(`${where}: the station moved`);
+      if (pl.some((q, i) => Math.hypot(q.pos[0] - pl0[i][0], q.pos[1] - pl0[i][1], q.pos[2] - pl0[i][2]) > 0.5)) fault(`${where}: a gun platform moved`);
       if (b.over && (b.over.winner === 'a') === !!st.dead) fault(`${where}: won by ${b.over.winner} with the station ${st.dead ? 'lost' : 'standing'}`);
     }
   }
@@ -347,11 +350,11 @@ try {
   if (ts[ts.length >> 1] < 100 || ts[ts.length >> 1] > 420) fault(`raid: half the raids are over by ${ts[ts.length >> 1]} s`);
   // pulled back: the guard jumps, the station stays and the raid goes on
   registerStation(stationDef(await standIn(3, 7), { level: 3 }));
-  const b = new Battle({ seed: 5, a: { faction: 'fed', ships: [...stationGuard(3), STATION_KEY] }, b: { faction: 'foundry', ships: raidFleet('foundry', raidBudget(3), 5) }, ai: { a: false, b: true }, raid: true });
+  const b = new Battle({ seed: 5, a: { faction: 'fed', ships: [...stationGuard(3), STATION_KEY, ...stationPlatforms(3)] }, b: { faction: 'foundry', ships: raidFleet('foundry', raidBudget(3), 5) }, ai: { a: false, b: true }, raid: true });
   run(b, 20); b.pullBack('a'); run(b, 25);
   const left = b.ships.filter((s) => s.side === 'a' && !s.dead);
   say({ check: 'raid pulled back', ours: left.map((s) => s.cls), over: b.over });
-  if (left.length !== 1 || left[0].cls !== 'station' || b.over) fault(`raid pulled back: ours ${left.map((s) => s.cls).join(',')}, over ${JSON.stringify(b.over)}`);
+  if (left.filter((s) => s.cls === 'station').length !== 1 || left.some((s) => s.cls !== 'station' && s.cls !== 'platform') || !left.some((s) => s.cls === 'platform') || b.over) fault(`raid pulled back: ours ${left.map((s) => s.cls).join(',')}, over ${JSON.stringify(b.over)}`);
   // the station falls with its guard still there: the raid is lost; a save keeps the rule
   const c = new Battle({ seed: 6, a: { faction: 'fed', ships: [...stationGuard(3), STATION_KEY] }, b: { faction: 'foundry', ships: ['foundry_corvette'] }, ai: { a: false, b: true }, raid: true });
   run(c, 2); const c2 = Battle.load(c.save()), cs = c2.ships.find((s) => s.cls === 'station'); cs.hull = 0; cs.dead = true; run(c2, 1);
@@ -375,6 +378,20 @@ try {
   const f = Battle.load(e.save()); f.t = BATTLE.raidTime - 1; run(f, 1 + BATTLE.jump + 2);
   say({ check: 'raid: the patrols come', over: f.over, late: f.sides.b.late, t: Math.round(f.t) });
   if (!f.over || f.over.winner !== 'a' || f.over.why !== 'jumped' || !f.sides.b.late) fault(`raid: at ${BATTLE.raidTime} s the raiders did not jump out (over ${JSON.stringify(f.over)}, late ${f.sides.b.late})`);
+  // (GC 0.99.9) the gun platforms: they fire with the station's guns (its target and part, while in their reach), they hit and
+  // can be shot down, they do not jump, and they alone do not hold a battle open
+  const g = new Battle({ seed: 9, a: { faction: 'fed', ships: [STATION_KEY, ...stationPlatforms(3)] }, b: { faction: 'foundry', ships: ['foundry_frigate', 'foundry_frigate'] }, ai: { a: false, b: false }, raid: true });
+  const gst = g.ships.find((s) => s.cls === 'station'), gp = g.ships.filter((s) => s.cls === 'platform'), gT = g.ships.filter((s) => s.side === 'b');
+  gT.forEach((T, i) => { T.pos = [gst.pos[0] + (i ? 900 : -900), gst.pos[1], gst.pos[2] + 2600]; T.order = { k: 'hold' }; });
+  g.order([gst.id], { k: 'attack', target: gT[1].id, part: 0 });
+  let gHits = 0; run(g, 12, (e) => { if (e.t === 'hit' && gp.some((p) => p.id === e.by)) gHits++; });
+  const onIt = gp.filter((p) => p.order && p.order.k === 'attack' && p.order.target === gT[1].id && p.order.part === 0).length;
+  say({ check: 'gun platforms', n: gp.length, onTheStationsTarget: onIt, hits: gHits });
+  if (gp.length !== 3 || onIt !== 3 || gHits < 3) fault(`gun platforms: ${onIt} of ${gp.length} on the station's target, ${gHits} hits`);
+  g.order([gst.id], null); run(g, 1); if (gp.some((p) => p.order)) fault('gun platforms: the station at will, a platform kept an order');
+  for (const p of gp.slice(1)) { p.hull = 0; p.dead = true; } gst.hull = 0; gst.dead = true; const g2 = Battle.load(g.save()); g2.raid = false; run(g2, 1);
+  say({ check: 'gun platforms alone', over: g2.over, left: g2.ships.filter((s) => s.side === 'a' && !s.dead).map((s) => s.cls) });
+  if (!g2.over || g2.over.winner !== 'b') fault(`gun platforms alone held the battle open: ${JSON.stringify(g2.over)}`);
 } catch (e) { fault('raid check threw: ' + e.message + ' ' + String(e.stack).split('\n')[1]); }
 
 // ---------------------------------------------------------------- (GC 0.99.8) the Talon and the Molt

@@ -107,11 +107,15 @@ export function foundryStationDef(level = 3, name = 'Foundry Station') { return 
 // station builds its own small defence, a squadron and small ships, Ramzies, 30 November 2026). The station fights with its guard
 // of small ships by its level and the squadron from its hangars; the raiders are escorts (no cruisers, no carriers). raidBudget
 // is the raid a station of that level holds about half the time, AI against AI at NORMAL (fit 30 November 2026: twelve raids a
-// level, the Foundry, the Talon and the Molt); the setup's HOW HARD scales it. Satellites wait on the hub's open question.
+// level, the Foundry, the Talon and the Molt); the setup's HOW HARD scales it. (GC 0.99.9) Its gun platforms fight too (stationPlatforms below).
 export const STATION_GUARD = { 1: [['fed_corvette', 2]], 2: [['fed_corvette', 2], ['fed_frigate', 1]], 3: [['fed_corvette', 2], ['fed_frigate', 2]], 4: [['fed_corvette', 3], ['fed_frigate', 2]], 5: [['fed_corvette', 3], ['fed_frigate', 3]] };
 const lv5 = (level) => Math.max(1, Math.min(5, Math.round(level) || 3));
 export const stationGuard = (level = 3) => STATION_GUARD[lv5(level)].flatMap(([k, n]) => Array(n).fill(k));
-const RAID_BUDGET = { 1: 850, 2: 1650, 3: 2700, 4: 3250, 5: 4500 };
+// (GC 0.99.9, the hub for Ramzies: satellites are gun platforms round the station, parts of its defence commanded with its guns,
+// each one the raiders can shoot down, more of them by its level) one gun platform for each level of the station, in every battle
+// it is in (the raid and a fleet battle over it). sim.js rings them round the station.
+export const stationPlatforms = (level = 3) => Array(lv5(level)).fill('fed_platform');
+const RAID_BUDGET = { 1: 1300, 2: 2050, 3: 3500, 4: 4300, 5: 5300 };     // (GC 0.99.9: refit with the gun platforms)
 export const raidBudget = (level = 3) => RAID_BUDGET[lv5(level)];
 const RAID_LISTS = [['frigate', 'corvette', 'destroyer', 'corvette', 'frigate', 'corvette'], ['destroyer', 'frigate', 'corvette', 'frigate', 'destroyer', 'corvette']];
 export function raidFleet(faction, budget, seed = 1) {
