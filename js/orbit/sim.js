@@ -220,6 +220,8 @@ export class Station {
   }
   // (GC 0.99.7) The turning part a new part on this port would ride with (a ring, drum or disc, by its rim, or anything already
   // riding one), or null. A part on a spine port of a turning part is on its axis: it does not ride it.
+  // (the station's guide, section 9 item 3) whether a part has gravity: it turns, or rides a turning part's rim
+  spins(p) { if (!p) return false; if (C.joins.turn.includes(p.type)) return true; const h = p.parent && this.parts.get(p.parent); return !!(h && this.turning(h, p.pport)); }
   turning(host, pi) {
     const T = C.joins.turn;
     if (T.includes(host.type) && this.port(host, pi).kind !== 'S') return host;
@@ -350,6 +352,7 @@ export class Station {
     if (p.rooms[slot] === room) return { ok: false, why: 'Already that room' };
     if (!this.roomOpen(room)) return { ok: false, why: `Unlocks at ${C.tiers[r.tier].name}` };
     if (r.bay && !this.def(p).bay) return { ok: false, why: 'Only inside a Hangar or Drydock' };
+    if (r.spin && !this.spins(p)) return { ok: false, why: 'It needs gravity: only in a part that turns (a ring, a drum, the promenade disc) or rides one\'s rim' };
     if (this.credits < r.cost) return { ok: false, why: 'Not enough credits' };
     return { ok: true, why: '' };
   }
@@ -391,6 +394,8 @@ export class Station {
     const p = { id: this.nextId++, type, parent, pport, rot, pos, quat, n, join, used: new Set(parent && base >= 0 ? [base] : []), kids: [],
       state: 'building', prog: 0, seed: this.rng.next(), rooms: [...(C.parts[type].rooms || [])], marks: [], fault: false, fixer: 0 };
     this.parts.set(p.id, p);
+    // (the station's guide, section 9 item 3) a still part has no gravity: its rooms that need it are bunks or empty
+    if (p.rooms.length && !this.spins(p)) p.rooms = p.rooms.map((r) => (C.rooms[r] && C.rooms[r].spin ? (C.rooms[r].beds ? 'bunks' : 'empty') : r));
     return p;
   }
   _remove(p) {

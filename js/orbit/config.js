@@ -1,8 +1,10 @@
 // Every tuning number for Super Orbital Simulator lives here. Change them here, never in game logic.
 // THE HEAD OFFICE STANDARD PATTERN. One station unit is 9 m (C.scale.m) and a person is 1.8 m (C.scale.person). Rooms are furnished
 // in metres from real things at real sizes (rooms.js): a bed is 2 m, a door 1.2 m by 2.1 m, a wall 2.5 m, a worktop 0.9 m.
-// Decks are about 9 m apart: the space between is tanks, ducts and the gravity plates. Gravity is made by the deck plates, and it
-// points the same way everywhere: toward the keel (−Y), where the planet is. So every deck is level, however a part is attached.
+// Decks are about 9 m apart: the space between is tanks, ducts and services. (the station's guide, section 9 item 3: zero g is
+// the rule, only what spins has gravity) The decks are laid out level, toward the keel (−Y), where the planet is; rooms that
+// need gravity (spin: quarters, the mess, the lounges, the gym, the bar, the medbay) go only in a part that turns (C.joins.turn)
+// or rides one's rim; elsewhere people float, and sleep in bunks.
 // Only LOOSE parts (arrays, dishes, guns, racks: nothing to stand on) may be turned any way round.
 // Distances are in station units. Money is in credits (CR); rates are per minute of game time.
 //
@@ -148,18 +150,18 @@ export const C = {
   // Rooms: what a slot inside a part does. bay: only in a Hangar or Drydock. tier: when it unlocks.
   rooms: {
     empty:      { name: 'Empty', short: '', cost: 0, up: 0, col: '#1d2a22' },
-    quarters:   { name: 'Quarters', short: 'QTRS', tier: 0, cost: 20, up: 1, beds: 2, col: '#8a6a44', about: 'Beds for 2 residents.' },
-    bunks:      { name: 'Bunk Room', short: 'BUNK', tier: 1, cost: 30, up: 1, beds: 4, leisure: -1, col: '#7a5a3a', about: 'Beds for 4, cramped. Morale −1.' },
-    mess:       { name: 'Mess Hall', short: 'MESS', tier: 0, cost: 30, up: 1, leisure: 2, col: '#9a7a3a', about: 'Hot meals. Morale +2.' },
-    lounge:     { name: 'Observation Lounge', short: 'VIEW', tier: 0, cost: 40, up: 1, leisure: 2, col: '#4a7a8a', about: 'A view of the war. Morale +2.' },
-    gym:        { name: 'Recreation Deck', short: 'REC', tier: 0, cost: 40, up: 1, leisure: 2, col: '#5a8a6a', about: 'Weights, games and somewhere to sit. Morale +2.' },
+    quarters:   { name: 'Quarters', short: 'QTRS', tier: 0, spin: true, cost: 20, up: 1, beds: 2, col: '#8a6a44', about: 'Beds for 2, in gravity: only in a part that turns.' },
+    bunks:      { name: 'Bunk Room', short: 'BUNK', tier: 0, cost: 30, up: 1, beds: 4, leisure: -1, col: '#7a5a3a', about: 'Beds for 4, cramped. Morale −1.' },
+    mess:       { name: 'Mess Hall', short: 'MESS', tier: 0, spin: true, cost: 30, up: 1, leisure: 2, col: '#9a7a3a', about: 'Hot meals. Morale +2.' },
+    lounge:     { name: 'Observation Lounge', short: 'VIEW', tier: 0, spin: true, cost: 40, up: 1, leisure: 2, col: '#4a7a8a', about: 'A view of the war. Morale +2.' },
+    gym:        { name: 'Recreation Deck', short: 'REC', tier: 0, spin: true, cost: 40, up: 1, leisure: 2, col: '#5a8a6a', about: 'Weights, games and somewhere to sit. Morale +2.' },
     hydro:      { name: 'Hydroponics', short: 'HYDRO', tier: 0, cost: 40, up: 0, leisure: 1, food: 1, col: '#3a8a4a', about: 'Grows food: upkeep −1, morale +1.' },
     workshop:   { name: 'Workshop', short: 'SHOP', tier: 0, cost: 40, up: 1, homes: { engineer: 2 }, col: '#a08a2a', about: 'Places for 2 engineers.' },
     cargostore: { name: 'Cargo Store', short: 'CRGO', tier: 0, cost: 30, up: 1, cargo: true, homes: { hauler: 1 }, col: '#a06a2a', about: 'Haulers bring crates here. Places for 1 hauler.' },
     ops:        { name: 'Ops Center', short: 'OPS', tier: 0, cost: 60, up: 1, traffic: 0.1, col: '#2a6a9a', about: 'Traffic control consoles: ships 10% more often (up to 3).' },
     market:     { name: 'Market', short: 'MKT', tier: 1, cost: 60, up: 1, income: 6, leisure: 1, col: '#9a5a7a', about: '+6 CR a minute while anyone lives aboard. Morale +1.' },
-    bar:        { name: 'Victory Lounge', short: 'BAR', tier: 1, cost: 60, up: 1, income: 4, leisure: 3, col: '#8a4a9a', about: '+4 CR a minute. Morale +3.' },
-    medbay:     { name: 'Medbay', short: 'MED', tier: 1, cost: 60, up: 1, homes: { medic: 2 }, leisure: 1, col: '#3a9a8a', about: 'Places for 2 medics. Morale +1.' },
+    bar:        { name: 'Victory Lounge', short: 'BAR', tier: 1, spin: true, cost: 60, up: 1, income: 4, leisure: 3, col: '#8a4a9a', about: '+4 CR a minute. Morale +3.' },
+    medbay:     { name: 'Medbay', short: 'MED', tier: 1, spin: true, cost: 60, up: 1, homes: { medic: 2 }, leisure: 1, col: '#3a9a8a', about: 'Places for 2 medics. Morale +1.' },
     customs:    { name: 'Customs Scanner', short: 'SCAN', tier: 0, cost: 50, up: 1, col: '#7a5a3a', about: 'Scans the cargo of every freighter docking within reach and stops 6 smuggled loads in 10. No staff needed.' },
     secoffice:  { name: 'Security Office', short: 'SEC', tier: 1, cost: 60, up: 1, homes: { officer: 2 }, col: '#9a3a3a', about: 'Places for 2 security officers, who inspect ships nearby.' },
     shuttlebay: { name: 'Shuttle Bay', short: 'BAY', tier: 2, cost: 80, up: 2, bay: true, col: '#5a6a8a', about: 'Shuttles land inside the hangar.' },

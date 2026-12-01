@@ -34,7 +34,7 @@ const has = (g) => [...st.parts.values()].some((p) => C.parts[p.type] && C.parts
 const TUT = [
   { t: 'CHOOSE A PART', x: 'A station is built part by part, outward from Station Command. In <b>STRUCTURE</b> below, pick a <b>Core Segment</b>.', done: () => !!tool || st.parts.size > tut0 },
   { t: 'BUILD IT ON A GREEN RING', x: 'Every free port is marked: a <b>green ring</b> where the part fits, a red dot where it does not. Point at a ring to see the part there, <b>TURN</b> it if you like, then <b>BUILD</b>.', done: () => st.parts.size > tut0 },
-  { t: 'SOMEWHERE TO LIVE', x: 'People run the station, and they need beds. Open <b>HABITATION</b> and build a <b>Hab Module</b> on a side port.', done: () => has('habitation') },
+  { t: 'SOMEWHERE TO LIVE', x: 'People run the station, and they need beds. Open <b>HABITATION</b> and build a <b>Hab Module</b> on a side port: on the still spine there is no gravity, so its rooms are bunks. Quarters, the mess and the medbay need a part that turns.', done: () => has('habitation') },
   { t: 'KEEP THE LIGHTS ON', x: 'Every part draws power. Open <b>POWER</b> and add a <b>Solar Array</b> or a <b>Reactor Core</b> before the station runs short.', done: () => has('power') },
   { t: 'CHECK ON A PART', x: 'With no part in hand, tap any part of the station to read what it is and what it does. <b>VIEW</b> switches between the hull, the blueprint and the inside.', done: () => !!sel },
   { t: 'WHAT MATTERS', x: 'Keep the station in profit and its people housed and fed: that raises its tier, and a higher tier opens bigger parts. Drag to turn the view, wheel or pinch to zoom. <b>II</b> pauses and <b>1×</b> speeds time up. Requests land on your desk at the side.', last: true },
