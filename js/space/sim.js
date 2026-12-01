@@ -44,6 +44,7 @@
 //   b.pullBack(side)    // the jump count (BATTLE.jump seconds), then every ship of that side still alive leaves (craft out of their hangars are lost)
 //   b.over              // null | { winner: 'a'|'b'|null, why: 'destroyed'|'jumped'|'time' }
 //   b.result()          // { a: { lost: [keys], left: [{ key, hull: 0..1 }] }, b: { ... }, winner, t }
+//                       //   (with a station: station: { side, hull, parts, lost, destroyed, platforms?: { n, left } } (GC 0.99.9: its gun platforms))
 //   b.save() -> plain JSON; Battle.load(json) -> a Battle that continues exactly as the original would
 //   resolve({ seed, a: {faction, ships}, b: {...} }) -> the same shape as result(), without playing it
 //   partWorld(ship, partIndex) -> [x,y,z]
@@ -543,7 +544,9 @@ export class Battle {
     // station game's part id, the parts destroyed, and whether it was destroyed
     const st = this.ships.find((s) => s.cls === 'station');
     if (st) { const ids = SHIPS[st.key].partIds || []; out.station = { side: st.side, hull: Math.max(0, st.hull) / st.hullMax, parts: st.parts.map((p, i) => ({ id: ids[i], hp: p.alive ? +(p.hp / p.hpMax).toFixed(3) : 0 })),
-      lost: st.parts.map((p, i) => (p.alive ? null : ids[i])).filter((x) => x != null), destroyed: !!st.dead }; }
+      lost: st.parts.map((p, i) => (p.alive ? null : ids[i])).filter((x) => x != null), destroyed: !!st.dead };
+      // (GC 0.99.9) its gun platforms: how many it had and how many are left (for the map to make up)
+      const pl = this.ships.filter((s) => s.cls === 'platform' && s.side === st.side); if (pl.length) out.station.platforms = { n: pl.length, left: pl.filter((s) => !s.dead).length }; }
     return out;
   }
 }

@@ -423,6 +423,7 @@ try {
   const onIt = gp.filter((p) => p.order && p.order.k === 'attack' && p.order.target === gT[1].id && p.order.part === 0).length;
   say({ check: 'gun platforms', n: gp.length, onTheStationsTarget: onIt, hits: gHits });
   if (gp.length !== 3 || onIt !== 3 || gHits < 3) fault(`gun platforms: ${onIt} of ${gp.length} on the station's target, ${gHits} hits`);
+  { const r0 = g.result().station; if (!r0 || !r0.platforms || r0.platforms.n !== 3 || r0.platforms.left !== 3) fault(`gun platforms: the result says ${JSON.stringify(r0 && r0.platforms)}`); }
   g.order([gst.id], null); run(g, 1); if (gp.some((p) => p.order)) fault('gun platforms: the station at will, a platform kept an order');
   for (const p of gp.slice(1)) { p.hull = 0; p.dead = true; } gst.hull = 0; gst.dead = true; const g2 = Battle.load(g.save()); g2.raid = false; run(g2, 1);
   say({ check: 'gun platforms alone', over: g2.over, left: g2.ships.filter((s) => s.side === 'a' && !s.dead).map((s) => s.cls) });
