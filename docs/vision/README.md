@@ -26,7 +26,7 @@ is not agreed yet: use it as a direction, not as a spec.
 | The war map (the Galactic Campaign) | [war-map.md](war-map.md) | `js/galaxy`, `js/main.js` (the passage to the games) | agreed 30 November 2026 |
 | The space battle (FLEET BATTLE) | [space-battle.md](space-battle.md) | `js/space`, `js/modes/space.js` | agreed 30 November 2026 |
 | The ground fight (Orbital Fury) | [ground-fight.md](ground-fight.md) | `ground.html`, `js/ground`, `js/modes/ground.js` | agreed 30 November 2026 |
-| FOB Commander (the base) | [fob-commander.md](fob-commander.md) | `js/base`, `js/modes/base*.js` | agreed 30 November 2026 |
+| FOB Commander (the base) | [fob-commander.md](fob-commander.md) | `js/base`, `js/modes/base*.js` | rewritten 1 December 2026 to the feedback on 0.99.12: a defence game, from a foothold to a planetary defence |
 | The station | [station.md](station.md) | `js/orbit`, `js/modes/orbit*.js` | agreed 30 November 2026 |
 
 Pictures for a guide go in `docs/vision/img/<game>/` (the guide's file name without `.md`).
