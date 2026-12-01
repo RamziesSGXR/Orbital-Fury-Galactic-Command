@@ -114,7 +114,7 @@ function drawCalls() { const el = $('sp-calls'); if (!el) return; const now = pe
 
 // ---------------------------------------------------------------- pointer: mouse and touch
 let down = null;
-function bindInput() {
+function bindCanvas() {      // (the canvas's own: bound again when the view is made anew, GC 0.99.12)
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('pointerdown', (e) => {
     if (mode.off) return;
@@ -142,6 +142,9 @@ function bindInput() {
     if (dd.b === 0) return leftClick(x, y, e.shiftKey, dd.touch);
   };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', () => { if (down) clearTimeout(down.hold); down = null; view.controls.enabled = true; $('sp-box').classList.add('hidden'); });
+}
+function bindInput() {
+  bindCanvas();
   window.addEventListener('keydown', onKey); window.addEventListener('keyup', (e) => held.delete(e.key.toLowerCase()));
   // (GC 0.99.9, found playing it through) Escape first cancels an order being given, then clears the selection, and only with
   // nothing to cancel opens the menu (it opened the menu, pausing the battle, every time a player cleared a selection)
@@ -446,6 +449,7 @@ async function start(a) {
   { let L = null; try { L = livery().colours; } catch { /* no livery yet */ } view.setLivery({ sp_fed_livery: (L && L.secondary) || '#7fe9e0', sp_fed_livery_accent: (L && L.accent) || '#e8eef0', sp_fed_glow: own }); }
   await view.loadModels([...sideA.ships, ...sideB.ships].map((k) => (typeof k === 'string' ? k : k.key)).concat(Object.keys(CRAFT)));
   view.setBattle(b, { own: 'a', seed: a.seed || 1, world: a.world || null, orbit: a.orbit || null }); view.sel = sel;
+  view.setQuality((app.settings && app.settings.quality) || 'auto');     // (GC 0.99.12) GRAPHICS, in OPTIONS
   for (const m of marks.values()) m.remove(); marks.clear();
   $('th-where').textContent = a.title;
   // it opens paused, on a one-line briefing
@@ -465,13 +469,16 @@ const mode = {
   off: true,
   init(a, frame) {
     app = a; ui = frame; audio = a.audio; canvas = $('v-space');
-    buildHud(); view = new SpaceView(canvas); bindInput(); sound = new FleetSound(audio);
+    buildHud(); view = new SpaceView(canvas, { aa: SpaceView.wantsAA((a.settings && a.settings.quality) || 'auto') }); bindInput(); sound = new FleetSound(audio);
   },
-  settings() {},
+  settings(s) { if (view && b && s && (s.quality || 'auto') !== view.qMode) view.setQuality(s.quality || 'auto'); },     // (GC 0.99.12: GRAPHICS changed in a battle, at once; its edges' smoothing from the next)
   async enter(a) {
     mode.off = false; hud.classList.remove('hidden'); $('th-stage').classList.add('sp'); ui.speeds = [1, 2, 4];
     $('th-kind').textContent = 'FLEET BATTLE';
     if ((a.skirmish || a).campaign) { const home = (a.skirmish || a).home; $('th-kind').textContent = `FLEET BATTLE · THE ${home || 'WAR MAP'}`; $('th-leave').textContent = `TO THE ${home || 'MAP'}`; }
+    // (GC 0.99.12) GRAPHICS LOW draws the edges unsmoothed, which only a new drawing context can do: the view made anew
+    const aa = SpaceView.wantsAA((app.settings && app.settings.quality) || 'auto');
+    if (view.aa !== aa) { view.dispose(); const c = canvas.cloneNode(false); canvas.replaceWith(c); canvas = c; view = new SpaceView(canvas, { aa }); bindCanvas(); }
     view.resize(); await start(a.skirmish || a);
   },
   askLeave() {
@@ -489,7 +496,7 @@ const mode = {
     hear(b.events); sound.update(b, b.events, view, real, { paused: !!ui.paused, tactical }); view.drain(b.events); b.events.length = 0;
     if (held.size) { const h = (k) => (held.has(k) ? 1 : 0); view.pan(h('arrowright') - h('arrowleft'), h('arrowup') - h('arrowdown'), real); }
     view.sync(real, dt); view.render();
-    drawMarks();
+    if (!(view.q >= 3) || (mode._mk = !mode._mk)) drawMarks();     // (GC 0.99.12: at the lowest GRAPHICS level the marks every other frame)
     // paused: the frame says so (tinted, the clock blinking); the briefing goes once the battle begins
     $('th-stage').classList.toggle('paused', !!ui.paused);
     if (view.arriving && !ui.paused) view.arriving = null;      // (begun before the fleets were in: the arrival ends)

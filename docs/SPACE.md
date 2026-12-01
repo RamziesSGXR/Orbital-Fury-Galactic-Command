@@ -297,6 +297,22 @@ a bass figure when it is thick; easing off when one side is nearly gone, and fal
   briefing; at the end the camera holds on the field a few seconds, then the debrief: lost, hurt (and what is down), what you
   did well (ships crippled before they were killed, their parts knocked out, not a ship lost).
 
+**GRAPHICS (built, 0.99.12; `js/space/view.js`)**, the game's own OPTIONS setting, so the battle holds 30 frames a second
+on a weaker laptop. Measured with a large battle (23 ships of ours against the Foundry's, both sides played by the AI,
+the camera on the nearest fight, three windows 30 s apart) on two stand-ins for a laptop with integrated graphics:
+Windows' software renderer (WARP, the drawing done on the processor: below any graphics chip, a floor) and the real card
+with the processor slowed four times (a weak laptop's processor).
+- *HIGH*: full resolution and every effect. *LOW*: 0.6 resolution; the edges not smoothed (on the software renderer that
+  was over half the busiest frame); the hulls lit plainly (the same paint and the same damage, no shine or reflection); no
+  light thrown on the hulls by blasts; a third of the effects; the marks every other frame. In between, levels 1 and 2:
+  lower resolution, fewer effects, no reflections from level 2.
+- *AUTO* steps down a level when frames average over 30 ms for two and a half seconds; it starts each battle at the level
+  it settled at last time on this machine, and tries a level up the next battle after twenty seconds of fast frames.
+- The edges' smoothing is fixed when the view's drawing context is made, so the view is made anew at the start of a
+  battle when it changes; the rest applies at once.
+- Large battle, frames a second at 30, 60 and 90 s, software renderer: HIGH 18, 8, 8; LOW 60, 41, 41 (before this, the
+  first LOW was 26, 11, 10); AUTO's first battle on a machine 32, 17, 20, its next 59, 41, 39.
+
 ## The first version
 
 1. **The Federation against the Foundry**: corvette, frigate, destroyer, cruiser and carrier, with fighter and bomber

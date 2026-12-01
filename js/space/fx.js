@@ -59,6 +59,14 @@ totalEmissiveRadiance += vec3(1.0, 0.4, 0.09) * (dHot * 2.4 + dPit * 0.5 + dSeam
   };
   return m;
 }
+// (GC 0.99.12) GRAPHICS LOW's hull: the same paint and the same damage (the very same uniforms, shared) but lit plainly, with no
+// shine and no reflection; it costs a weak machine much less where the hulls fill the screen. Given a plain one, the shining
+// one back
+export function hullTwin(m, env) {
+  const t = m.isMeshStandardMaterial ? new THREE.MeshLambertMaterial({ vertexColors: true }) : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.52, metalness: 0.5, envMap: env, envMapIntensity: 0.55 });
+  t.userData = m.userData; t.onBeforeCompile = m.onBeforeCompile; t.side = m.side; t.customProgramCacheKey = () => (t.isMeshLambertMaterial ? 'sphull2L' : 'sphull2');
+  return t;
+}
 
 // ---------------------------------------------------------------- ribbons: plumes and trails
 // pts: an array of THREE.Vector3, tail first, head last. Width at the head and the tail (scene units); never thinner on

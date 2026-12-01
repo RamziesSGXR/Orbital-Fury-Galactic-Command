@@ -4,6 +4,7 @@
 #   - orders by the HUD and by the mouse: select, move (with the disc), attack, a part aimed at, a stance, the ability
 #   - the sound runs (the hull's hum, the score) on the game's buses
 #   - played out at speed it ends: a hold on the field, then the debrief, and MAIN MENU goes back to the menu
+#   - (GC 0.99.12) GRAPHICS LOW: the next battle drawn with its edges unsmoothed, the hulls lit plainly, the mouse still working
 import sys, os
 from playwright.sync_api import sync_playwright
 out = sys.argv[1] if len(sys.argv) > 1 else '/tmp/shots'; os.makedirs(out, exist_ok=True); errs = []
@@ -73,6 +74,19 @@ with sync_playwright() as pw:
     assert end['over'] and end['modal'], 'the battle did not end with a result'
     pg.screenshot(path=f'{out}/space-end.png')
     pg.click('#modal [data-x=menu]'); pg.wait_for_function("gc.state === 'title'", timeout=20000)
+    # (GC 0.99.12) GRAPHICS LOW: the next battle's view is made anew, its edges unsmoothed (a weak machine's biggest cost), at the
+    # lowest level, on one canvas that still takes the mouse
+    pg.evaluate("gc.app.settings.quality = 'low'")
+    pg.click('#t-tabs [data-tab=play]'); pg.wait_for_timeout(250); pg.click('#t-page .gcard[data-g=space]'); pg.wait_for_selector('.sp-setup', timeout=10000)
+    pg.click('.sp-setup [data-g=kind][data-k=fleet]'); pg.wait_for_timeout(150); pg.click('.sp-setup [data-g=size][data-k=small]'); pg.click('.sp-setup [data-g=go]')
+    pg.wait_for_function("gc.state === 'space' && document.getElementById('trans').hidden && gc.mode.battle", timeout=90000); pg.wait_for_timeout(1500)
+    low = B("return { aa: v.aa, ctxAA: v.renderer.getContext().getContextAttributes().antialias, q: v.q, canvases: document.querySelectorAll('#v-space').length, same: v.renderer.domElement === document.getElementById('v-space'), shown: v.renderer.domElement.classList.contains('on'), plain: (() => { let n = 0, bad = 0; v.world.traverse((o) => { const m = o.material; if (o.isMesh && m && m.userData && m.userData.holes) { n++; if (!m.isMeshLambertMaterial) bad++; } }); return n > 0 && bad === 0; })() };")
+    print('low:', low)
+    assert low == {'aa': False, 'ctxAA': False, 'q': 3, 'canvases': 1, 'same': True, 'shown': True, 'plain': True}, f'GRAPHICS LOW is wrong: {low}'
+    box = pg.locator('#v-space').bounding_box(); pg.mouse.click(box['x'] + box['width'] * 0.5, box['y'] + box['height'] * 0.62, button='right'); pg.wait_for_timeout(200)
+    o = B("return b.ships.filter(s => s.side === 'a' && !s.dead).map(s => s.order && s.order.k);")
+    assert 'move' in o, f'GRAPHICS LOW: a right click on space gave no move (the new canvas takes no mouse): {o}'
+    pg.screenshot(path=f'{out}/space-low.png')
     br.close()
 bad = [e for e in errs if 'GPU stall' not in e and 'GL Driver' not in e]
 if bad: print('\n'.join(bad[:10])); raise SystemExit('errors in the page')
