@@ -107,7 +107,7 @@ export function makeHud(o) {
       <div id="fb-build"><div id="fb-items"></div><div id="fb-groups" role="toolbar" aria-label="Build"></div></div>
       <div id="fb-status"><div id="fb-clock"><button class="plate btn sm" data-fb="slow" title="Slower ( [ )">◀</button><button class="plate btn sm" data-fb="pause" title="Pause (Space)" id="fb-pause">II</button><button class="plate btn sm" data-fb="fast" title="Faster ( ] )">▶</button><b id="fb-speed">1×</b>
         <span class="ck"><b id="fb-day">DAY 1</b> <b id="fb-time">06:00</b> <span id="fb-phase"></span></span></div>
-        <div id="fb-dock"><span id="fb-next"></span></div></div>
+        <div id="fb-dock"><span id="fb-next"></span><button class="plate btn sm" data-fb="photo" title="Photo mode: the base stops and the camera is yours (F4)">PHOTO</button></div></div>
       <div id="fb-mins" class="fpan" hidden><div class="fph"><span id="fb-mi-name"></span><div id="fb-mi-tabs" role="tablist"></div><button class="fx" data-fb="mclose" title="Close (Esc)" aria-label="Close">×</button></div><div id="fb-mi-body"></div></div>
       <div id="fb-tip" hidden></div>`;
     $('th-stage').appendChild(root);
@@ -491,6 +491,7 @@ export function makeHud(o) {
     if (a === 'buy') { if (s.buySupplies()) { audio.click(); readouts(); } else { audio.deny(); flash('Not enough credits for 100 supplies.'); } return; }
     if (a === 'close') { o.clearSel(); return; }
     if (a === 'turn') { o.turn(); return; }
+    if (a === 'photo') { o.photo(true); return; }
     if (!b) return;
     if (a === 'rep') { if (s.repair(b.id)) { audio.click(); o.toast('Repaired: back to 100%'); } else audio.deny(); }
     else if (a === 'first') { if (s.crewFirst(b.id)) audio.click(); }

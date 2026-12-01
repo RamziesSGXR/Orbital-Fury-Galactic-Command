@@ -850,8 +850,12 @@ float tpGrain(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y
       this.dist += (this.distT - this.dist) * Math.min(1, dt * 8); this.tilt += (this.tiltT - this.tilt) * Math.min(1, dt * 8);
       const c = this.persp, cp = Math.cos(this.tilt), d = this.dist;
       c.aspect = this.aspect; c.updateProjectionMatrix();
-      const look = this.target.clone(); look.y = Math.min(1.2, d * 0.04);
-      c.position.set(look.x + Math.sin(this.yaw) * cp * d, look.y + Math.sin(this.tilt) * d, look.z + Math.cos(this.yaw) * cp * d);
+      // (piece 8) over the ground where it is: the land is lifted by its height in the shader, so the camera is too, and never
+      // goes below the ground under itself
+      const H = (x, z) => (this.sim?.hAt ? Math.max(0, this.sim.surfAt(x + this.N / 2, z + this.N / 2)) : 0);
+      const look = this.target.clone(); look.y = H(look.x, look.z) + Math.min(1.2, d * 0.04);
+      c.near = 0.05; c.position.set(look.x + Math.sin(this.yaw) * cp * d, look.y + Math.sin(this.tilt) * d, look.z + Math.cos(this.yaw) * cp * d);
+      c.position.y = Math.max(c.position.y, H(c.position.x, c.position.z) + 0.6);
       c.lookAt(look); this.sun.target.position.copy(this.target); this.scene.fog.near = d * 0.5 + 12; this.scene.fog.far = d + 170; return;
     }
     // the game camera: true perspective (0.19), a long lens looking down at the ground under the target. zoom is still

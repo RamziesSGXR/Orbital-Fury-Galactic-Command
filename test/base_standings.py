@@ -77,6 +77,16 @@ with sync_playwright() as pw:
       if (f) { f.done = true; f.prog = 1; } s.recalc(); return { keys: k0, m0, m1: s.mor.spirit, tip: document.querySelector('[data-info=morale]') ? 1 : 0 };""")
     print('one mood', md)
     assert 'spirit' in md['keys'] and not [k for k in ('prop', 'beauty', 'comfort', 'food') if k in md['keys']] and md['m1'] > md['m0'], 'morale is not one mood, or a flag does not lift it'
+    # --- (piece 8) photo mode: F4, the interface away, the base stopped, the camera free; F4 again puts it all back
+    pg.mouse.move(640, 300); pg.keyboard.press('F4'); pg.wait_for_timeout(500)
+    ph = S("return { on: v.photo, hud: getComputedStyle(document.getElementById('fob')).visibility, paused: document.getElementById('th-pause').textContent, bar: !!document.getElementById('fb-photo') && !document.getElementById('fb-photo').hidden };")
+    print('photo mode', ph); assert ph['on'] and ph['hud'] == 'hidden' and ph['paused'] != 'II' and ph['bar'], 'F4 does not open photo mode'
+    t0 = S("return v.tiltT;"); pg.mouse.move(640, 300); pg.mouse.down(); pg.mouse.move(700, 200, steps=6); pg.mouse.up(); pg.wait_for_timeout(800)
+    assert S("return v.tiltT;") != t0, 'a drag does not tilt the photo camera'
+    pg.screenshot(path=f'{out}/p8-photo.png')
+    pg.keyboard.press('F4'); pg.wait_for_timeout(400)
+    back = S("return { on: v.photo, hud: getComputedStyle(document.getElementById('fob')).visibility, paused: document.getElementById('th-pause').textContent };")
+    print('back', back); assert not back['on'] and back['hud'] == 'visible' and back['paused'] == 'II', 'photo mode does not put everything back'
     br.close()
 assert not errs, errs
 print('no page errors · the standings ok')
