@@ -1,6 +1,6 @@
 // The station's story layer, mixed into Station (see the last line of sim.js). No DOM and no 3D.
 //   time      - station days and weeks
-//   supplies  - coffee, parts, ammunition and the rest arrive by the crate and are drawn a day at a time from weekly allotments
+//   supplies  - rations, spare parts and ammunition arrive by the crate and are drawn a day at a time by whoever is on duty
 //   requests  - what reaches the commander: a faction asking for a room, two factions wanting the same space, an allotment
 //               change, or a choice about named people. Small changes never ask: the faction just makes them.
 //   raids     - raiders come from Garrison on; on arrival the fight waits for the commander: the fleet battle, or resolved
@@ -15,8 +15,8 @@ import { stationGuard, stationPlatforms, raidBudget, raidFleet } from '../space/
 import { defShips, stationDefOf } from './defence.js';
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
-const SUPPLY_OF = {};      // supply type -> faction
-for (const [k, d] of Object.entries(C.div)) if (d.uses) SUPPLY_OF[d.uses] = k;
+const DIVS_OF = {};      // supply type -> the divisions that draw it
+for (const [k, d] of Object.entries(C.div)) if (d.uses) (DIVS_OF[d.uses] ||= []).push(k);
 
 // Choices about people. `need(st)` returns the cast (or null); `text(cast, st)` the line; `opts` the answers and what they do.
 // fx: goodwill by faction; morale: a one-off nudge to unrest (positive is bad); note: what goes in each person's story.
@@ -98,7 +98,6 @@ export function installStory(Station) {
     _storyInit() {
       this.stock = {}; this.short = {}; this.owed = {};
       for (const k of Object.keys(C.supplies)) { this.stock[k] = this.sandbox ? 999 : C.supply.start; this.short[k] = false; this.owed[k] = 0; }
-      for (const k of Object.keys(C.div)) this.short[k] = false;
       this.day = 0; this.weekIn = 0; this.lastWeek = { in: 0, cap: 0 };
       this.raid = null; this.goal = null;
       this.timers.dilemma = this.rng.range(C.faction.dilemmaSec[0], C.faction.dilemmaSec[1]);
@@ -116,11 +115,15 @@ export function installStory(Station) {
     // ------------------------------------------------------------------------------------------------ supplies
     // Take `n` of a supply from the stores. False (and nothing taken) when there is not enough.
     take(type, n) { if (this.sandbox) return true; if ((this.stock[type] || 0) < n) return false; this.stock[type] -= n; return true; },
+    // a week of a supply: what the divisions that draw it use, and the crew's rations (by the rations order); ammunition for the guns
     weeklyNeed(type) {
-      if (type === 'rations') return this.residents() * C.supply.rationPerResident * C.morale.ration[this.div.supply.order.rations || 'normal'][1];
-      const k = SUPPLY_OF[type];
-      return k ? this.div[k].allot + (type === 'shells' && this.platformN ? 5 : 0) : 0;
+      let n = (DIVS_OF[type] || []).reduce((s, k) => s + (this.div[k] ? this.div[k].allot : 0), 0);
+      if (type === 'rations') n += this.crewN() * C.supply.rationPerCrew * C.morale.ration[this.div.supply.order.rations || 'normal'][1];
+      if (type === 'ammo' && this.platformN) n += 5;
+      return n;
     },
+    // a division going without: its supply is out
+    divShort(k) { const d = C.div[k]; return !!(d && d.uses && this.short[d.uses]); },
     // What a freighter brings: more of whatever the stores are shortest of, against a week's need.
     manifest(n) {
       const types = Object.keys(C.supplies), w = types.map((t) => Math.max(0.6, this.weeklyNeed(t) * 1.6 + 2 - (this.stock[t] || 0)));
@@ -131,8 +134,8 @@ export function installStory(Station) {
     _draw() {      // once a day
       if (this.sandbox) return;
       for (const type of Object.keys(C.supplies)) {
-        const k = SUPPLY_OF[type], staffed = type === 'rations' ? this.residents() > 0 : this.staff[C.div[k].staff] > 0;
-        this.owed[type] += staffed ? this.weeklyNeed(type) / C.time.week : 0;
+        const need = this.weeklyNeed(type), staffed = need > 0;
+        this.owed[type] += need / C.time.week;
         const want = Math.floor(this.owed[type]);
         if (want < 1) { if (!staffed) this._short(type, false); continue; }
         const got = Math.min(want, Math.floor(this.stock[type] || 0));
@@ -141,22 +144,20 @@ export function installStory(Station) {
       }
     },
     _short(type, on) {
-      const k = SUPPLY_OF[type] || 'rations';
-      if (this.short[k] === on) return;
-      this.short[k] = on;
-      const name = C.supplies[type].name.toLowerCase();
-      if (on) this.say(type === 'rations' ? 'colonists' : k, type === 'rations' ? 'The ration lockers are empty. People are going hungry, Commander.' : `We are out of ${name}, Commander. The stores have none to issue.`, { warn: true });
-      else if (this.t > 5) this.say(type === 'rations' ? 'colonists' : k, `${cap(name)} is back on the shelves.`, { dim: true });
+      if (this.short[type] === on) return;
+      this.short[type] = on;
+      const name = C.supplies[type].name.toLowerCase(), k = type === 'rations' ? 'supply' : (DIVS_OF[type] || ['supply'])[0];
+      if (on) this.say(k, type === 'rations' ? 'The ration lockers are empty. People are going hungry, Commander.' : `We are out of ${name}, Commander. The stores have none to issue.`, { warn: true });
+      else if (this.t > 5) this.say(k, `${cap(name)} ${name.endsWith('s') ? 'are' : 'is'} back on the shelves.`, { dim: true });
     },
     _weekly() {
       const capNow = this.capability(), gain = capNow - this.lastWeek.cap;
-      const shorts = Object.entries(this.short).filter(([, x]) => x).map(([k]) => k === 'rations' ? 'rations' : C.supplies[C.div[k].uses].name.toLowerCase());
+      const shorts = Object.entries(this.short).filter(([t, x]) => x && C.supplies[t]).map(([t]) => C.supplies[t].name.toLowerCase());
       if (!this.sandbox) this.say('office', `Week ${this.week() - 1} report. Capability ${capNow} (${gain >= 0 ? '+' : ''}${gain}). ${this.weekIn} crates into the stores. ${shorts.length ? `Short of: ${shorts.join(', ')}.` : 'No shortages.'}`, { gold: gain > 0 && !shorts.length });
       this.lastWeek = { in: this.weekIn, cap: capNow }; this.weekIn = 0;
       // and the one thing most worth doing next, so growing is never a guess
       if (!this.sandbox && !this._noAdvice) { const ask = this.asks().find((x) => !x.urgent); if (ask) this.say(ask.from === 'colonists' ? 'colonists' : ask.from, `Asked of you this week. ${ask.text} ${ask.why}`); }
       this.events.push({ type: 'week', week: this.week() });
-      if (!this.sandbox) this._allotAsk();
     },
     // A faction with more places than its allotment keeps on duty asks for more, at the start of a week.
     _allotAsk() {
@@ -437,7 +438,7 @@ export function installStory(Station) {
         this.day = day; this._draw(); this.events.push({ type: 'day', day });
         if (this.week() !== wk) this._weekly();
       }
-      if (this.staff.scientist) this.stats.research += dt / 60 * C.researchPerMin * this.staff.scientist * this.mood('scientist') * (this.short.science ? 0.4 : 1);
+      if (this.staff.scientist) this.stats.research += dt / 60 * C.researchPerMin * this.staff.scientist * this.mood('scientist') * (this.divShort('science') ? 0.4 : 1);
       this._raids(dt);
       if (this.goal && !this.goal.done) this._goal();
     },
@@ -503,6 +504,9 @@ export function installStory(Station) {
     for (const [k, x] of Object.entries(data)) if (k !== 'v' && k !== 'rng') st[k] = dec(x);
     st.rng = new RNG(1); st.rng.s = data.rng; st.events = [];
     // (the station's guide, section 9 item 1) a room that is no more (the Publicity Studio): the part's own room in its place
+    for (const [t, to] of Object.entries(C.fold)) if (st.stock && st.stock[t] != null) { st.stock[to] = (st.stock[to] || 0) + st.stock[t]; delete st.stock[t]; if (st.owed) delete st.owed[t]; }
+    if (st.short) for (const k of Object.keys(st.short)) if (!C.supplies[k]) delete st.short[k];
+    for (const t of Object.keys(C.supplies)) { st.stock[t] ??= 0; st.owed[t] ??= 0; st.short[t] ??= false; }
     for (const p of st.parts.values()) if (Array.isArray(p.rooms)) p.rooms = p.rooms.map((r, i) => (C.rooms[r] ? r : (C.parts[p.type] && C.parts[p.type].rooms || [])[i])).filter((r) => C.rooms[r]);
     st._refresh();
     // (GC 0.98.2) a save stuck by a part demolished under someone (before the fix): let the fault and the freighter go

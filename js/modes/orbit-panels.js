@@ -73,7 +73,6 @@ export function makePanels(o) {
     root.addEventListener('pointerdown', (e) => { const b = e.target.closest('[data-do]'); if (!b || !WAYS[b.dataset.do]) return; e.preventDefault(); const r = WAYS[b.dataset.do](); if (r && r.ok === false) { audio.deny(); toast(r.why); } else audio.click(); cmdrText(); });
     root.addEventListener('input', (e) => {
       if (e.target.id === 'op-tax') { st().setTax(+e.target.value); cmdrText(); }
-      else if (e.target.id === 'op-allot') { st().setAllot(div, +e.target.value); cmdrText(); }
     });
   }
   function show(on) { if (root) root.hidden = !on; if (!on) { hideTip(); clearBubbles(); } }
@@ -140,7 +139,7 @@ export function makePanels(o) {
     } else {
       const k = div, d = C.div[k], dv = S.div[k];
       h += `<div class="dh" style="--c:${d.col}"><b>${esc(d.name.toUpperCase())}</b></div><div class="rep" id="op-rep"></div><div id="op-fac"></div>`;
-      if (d.uses) h += `<div class="brow"><span class="bl">WEEKLY ALLOTMENT · ${C.supplies[d.uses].name.toUpperCase()}</span><span class="bv" id="op-bv"></span><input id="op-allot" type="range" min="0" max="${C.allotMax}" step="1" value="${dv.allot}"><span class="bn" id="op-bn"></span></div>`;
+      if (d.uses) h += `<div class="brow"><span class="bl">ON DUTY · ${C.supplies[d.uses].name.toUpperCase()}</span><span class="bv" id="op-bv"></span><span class="bn" id="op-bn"></span></div>`;     // (the station's guide: no allotments to set)
       if (k === 'supply') h += '<div class="stores" id="op-stores"></div>';
       if (k === 'gunnery') h += '<div class="plat" id="op-plat"></div>';
       for (const [od, opts] of Object.entries(d.orders || {})) h += `<div class="ord"><span class="ol">${ORDER_NAMES[od] || od.toUpperCase()}</span><div class="obs">${opts.map(([v, l]) => `<button type="button" class="plate btn sm ob${(dv.order[od] ?? opts[0][0]) === v ? ' on' : ''}" data-o="${od}" data-v="${v}">${esc(l)}</button>`).join('')}</div></div>`;
@@ -182,12 +181,12 @@ export function makePanels(o) {
     }
     const k = div, d = C.div[k], dv = S.div[k];
     if ($('op-bv')) {
-      const r = d.staff, sup = C.supplies[d.uses], can = Math.floor(dv.allot / d.per);
-      $('op-bv').textContent = `${dv.allot} ${sup.unit} a week`;
-      $('op-bn').textContent = `${S.staff[r]} ${ROLE[r]} on duty at ${d.per} ${sup.unit} each a week · ${S.homes[r]} places in ${PLACES[r]} · ${Math.floor(S.stock[d.uses])} in the stores.`
-        + (S.short[k] ? ' The stores are empty: they are going without.' : can > S.homes[r] ? ' More than the places need: build more places, or lower it.' : can < S.homes[r] ? (dv.allot >= C.allotMax ? ' It is at its most: the places past it stay empty.' : ` Raise it to fill ${S.homes[r] - can} more.`) : '');
+      const r = d.staff, sup = C.supplies[d.uses];
+      $('op-bv').textContent = `${S.staff[r]} ${ROLE[r]}`;
+      $('op-bn').textContent = `Every place is filled: ${S.homes[r]} in ${PLACES[r]}. Each draws ${d.per} ${sup.unit} of ${sup.name.toLowerCase()} a week, ${dv.allot} in all; ${Math.floor(S.stock[d.uses])} in the stores.`
+        + (S.divShort(k) ? ' The stores are empty: they are going without.' : S.homes[r] ? '' : ` Build ${PLACES[r]} to put people on duty.`);
     }
-    if ($('op-stores')) $('op-stores').innerHTML = '<b>THE STORES</b>' + Object.entries(C.supplies).map(([t, Sp]) => { const need = S.weeklyNeed(t), have = Math.floor(S.stock[t]); return `<span class="${have < need / 7 ? 'bad' : have < need ? 'warn' : ''}"><i>${esc(Sp.name)}</i>${have}<small> · ${Math.round(need)} a week</small></span>`; }).join('') + `<em>${S.weekIn} crates in so far this week, ${S.lastWeek.in} last week. Freighters bring more of whatever is short.</em>`;
+    if ($('op-stores')) $('op-stores').innerHTML = '<b>THE STORES</b>' + Object.entries(C.supplies).map(([t, Sp]) => { const need = S.weeklyNeed(t), have = Math.floor(S.stock[t]), w = need > 0 ? Math.min(1, have / (need * 2)) : 1; return `<span class="sbar ${have < need / 7 ? 'bad' : have < need ? 'warn' : ''}"><i>${esc(Sp.name)}</i><b class="sb"><u style="width:${Math.round(w * 100)}%"></u></b>${have}<small> · ${Math.round(need)} a week</small></span>`; }).join('') + `<em>${S.weekIn} crates in so far this week, ${S.lastWeek.in} last week. Freighters bring more of whatever is short.</em>`;
     if ($('op-plat')) { const P = S.platform(); $('op-plat').innerHTML = `<b>THE PLATFORM · ${Math.round(P.ready * 100)}% READY</b>` + P.sys.map((x) => `<div class="ps${!x.open ? ' off' : x.n ? (x.ready > 0.8 ? ' ok' : x.ready > 0.4 ? ' mid' : ' bad') : ' none'}"><span>${esc(x.name)}</span><span class="pn">${x.n}/${x.max}</span><span class="pb"><i style="width:${Math.round(x.ready * 100)}%"></i></span><em>${esc(x.n && !x.why ? 'Ready' : x.why || '')}</em></div>`).join('') + `<em>Calls from the ground answered: ${S.stats.calls || 0}. Missed: ${S.stats.missed || 0}. Shells in the stores: ${Math.floor(S.stock.shells)}.</em>`; }
     if (!cmType) { const r = $('op-rep'); if (r) r.textContent = S.report(k); }
   }
@@ -325,7 +324,7 @@ export function makePanels(o) {
       const near = S.agents.filter((a) => !a.eva && !bubbles.some((b) => b.id === a.id)).map((a) => ({ a, s: V.agentScreen(a, now) })).filter((x) => x.s && x.s.d < 26 && x.s.x > 60 && x.s.x < innerWidth - 60 && x.s.y > 90 && x.s.y < innerHeight - 220);
       if (near.length) {
         const { a } = near[Math.floor(Math.random() * near.length)], pool = CHAT[a.role] || CHAT.resident, k = C.divOrder.find((d) => C.div[d].staff === a.role);
-        const line = k && S.short[k] && Math.random() < 0.6 ? `We are out of ${C.supplies[C.div[k].uses].name.toLowerCase()}.` : k && S.sat[k] < C.faction.low && Math.random() < 0.5 ? 'Nobody asked us about any of this.' : pool[Math.floor(Math.random() * pool.length)];
+        const line = k && S.divShort(k) && Math.random() < 0.6 ? `We are out of ${C.supplies[C.div[k].uses].name.toLowerCase()}.` : k && S.sat[k] < C.faction.low && Math.random() < 0.5 ? 'Nobody asked us about any of this.' : pool[Math.floor(Math.random() * pool.length)];
         if (bubbles.length >= 3) { bubbles[0].el.remove(); bubbles.shift(); }
         const el = document.createElement('div'); el.className = 'bubble'; el.innerHTML = `<i>${esc(a.name)}</i>${esc(line)}`; $('op-bub').appendChild(el);
         bubbles.push({ id: a.id, el, t: 4.5 });

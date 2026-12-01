@@ -426,10 +426,12 @@ export class Station {
     for (const p of this.parts.values()) if (p.state === 'active') { if (this.def(p).sys) this.platformN++; if (p.rooms.some((r) => C.rooms[r].mag)) { this.magN++; mags.push(p.id); } }
     this.magNear = 0;
     if (mags.length) { const dm = this.distMap(mags); for (const p of this.parts.values()) if (p.state === 'active' && !this.def(p).sys && p.rooms.some((r) => C.rooms[r].beds) && (dm.get(p.id) ?? 99) <= C.platform.bedsNear) this.magNear++; }
-    for (const [role, k] of Object.entries(STAFF)) this.staff[role] = Math.min(homes[role], Math.floor(this.div[k].allot / C.div[k].per));
+    // (the station's guide, section 9 item 1: no weekly allotments) every place is filled, and draws its division's supply
+    for (const [role, k] of Object.entries(STAFF)) { this.staff[role] = homes[role]; this.div[k].allot = homes[role] * C.div[k].per; }
   }
   beds() { return this.capBeds; }
   residents() { let n = 0; for (const a of this.agents) if (a.role === 'resident') n++; return n; }
+  crewN() { let n = 0; for (const role of Object.keys(STAFF)) n += this.staff[role] || 0; return n; }     // (who eats the rations)
   berths(kind) {
     return this.list((d, p) => d.berth && (!d.berthRoom || this.has(p, d.berthRoom)) && (!kind || d.ships.includes(kind)) && !(this._shut && this._shut.has(p.id)));
   }
@@ -608,7 +610,7 @@ export class Station {
     const suites = this._withRoom('brass');
     if (!suites.length) out.command = { t: 25, why: 'There is no Brass Suite to receive visiting officers.' };
     else {
-      const dm = this.distMap(suites), d = dm.get(this.root) ?? 60, shortN = Object.values(this.short).filter(Boolean).length;
+      const dm = this.distMap(suites), d = dm.get(this.root) ?? 60, shortN = Object.keys(C.supplies).filter((t) => this.short[t]).length;
       out.command = { t: clamp(100 - d * 3 - Math.min(30, faults * 10) - shortN * 8), why: faults ? `${faults} part${faults > 1 ? 's are' : ' is'} out of order. Command likes everything working.` : shortN ? 'The stores are running short. Command likes them full.' : `The Brass Suite is ${Math.round(d)} units from Station Command.` };
     }
     const labs = this._withRoom('lab'), gear = act.filter((p) => !p.fault && ['spire', 'dish', 'dome', 'blister'].includes(p.type)).map((p) => p.id);
@@ -621,8 +623,7 @@ export class Station {
     out.gunnery = this._gunneryTarget();
     // A faction cannot be blamed for a room the Head Office has not allowed yet.
     for (const k of FACTIONS) if (!this.roomOpen(C.factions[k].room)) out[k] = { t: 55, why: `The Head Office has not yet allowed ${C.factions[k].ask.replace(/^an? /, '')}s.` };
-    for (const [role, k] of Object.entries(STAFF)) if (this.homes[role] > 0 && this.staff[role] === 0) { out[k].t = Math.max(5, out[k].t - 20); out[k].why = `There is no allotment to keep anyone on duty. ${out[k].why}`; }
-    for (const k of FACTIONS) if (this.short[k]) { out[k].t = Math.max(5, out[k].t - C.faction.short); out[k].why = `We are out of ${C.supplies[C.div[k].uses].name.toLowerCase()}. ${out[k].why}`; }
+    for (const k of FACTIONS) if (this.divShort(k)) { out[k].t = Math.max(5, out[k].t - C.faction.short); out[k].why = `We are out of ${C.supplies[C.div[k].uses].name.toLowerCase()}. ${out[k].why}`; }
     return out;
   }
   _factions(dt) {

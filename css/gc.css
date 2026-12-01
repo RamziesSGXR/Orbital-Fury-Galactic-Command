@@ -863,6 +863,8 @@ button.twho:hover .twn small, button.twho.on .twn small { color: var(--amber); }
 #op .stores, #op .plat { margin: 8px 0; padding: 8px; background: rgba(0, 0, 0, 0.25); display: flex; flex-wrap: wrap; gap: 4px 12px; }
 #op .stores > b, #op .plat > b { flex: 1 0 100%; font: 600 11.5px var(--head); letter-spacing: 1.2px; } #op .stores em, #op .plat em { flex: 1 0 100%; color: var(--dim); font-style: normal; font-size: 12.5px; }
 #op .stores span i { font-style: normal; color: var(--dim); margin-right: 4px; }
+/* (the station's guide, section 9 item 1) the three supplies as bars: two weeks' need is full */
+#op .stores .sbar { flex: 1 0 100%; display: flex; align-items: center; gap: 6px; } #op .stores .sbar i { width: 92px; } #op .stores .sb { flex: 1; height: 6px; background: rgba(255, 255, 255, 0.08); } #op .stores .sb u { display: block; height: 100%; background: var(--green, #59ff8a); } #op .stores .sbar.warn .sb u { background: var(--amber); } #op .stores .sbar.bad .sb u { background: var(--red); }
 #op .ps { flex: 1 0 100%; display: grid; grid-template-columns: 1fr 40px 80px; gap: 8px; align-items: center; } #op .ps em { grid-column: 1 / -1; font-size: 12px; } #op .ps.off { opacity: 0.45; }
 #op .pb { height: 4px; background: var(--empty); } #op .pb i { display: block; height: 100%; background: currentColor; }
 /* the accounts */

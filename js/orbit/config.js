@@ -180,29 +180,28 @@ export const C = {
 
   // The divisions you fund and give standing orders to, from the Commander's comms panel.
   div: {
-    supply:      { name: 'Logistics Office', short: 'SUPPLY', staff: 'hauler', uses: 'coffee', per: 2, allot: 10, col: '#4db8ff',
+    supply:      { name: 'Logistics Office', short: 'SUPPLY', staff: 'hauler', uses: 'rations', per: 2, allot: 10, col: '#4db8ff',
       orders: { shift: [['normal', 'Normal shifts'], ['double', 'Double shifts: haulers 40% faster, morale −5']],
         rations: [['normal', 'Standard rations'], ['double', 'Double rations: morale +6, rations go twice as fast'], ['short', 'Short rations: half the rations, morale −8']] } },
     maintenance: { name: 'Maintenance Department', short: 'MAINT', staff: 'engineer', uses: 'parts', per: 3, allot: 6, col: '#ffc340',
       orders: { plan: [['reactive', 'Fix what breaks'], ['preventive', 'Preventive: half the faults, upkeep +20%']] } },
     security:    { name: 'Station Security', short: 'SECURITY', staff: 'officer', uses: 'ammo', per: 3, allot: 6, col: '#ff5a4a',
       orders: { checks: [['spot', 'Spot checks: catch half the smugglers'], ['every', 'Inspect every ship: catch them all, unloading waits 4 s']] } },
-    medical:     { name: 'Medical Corps', short: 'MEDICAL', staff: 'medic', uses: 'medkits', per: 3, allot: 6, col: '#9dffb8',
+    medical:     { name: 'Medical Corps', short: 'MEDICAL', staff: 'medic', uses: 'parts', per: 3, allot: 6, col: '#9dffb8',
       orders: { care: [['free', 'Free care: morale +4, costs 10 CR/min'], ['fees', 'Fees: +2 CR/min per medic, morale −2']] } },
-    command:     { name: 'Command Staff', short: 'COMMAND', staff: 'aide', uses: 'luxuries', per: 4, allot: 4, col: '#f5d547', orders: {} },
-    science:     { name: 'Science Directorate', short: 'SCIENCE', staff: 'scientist', uses: 'instruments', per: 3, allot: 6, col: '#b48cff', orders: {} },
-    gunnery:     { name: 'Fire Support Command', short: 'GUNNERY', staff: 'gunner', uses: 'shells', per: 2, allot: 6, col: '#ff9a3a', orders: {} },
+    command:     { name: 'Command Staff', short: 'COMMAND', staff: 'aide', uses: 'rations', per: 4, allot: 4, col: '#f5d547', orders: {} },
+    science:     { name: 'Science Directorate', short: 'SCIENCE', staff: 'scientist', uses: 'parts', per: 3, allot: 6, col: '#b48cff', orders: {} },
+    gunnery:     { name: 'Fire Support Command', short: 'GUNNERY', staff: 'gunner', uses: 'ammo', per: 2, allot: 6, col: '#ff9a3a', orders: {} },
     traffic:     { name: 'Traffic Control', short: 'TRAFFIC', col: '#e6e6e6',
       orders: { mix: [['all', 'All traffic'], ['freight', 'Freighters only'], ['colonists', 'Colonists only']], rate: [['low', 'Light'], ['normal', 'Normal'], ['high', 'Heavy']] } },
   },
   divOrder: ['supply', 'maintenance', 'security', 'medical', 'command', 'science', 'gunnery', 'traffic'],     // (the station's guide, section 9 item 1: the Publicity Office and its Studio are gone)
-  // Supplies come in on freighters, one unit a crate, and each faction draws its weekly allotment from the stores a day at a time.
-  supplies: {
-    coffee: { name: 'Coffee', unit: 'tins' }, parts: { name: 'Spare parts', unit: 'crates' }, ammo: { name: 'Ammunition', unit: 'boxes' },
-    medkits: { name: 'Medkits', unit: 'kits' }, luxuries: { name: 'Fine rations', unit: 'hampers' }, instruments: { name: 'Instruments', unit: 'cases' },
-    rations: { name: 'Rations', unit: 'packs' }, shells: { name: 'Shells', unit: 'shells' },
-  },
-  supply: { start: 12, allotMax: 40, rationPerResident: 0.5, repairParts: 1 },
+  // Supplies come in on freighters, one unit a crate. (the station's guide, section 9 item 1: a few supplies as bars, no weekly
+  // allotments) Three: rations, spare parts and ammunition. Everyone in a place is on duty, and each draws `per` of its
+  // division's supply a week, a day at a time; the crew eat rations besides. `fold`: an old save's supplies, into these.
+  supplies: { rations: { name: 'Rations', unit: 'packs' }, parts: { name: 'Spare parts', unit: 'crates' }, ammo: { name: 'Ammunition', unit: 'boxes' } },
+  fold: { coffee: 'rations', luxuries: 'rations', medkits: 'parts', instruments: 'parts', shells: 'ammo' },
+  supply: { start: 20, allotMax: 40, rationPerResident: 0.5, rationPerCrew: 0.5, repairParts: 1 },
   // A station day and week, in seconds of play at 1× speed.
   time: { daySec: 40, week: 7 },
   allotMax: 40,

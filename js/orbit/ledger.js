@@ -31,7 +31,7 @@ export function installLedger(Station) {
       // ------------------------------------------------ credits, a minute
       const ins = [], outs = [];
       const cpm = this.cratesPerMin();
-      ins.push({ label: 'Crates unloaded', v: this.flow('crates'), note: `${cpm.toFixed(1)} a minute at ${this.crateFee()} CR each (market price ×${this.priceK().toFixed(2)})`, live: true });
+      ins.push({ label: 'Crates unloaded', v: this.flow('crates'), note: `${cpm.toFixed(1)} a minute at ${this.crateFee()} CR each`, live: true });
       ins.push({ label: 'Docking fees', v: this.flow('docking'), note: `${E.dockFee + this.fuelN * C.parts.tanks.fuel} CR a ship`, live: true });
       for (const [k, label] of [['repairs', 'Warships repaired'], ['fines', 'Smugglers fined']]) { const v = this.flow(k); if (v > 0.05) ins.push({ label, v, live: true }); }
       ins.push({ label: 'Colonist tax', v: res ? this.taxPerMin() : 0, note: `${res} residents at ${this.tax}%` });
@@ -67,10 +67,10 @@ export function installLedger(Station) {
       const mp = this.moraleParts(), morale = { now: this.morale, target: Math.max(0, Math.min(100, Object.values(mp).reduce((s, x) => s + x, 0))),
         lines: Object.entries(mp).filter(([, v]) => Math.abs(v) > 0.05).map(([k, v]) => ({ label: MORALE[k] || k, v })), ways: this.moraleWays(mp), log: this.mlog || [] };
       // ------------------------------------------------ supplies, a week
-      const who = {}; for (const [k, d] of Object.entries(C.div)) if (d.uses) who[d.uses] = k;
       const supplies = Object.entries(C.supplies).map(([t, s]) => {
-        const need = this.weeklyNeed(t), have = this.sandbox ? Infinity : Math.floor(this.stock[t] || 0), k = who[t];
-        return { type: t, label: s.name, unit: s.unit, have, need, days: need > 0 ? have / (need / C.time.week) : Infinity, by: t === 'rations' ? `${res} residents` : k ? `${C.div[k].short}: ${this.staff[C.div[k].staff]} on duty` : '', short: !!this.short[k || 'rations'] };
+        const need = this.weeklyNeed(t), have = this.sandbox ? Infinity : Math.floor(this.stock[t] || 0), ks = Object.keys(C.div).filter((k) => C.div[k].uses === t && this.staff[C.div[k].staff]);
+        const by = [...(t === 'rations' && this.crewN() ? [`the crew, ${this.crewN()}`] : []), ...ks.map((k) => `${C.div[k].short}: ${this.staff[C.div[k].staff]} on duty`)].join(' · ');
+        return { type: t, label: s.name, unit: s.unit, have, need, days: need > 0 ? have / (need / C.time.week) : Infinity, by, short: !!this.short[t] };
       });
       const stores = { supplies, weekIn: this.weekIn || 0, lastWeek: (this.lastWeek && this.lastWeek.in) || 0, need: supplies.reduce((s, x) => s + x.need, 0), berths: this.berths('freighter').length, haulers: this.staff.hauler };
       // ------------------------------------------------ capability (the score)
