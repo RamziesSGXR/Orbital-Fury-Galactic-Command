@@ -52,6 +52,16 @@ with sync_playwright() as pw:
     # SKIP THE GUIDE: gone, and off for the next war
     pg.click('#wm-guide [data-act=guide-off]'); assert guide(pg) == '', 'the guide did not go'
     assert pg.evaluate("localStorage.getItem('ofgc.warmap.guide')") == 'off', 'skipping is not remembered'
+    # (FEEDBACK.md: the one menu) the war map's own page on it: THE WAR, the briefing as the war stands; BACK TO THE WAR leaves the
+    # war paused as it was
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(200); pg.evaluate("document.getElementById('menu').hidden") and pg.keyboard.press('Escape'); pg.wait_for_selector('#m-own')
+    items = [b.inner_text() for b in pg.query_selector_all('#menu .gm-list button')]; print('the menu:', items)
+    assert items == ['RESUME', 'THE WAR', 'SETTINGS', 'HELP', 'LIVERY', 'SAVE', 'MAIN MENU'], 'the war map\'s menu is not the one panel with THE WAR'
+    pg.click('#m-own'); pg.wait_for_selector('#wm-brief:not([hidden])'); b = pg.inner_text('#wm-brief'); print('the war:', b.replace(chr(10), ' | ')[:300])
+    assert 'AGAINST YOU' in b and 'BACK TO THE WAR' in b and 'YOUR FIRST ORDER' not in b, 'THE WAR is not the briefing as the war stands'
+    pg.screenshot(path=f'{out}/guide-5-the-war.png')
+    pg.click('#wm-brief [data-b=own]'); pg.wait_for_timeout(300)
+    assert pg.evaluate("document.getElementById('wm-brief').hidden && document.getElementById('th-stage').classList.contains('paused')"), 'BACK TO THE WAR did not close it on the war as it was (paused)'
     pg.evaluate("gc.mode.store && gc.mode.store()")
     br.close()
 print('no page errors' if not errs else 'page errors: ' + '; '.join(errs[:3]))

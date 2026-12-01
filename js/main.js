@@ -622,7 +622,8 @@ export const frameUi = {
     $('th-kind').textContent = solo ? SOLO_NAME[kind] : { ground: 'FIRE SUPPORT', orbit: 'STATION COMMAND', base: 'BASE COMMAND' }[kind]; this.war(null); clearInterval(this._wt);
     $('th-where').textContent = args.system.name; $('th-stats').innerHTML = ''; this._sig = ''; $('th-bar').innerHTML = ''; $('th-tabs').innerHTML = '';     // (0.78: the numbers are drawn afresh, or a post reopened just as it was left showed none)
     $('th-feed').innerHTML = ''; $('th-desk').innerHTML = ''; $('th-msg').classList.remove('show'); $('th-side').classList.add('hidden'); $('th-sel').classList.add('hidden'); $('th-tip').classList.add('hidden');
-    $('th-pause').textContent = 'II'; $('th-pause').classList.remove('on'); $('th-speed').textContent = '1×';     // (not left lit from the game before: a raid fought from the station came back paused-looking) $('th-leave').textContent = kind === 'ground' ? 'ABORT' : solo && !door ? 'MAIN MENU' : door && door.from === 'orbit' ? 'TO THE STATION' : 'TO THE MAP';     // (war map: a post opened from it goes back to it)
+    $('th-pause').textContent = 'II'; $('th-pause').classList.remove('on'); $('th-speed').textContent = '1×';     // (not left lit from the game before: a raid fought from the station came back paused-looking)
+    $('th-leave').textContent = kind === 'ground' ? 'ABORT' : solo && !door ? 'MAIN MENU' : door && door.from === 'orbit' ? 'TO THE STATION' : 'TO THE MAP';     // (war map: a post opened from it goes back to it)
     $('th-speed').classList.toggle('hidden', kind === 'ground');
     app.crest($('crest-th'));
   },
@@ -643,37 +644,51 @@ export const frameUi = {
   leave: (out) => leaveTheatre(out),
 };
 $('th-menu').onclick = () => openMenu();
-$('th-livery').onclick = () => openMenu('livery');     // (GC 0.75) the crest opens your livery; MENU, beside the pause, opens the menu
+$('th-livery').onclick = () => openMenu('livery');     // (GC 0.75) the crest opens your livery (as LIVERY on the menu does); MENU, beside the pause, opens the menu
 $('th-pause').onclick = () => { frameUi.paused = !frameUi.paused; $('th-pause').textContent = frameUi.paused ? '▶' : 'II'; $('th-pause').classList.toggle('on', frameUi.paused); audio.click(); };
 $('th-speed').onclick = () => { const s = frameUi.speeds; frameUi.speed = s[(s.indexOf(frameUi.speed) + 1) % s.length]; $('th-speed').textContent = frameUi.speed + '×'; audio.click(); };
 $('th-leave').onclick = () => { audio.click(); if (mode && mode.askLeave) mode.askLeave(); else if (mode) leaveTheatre(mode.report ? mode.report() : {}); };
 
 // ---------------------------------------------------------------- the menu (the same one everywhere)
-// (0.61) The menu inside a game is the main menu's own style: the bar with its tabs (GAME, OPTIONS, CONTROLS) and a panel.
-// (GC 0.75) Your crest is at the right of its bar too, as on the main menu: it opens your livery, here on the menu.
-let menuWas = false;
+// (FEEDBACK.md, 1 December 2026, Ramzies: "can you move menus to be more center and have them all match") THE MENU INSIDE EVERY
+// GAME: one panel in the middle of the screen, the same look and the same order everywhere: RESUME, the game's own page (a game
+// that has one says so: mode.menuPage() gives { label, open }), SETTINGS, HELP, LIVERY, SAVE, MAIN MENU, and the one way out of
+// what is being played (the frame's own: TO THE MAP, TO THE STATION, ABORT) where that is not the main menu. SETTINGS, HELP and
+// LIVERY open in the same panel, wider, with BACK; Esc goes back from them, and from the list resumes. Its head says PAUSED.
+let menuWas = false, menuPage = 'game', menuOwn = null;
 function closeMenu() { const m = $('menu'); if (m.hidden) return; m.hidden = true; if (mode) frameUi.paused = menuWas; audio.click(); }
 function openMenu(page = 'game') {
   const m = $('menu');
   if (m.hidden) { menuWas = frameUi.paused; if (mode) frameUi.paused = true; }
+  menuPage = page;
   const key = solo === 'warmap' ? 'war' : solo || (state === 'ground' ? 'fury' : KEYS[state] ? state : 'war'), me = app.faction;
   const where = solo ? SOLO_NAME[solo][0] + SOLO_NAME[solo].slice(1).toLowerCase() : state === 'ground' ? 'Fire support' : state === 'orbit' ? 'Station command' : 'Base command';
-  const body = page === 'livery' ? pageLivery() : page === 'options' ? panel('Options', optBody(true), 'opan') : page === 'controls' ? panel('Controls', optKeys(key))
-    : panel(esc(me.name), `<p class="soon">${esc(me.motto || '')}</p><p class="soon">${esc(where)} · saved on this device</p>
-      <div class="gbtns"><button class="plate btn go" id="m-resume" data-act="resume">RESUME</button><button class="plate btn" id="m-how" data-act="how">HOW THE WAR FITS TOGETHER</button><button class="plate btn" id="m-title" data-act="title">SAVE AND GO TO THE MAIN MENU</button></div>`);
-  m.innerHTML = `<div class="gmenu"><header id="m-bar"><img class="tlogo" src="assets/icon.svg" alt=""><div class="tname"><span>${esc(where.toUpperCase())}</span><b>${page === 'livery' ? 'YOUR LIVERY' : 'PAUSED'}</b></div>
-    <nav class="ttabs" id="m-tabs">${[['game', 'GAME'], ['options', 'OPTIONS'], ['controls', 'CONTROLS']].map(([k, n]) => `<button class="${page === k ? 'on' : ''}" data-mtab="${k}">${n}</button>`).join('')}</nav>
-    <button class="twho${page === 'livery' ? ' on' : ''}" id="m-me" type="button" data-mtab="livery" title="Your livery: your name, emblem and colours"><span class="twn"><span>${esc(String(me.name || '').toUpperCase())}</span><small>YOUR LIVERY</small></span><canvas id="m-crest" width="160" height="160"></canvas></button></header>
-    <main class="gpage${page === 'livery' || page === 'options' ? ' wide' : ''}">${body}</main></div>`;
-  paintCrest($('m-crest'), me.logo);
+  const leave = ($('th-leave').textContent || '').trim(), way = leave && leave !== 'MAIN MENU' ? leave : '';
+  menuOwn = mode && mode.menuPage ? mode.menuPage() : null;
+  const head = `<header class="gm-head"><img class="tlogo" src="assets/icon.svg" alt=""><div class="tname"><span>${esc(where.toUpperCase())}</span><b>PAUSED</b></div></header>`;
+  let inner;
+  if (page === 'game') inner = `${head}<nav class="gm-list">
+      <button class="plate btn go" id="m-resume" data-act="resume">RESUME</button>${menuOwn ? `<button class="plate btn" id="m-own" data-act="own">${esc(menuOwn.label)}</button>` : ''}
+      <button class="plate btn" data-mtab="options">SETTINGS</button><button class="plate btn" data-mtab="controls">HELP</button><button class="plate btn" data-mtab="livery">LIVERY</button>
+      <button class="plate btn" id="m-save" data-act="save">SAVE</button><button class="plate btn" id="m-title" data-act="title">MAIN MENU</button>${way ? `<button class="plate btn gm-out" id="m-out" data-act="out">${esc(way)}</button>` : ''}
+    </nav><p class="gm-note">${esc(me.name || '')}${me.name ? ' · ' : ''}${esc(where)} · saved on this device</p>`;
+  else {
+    const body = page === 'livery' ? pageLivery() : page === 'options' ? optBody(true) : `${optKeys(key)}<div class="gm-more"><button class="plate btn" data-act="how">HOW THE WAR FITS TOGETHER</button></div>`;
+    const title = page === 'livery' ? `YOUR LIVERY · <span>${esc(String(me.name || '').toUpperCase())}</span>` : page === 'options' ? 'SETTINGS' : 'HELP: THE CONTROLS';
+    inner = `${head}<div class="gm-sub"><button class="plate btn sm" data-mtab="game">‹ BACK</button><h3 id="m-me">${title}</h3></div><div class="gm-body">${body}</div>`;
+  }
+  m.innerHTML = `<section class="tpan gm-box${page === 'game' ? '' : ' wide'}" role="dialog" aria-label="Paused">${inner}</section>`;
   optBind(m, () => openMenu('options')); bindKeysPanel(m, () => openMenu('controls'));
-  if (page === 'livery') bindLivery(m, { redraw: () => openMenu('livery'), changed: () => { liveryChanged(); const n = m.querySelector('#m-me .twn > span'); if (n) n.textContent = String(app.faction.name || '').toUpperCase(); }, audio, toast: app.toast });
+  if (page === 'livery') bindLivery(m, { redraw: () => openMenu('livery'), changed: () => { liveryChanged(); const n = m.querySelector('#m-me span'); if (n) n.textContent = String(app.faction.name || '').toUpperCase(); }, audio, toast: app.toast });
   m.onclick = (e) => {
     const t = e.target.closest('[data-mtab]'); if (t) { audio.click(); return openMenu(t.dataset.mtab); }
     const b = e.target.closest('[data-act]'); if (!b || !m.contains(b)) return; const d = b.dataset;
     if (optAct(d, true)) { audio.click(); return openMenu('options'); }
     if (d.act === 'resume') closeMenu();
+    else if (d.act === 'own') { const o = menuOwn; m.hidden = true; audio.click(); if (mode) frameUi.paused = menuWas; if (o) o.open(); }
     else if (d.act === 'how') { m.hidden = true; how(); if (mode) frameUi.paused = menuWas; }
+    else if (d.act === 'save') { if (mode && mode.store) mode.store(); app.keep(); audio.ready(); app.toast('Saved on this device.'); }
+    else if (d.act === 'out') { m.hidden = true; if (mode) frameUi.paused = menuWas; $('th-leave').click(); }
     else if (d.act === 'title') {
       m.hidden = true; audio.click();
       door = null;     // (war map) a fight opened from the map and left to the menu: the battle still waits on the map's save
@@ -685,7 +700,7 @@ function openMenu(page = 'game') {
 }
 window.addEventListener('keydown', (e) => {
   if (!$('menu').hidden && $('modal').hidden && liveryKey(e)) return;     // (GC 0.75) the livery's keys, on the menu inside a game
-  if (e.key === 'Escape') { if (!$('menu').hidden) { closeMenu(); return; } if (!$('modal').hidden) return; if (state !== 'title' && state !== 'found' && state !== 'fury') { if (mode && mode.escape && mode.escape()) return; openMenu(); } }     // (FEEDBACK.md: Esc cancels what is in hand, then the selection, then the menu: a game that has either says so)
+  if (e.key === 'Escape') { if (!$('menu').hidden) { if (menuPage !== 'game') openMenu('game'); else closeMenu(); return; } if (!$('modal').hidden) return; if (state !== 'title' && state !== 'found' && state !== 'fury') { if (mode && mode.escape && mode.escape()) return; openMenu(); } }     // (FEEDBACK.md: Esc cancels what is in hand, then the selection, then the menu: a game that has either says so)
 });
 window.addEventListener('beforeunload', () => { if (mode && mode.store) mode.store(); soloNote(null); app.keep(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (mode && mode.store) mode.store(); app.keep(); } });
@@ -702,6 +717,7 @@ function loop(ms) {
   try {
     // (0.72: the title's backdrop is live, js/core/fleetbg.js since 0.99, on its own clock while the menu shows)
     if (mode) mode.frame(frameUi.paused ? 0 : dt * frameUi.speed, now, dt);
+    $('th-stage').classList.toggle('paused', !!(mode && frameUi.paused));     // (FEEDBACK.md: a paused game says PAUSED in the same place and way in every game: css/gc.css)
   } catch (err) { const n = Date.now(); if (n - (loop.at || 0) > 1000) console.error(err); if (n - (loop.said || 0) > 30000) { loop.said = n; app.toast('Something went wrong on this screen: ' + err.message, 6000); } loop.at = n; }     // (GC 0.98.2)
 }
 toTitle();
