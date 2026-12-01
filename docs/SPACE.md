@@ -70,6 +70,13 @@ Real, then readable:
 - **Point defence**: automatic guns that shoot at missiles, torpedoes, fighters and drones near the ship.
 - **Armour**, thicker at the front than at the sides, back and belly, worn through where it is hit. Flanking, from any
   side or from below, matters.
+- **Wrecks as cover (0.99.9**; the vision guide's open question, tried by the direction: weight and distance, solid mass): a
+  ship 150 m long or more that is killed breaks a moment later into great pieces along its length (two; three from 250 m)
+  that drift apart slowly and stay; a station that falls and a ship taken by boarders stay whole. Each is cover: a shell,
+  missile or torpedo that meets one stops there, a beam ends on it, and a gun's fire control holds fire through one and
+  fires on what it can see instead. Small wrecks are no cover. The pieces are the rules' (`js/space/wrecks.js`, saved with
+  the battle); the view draws them where they are. AI against AI it stops one to five shots in a hundred, mostly missiles
+  crossing the field, and changes neither who wins nor how long it takes; the ships do not yet seek it out.
 - **Each side protects itself its own way** (Ramzies, 29 November 2026):
   - **The Federation**: armour, with **light shields** that stop the small fast stuff (point-defence rounds, fighters'
     guns, splinters) and recharge; heavy shells and torpedoes go through them to the armour.

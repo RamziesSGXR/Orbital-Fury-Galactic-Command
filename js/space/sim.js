@@ -33,6 +33,8 @@
 //                       //   { t: 'jumpStart', side } | { t: 'jumped', ship } | { t: 'over', winner }
 //                       //   (GC 0.99.8) { t: 'beam', ship, gun, w, from, to, hit } (a beam's light: its 'hit' comes with it)
 //                       //   { t: 'board', ship, craft, at } (a tick aboard) | { t: 'repelled', ship } | { t: 'taken', ship } (its crew lost: dead, not blown up)
+//                       //   (GC 0.99.9) { t: 'wreckHit', at, w, kind, ship } (a shot or a beam stopped by a wreck: ship is the wreck's; js/space/wrecks.js)
+//                       //   a big ship killed carries s.wreck: { t: when it breaks, fwd, pcs: [{ zc, hl, dv, pos, vel }] } (its pieces, pos null till then)
 //   b.clouds            // (GC 0.99.8) the Molt's spore smoke: [{ id, side, pos, vel, r0, r, age, from }] (js/space/enemies.js); a ship in one has smoke: true
 //                       //   ships also carry crew, crewMax, boarders (a count) and, taken, taken: true; the Talon's run: true while they break off
 //   b.order(ids, o)     // ids: ship ids (numbers) and/or wing ids ('w12', as in b.wings); o one of:
@@ -56,6 +58,7 @@ import { smokeStep, boardStep, burst } from './enemies.js';
 import { gunsStep, shotsStep, fireGun, canBear } from './combat.js';
 import { craftStep, mkCraft, strikeTarget } from './craft.js';
 import { aiStep } from './ai.js';
+import { coverStep } from './wrecks.js';
 export { resolve } from './resolve.js';
 export { partWorld } from './ships.js';
 export { damage } from './combat.js';
@@ -186,6 +189,7 @@ export class Battle {
       this.move(s, dt);
     }
     smokeStep(this, dt);
+    coverStep(this, dt);     // (GC 0.99.9) the wrecks' pieces, and what of them is cover
     craftStep(this, dt);
     gunsStep(this, dt);
     shotsStep(this, dt);

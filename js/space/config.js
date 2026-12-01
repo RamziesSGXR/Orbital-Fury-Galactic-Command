@@ -209,6 +209,11 @@ export const BATTLE = {
   formations: ['wall', 'wedge', 'sphere', 'screen'],
 };
 
+// (GC 0.99.9) wrecks as cover (js/space/wrecks.js): a ship this long or more breaks, breakAt seconds after it is killed, into great
+// pieces drifting apart at sep metres a second (slowing by drag a second); each piece stops what is fired through it inside a sphere
+// of `cover` times its biggest size (a whole wreck: its own hull)
+export const WRECK = { minL: 150, breakAt: 1.32, sep: [2.5, 6], drag: 0.025, cover: 0.42 };
+
 // ---------------------------------------------------------------- (GC 0.99.6) stations with a model of their own
 // A station of ours is built from the station game's own parts (js/space/station.js). The Foundry's has a model, made like the
 // ships' (tools/blender/space.py, to these sizes and part positions): a cross of girders round a bare reactor, a heavy armour

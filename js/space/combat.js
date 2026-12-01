@@ -3,6 +3,8 @@
 import { WEAPONS, SHIPS, FACING, BATTLE, SMOKE } from './config.js';
 import { rand, gauss, sub, madd, dot, len, norm, perp, cross, turnToward, intercept, dist2, copy } from './util.js';
 import { K, info, rightOf, partWorld, gunWorld, gunLive, shieldDef, shieldUp, COSARC, isBomber, powerOf, crewK } from './ships.js';
+import { breakUp, coverAt, coverOn, clearShot } from './wrecks.js';
+const sees = (b, W, gp, T) => (W.kind !== 'shell' && W.kind !== 'beam') || clearShot(b, gp, T);     // (GC 0.99.9) a gun's fire control does not fire through a wreck
 
 // ---------------------------------------------------------------- can a gun bear on a target
 // in range of the gun's place, inside its arc off the bow, and (for a mount on a deck or a flank) not through the hull
@@ -53,8 +55,8 @@ function shipGuns(b, s, dt0) {
     const gp = gunWorld(s, g);
     T = null;
     const pref = s.tgt != null ? b.get(s.tgt) : null;
-    if (pref && !pref.dead && !pref.gone && pref.side !== s.side && canBear(s, g, W, pref, gp)) T = pref;
-    else for (const id of s.cand) { const c = b.get(id); if (c && !c.dead && !c.gone && canBear(s, g, W, c, gp)) { T = c; break; } }
+    if (pref && !pref.dead && !pref.gone && pref.side !== s.side && canBear(s, g, W, pref, gp) && sees(b, W, gp, pref)) T = pref;
+    else for (const id of s.cand) { const c = b.get(id); if (c && !c.dead && !c.gone && canBear(s, g, W, c, gp) && sees(b, W, gp, c)) { T = c; break; } }
     if (!T) { g.target = null; g.aim = null; g.cd = 0; continue; }
     g.target = T.id;
     fireGun(b, s, gi, T, gp, 1);
@@ -68,10 +70,12 @@ export function fireGun(b, s, gi, T, gp, dmul, fan) {
   gp = gp || gunWorld(s, g);
   const part = s.order && s.order.k === 'attack' && s.order.target === T.id && s.order.part != null ? s.order.part : -1;
   if (W.kind === 'beam') {     // (GC 0.99.8) the Talon's: it strikes as it fires; held on the target (W.hit of the time) or wide
-    const dir = norm(sub(T.pos, gp), s.fwd), hit = rand(b) < (W.hit ?? 0.9);
+    const dir = norm(sub(T.pos, gp), s.fwd); let hit = rand(b) < (W.hit ?? 0.9);
     let to;
     if (hit) { const t = segHit(gp, T.pos, T) ?? 1; to = [gp[0] + (T.pos[0] - gp[0]) * t, gp[1] + (T.pos[1] - gp[1]) * t, gp[2] + (T.pos[2] - gp[2]) * t]; }
     else { const R = info(T.key).R; to = [T.pos[0] + gauss(b) * R * 0.8, T.pos[1] + gauss(b) * R * 0.8, T.pos[2] + gauss(b) * R * 0.8]; }
+    const cv = coverOn(b, gp, to);     // (GC 0.99.9) a wreck in the way: the beam ends on it
+    if (cv) { to = [gp[0] + (to[0] - gp[0]) * cv.t, gp[1] + (to[1] - gp[1]) * cv.t, gp[2] + (to[2] - gp[2]) * cv.t]; hit = false; b.events.push({ t: 'wreckHit', at: copy(to), w: g.w, kind: 'beam', ship: cv.o.s.id }); }
     g.aim = dir; b.stats.fired[g.w] = (b.stats.fired[g.w] || 0) + 1;
     b.events.push({ t: 'fire', ship: s.id, gun: gi, w: g.w, from: copy(gp), dir: copy(dir) });
     b.events.push({ t: 'beam', ship: s.id, gun: gi, w: g.w, from: copy(gp), to: copy(to), hit });
@@ -167,6 +171,9 @@ export function shotsStep(b, dt) {
       const S = cell[i]; if (S.side === sh.side || S.dead || S.gone) continue;
       const t = segHit(p0, p1, S, grow); if (t !== null && t < bt) { bt = t; best = S; }
     }
+    // (GC 0.99.9) a wreck before any hull: it stops there, doing nothing
+    const cv = coverAt(b, p0, p1);
+    if (cv && cv.t < bt) { const at = [p0[0] + (p1[0] - p0[0]) * cv.t, p0[1] + (p1[1] - p0[1]) * cv.t, p0[2] + (p1[2] - p0[2]) * cv.t]; sh.dead = true; sh.pos = at; b.events.push({ t: 'wreckHit', at: copy(at), w: sh.w, kind: sh.kind, ship: cv.o.s.id }); continue; }
     if (!best) continue;
     let at = [p0[0] + (p1[0] - p0[0]) * bt, p0[1] + (p1[1] - p0[1]) * bt, p0[2] + (p1[2] - p0[2]) * bt], dmul = sh.dmul || 1;
     if (grow) {
@@ -276,5 +283,6 @@ export function killShip(b, S, how = 'kill') {     // (GC 0.99.8) how: 'kill', o
   for (const g of S.guns) { g.aim = null; g.target = null; }
   b.sides[S.side].lost.push(S.key);
   b.events.push({ t: how === 'taken' ? 'taken' : 'kill', ship: S.id });
+  if (how !== 'taken') breakUp(b, S);     // (GC 0.99.9) a big one breaks into great pieces: cover (js/space/wrecks.js)
   for (const c of b.craft) if (c.carrier === S.id && c.state === 'docked' && !c.dead) { c.dead = true; c.hp = 0; b.stats.craftLost[c.side]++; }
 }

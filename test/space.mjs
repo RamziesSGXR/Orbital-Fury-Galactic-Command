@@ -292,6 +292,41 @@ try {
   }
 } catch (e) { fault('station check threw: ' + e.message + ' ' + String(e.stack).split('\n')[1]); }
 
+// ---------------------------------------------------------------- (GC 0.99.9) wrecks as cover
+// a big ship killed breaks into great pieces (three from 250 m, two below; a corvette none) that drift apart; a shell fired
+// through a piece stops on it and the ship behind is not hit; a gun's fire control holds fire on a ship hidden behind a wreck
+// and fires on it in the clear; a save keeps the pieces where they are and going the way they go
+try {
+  const { killShip, fireGun } = await import('../js/space/combat.js');
+  const w = new Battle({ seed: 3, a: { faction: 'fed', ships: ['fed_cruiser', 'fed_destroyer', 'fed_corvette', 'fed_frigate'] }, b: { faction: 'foundry', ships: ['foundry_frigate'] }, ai: { a: false, b: false } });
+  for (const s of w.ships) { s.order = { k: 'hold' }; s.guns.forEach((g) => (g.cd = 999)); if (s.side === 'a' && s.cls !== 'frigate') killShip(w, s); }     // (a frigate kept alive, and nobody firing, so the battle goes on)
+  run(w, 2);
+  const pc = (k) => { const s = w.ships.find((x) => x.key === k); return s.wreck ? s.wreck.pcs.filter((q) => q.pos).length : 0; };
+  const cr = w.ships.find((x) => x.key === 'fed_cruiser'), d0 = Math.hypot(...[0, 1, 2].map((i) => cr.wreck.pcs[0].pos[i] - cr.wreck.pcs[2].pos[i]));
+  const w2 = Battle.load(w.save()); run(w, 20); run(w2, 20);
+  const cr2 = w2.ships.find((x) => x.key === 'fed_cruiser'), d1 = Math.hypot(...[0, 1, 2].map((i) => cr.wreck.pcs[0].pos[i] - cr.wreck.pcs[2].pos[i]));
+  const same = cr.wreck.pcs.every((q, i) => Math.hypot(...[0, 1, 2].map((k) => q.pos[k] - cr2.wreck.pcs[i].pos[k])) < 0.01);
+  say({ check: 'wrecks break', cruiser: pc('fed_cruiser'), destroyer: pc('fed_destroyer'), corvette: pc('fed_corvette'), apart: [Math.round(d0), Math.round(d1)], saved: same });
+  if (pc('fed_cruiser') !== 3 || pc('fed_destroyer') !== 2 || pc('fed_corvette') !== 0 || !(d1 > d0 + 60) || !same) fault(`wrecks: pieces ${pc('fed_cruiser')}/${pc('fed_destroyer')}/${pc('fed_corvette')}, apart ${Math.round(d0)} -> ${Math.round(d1)}, kept through a save ${same}`);
+  // a wreck between our cruiser and theirs
+  const c = new Battle({ seed: 4, a: { faction: 'fed', ships: ['fed_cruiser'] }, b: { faction: 'foundry', ships: ['foundry_cruiser', 'foundry_destroyer'] }, ai: { a: false, b: false } });
+  const S = c.ships.find((x) => x.side === 'a'), T = c.ships.find((x) => x.key === 'foundry_cruiser'), X = c.ships.find((x) => x.key === 'foundry_destroyer');
+  for (const s of c.ships) { s.order = { k: 'hold' }; s.vel = [0, 0, 0]; }
+  S.pos = [0, 0, 0]; S.fwd = [0, 0, 1]; S.up = [0, 1, 0]; X.pos = [0, 0, 1600]; X.vel = [0, 0, 0]; T.pos = [0, 0, 3400]; T.fwd = [0, 0, -1];
+  killShip(c, X); run(c, 2);
+  const P = X.wreck.pcs.reduce((a, q) => (Math.abs(q.pos[0]) + Math.abs(q.pos[1]) < Math.abs(a.pos[0]) + Math.abs(a.pos[1]) ? q : a));
+  const gi = S.guns.findIndex((g) => g.w === 'mdHeavy'), gp = gunWorld(S, S.guns[gi]);
+  T.pos = [gp[0] + (P.pos[0] - gp[0]) * 2.1, gp[1] + (P.pos[1] - gp[1]) * 2.1, gp[2] + (P.pos[2] - gp[2]) * 2.1]; T.vel = [0, 0, 0];
+  let stop = 0, onT = 0; const hp0 = T.hull; fireGun(c, S, gi, T, gp, 1); c.ships.forEach((s) => { s.guns.forEach((g) => (g.cd = 99)); });
+  run(c, 5, (e) => { if (e.t === 'wreckHit' && e.ship === X.id) stop++; if (e.t === 'hit' && e.ship === T.id) onT++; });
+  // fire control: hidden, its shell guns hold fire; out in the clear, they fire
+  c.ships.forEach((s) => s.guns.forEach((g) => (g.cd = 0))); S.tgt = T.id; S.order = { k: 'attack', target: T.id };
+  let hidden = 0; run(c, 4, (e) => { if (e.t === 'fire' && e.ship === S.id && /^(mdHeavy|spinal)$/.test(e.w)) hidden++; });
+  T.pos = [T.pos[0] + 900, T.pos[1], T.pos[2]]; let clear = 0; run(c, 6, (e) => { if (e.t === 'fire' && e.ship === S.id && /^(mdHeavy|spinal)$/.test(e.w)) clear++; });
+  say({ check: 'wrecks as cover', stopped: stop, hitBehind: onT, hull: Math.round(hp0 - T.hull), firedHidden: hidden, firedClear: clear });
+  if (stop < 1 || onT > 0 || hidden > 0 || clear < 1) fault(`wrecks as cover: ${stop} stopped, ${onT} hits on the ship behind, fired ${hidden} hidden and ${clear} in the clear`);
+} catch (e) { fault('wrecks check threw: ' + e.message + ' ' + String(e.stack).split(String.fromCharCode(10))[1]); }
+
 // ---------------------------------------------------------------- (GC 0.99.9) the keel guns fire only where the bow points
 // the corvette's, the frigate's and the cruiser's keel gun is a spinal part at the bow, its gun's arc a few degrees: it bears on a
 // ship dead ahead and not on one 30 degrees off the bow; in an AI battle the escorts' keel guns still fire, and hit
