@@ -108,7 +108,7 @@ export class SpaceView {
     this.world = new THREE.Group(); s.add(this.world);       // everything in the battle
     this.fx = new THREE.Group(); s.add(this.fx);
     this.glowT = glowTex(); this.flashT = glowTex('rgba(255,250,235,1)', 'rgba(255,190,110,0.5)');
-    this.geos = new Map(); this.mats = new Map(); this.turretGeos = new Map(); this.parts = null;
+    this.geos = new Map(); this.mats = new Map(); this.turretGeos = new Map(); this.parts = null; this.missing = new Set();
     this.ships = new Map();       // id -> { g (group), hull, mat, turrets: [mesh], engines: [sprite], shield, dead }
     this.sel = new Set(); this.hover = null; this.own = 'a';
     this._buildBuffers();
@@ -273,6 +273,10 @@ export class SpaceView {
       // (GC 0.99.9) a Talon spire with its ward pylons: one great bubble round them all (they are inside it; sim.js rings them close)
       if (D.station && this.b && this.b.ships.some((x) => x.side === s.side && SHIPS[x.key] && SHIPS[x.key].underShield)) shield.scale.setScalar((Math.max(D.L, D.W, D.H) * 0.42 + 290) * K); }
     v = { g, hull, mat, tmat, turrets, engines, shield, key: s.key, holes: [], darks: [], vents: [], drop: 0, shWas: s.shield, kick: 0, flick: 1, flickT: 0, death: null, broken: false, spin: null };
+    // (GC 0.99.13, Ramzies: "Models don't load") a hull or a turret whose model has not come is drawn as its stand-in for now: the
+    // model is asked for again every few seconds (_retryModels) and the ship made anew when it comes
+    if (!this.geos.get(s.key)) { v.standin = true; this.missing.add(s.key); }
+    D.parts.forEach((p, i) => { if (!/^(turret|artillery|pd)$/.test(p.kind)) return; const info = PI[i] || {}, mount = info.mount ? info.mount.replace(/^sp_/, '') : this._turretFor(D.faction, p.kind); if (mount && !this.turretGeos.get(mount)) { v.standin = true; this.missing.add('turret:' + mount); } });
     this.world.add(g); if (this.q >= 3) this._liteHulls(true, g); this.ships.set(s.id, v); return v;
   }
 
@@ -359,9 +363,29 @@ export class SpaceView {
     this.warnGeo = new THREE.BufferGeometry().setFromPoints(pts);
     this.blast = new THREE.PointLight(0xffd6a8, 0, 1, 1.2); this.blast.userData.k = 0; this.scene.add(this.blast);
   }
+  // (GC 0.99.13) what is drawn as a stand-in, asked for again; what comes is put in place in the same battle: a ship made anew
+  // (the damage drawn on it kept), a wing's craft given its hull
+  _retryModels() {
+    const now = performance.now(); if (!this.missing.size || this._retrying || now < (this._retryAt || 0)) return;
+    this._retrying = true; const want = [...this.missing];
+    Promise.all(want.map(async (k) => {
+      const t = k.startsWith('turret:') ? k.slice(7) : null, d = await modelJSON(`assets/models/sp_${t || k}.json`); if (!d) return null;
+      if (t) this.turretGeos.set(t, shipGeo(d, this.remap)); else this.geos.set(k, shipGeo(d, this.remap));
+      this.missing.delete(k); return k;
+    })).then((got) => {
+      if (!got.some(Boolean) || !this.b) return;
+      for (const [key, m] of this.craftMesh) { const g = this.geos.get(key); if (g && m.geometry !== g) m.geometry = g; }
+      for (const [id, v] of [...this.ships]) {
+        if (!v.standin || v.station || v.death || v.broken) continue;
+        const s = this.b.get(id); if (!s || s.dead) continue;
+        this.world.remove(v.g); this.ships.delete(id); const n = this._shipObj(s);
+        for (const k of ['holes', 'darks', 'vents', 'flick', 'flickT', 'kick', 'shWas', 'drop']) n[k] = v[k];
+      }
+    }).finally(() => { this._retrying = false; this._retryAt = performance.now() + 3000; });
+  }
   _craftMesh(key) {
     let m = this.craftMesh.get(key); if (m) return m;
-    const D = CRAFT[key], g = this.geos.get(key) || standIn(D.L, D.L * 0.8, D.L * 0.25);
+    const D = CRAFT[key], g = this.geos.get(key) || standIn(D.L, D.L * 0.8, D.L * 0.25); if (!this.geos.get(key)) this.missing.add(key);
     m = new THREE.InstancedMesh(g, this._mat(D.faction), 500); m.frustumCulled = false; m.count = 0; this.fx.add(m); if (this.q >= 3) this._liteHulls(true, m); this.craftMesh.set(key, m); return m;
   }
   _flash(pos, size, col = 0xffffff, life = 0.25, ring = false, grow = 0.8) {
@@ -688,7 +712,7 @@ export class SpaceView {
   // ---------------------------------------------------------------- each frame. real: seconds of the screen; dt: seconds of the
   // battle (0 while it is paused: then the effects stand still too)
   sync(real, dt = real) {
-    const b = this.b; if (!b) return; const ft = Math.min(0.25, Math.max(0, dt));
+    const b = this.b; if (!b) return; this._retryModels(); const ft = Math.min(0.25, Math.max(0, dt));
     const A = this.arriving; if (A) { A.t += real; if (A.t >= A.T) this.arriving = null; }
     // the camera eases to a focus asked for
     if (this.focusTo) { const f = this.focusTo; f.t = Math.min(1, f.t + real * 2.5); const k = f.t * f.t * (3 - 2 * f.t), at = this.controls.target.clone().lerp(f.to, k), d = at.clone().sub(this.controls.target); this.controls.target.copy(at); this.camera.position.add(d);

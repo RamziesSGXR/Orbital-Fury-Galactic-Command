@@ -5,6 +5,7 @@
 #   - the sound runs (the hull's hum, the score) on the game's buses
 #   - played out at speed it ends: a hold on the field, then the debrief, and MAIN MENU goes back to the menu
 #   - (GC 0.99.12) GRAPHICS LOW: the next battle drawn with its edges unsmoothed, the hulls lit plainly, the mouse still working
+#   - (GC 0.99.13) every hull in the battle is its model, not a stand-in, and a stand-in gets its model within the battle
 import sys, os
 from playwright.sync_api import sync_playwright
 out = sys.argv[1] if len(sys.argv) > 1 else '/tmp/shots'; os.makedirs(out, exist_ok=True); errs = []
@@ -38,6 +39,16 @@ with sync_playwright() as pw:
     print('start:', s0)
     assert s0['a'] > 0 and s0['b'] > 0 and s0['drawn'] == s0['a'] + s0['b'], 'the fleets are not drawn'
     assert s0['fleet'] >= s0['a'] and s0['orders'] > 4, 'the HUD has no fleet list or orders'
+    # (GC 0.99.13, Ramzies: "Models don't load") every hull in the battle is its model, not a stand-in wedge; and a hull made a
+    # stand-in on purpose (its model gone from the view) gets its model again within the same battle
+    st = B("return { stand: [...v.ships.values()].filter((x) => x.standin).map((x) => x.key), n: v.ships.size, missing: [...v.missing] };")
+    print('models:', st)
+    assert not st['stand'] and not st['missing'], f'ships drawn as stand-ins, not their models: {st}'
+    B("const s = b.ships.find((x) => x.side === 'a' && !x.dead && x.cls !== 'station'); const o = v.ships.get(s.id); v.geos.delete(s.key); v.world.remove(o.g); v.ships.delete(s.id); window.__sw = { id: s.id, old: v._shipObj(s) }; v._retryAt = 0; return 1;")
+    pg.wait_for_timeout(3000)
+    sw = B("const n = v.ships.get(__sw.id); return { was: __sw.old.standin === true, now: !!n && !n.standin && n !== __sw.old && n.hull.geometry === v.geos.get(n.key) };")
+    print('stand-in swapped:', sw)
+    assert sw['was'] and sw['now'], f'a hull drawn as a stand-in did not get its model in the battle: {sw}'
     # orders by the HUD: a stance, then hold
     pg.click('#sp-orders [data-st=close]'); pg.wait_for_timeout(200)
     st = B("return b.ships.filter(s => s.side === 'a').map(s => s.stance);")
