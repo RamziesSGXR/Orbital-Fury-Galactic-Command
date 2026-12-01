@@ -8,7 +8,17 @@ import { kindOf, isLight } from './surface.js';
 // preloadModels() asks for the whole list as soon as a fight's page opens, so by the time the squad drops (after the armoury
 // and the briefing) the models are in, not popping in over their stand-in shapes in the first seconds of the fight.
 const JSONS = new Map();
-export function modelJSON(url) { let p = JSONS.get(url); if (!p) { p = fetch(url).then((r) => (r.ok ? r.json() : null)).catch(() => null); JSONS.set(url, p); } return p; }
+// (GC 0.99.13) A file that is not there this instant is asked for again (a model being written while the game runs, as when
+// the game's folder is updated under an open game, came back missing and stayed missing for the whole sitting: ships as
+// wedges, buildings as boxes). Four tries over about three seconds; null only then. And a failure is not remembered.
+export async function fetchJSON(url, tries = 4) {
+  for (let i = 0; i < tries; i++) {
+    try { const r = await fetch(url, i ? { cache: 'reload' } : undefined); if (r.ok) return await r.json(); if (r.status === 404 && i >= 1) return null; } catch { /* asked again below */ }
+    if (i < tries - 1) await new Promise((res) => setTimeout(res, 300 * (i + 1) * (i + 1)));
+  }
+  return null;
+}
+export function modelJSON(url) { let p = JSONS.get(url); if (!p) { p = fetchJSON(url).then((d) => { if (d == null) JSONS.delete(url); return d; }); JSONS.set(url, p); } return p; }
 export function preloadModels(path = 'assets/models/') {
   if (typeof fetch !== 'function') return Promise.resolve(0);
   return modelJSON(path + 'index.json').then((ix) => Promise.all([...new Set([...((ix && ix.models) || []), ...((ix && ix.props) || [])])].map((n) => modelJSON(`${path}${n}.json`))).then((l) => l.filter(Boolean).length));

@@ -188,9 +188,9 @@ export class SpaceView {
       if (this.geos.has(k) && !(SHIPS[k] && SHIPS[k].station && SHIPS[k].layout)) return;
       const D0 = SHIPS[k]; if (D0 && D0.station && D0.layout) { await new Promise((res) => { loadHulls(res); setTimeout(res, 2500); }); return; }     // (a station: the station game's own parts, its hulls)
       const d = await modelJSON(`assets/models/sp_${k}.json`), D = SHIPS[k] || CRAFT[k];
-      this.geos.set(k, d ? shipGeo(d, this.remap) : D ? standIn(D.L, D.W || D.L * 0.5, D.H || D.L * 0.25) : standIn(10, 5, 3));
+      if (d) this.geos.set(k, shipGeo(d, this.remap));     // (GC 0.99.13) not read: no stand-in is kept, so the next battle asks again (the ship is drawn as a wedge till then)
     }));
-    for (const t of ['fed_turret', 'fed_turret_light', 'foundry_turret', 'foundry_artillery', 'pd', 'talon_turret', 'talon_pd']) if (!this.turretGeos.has(t)) { const d = await modelJSON(`assets/models/sp_${t}.json`); this.turretGeos.set(t, d ? shipGeo(d, this.remap) : null); }
+    for (const t of ['fed_turret', 'fed_turret_light', 'foundry_turret', 'foundry_artillery', 'pd', 'talon_turret', 'talon_pd']) if (!this.turretGeos.has(t)) { const d = await modelJSON(`assets/models/sp_${t}.json`); if (d) this.turretGeos.set(t, shipGeo(d, this.remap)); }
   }
   // (GC 0.99.3) the player's livery on our hulls: the bands and the emblem (sp_fed_livery, sp_fed_livery_accent) and the running
   // lights (sp_fed_glow); models made before a change of livery are made again

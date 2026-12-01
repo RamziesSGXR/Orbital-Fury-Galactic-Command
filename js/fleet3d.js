@@ -51,7 +51,8 @@ export function fleetGeo(key, path = PATH, remap = null) {
     }
     return merge(list);
   }).catch(() => null);
-  GEOS.set(id, p); return p;
+  GEOS.set(id, p); p.then((g) => { if (!g) GEOS.delete(id); });     // (GC 0.99.13) not read: asked for again next time
+  return p;
 }
 
 // A hull's material: the model's own colours, satin metal, and what gives light lit (glow: how bright).

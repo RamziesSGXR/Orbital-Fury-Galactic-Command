@@ -9,11 +9,12 @@
 import * as THREE from './vendor/three.js';
 import { GLTFLoader } from './vendor/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from './vendor/addons/utils/BufferGeometryUtils.js';
+import { fetchJSON } from './model3d.js';     // (GC 0.99.13) a file missing for an instant is asked for again
 
 const BASE = new URL('../assets/scans/', import.meta.url).href;
 const OFF = (() => { try { return /[?&]scans=0/.test(location.search + (parent !== self ? parent.location.search : '')); } catch { return false; } })();     // (?scans=0: the old models, to compare)
 let INDEX = null;
-export function scanIndex() { if (!INDEX) INDEX = OFF ? Promise.resolve(null) : fetch(BASE + 'scans.json').then((r) => (r.ok ? r.json() : null)).catch(() => null); return INDEX; }
+export function scanIndex() { if (!INDEX) INDEX = OFF ? Promise.resolve(null) : fetchJSON(BASE + 'scans.json'); return INDEX; }
 
 const MODELS = new Map(), LOADER = new GLTFLoader();
 // a leaf card lit the same from either side (three.js turns a card's normal round for its back, which leaves half a crown black)
