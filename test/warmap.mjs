@@ -7,7 +7,7 @@
 import { War } from '../js/warmap/sim.js';
 import { makeMap, hops } from '../js/warmap/map.js';
 import { botThink } from '../js/warmap/bot.js';
-import { TROOPS, CAP, VG, GEAR, ARMOURY, SIDE, PACIFY } from '../js/warmap/config.js';
+import { TROOPS, CAP, VG, GEAR, ARMOURY, SIDE, PACIFY, MOLT } from '../js/warmap/config.js';
 import { ROLES, merge } from '../js/core/roster.js';
 import * as V from '../js/warmap/vanguards.js';
 import { guideNow, newGuide } from '../js/warmap/guide.js';
@@ -485,7 +485,7 @@ say({ check: 'wars', ...tally, medianDay: days.length ? Math.round(days.sort((a,
   const near = g.worlds.find((w) => w.owner === 'molt' && !w.capital); g.lanes.push([mine.id, near.id, 1]); g._init();     // (a lane to it, so it is next to them)
   mine.slots = mine.slots.map(() => null); for (const f of g.fleetsAt('fed', mine.id)) for (const s of f.ships) s.troops = 0;
   for (const t of g.teams) { t.fleet = null; t.world = g.capitalOf('fed').id; t.trip = null; }
-  mine.blight = 0.95; const b0 = g.battles.length; g.step(0.05 / (0.06 * g.moltNear(mine)) + 0.06);
+  mine.blight = 0.95; const b0 = g.battles.length; g.step(0.05 / (MOLT.spread * g.moltNear(mine)) + 0.06);
   const rb = g.battles.find((b) => b.world === mine.id && b.rise > 0);
   if (!rb || rb.attacker !== 'molt' || mine.blight !== 0) fault(`the Molt did not rise on a world of ours: ${JSON.stringify(g.battles.slice(b0))}, blight ${mine.blight}`);
   if (rb && !g.waiting()) fault('the rising is not waiting for us');
