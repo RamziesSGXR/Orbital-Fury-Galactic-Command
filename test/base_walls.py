@@ -24,7 +24,7 @@ with sync_playwright() as pw:
     pg.evaluate("document.querySelector('#fb-groups [data-w=defend]').click()"); pg.wait_for_timeout(400)
     bar = pg.evaluate("""(() => { const it = document.getElementById('fb-items'), row = it.querySelector('.bi-row'), cs = [...it.querySelectorAll('[data-b]')], last = cs[cs.length - 1].getBoundingClientRect(), r = row.getBoundingClientRect(); return { cards: cs.map(b => b.dataset.b), sh: it.scrollHeight, ch: it.clientHeight, sw: row.scrollWidth, cw: row.clientWidth, lastRight: last.right, rowRight: r.right }; })()""")
     print('bar', bar)
-    assert all(k in bar['cards'] for k in ['fence', 'wall', 'cwall', 'rampart', 'gate', 'unroad']), 'WALLS does not have the four walls, the gate and TAKE DOWN'
+    assert all(k in bar['cards'] for k in ['wall', 'cwall', 'rampart', 'gate', 'unroad']) and 'fence' not in bar['cards'], 'WALLS does not have the three walls, the gate and TAKE DOWN (FOB piece 4: no timber barricade)'
     assert not [k for k in bar['cards'] if k.startswith('road') or k == 'path'], 'a road is still on the bar'
     assert bar['sh'] <= bar['ch'] + 1 and bar['sw'] <= bar['cw'] + 1 and bar['lastRight'] <= bar['rowRight'] + 1, 'the WALLS bar scrolls, or a card falls off its end'
     pg.screenshot(path=f'{out}/walls-bar.png')
