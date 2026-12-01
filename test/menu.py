@@ -94,7 +94,7 @@ with sync_playwright() as pw:
     pg.click('#m-tabs [data-mtab=game]'); pg.click('#m-resume'); pg.wait_for_timeout(200); assert pg.evaluate("document.getElementById('menu').hidden"), 'RESUME closes the menu'
     leave()
     # HOME: JUMP IN goes back to the last game played; NEWS and LEARN MORE open
-    tab('home'); assert 'ORBITAL COMMANDER' in pg.inner_text('[data-act=jump]'), 'JUMP IN should name the last game played'
+    tab('home'); assert 'HIGH ORBIT' in pg.inner_text('[data-act=jump]'), 'JUMP IN should name the last game played'
     pg.click('[data-act=news]'); assert 'update' in pg.inner_text('#modal').lower(); pg.click('#modal [data-x=close]')
     pg.click('[data-act=credits]'); assert 'credits' in pg.inner_text('#modal').lower(); pg.click('#modal [data-x=close]')
     pg.click('[data-act=jump]'); pg.wait_for_function("gc.state === 'orbit' && document.getElementById('trans').hidden", timeout=60000); pg.wait_for_timeout(600); leave()

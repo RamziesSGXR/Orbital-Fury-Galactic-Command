@@ -153,7 +153,7 @@ function saves() {
 const GAMES = { war: { name: 'GALACTIC CAMPAIGN', over: 'THE CAMPAIGN', text: 'Worlds on lanes in real time: build, send your fleets, take the enemy’s worlds. Every battle stops the map: fight it in orbit or on the ground, or resolve it.' },     // (step 6) the war map
   fury: { name: 'ORBITAL FURY', over: 'THE GROUND', text: 'Mission after mission against the enemy you pick, covering your Vanguards from orbit.' },
   base: { name: 'FOB COMMANDER', over: 'THE BASE', text: 'Lay the roads, zone the ground and keep a forward base running in profit.' },
-  orbit: { name: 'ORBITAL COMMANDER', over: 'THE STATION', text: 'Build a station part by part, house its people and keep it in profit.' },
+  orbit: { name: 'HIGH ORBIT', over: 'THE STATION', text: 'Build a station for a job, a Shipyard, a Fortress or a Harbour; its crew runs it, and what you build fights its raids.' },     // (the station's guide, section 9 item 11: the name)
   space: { name: 'FLEET BATTLE', over: 'THE FLEET', text: 'Command a fleet in orbit, in full 3D, against the Foundry, the Talon or the Molt, or hold your station against a raid.' }
 };     // (GC 0.99) the fourth game (docs/SPACE.md)
 const SLOTS = 'ofgc.slots', LAST = 'ofgc.last', parkKey = (g, n) => `ofgc.slot.${g}.${n}`;
@@ -424,7 +424,7 @@ window.addEventListener('keydown', (e) => {
   const i = TABS.findIndex((x) => x[0] === tab); setTab(TABS[i < 0 ? (dir > 0 ? 0 : TABS.length - 1) : (i + dir + TABS.length) % TABS.length][0]);     // (from the livery, which has no tab: to either end)
 });
 // ---- (0.39) one post on its own: FOB Commander (the base) and Orbital Commander (the station)
-const SOLO_NAME = { base: 'FOB COMMANDER', orbit: 'ORBITAL COMMANDER', space: 'FLEET BATTLE', warmap: 'WAR MAP', ground: 'FIRE SUPPORT' };
+const SOLO_NAME = { base: 'FOB COMMANDER', orbit: 'HIGH ORBIT', space: 'FLEET BATTLE', warmap: 'WAR MAP', ground: 'FIRE SUPPORT' };
 // (GC 0.99) the fleet battle: its setup (the fleets, the enemy, the world), then the battle, as a post alone
 function spaceSetup() { import('./space/setup.js').then((m) => m.openSetup({ app, audio, modal: $('modal') }, enterSpace)).catch((err) => { console.error(err); app.toast('The fleet battle could not be opened. ' + (err && err.message ? err.message : ''), 5000); }); }
 async function enterSpace(setup) {
