@@ -26,22 +26,29 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (m) => ({ '&': '&amp;', '<': '&l
 const STEP = 1 / 30;
 const partsOf = (g) => Object.keys(C.parts).filter((t) => C.parts[t].group === g && !C.parts[t].fixed);
 const SHORT = { platform: 'FIRE SUPPORT', structure: 'STRUCTURE', habitation: 'HABITATION', docking: 'DOCKING', industry: 'INDUSTRY', power: 'POWER', defence: 'DEFENCE', comms: 'COMMS' };
+// (the station's guide, section 9 item 8: the build bar FOB Commander's way; decided by the direction, the hub, 1 December 2026)
+// SIX WORDS along the bottom, each opening its groups' parts as small cards above it; the same word again folds them away and
+// the station has the screen. Tab steps through the groups in this order.
+const WORDS = [['build', 'BUILD', ['structure', 'comms'], 'The frame: spines, junctions, trusses; and the comms masts and dishes.'], ['live', 'LIVE', ['habitation'], 'Where the crew live: habs, rings, drums and towers.'],
+  ['dock', 'DOCK', ['docking'], 'Docking ports, pylons, hangars and the drydock.'], ['make', 'MAKE', ['industry'], 'Cargo, tanks and the refinery.'],
+  ['power', 'POWER', ['power'], 'Reactors, solar wings and radiators.'], ['defend', 'DEFEND', ['defence', 'platform'], 'Guns, shields and bays; and the fire-support platform.']];
+const GORDER = WORDS.flatMap((w) => w[2]), wordOf = (g) => WORDS.find((w) => w[2].includes(g)) || WORDS[0], lastIn = {};
 
 let app, ui, audio, canvas, view = null, st = null, args = null;
 // the guide: how a station is played (js/modes/guide.js)
 let tut = null, tut0 = 0; const TUT_KEY = 'ofgc.guide.orbit';
 const has = (g) => [...st.parts.values()].some((p) => C.parts[p.type] && C.parts[p.type].group === g && !C.parts[p.type].fixed);
 const TUT = [
-  { t: 'CHOOSE A PART', x: 'A station is built part by part, outward from Station Command. In <b>STRUCTURE</b> below, pick a <b>Core Segment</b>.', done: () => !!tool || st.parts.size > tut0 },
+  { t: 'CHOOSE A PART', x: 'A station is built part by part, outward from Station Command. Under <b>BUILD</b> below, pick a <b>Core Segment</b>.', done: () => !!tool || st.parts.size > tut0 },
   { t: 'BUILD IT ON A GREEN RING', x: 'Every free port is marked: a <b>green ring</b> where the part fits, a red dot where it does not. Point at a ring to see the part there, <b>TURN</b> it if you like, then <b>BUILD</b>.', done: () => st.parts.size > tut0 },
-  { t: 'SOMEWHERE TO LIVE', x: 'People run the station, and they need beds. Open <b>HABITATION</b> and build a <b>Hab Module</b> on a side port: on the still spine there is no gravity, so its rooms are bunks. Quarters, the mess and the medbay need a part that turns.', done: () => has('habitation') },
+  { t: 'SOMEWHERE TO LIVE', x: 'People run the station, and they need beds. Open <b>LIVE</b> and build a <b>Hab Module</b> on a side port: on the still spine there is no gravity, so its rooms are bunks. Quarters, the mess and the medbay need a part that turns.', done: () => has('habitation') },
   { t: 'KEEP THE LIGHTS ON', x: 'Every part draws power. Open <b>POWER</b> and add a <b>Solar Array</b> or a <b>Reactor Core</b> before the station runs short.', done: () => has('power') },
-  { t: 'CHECK ON A PART', x: 'With no part in hand, tap any part of the station to read what it is and what it does. <b>VIEW</b> switches between the hull, the blueprint and the inside.', done: () => !!sel },
+  { t: 'CHECK ON A PART', x: 'With no part in hand, tap a part of the station to step inside it: its rooms and its people. <b>Esc</b> steps back out. <b>LENS</b> (or <b>L</b>) draws power, spin, traffic and more on the hull, or shows the blueprint and the life signs.', done: () => !!sel },
   { t: 'WHAT MATTERS', x: 'Keep the station in profit and its people housed and fed: that raises its tier, and a higher tier opens bigger parts. Drag to turn the view, wheel or pinch to zoom. <b>II</b> pauses and <b>1×</b> speeds time up. Requests land on your desk at the side.', last: true },
 ];
 let acc = 0, group = 'structure', tool = null, rot = 0, hot = null, hotFit = null, px = null, py = null, portsDirty = false, sel = null, vmode = 'hull', inside = false, cardSig = '';
 let barSig = '', deskSig = '', saveT = 20, hudT = 0, thumbs = {};
-let P = null, person = 0, follow = 0, edit = null, room = null, slot = null, cut = false, dots = true, viewsOpen = false;
+let P = null, person = 0, follow = 0, edit = null, room = null, slot = null, cut = false, dots = true, viewsOpen = false, buildOpen = true, back = null;
 const held = new Set(), FLY = new Set(['flyFwd', 'flyBack', 'flyLeft', 'flyRight', 'turnLeft', 'turnRight']);     // camera keys held down
 const canEdit = (id) => { const p = st.parts.get(id); return !!p && !!SLOTS[p.type] && p.state === 'active'; };
 
@@ -98,16 +105,20 @@ function fightRaid() {
 // L steps through them, one at a time: what the joins carry (power, air, heat), what turns, the defences, the traffic. Each
 // paints the parts on the station itself, with a small legend; the rest go grey. Redrawn every second while on.
 const LENSES = {
-  joins: { name: 'THE JOINS', key: [['#3fe07a', 'power and air'], ['#ff4d3a', 'no power'], ['#4fb4ff', 'no air'], ['#ffb648', 'running hot'], ['#7a2a24', 'a fault']],
+  joins: { name: 'THE JOINS', short: 'JOINS', key: [['#3fe07a', 'power and air'], ['#ff4d3a', 'no power'], ['#4fb4ff', 'no air'], ['#ffb648', 'running hot'], ['#7a2a24', 'a fault']],
     of: (p) => (p.state !== 'active' ? null : p.fault ? '#7a2a24' : p.dark === 'power' ? '#ff4d3a' : p.dark === 'air' ? '#4fb4ff' : st.hot && st.hot.has(p.id) ? '#ffb648' : '#3fe07a') },
   spin: { name: 'SPIN', key: [['#9fd3ff', 'turns for gravity'], ['#d8ecff', 'rides a turning rim'], ['#5b6168', 'still: zero g']],
     of: (p) => (C.joins.turn.includes(p.type) ? '#9fd3ff' : st.spins(p) ? '#d8ecff' : '#5b6168') },
   defence: { name: 'DEFENCE', key: [['#ff6a4d', 'guns'], ['#5ad6e8', 'shields'], ['#f5d547', 'hangars and bays'], ['#c8ccc6', 'the guard\'s and the slip\'s docks']],
     of: (p) => { const F = { gunmount: 1, battery: 1, lance: 1, turret: 1, relay: 1 }[p.type] ? '#ff6a4d' : p.type === 'shield' ? '#5ad6e8' : ['hangar', 'dronebay', 'strikerhangar', 'dshipbay', 'barracks'].includes(p.type) ? '#f5d547' : p.type === 'drydock' ? '#c8ccc6' : null; return F; } },
-  wants: { name: 'THE DEPARTMENTS\' WANTS', key: C.deptOrder.map((d) => [C.depts[d].col, `${C.depts[d].name.toLowerCase()}: where it is worst served`]),
+  wants: { name: 'THE DEPARTMENTS\' WANTS', short: 'WANTS', key: C.deptOrder.map((d) => [C.depts[d].col, `${C.depts[d].name.toLowerCase()}: where it is worst served`]),
     of: (p) => { const W = wantsMap(); return W.get(p.id) || null; } },
   traffic: { name: 'TRAFFIC', key: [['#ffb648', 'a berth in use'], ['#3fe07a', 'a berth free'], ['#e6eadc', 'cargo stores']],
     of: (p) => { const d = st.def(p); if (d.berth) return st.ships.some((s) => s.dock === p.id && s.state !== 'depart') ? '#ffb648' : '#3fe07a'; return st.cargoIds && st.cargoIds.has(p.id) ? '#e6eadc' : null; } },
+  // (the station's guide, section 4: the station-wide BLUEPRINT, LIFE SIGNS and cutaway views fold into lenses, one at a time)
+  blueprint: { name: 'BLUEPRINT', say: 'The station as its plan, on the grid: the world and the sky put away.', mode: 'blueprint' },
+  life: { name: 'LIFE SIGNS', say: 'Everyone aboard, lit where they are, through the hull.', mode: 'life' },
+  cutaway: { name: 'CUTAWAY', say: 'The station cut open along its length: decks, rooms and the people in them.', cut: true },
 };
 let lens = null, lensT = 0, wantsCache = null, wantsT = -1;
 // each department's divisions' worst-served part (story.js _needPoint), in its colour
@@ -118,8 +129,7 @@ function wantsMap() {
 }
 function nextLens() {
   const keys = Object.keys(LENSES), i = lens ? keys.indexOf(lens) : -1; lens = i + 1 < keys.length ? keys[i + 1] : null; audio.click();
-  if (lens && vmode !== 'hull') setView('hull');
-  drawLens(); if (lens) ui.message(`LENS: ${LENSES[lens].name}`, 1200);
+  drawLens(); tabs(); if (lens) ui.message(`LENS: ${LENSES[lens].name}`, 1200);
 }
 // (the station's guide, section 9 item 8) THE TASK BOARD, top left: three short goals, from the station's type and its next tier
 let taskSig = '';
@@ -132,17 +142,23 @@ function taskBoard() {
 }
 function drawLens() {
   let el = $('or-lens'); if (!el) { el = document.createElement('div'); el.id = 'or-lens'; el.className = 'plate'; $('th-stage').appendChild(el); }
-  if (!lens || mode.off) { el.hidden = true; view.setLens(null); return; }
-  const L = LENSES[lens], map = new Map(); for (const p of st.parts.values()) { const c = L.of(p); if (c) map.set(p.id, c); }
-  view.setLens(map); el.hidden = false;
-  el.innerHTML = `<b>LENS · ${L.name}</b>${L.key.map(([c, t]) => `<span><i style="background:${c}"></i>${esc(t)}</span>`).join('')}<small>L: the next lens</small>`;
+  const L = lens && !mode.off ? LENSES[lens] : null;
+  // the view under it: the hull, or one of the views that were apart (the blueprint, the life signs, the station cut open)
+  const vm = (L && L.mode) || 'hull', ct = !!(L && L.cut);
+  if (vm !== vmode) { vmode = vm; view.setMode(vm); if (vm !== 'hull' && inside) { inside = false; view.setOpen(false); } }
+  if (ct !== cut) { cut = ct; view.setCutaway(ct); }
+  if (!L) { el.hidden = true; view.setLens(null); return; }
+  const map = new Map(); if (L.of) for (const p of st.parts.values()) { const c = L.of(p); if (c) map.set(p.id, c); }
+  view.setLens(L.of ? map : null); el.hidden = false;
+  el.innerHTML = `<b>LENS · ${L.name}</b>${L.key ? L.key.map(([c, t]) => `<span><i style="background:${c}"></i>${esc(t)}</span>`).join('') : `<span class="say">${esc(L.say)}</span>`}<small>L: the next lens</small>`;
 }
 
 // ---------------------------------------------------------------- the shared frame
 function tabs() {
-  $('th-tabs').innerHTML = C.groups.map((g) => `<button data-og="${g.id}" class="${g.id === group ? 'on' : ''}">${SHORT[g.id] || g.name}</button>`).join('') +
-    `<button data-ov="view" class="${viewsOpen ? 'on' : ''}">VIEW: ${vmode === 'blueprint' ? 'BLUEPRINT' : vmode === 'life' ? 'LIFE SIGNS' : 'HULL'}${inside ? ' · INSIDE' : ''}${cut ? ' · CUT' : ''}</button>`;
-  if (edit) $('th-tabs').innerHTML = `<button class="on">ROOMS · ${esc(st.name(st.parts.get(edit)).toUpperCase())}</button><button data-oe="done">DONE (I)</button>`;
+  const cw = wordOf(group)[0];
+  $('th-tabs').innerHTML = WORDS.map(([k, n, , about]) => `<button data-ow="${k}" class="${k === cw ? (buildOpen ? 'on' : 'on shut') : ''}" title="${esc(about)}">${n}</button>`).join('') +
+    `<button data-ov="view" class="lensb${viewsOpen ? ' on' : ''}" title="The lenses on the hull, one at a time (L)">LENS: ${lens ? LENSES[lens].name : 'OFF'}${inside ? ' · INSIDE' : ''}</button>`;
+  if (edit) $('th-tabs').innerHTML = `<button class="on">INSIDE · ${esc(st.name(st.parts.get(edit)).toUpperCase())}</button><button data-oe="done">BACK TO THE HULL (Esc)</button>`;
   views();
 }
 // (0.76) the views: hull, blueprint or life signs; and over any of them the hull taken away (INSIDE), cut open (CUTAWAY), the ports' dots
@@ -150,20 +166,23 @@ function views() {
   let el = $('op-views');
   if (!el) { el = document.createElement('div'); el.id = 'op-views'; el.className = 'plate'; $('op').appendChild(el); }
   el.hidden = !viewsOpen || mode.off;
-  el.innerHTML = [['hull', 'HULL'], ['blueprint', 'BLUEPRINT'], ['life', 'LIFE SIGNS']].map(([k, l]) => `<button class="plate btn sm${vmode === k ? ' on' : ''}" data-vw="${k}">${l}</button>`).join('')
-    + `<span class="sep"></span><button class="plate btn sm${inside ? ' on' : ''}" data-vw="inside" title="T">INSIDE</button><button class="plate btn sm${cut ? ' on' : ''}" data-vw="cut" title="G">CUTAWAY</button><button class="plate btn sm${dots ? ' on' : ''}" data-vw="dots" title="J">PORT DOTS</button>`;
+  el.innerHTML = `<b>LENSES</b>` + Object.entries(LENSES).map(([k, L]) => `<button class="plate btn sm${lens === k ? ' on' : ''}" data-vw="${k}">${L.short || L.name}</button>`).join('')
+    + `<button class="plate btn sm${lens ? '' : ' on'}" data-vw="off">OFF</button><span class="sep"></span><button class="plate btn sm${inside ? ' on' : ''}" data-vw="inside" title="T">INSIDE</button><button class="plate btn sm${dots ? ' on' : ''}" data-vw="dots" title="J">PORT DOTS</button>`;
 }
 function setView(k) {
-  if (k === 'inside') { inside = !inside; view.setOpen(inside); if (inside && vmode !== 'hull') { vmode = 'hull'; view.setMode('hull'); } }
-  else if (k === 'cut') { cut = !cut; view.setCutaway(cut); }
+  if (k === 'inside') { inside = !inside; view.setOpen(inside); if (inside && vmode !== 'hull') { lens = null; drawLens(); } }
   else if (k === 'dots') { dots = !dots; view.portMode = dots ? 'near' : 'off'; portsDirty = true; if (!tool) view.showPorts(null); }
-  else { vmode = k; view.setMode(k); if (k !== 'hull' && inside) { inside = false; view.setOpen(false); } }
+  else { lens = k === 'cut' ? (lens === 'cutaway' ? null : 'cutaway') : LENSES[k] ? k : null; drawLens(); }     // (a view is a lens now: 'hull' or 'off' takes it off)
   audio.click(); tabs();
 }
 function thumb(t) { if (!(t in thumbs)) { try { thumbs[t] = view.thumb(t) || ''; } catch { thumbs[t] = ''; } } return thumbs[t]; }
 function bar(force) {
-  if (edit) { palette(force); return; }
-  const html = partsOf(group).map((t) => {
+  const el = $('th-bar');
+  if (edit) { el.hidden = false; palette(force); return; }
+  el.hidden = !buildOpen; if (!buildOpen) { barSig = ''; return; }     // (folded away: the station has the screen)
+  const W = wordOf(group); lastIn[W[0]] = group;
+  const chips = W[2].length > 1 ? `<span class="bw-g">${W[2].map((g) => `<button class="plate btn sm${g === group ? ' on' : ''}" data-og="${g}">${SHORT[g]}</button>`).join('')}</span>` : '';
+  const html = chips + partsOf(group).map((t) => {
     const d = C.parts[t], open = st.partOpen(t), price = st.priceOf(t), poor = st.credits < price, pic = thumb(t), off = st.offType(t);     // (another type's own part costs more here)
     return `<button class="plate btn tool pic${tool === t ? ' on' : ''}" data-op="${t}" ${open ? '' : 'disabled'}${off ? ` title="${esc(`Not a ${C.types[st.typeOf()].name}'s own part: ${Math.round((C.typeOff - 1) * 100)}% dearer here`)}"` : ''}>${pic ? `<img src="${pic}" alt="">` : ''}<div><b>${esc(d.name)}</b><span${poor && open ? ' class="rd2"' : ''}>${open ? price + ' CR' + (off ? '<i class="off">+</i>' : '') : C.tiers[d.tier].name}</span></div></button>`;
   }).join('');
@@ -181,11 +200,13 @@ function palette(force) {
 function startEdit(id) {
   if (!canEdit(id)) return;
   if (tool) setTool(tool);
+  if (!edit) back = { p: view.camera.position.clone(), t: view.controls.target.clone() };     // (to step back out to)
   edit = id; room = null; slot = null; sel = id; person = 0; view.select(id); view.editPart(id); audio.click(); tabs(); bar(true); selBar();
 }
 function endEdit() {
   if (!edit) return;
   edit = null; room = null; slot = null; view.editPart(null); view.setSlotHot(null); view.select(sel); tabs(); bar(true); selBar();
+  if (back) { view.camera.position.copy(back.p); view.controls.target.copy(back.t); back = null; }     // (back out to the hull, where you were)
 }
 function paint(id, s) {
   const r = st.setRoom(id, s, room);
@@ -257,7 +278,7 @@ function partCard(p) {
   const cd = st.canDemolish(p.id), ed = SLOTS[p.type];
   setCard(`<div class="ch"><b>${esc(st.name(p).toUpperCase())}</b>${chips ? `<span class="chips">${chips}</span>` : `<span class="dim">${esc(d.about || '')}</span>`}</div>`
     + `<div class="stl">${stat('STATUS', state)}${stat('POWER', pw(d))}${stat('UPKEEP', `${d.up}/min`)}${extra}</div>`
-    + `<div class="acts"><button class="plate btn sm" data-oc="focus">FOCUS <small>F</small></button>${ed ? `<button class="plate btn sm hl" data-oc="edit" ${p.state === 'active' ? '' : 'disabled'}>FIT OUT ROOMS <small>I</small></button>` : ''}`
+    + `<div class="acts"><button class="plate btn sm" data-oc="focus">FOCUS <small>F</small></button>${ed ? `<button class="plate btn sm hl" data-oc="edit" ${p.state === 'active' ? '' : 'disabled'}>STEP INSIDE <small>I</small></button>` : ''}`
     + `${d.fixed ? '' : `<button class="plate btn sm" data-od="1" ${cd.ok ? '' : 'disabled'} title="${esc(cd.why || '')}">DEMOLISH <small>X</small>${cd.ok ? ` +${Math.round((p.paid ?? d.cost) * C.demolish.refund)} CR` : ''}</button>`}<button class="plate btn sm" data-ox="1" aria-label="Close">×</button></div>`, 'part');
 }
 function personCard(a) {
@@ -273,13 +294,13 @@ function editCard() {
   const chips = p.rooms.map((x, i) => `<button type="button" class="chip${slot === i ? ' on' : ''}" data-os="${i}" style="--c:${C.rooms[x].col}">${i + 1} ${esc(C.rooms[x].short || '—')}</button>`).join('');
   const how = R ? `<b>${esc(R.name)}</b>${R.cost ? ` · ${R.cost} CR` : ''}${R.up ? ` · upkeep ${R.up}/min` : ''}. ${esc(R.about || 'Clears the room.')} ${words('Tap a room inside the part, or its number, to make it one.')}`
     : `${slot != null ? `Room ${slot + 1} is a <b>${esc(C.rooms[p.rooms[slot]].name)}</b>. ` : ''}${words('Pick a room below, then tap a room inside the part (or its number). The divisions also change rooms to suit themselves.')}`;
-  setCard(`<div class="ch"><b>FITTING OUT · ${esc(st.name(p).toUpperCase())}</b><span class="dim">${how}</span></div><div class="stl"><span class="chips">${chips}</span>${sumStats(s) || stat('ROOMS', 'all empty')}</div>`
-    + `<div class="acts"><button class="plate btn sm" data-oc="focus">FOCUS <small>F</small></button><button class="plate btn sm hl" data-oe="done">DONE <small>I</small></button></div>`, 'edit');
+  setCard(`<div class="ch"><b>INSIDE · ${esc(st.name(p).toUpperCase())}</b><span class="dim">${how}</span></div><div class="stl"><span class="chips">${chips}</span>${sumStats(s) || stat('ROOMS', 'all empty')}</div>`
+    + `<div class="acts"><button class="plate btn sm" data-oc="focus">FOCUS <small>F</small></button><button class="plate btn sm hl" data-oe="done">BACK TO THE HULL <small>Esc</small></button></div>`, 'edit');
 }
 // with nothing chosen: the station at a glance, and the one thing most asked of the commander
 function overCard() {
   const a = st.asks()[0], low = Object.keys(C.factions).filter((k) => st.roomOpen(C.factions[k].room));
-  setCard(`<div class="ch"><b>STATION OVERVIEW · ${esc(C.tiers[st.tier].name.toUpperCase())}</b><span class="${a && a.urgent ? 'warn' : ''}">${st.requests.length ? `<b>${st.requests.length} on your desk.</b> ` : ''}${a ? `<b>${esc(a.text)}</b> <span class="dim">${esc(a.why)}</span>` : words('Pick a part below and tap a green ring to build it. Tap a part to fit out its rooms. The divisions do the rest.')}</span></div>`
+  setCard(`<div class="ch"><b>STATION OVERVIEW · ${esc(C.tiers[st.tier].name.toUpperCase())}</b><span class="${a && a.urgent ? 'warn' : ''}">${st.requests.length ? `<b>${st.requests.length} on your desk.</b> ` : ''}${a ? `<b>${esc(a.text)}</b> <span class="dim">${esc(a.why)}</span>` : words('Open a word below, pick a part and tap a green ring to build it. Tap a part to step inside it and fit out its rooms. The departments do the rest.')}</span></div>`
     + `<div class="stl moods">${C.deptOrder.map((d) => { const m = st.deptMood(d); return m == null ? '' : stat(C.depts[d].name, Math.round(m), m < C.faction.low ? 'bad' : m >= 65 ? 'ok' : 'warn'); }).join('')}</div>`     /* (the station's guide: four departments) */
     + `<div class="acts"><button class="plate btn sm" data-oc="acc">ACCOUNTS</button><button class="plate btn sm" data-oc="cmdr">ORDERS <small>O</small></button></div>`, 'over');
 }
@@ -388,7 +409,9 @@ function click(x, y) {
   // a person first (they are small), then a part; tapping the same person again follows them
   const who = view.pickAgent(x, y);
   if (who) { if (person === who && follow !== who) setFollow(who); else { person = who; follow = 0; sel = null; view.select(null); audio.click(); } P.hideTip(); selBar(); return; }
-  const id = view.pickPart(x, y); sel = id || null; person = 0; follow = 0; view.select(sel); if (sel) audio.click(); selBar();
+  const id = view.pickPart(x, y);
+  if (id && canEdit(id)) { startEdit(id); return; }     // (the station's guide, section 4: pick a part and step inside it; Esc steps back out)
+  sel = id || null; person = 0; follow = 0; view.select(sel); if (sel) audio.click(); selBar();
 }
 function setFollow(id) {
   audio.click(); follow = id; if (!id) { selBar(); return; }
@@ -439,9 +462,10 @@ function bind() {
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   $('s-theatre').addEventListener('click', (e) => {
     if (mode.off) return;
-    const t = e.target.closest('[data-og],[data-op],[data-oa],[data-od],[data-ox],[data-ov],[data-ob],[data-or],[data-oe],[data-os],[data-oc],[data-vw]'); if (!t) return;
+    const t = e.target.closest('[data-ow],[data-og],[data-op],[data-oa],[data-od],[data-ox],[data-ov],[data-ob],[data-or],[data-oe],[data-os],[data-oc],[data-vw]'); if (!t) return;
     const d = t.dataset;
     if (d.vw) { setView(d.vw); return; }
+    if (d.ow) { if (wordOf(group)[0] === d.ow) buildOpen = !buildOpen; else { group = lastIn[d.ow] || WORDS.find((w) => w[0] === d.ow)[2][0]; buildOpen = true; } audio.click(); tabs(); bar(true); return; }     // (a word: open its cards, or fold them away)
     if (d.or) { room = room === d.or && slot == null ? null : d.or; if (slot != null && room) paint(edit, slot); else audio.click(); bar(true); selBar(true); return; }
     if (d.oe) { audio.click(); endEdit(); return; }
     if (d.os != null) { const i = +d.os; slot = slot === i ? null : i; if (slot != null && room) paint(edit, slot); view.setSlotHot(slot != null ? { part: edit, slot } : null); audio.click(); selBar(true); return; }
@@ -461,9 +485,9 @@ function bind() {
       const did = viewsOpen ? (viewsOpen = false, tabs(), 1) : P.floatOpen ? (P.closeFloat(), 1) : edit ? (room ? (room = null, bar(true), selBar(true)) : endEdit(), 1) : tool ? (setTool(tool), 1) : (sel || person) ? (sel = null, person = 0, follow = 0, view.select(null), selBar(), 1) : 0;
       if (did) { e.stopImmediatePropagation(); e.preventDefault(); } return;
     }
-    if (e.code === 'Tab') { e.preventDefault(); if (edit) return; const i = C.groups.findIndex((g) => g.id === group), k = C.groups.length; group = C.groups[(i + (e.shiftKey ? k - 1 : 1)) % k].id; audio.click(); tabs(); bar(true); return; }
+    if (e.code === 'Tab') { e.preventDefault(); if (edit) return; const i = GORDER.indexOf(group), k = GORDER.length; group = GORDER[(i + (e.shiftKey ? k - 1 : 1)) % k]; buildOpen = true; audio.click(); tabs(); bar(true); return; }
     const dn = /^(Digit|Numpad)([1-9])$/.exec(e.code);
-    if (dn && !edit) { const list = partsOf(group), t = list[+dn[2] - 1]; if (t) setTool(t); return; }
+    if (dn && !edit) { const list = partsOf(group), t = list[+dn[2] - 1]; if (t) { if (!buildOpen) { buildOpen = true; tabs(); bar(true); } setTool(t); } return; }
     if (FLY.has(a)) { held.add(a); e.preventDefault(); return; }
     if (a === 'rotate') turn(); else if (a === 'build' && tool && hot) { e.preventDefault(); buildHot(); } else if (a === 'pause') { e.preventDefault(); $('th-pause').click(); }
     else if (a === 'lens') nextLens();
@@ -514,7 +538,7 @@ const mode = {
     try { view.setFaction(st.faction); view.setLivery(st.livery); } catch (err) { console.error(err); }
     view.newSky(st.seed); view.controls.autoRotate = false;
     inside = false; vmode = 'hull'; view.setOpen(false); view.setMode('hull'); view.resize(); view.frame();
-    acc = 0; tool = null; hot = null; hotFit = null; rot = 0; sel = null; barSig = ''; deskSig = ''; cardSig = ''; thumbs = {}; saveT = 20; group = 'structure';
+    acc = 0; tool = null; hot = null; hotFit = null; rot = 0; sel = null; barSig = ''; deskSig = ''; cardSig = ''; thumbs = {}; saveT = 20; group = 'structure'; buildOpen = true; back = null; lens = null; vmode = 'hull'; cut = false;
     person = 0; follow = 0; edit = null; room = null; slot = null; cut = false; dots = true; viewsOpen = false; selSig = ''; held.clear();
     view.setCutaway(false); view.portMode = 'near'; view.editPart(null);
     ui.speeds = [0.5, 1, 2, 4, 8];     // (0.76) half speed to watch people work, up to 8× to get on
@@ -537,7 +561,8 @@ const mode = {
     if (args && args.warmap && st) st.fleet = [];     // (the slip's ships have gone to the war: report() handed them over)
     lens = null; { const el = $('or-lens'); if (el) el.hidden = true; } if (view) view.setLens(null); { const el = $('or-tasks'); if (el) el.hidden = true; } taskSig = '';
     mode.store(); mode.off = true; if (tut) tut.hide(); tut = null;
-    { const m = $('modal'); if (m.querySelector('.or-raid')) { m.hidden = true; m.onclick = null; m.innerHTML = ''; } }     // (a raid left waiting asks again next time) tool = null; hot = null; hotFit = null; view.showPorts(null); view.setGhost(null, null, 0);
+    { const m = $('modal'); if (m.querySelector('.or-raid')) { m.hidden = true; m.onclick = null; m.innerHTML = ''; } }     // (a raid left waiting asks again next time)
+    tool = null; hot = null; hotFit = null; view.showPorts(null); view.setGhost(null, null, 0); $('th-bar').hidden = false;     // (the shared bar left open for the next game)
     if (edit) { view.editPart(null); edit = null; } person = 0; follow = 0; held.clear(); P.show(false); ui.speeds = [1, 2, 4]; $('th-sel').classList.remove('ocard'); $('th-desk').classList.remove('op-comms');
   },
   frame(dt, now, real) {
