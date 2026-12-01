@@ -22,7 +22,7 @@
 // fx and their rank's, merged (handOff).
 import { rand } from '../space/util.js';
 import { ROLES, merge } from '../core/roster.js';
-import { VG, GEAR, ARMOURY } from './config.js';
+import { VG, GEAR, ARMOURY, SIDE } from './config.js';
 
 export { GEAR };
 export const LETTERS = ['A', 'B', 'C', 'D', 'E'];
@@ -176,13 +176,13 @@ export function disembark(g, teamId) {
   if (!f || f.at == null || g.W(f.at).owner !== 'fed' || g.battles.some((b) => b.world === f.at)) return false;
   t.fleet = null; t.world = f.at; return true;
 }
-// a boat's arrival at the end of a lane: on its way, unless the Foundry holds that orbit (then it turns back); at its goal,
+// a boat's arrival at the end of a lane: on its way, unless an enemy holds that orbit (then it turns back); at its goal,
 // aboard the fleet of ours there (a world not ours), or on the ground (a world of ours)
 function arrive(g, t) {
   const T = t.trip, w = g.W(T.to);
-  if (g.shipsAt('foundry', w.id).length) {
+  const foe = g.hostileAt('fed', w.id); if (foe.length) {
     t.trip = { from: T.to, to: T.from, t: 0, days: boatDays(g, T.to, T.from), path: [], goal: T.from };
-    g.note(`Team ${t.n} ${t.name} turned back from ${w.name}: the Foundry holds its orbit.`, { world: w.id, tone: 'warn', kind: 'vanguard' }); return;
+    g.note(`Team ${t.n} ${t.name} turned back from ${w.name}: ${SIDE[g.fleets.find((f) => f.at === w.id && f.side !== 'fed').side].name.replace(/^The /, 'the ')} holds its orbit.`, { world: w.id, tone: 'warn', kind: 'vanguard' }); return;
   }
   if (T.path.length) { const n = T.path.shift(); t.trip = { from: T.to, to: n, t: 0, days: boatDays(g, T.to, n), path: T.path, goal: T.goal }; return; }
   t.trip = null; t.world = w.id;
@@ -293,11 +293,11 @@ export function afterLanding(g, t, list, ctx) {
   for (const m of out.up) parts.push(`${m.name} is a ${rankOf(m).name.toLowerCase()} now`);
   g.note(`Team ${t.n} ${t.name} at ${w.name}${ctx.how === 'resolved' ? ' (resolved)' : ''}: ${parts.join('; ')}.`, { world: w.id, tone: out.gone.length ? 'bad' : out.wounded.length ? 'warn' : 'good', kind: 'vanguard' });
   if (!t.members.length) g.note(`Team ${t.n} ${t.name} is wiped out. Recruits can rebuild it: the Vanguards screen (V).`, { world: w.id, tone: 'bad', kind: 'vanguard' });
-  if (out.gone.length) g.events.push({ t: 'vgLost', how: ctx.how, list: lost.map((e) => ({ name: e.name, where: e.world, foe: 'foundry', cause: e.cause })) });
+  if (out.gone.length) g.events.push({ t: 'vgLost', how: ctx.how, list: lost.map((e) => ({ name: e.name, where: e.world, foe: ctx.foe || 'foundry', cause: e.cause })) });
   return out;
 }
 // a landing resolved on the map: how each fit member came out of it, by the outcome (VG.resolve), then as above
-export function resolveTeam(g, t, won, wid) {
+export function resolveTeam(g, t, won, wid, foe = 'foundry') {
   const R = VG.resolve, k = won ? 0 : 1;
   const list = fitOf(t).map((m) => {
     const kills = R.kills[k][0] + Math.floor(rand(g.vg) * (R.kills[k][1] - R.kills[k][0] + 1));
@@ -305,7 +305,7 @@ export function resolveTeam(g, t, won, wid) {
     const downs = rand(g.vg) < 0.25 ? 2 : 1;
     return rand(g.vg) < R.gone[k] ? { id: m.id, state: 'gone', downs, cause: won ? 'NOBODY REACHED THEM' : 'LEFT BEHIND', kills } : { id: m.id, state: 'wounded', downs, cause: null, kills };
   });
-  return afterLanding(g, t, list, { world: wid, won, how: 'resolved' });
+  return afterLanding(g, t, list, { world: wid, won, how: 'resolved', foe });
 }
 
 // ---------------------------------------------------------------- (piece 2) recruits: a vacant letter filled, raw

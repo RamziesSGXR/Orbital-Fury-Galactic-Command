@@ -267,10 +267,10 @@ const mode = {
     let delivered = 0; if (a.warmap && Array.isArray(a.warmap.slots)) delivered = deliverSlots(a.warmap.slots);
     // (the war map) a base you have played kept working while you were away, at its slower pace: those days run now
     let away = 0; if (a.warmap && loaded && a.warmap.catchUp > 0) { const T = a.warmap.catchUp * C.WEEK; for (let t = 0; t < T; t += 1) { sim.step(1); sim.drain(); } away = a.warmap.catchUp; }
-    // (the war map) the Foundry is landing here: its wave, from the side the map names, after a short countdown to make ready
+    // (the war map) an enemy is landing here (the Foundry, the Molt or the Talon, W.faction): its wave, from the side the map names, after a short countdown
     mapWave = null;
     if (a.warmap && a.warmap.wave) { const W = a.warmap.wave, k = W.size <= 2 ? 'raiders' : W.size <= 4 ? 'swarm' : 'assault';
-      sim.foeK = 'bots'; sim.lastRaid = null; sim.raid = { k, size: W.size, week: sim.week, wt: sim.wt + W.countdown, dir: W.dir % 4, map: true }; mapWave = { out: null }; }
+      sim.foeK = { molt: 'bugs', foundry: 'bots', talon: 'lizards' }[W.faction] || 'bots'; sim.lastRaid = null; sim.raid = { k, size: W.size, week: sim.week, wt: sim.wt + W.countdown, dir: W.dir % 4, map: true }; mapWave = { out: null }; }
     sim.faction = { ...sim.faction, ...f };
     await ensureLogo(sim.faction.logo);
     if (!view) { view = new View(canvas); bind(); watchView(); }

@@ -1,0 +1,56 @@
+# (step 5) The Molt and the Talon on the war map (js/warmap/setup.js THE ENEMY, sim.js, panels.js, view.js):
+#   python3 test/warmap_foes.py [out]   the setup: a small map takes one enemy, a medium one all three; a war against all
+#                                        three: three enemy capitals on the board in their own shapes, the clearance panel's
+#                                        intelligence on each; a Molt fleet over a world of ours: the battle panel names
+#                                        THE MOLT, and FIGHT IT takes the Molt into the fleet battle; back, resolved
+# A server serving the repo is expected at BASE (default http://localhost:8080). CHROME: the browser.
+import os, sys
+from playwright.sync_api import sync_playwright
+
+BASE = os.environ.get('BASE', 'http://localhost:8080').rstrip('/')
+out = sys.argv[1] if len(sys.argv) > 1 else '/tmp/shots'; os.makedirs(out, exist_ok=True)
+errs = []
+def war(pg): pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden && gc.mode.war", timeout=120000); pg.wait_for_timeout(1200)
+
+with sync_playwright() as pw:
+    br = pw.chromium.launch(executable_path=os.environ.get('CHROME', '/usr/bin/google-chrome'), args=['--mute-audio', '--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
+    pg = br.new_page(viewport={'width': 1366, 'height': 768})
+    pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
+    pg.goto(BASE + '/?seed=7'); pg.wait_for_timeout(500); pg.evaluate('localStorage.clear()'); pg.reload()
+    pg.wait_for_function("gc.state === 'title'", timeout=20000); pg.wait_for_timeout(600)
+    pg.click('#b-new'); pg.wait_for_function("gc.state === 'found'", timeout=10000); pg.click('#f-go'); pg.wait_for_selector('.wm-setup', timeout=10000)
+    # the setup: small takes one enemy (picking another swaps it); medium takes all three
+    on = lambda: pg.evaluate("[...document.querySelectorAll('.wm-setup [data-g=foe].on')].map((b) => b.dataset.k)")
+    pg.click('.wm-setup [data-g=size][data-k=small]'); pg.click('.wm-setup [data-g=foe][data-k=molt]'); pg.wait_for_timeout(200)
+    assert on() == ['molt'], 'a small map took more than one enemy: %s' % on()
+    pg.click('.wm-setup [data-g=size][data-k=medium]'); pg.click('.wm-setup [data-g=foe][data-k=foundry]'); pg.click('.wm-setup [data-g=foe][data-k=talon]'); pg.wait_for_timeout(200)
+    assert on() == ['foundry', 'molt', 'talon'], 'a medium map did not take all three: %s' % on()
+    txt = pg.inner_text('.wm-setup'); assert 'Crucible' in txt and 'Seethe' in txt and 'Scald' in txt, 'the setup does not name the three capitals'
+    pg.screenshot(path=f'{out}/foes-setup.png')
+    pg.click('.wm-setup [data-g=new]'); war(pg)
+    st = pg.evaluate("(() => { const g = gc.mode.war; return { foes: g.foes, caps: g.foes.map((s) => g.capitalOf(s).name) }; })()"); print('war:', st)
+    assert st['foes'] == ['foundry', 'molt', 'talon'], 'the war is not against all three'
+    # their capitals on the board, each in its own shape (seen: the map shows them as last seen, so look at them)
+    pg.evaluate("(() => { const g = gc.mode.war; for (const s of g.foes) { const w = g.capitalOf(s); w.seen = { day: 0, owner: s, station: w.station, foe: 0 }; } })()"); pg.wait_for_timeout(600)
+    for s in ['foundry', 'molt', 'talon']:
+        assert pg.evaluate(f"!!document.querySelector('#wm-marks .wm-wl.{s} .wm-sh.{s}')"), f'no {s} world on the board'
+    pg.screenshot(path=f'{out}/foes-board.png')
+    pg.keyboard.press('c'); pg.wait_for_timeout(400)
+    cl = pg.inner_text('#wm-world'); print('clearance:', cl.replace('\n', ' ')[:300])
+    assert 'the Molt is at clearance' in cl and 'the Talon is at clearance' in cl and 'Molt hive world' in cl, 'the clearance panel does not cover each enemy'
+    pg.keyboard.press('c'); pg.wait_for_timeout(200)
+    # a Molt fleet over a world of ours: the battle panel names the Molt; FIGHT IT takes it into the fleet battle
+    w = pg.evaluate("""(() => { const g = gc.mode.war, cap = g.capitalOf('fed'); for (const s of g.foes) g.ai[s].t = 1e9;
+      const f = g.mkFleet('molt', cap.id, [{ key: 'molt_frigate', hull: 1, troops: 0 }, { key: 'molt_corvette', hull: 1, troops: 0 }]); g.startBattle('space', cap.id, 'molt', 'molt'); return cap.name; })()""")
+    pg.wait_for_selector('#wm-battle .wm-bp', timeout=10000); pg.wait_for_timeout(600)
+    bp = pg.inner_text('#wm-battle'); print('battle:', bp.replace('\n', ' ')[:200])
+    assert 'THE MOLT' in bp, 'the battle panel does not name the Molt'
+    pg.screenshot(path=f'{out}/foes-battle.png')
+    pg.click('#wm-battle [data-act=fight]')
+    pg.wait_for_function("gc.state === 'space' && document.getElementById('trans').hidden && gc.mode.battle", timeout=90000); pg.wait_for_timeout(1500)
+    fac = pg.evaluate("(() => { const b = gc.mode.battle; return [...new Set(b.ships.filter((x) => x.side === 'b').map((x) => x.faction))]; })()"); print('fleet battle, their side:', fac)
+    assert fac == ['molt'], 'the fleet battle is not against the Molt: %s' % fac
+    pg.screenshot(path=f'{out}/foes-fleetbattle.png')
+    br.close()
+print('no page errors' if not errs else 'page errors: ' + '; '.join(errs[:3]))
+sys.exit(1 if errs else 0)

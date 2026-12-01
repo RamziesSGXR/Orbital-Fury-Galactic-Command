@@ -29,7 +29,7 @@ with sync_playwright() as pw:
     pg.click('#b-new'); pg.wait_for_function("gc.state === 'found'", timeout=10000); pg.click('#f-go'); pg.wait_for_selector('.wm-setup', timeout=10000)
     pg.click('.wm-setup [data-g=new]'); war(pg)
     # the Foundry kept out of it (its fleets gone), so nothing interrupts; a colony of ours to go to
-    W = pg.evaluate("""(() => { const g = gc.mode.war; for (const f of g.fleets.filter((f) => f.side === 'foundry')) g.drop(f); g.ai.t = 1e9;
+    W = pg.evaluate("""(() => { const g = gc.mode.war; for (const f of g.fleets.filter((f) => f.side === 'foundry')) g.drop(f); g.ai.foundry.t = 1e9;
       const cap = g.capitalOf('fed'), col = g.worlds.filter((w) => w.owner === 'fed' && !w.capital).sort((a, b) => g.routeDays(cap.id, a.id) - g.routeDays(cap.id, b.id))[0];
       return { cap: cap.id, capName: cap.name, col: col.id, colName: col.name, fleet: g.teams[0].fleet }; })()""")
     pg.keyboard.press('v'); pg.wait_for_selector('#wm-vg .vg-move', timeout=5000)

@@ -7,7 +7,7 @@
 import { War } from '../js/warmap/sim.js';
 import { makeMap, hops } from '../js/warmap/map.js';
 import { botThink } from '../js/warmap/bot.js';
-import { TROOPS, CAP, VG, GEAR, ARMOURY } from '../js/warmap/config.js';
+import { TROOPS, CAP, VG, GEAR, ARMOURY, SIDE } from '../js/warmap/config.js';
 import { ROLES, merge } from '../js/core/roster.js';
 import * as V from '../js/warmap/vanguards.js';
 import { SHIPS } from '../js/space/config.js';
@@ -69,7 +69,7 @@ function sound(g, where) {
   let n = 0; const f1 = (m) => { if (n++ < 3) fault(`${where}: ${m}`); };
   const walk = (o, p) => { if (typeof o === 'number') { if (!Number.isFinite(o)) f1(`${p} is ${o}`); return; } if (!o || typeof o !== 'object') return; if (Array.isArray(o)) o.forEach((v, i) => walk(v, p + '[' + i + ']')); else for (const k in o) walk(o[k], p + '.' + k); };
   walk(g.save(), 'g');
-  for (const s of ['fed', 'foundry']) if (g.credits[s] < -1e-6) f1(`${s} credits ${g.credits[s]}`);
+  for (const s of ['fed', ...g.foes]) if (g.credits[s] < -1e-6) f1(`${s} credits ${g.credits[s]}`);
   for (const f of g.fleets) {
     if (!f.ships.length) f1(`fleet ${f.id} is empty`);
     if ((f.at == null) === (f.lane == null)) f1(`fleet ${f.id} is ${f.at == null ? 'nowhere' : 'in two places'}`);
@@ -83,18 +83,20 @@ function sound(g, where) {
     else if (t.trip) { if (g.laneDays(t.trip.from, t.trip.to) == null || !(t.trip.t >= 0) || !(t.trip.days > 0)) f1(`team ${t.n} in its boat on a lane that is not there: ${JSON.stringify(t.trip)}`); }
     else if (!g.W(t.world)) f1(`team ${t.n} is nowhere`);
   }
-  for (const b of g.battles) { if (!g.W(b.world)) f1('a battle at no world'); else if (b.kind === 'space' && (!g.shipsAt('fed', b.world).length || !g.shipsAt('foundry', b.world).length)) f1(`a battle at ${g.W(b.world).name} with a side that has no ships`); }
+  for (const b of g.battles) { if (!g.W(b.world)) f1('a battle at no world'); else if (b.kind === 'space' && (!g.shipsAt('fed', b.world).length || !g.shipsAt(b.foe, b.world).length)) f1(`a battle at ${g.W(b.world).name} with a side that has no ships`); }
+  for (const w of g.worlds) if (w.owner && !(w.owner === 'fed' || g.foes.includes(w.owner))) f1(`${w.name} is held by ${w.owner}, not in the war`);
+  for (const s of Object.keys(g.out || {})) if (g.holds(s).length > (g.capitalOf(s).owner === s ? 1 : 0) || g.fleets.some((f) => f.side === s)) f1(`${s} is out of the war and still has worlds or fleets`);
 }
 
 // ---------------------------------------------------------------- a war played to the end: our side by the bot, every battle resolved
 function play(seed, level, o = {}) {
-  const g = new War({ seed, level }); let battles = 0, space = 0, landings = 0, moved = null, ourLanding = 0;
-  const f0 = new Map(g.fleets.filter((f) => f.side === 'foundry').map((f) => [f.id, f.at]));
+  const g = new War({ seed, level, foes: o.foes, size: o.size }); let battles = 0, space = 0, landings = 0, moved = null, ourLanding = 0;
+  const f0 = new Map(g.fleets.filter((f) => f.side !== 'fed').map((f) => [f.id, f.at]));
   for (let q = 0; q < (o.days || 900) * 4 && !g.over; q++) {
     g.step(0.25);
     if (g.waiting() && q % 3 === 0) { botThink(g, 'fed', o); sound(g, `war ${seed} ${level} day ${g.day.toFixed(1)}, a battle waiting`); }     // orders given while it waits change nothing in it
     while (g.waiting() && !g.over) { const b = g.waiting(); battles++; if (b.kind === 'space') space++; else { landings++; if (b.attacker === 'fed') ourLanding++; } g.resolveBattle(b.id); }
-    if (moved == null && g.fleets.some((f) => f.side === 'foundry' && (f.at == null || f.at !== f0.get(f.id)))) moved = +g.day.toFixed(2);
+    if (moved == null && g.fleets.some((f) => f.side !== 'fed' && (f.at == null || f.at !== f0.get(f.id)))) moved = +g.day.toFixed(2);
     if (q % 2 === 0) botThink(g, 'fed', o);
     if (q % 8 === 0) sound(g, `war ${seed} ${level} day ${g.day.toFixed(1)}`);
   }
@@ -183,7 +185,7 @@ say({ check: 'wars', ...tally, medianDay: days.length ? Math.round(days.sort((a,
   const withS = g.odds(b, 15).win; w.station = 0; const without = g.odds(b, 15).win; w.station = lv;
   if (withS < without) fault(`a station of ours made the odds worse (${withS} against ${without} without it)`);
   const S = g.sides(b), h = War.load(JSON.stringify(g.save())), hb = h.waiting();
-  h.applySpace(hb.id, { a: { lost: S.fed.map((s) => s.key), left: [] }, b: { lost: [], left: S.foundry.map((s) => ({ key: s.key, hull: 0.8 })) }, winner: 'b' }, 'played');
+  h.applySpace(hb.id, { a: { lost: S.fed.map((s) => s.key), left: [] }, b: { lost: [], left: S.foe.map((s) => ({ key: s.key, hull: 0.8 })) }, winner: 'b' }, 'played');
   if (h.W(w.id).station !== lv - 1) fault(`a station whose side lost is still level ${h.W(w.id).station} (was ${lv})`);
   if (h.fleetsAt('fed', w.id).length) fault('our ships are still there after losing');
   // the resolve: the station's guns never come back as ships
@@ -325,7 +327,7 @@ say({ check: 'wars', ...tally, medianDay: days.length ? Math.round(days.sort((a,
 {
   const g = new War({ seed: 9 }), t = g.teams[0], cap = g.capitalOf('fed'), f1 = g.F(t.fleet);
   const own = g.worlds.filter((w) => w.owner === 'fed' && !w.capital), col = own.sort((a, b) => g.routeDays(cap.id, a.id) - g.routeDays(cap.id, b.id))[0];
-  for (const f of g.fleets.filter((x) => x.side === 'foundry')) g.drop(f); g.ai.t = 1e9;     // (the Foundry kept out of it)
+  for (const f of g.fleets.filter((x) => x.side === 'foundry')) g.drop(f); g.ai.foundry.t = 1e9;     // (the Foundry kept out of it)
   const run = (x, days) => { for (let q = 0; q < days * 4; q++) { x.step(0.25); while (x.waiting()) x.resolveBattle(x.waiting().id); } };
   // aboard: off onto the ground of a world of ours, and back aboard
   if (!V.disembark(g, t.id) || t.fleet != null || t.world !== cap.id) fault('a team did not go onto the ground at the capital');
@@ -422,6 +424,50 @@ say({ check: 'wars', ...tally, medianDay: days.length ? Math.round(days.sort((a,
   const st = JSON.stringify(g.stores); V.afterLanding(g, t, [{ id: A.id, state: 'gone', downs: 1, cause: 'LEFT BEHIND', kills: 0 }], { world: cap.id, won: false, how: 'played' });
   if (t.members.includes(A) || JSON.stringify(g.stores) !== st) fault('gear came back from a member not brought out');
   say({ check: 'vanguards armoury', items: Object.keys(GEAR).length, byClearance: [1, 2, 3, 4, 5].map((c) => Object.values(GEAR).filter((x) => x.cost > 0 && x.clear === c).length), plain, geared: +V.landStrength(t).toFixed(2), stores: g.stores });
+}
+
+// ---------------------------------------------------------------- (step 5) the Molt and the Talon: sides of their own; enemies fight each other
+{
+  // each enemy alone on a small map: its own capital and ships; it moves; the war ends
+  const alone = {};
+  for (const foe of ['molt', 'talon']) for (const seed of [3, 11]) {
+    let r; try { r = play(seed, 'normal', { foes: [foe] }); } catch (e) { fault(`a war against ${foe} threw: ${e.stack}`); continue; }
+    const g = r.g;
+    if (g.foes.join() !== foe || g.capitalOf(foe).name !== SIDE[foe].capital || g.capitalOf('foundry')) fault(`a war against ${foe} alone: ${g.foes}, capital ${g.capitalOf(foe) && g.capitalOf(foe).name}`);
+    if (r.moved == null || r.moved > 10) fault(`${foe} did not move in its first ten days (${r.moved})`);
+    if (!g.events.some((e) => e.t === 'built' && g.W(e.world).owner === foe && SHIPS[e.what])) fault(`${foe} never built a ship`);
+    alone[`${foe} ${seed}`] = g.over ? `${g.over.winner} day ${Math.round(g.day)}` : `none (${g.holds('fed').length}/${g.holds(foe).length})`;
+  }
+  // several on a bigger map: they fight each other where they meet (resolved, never waiting for us); wars still end
+  const multi = [];
+  for (const [size, foes, seed] of [['medium', ['foundry', 'molt', 'talon'], 5], ['medium', ['foundry', 'molt', 'talon'], 8], ['large', ['molt', 'talon'], 4], ['medium', ['foundry', 'talon'], 13]]) {
+    let r; try { r = play(seed, 'normal', { foes, size }); } catch (e) { fault(`a war against ${foes} threw: ${e.stack}`); continue; }
+    const g = r.g, clashes = g.events.filter((e) => e.t === 'clash').length, outs = g.events.filter((e) => e.t === 'out').map((e) => `${e.side} by ${e.by}`);
+    if (g.foes.join() !== foes.join() || foes.some((s) => !g.capitalOf(s))) fault(`a war against ${foes}: ${g.foes}`);
+    multi.push({ size, foes: foes.join('+'), seed, winner: g.over ? g.over.winner : 'none', day: Math.round(g.day), clashes, outs });
+  }
+  if (!multi.some((m) => m.clashes > 0)) fault('the enemies never fought each other');
+  // knocked out: an enemy's capital taken (by us, or by another enemy) puts it out of the war; the last one out, we win
+  const k = new War({ seed: 6, size: 'medium', foes: ['foundry', 'molt', 'talon'] }), molt = k.capitalOf('molt'), tal = k.capitalOf('talon');
+  k.take(molt, 'fed', 'landing');
+  if (!k.out.molt || k.over || k.fleets.some((f) => f.side === 'molt') || k.holds('molt').length) fault(`the Molt's capital taken: out ${JSON.stringify(k.out)}, fleets ${k.fleets.filter((f) => f.side === 'molt').length}, worlds ${k.holds('molt').length}`);
+  k.take(tal, 'foundry', 'landing'); if (!k.out.talon || k.over) fault('the Talon\'s capital taken by the Foundry did not put it out');
+  for (let q = 0; q < 8; q++) k.step(0.25);
+  if (k.fleets.some((f) => f.side !== 'fed' && f.side !== 'foundry')) fault('an enemy out of the war still has fleets');
+  k.take(k.capitalOf('foundry'), 'fed', 'landing'); if (!k.over || k.over.winner !== 'fed') fault('the last enemy out, the war is not won');
+  // two enemies in one orbit: they fight it out at once, and one is left
+  const c = new War({ seed: 9, size: 'medium', foes: ['foundry', 'molt'] }), cw = c.worlds.find((w) => !w.owner && !w.seat);
+  for (const s of c.foes) c.ai[s].t = 1e9;
+  c.mkFleet('foundry', cw.id, [{ key: 'foundry_destroyer', hull: 1, troops: 0 }, { key: 'foundry_frigate', hull: 1, troops: 0 }]); c.mkFleet('molt', cw.id, [{ key: 'molt_corvette', hull: 1, troops: 0 }]);
+  c.step(0.1);
+  if (c.sidesAt(cw.id).length > 1 || !c.events.some((e) => e.t === 'clash' && e.world === cw.id) || c.waiting()) fault(`two enemies in one orbit: ${c.sidesAt(cw.id)}, waiting ${!!c.waiting()}`);
+  // a war against several goes on the same after a save; a save from before them is a war against the Foundry
+  const s = new War({ seed: 21, size: 'medium', foes: ['foundry', 'molt', 'talon'] }), run = (x) => { for (let q = 0; q < 240 && !x.over; q++) { x.step(0.25); while (x.waiting() && !x.over) x.resolveBattle(x.waiting().id); if (q % 2 === 0) botThink(x, 'fed'); } };
+  run(s); const h = War.load(JSON.stringify(s.save())); run(s); run(h);
+  if (JSON.stringify(s.save()) !== JSON.stringify(h.save())) fault('a war against three went its own way after a save');
+  const o = new War({ seed: 2 }).save(); delete o.foes; delete o.out; o.ai = o.ai.foundry; for (const w of o.worlds) delete w.keyOf;
+  const ol = War.load(JSON.stringify(o)); if (ol.foes.join() !== 'foundry' || ol.ai.foundry.t == null || !ol.worlds.some((w) => w.keyOf === 'foundry')) fault('a save from before the Molt and the Talon');
+  say({ check: 'enemies', alone, multi });
 }
 
 // ---------------------------------------------------------------- the fleet cap holds at the yard

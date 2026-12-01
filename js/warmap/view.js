@@ -2,7 +2,7 @@
 // from above (about 50 degrees, as the old map), turnable, zoomed from the whole small map down to one world. Worlds are
 // lit spheres in their type's colours (the station's planets, js/orbit/planets.js), with their atmosphere's rim; lanes
 // thin light; an owner's ring round each world; fleets are the fleet battle's own ship models, small (the fleet's biggest
-// ship stands for it: docs/ASSETS.md); the Foundry's fleets you can see heading somewhere are drawn ahead along their
+// ship stands for it: docs/ASSETS.md); the enemies' fleets you can see heading somewhere are drawn ahead along their
 // lanes. What is read (names, counts, countdowns, the battle waiting) is HTML over this, placed with proj() (warmap/panels.js).
 // Map units: the rules' x and y are this scene's x and z; y is up.
 import * as THREE from '../vendor/three.js';
@@ -72,7 +72,7 @@ export class WarView {
       T.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x7fe9e0, transparent: true, opacity: 0.05 }))); }
     this.board = new THREE.Group(); S.add(this.board);
     this.geos = new Map(); this.wanted = new Set(); this.worlds = []; this.fleets = new Map();
-    this.col = { fed: new THREE.Color(SIDE.fed.colour), foundry: new THREE.Color(SIDE.foundry.colour), none: new THREE.Color(NONE.colour) };
+    this.col = { fed: new THREE.Color(SIDE.fed.colour), foundry: new THREE.Color(SIDE.foundry.colour), molt: new THREE.Color(SIDE.molt.colour), talon: new THREE.Color(SIDE.talon.colour), none: new THREE.Color(NONE.colour) };     // (step 5: each enemy its own)
     this.tx = 0; this.tz = 0; this.az = -Math.PI / 2; this.zoom = 1; this.d0 = 120; this.w = this.h = 1; this.fly = null;
     this.ray = new THREE.Raycaster();
   }
@@ -155,7 +155,7 @@ export class WarView {
     const pos = new Float32Array(g.lanes.length * 6); g.lanes.forEach(([a, b], i) => { const p = g.worlds[a], q = g.worlds[b]; pos.set([p.x, -0.1, p.y, q.x, -0.1, q.y], i * 6); });
     const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); lg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.lanes.length * 6), 3));
     this.lanes = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.75, depthWrite: false })); this.board.add(this.lanes);
-    // what is drawn ahead of fleets: the Foundry's on their way (and the selected fleet's way, in our colour)
+    // what is drawn ahead of fleets: the enemies' on their way (and the selected fleet's way, in our colour)
     const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(600 * 3), 3)); pg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(600 * 3), 3)); pg.setDrawRange(0, 0);
     this.paths = new THREE.LineSegments(pg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.95, depthWrite: false })); this.paths.frustumCulled = false; this.board.add(this.paths);
     this.sig = ''; this.fly = null; this.fit(this.left || 0);
@@ -221,13 +221,13 @@ export class WarView {
       o.g.visible = true;
     }
     for (const [id, o] of this.fleets) if (!live.has(id)) { this.board.remove(o.g); this.fleets.delete(id); }
-    // drawn ahead: the Foundry's fleets you can see on their way (to the world they go for), the selected fleet's way
+    // drawn ahead: the enemies' fleets you can see on their way (to the world they go for), each in its colour; the selected fleet's way
     const P = this.paths.geometry.attributes.position, C = this.paths.geometry.attributes.color; let n = 0;
     const seg = (x0, z0, x1, z1, c, dash) => { const L = Math.hypot(x1 - x0, z1 - z0), steps = dash ? Math.max(1, Math.floor(L / 1.2)) : 1;
       for (let i = 0; i < steps && n < 598; i += dash ? 2 : 1) { const u0 = i / steps, u1 = Math.min(1, (i + 1) / steps); P.setXYZ(n, x0 + (x1 - x0) * u0, 0.6, z0 + (z1 - z0) * u0); P.setXYZ(n + 1, x0 + (x1 - x0) * u1, 0.6, z0 + (z1 - z0) * u1); C.setXYZ(n, c.r, c.g, c.b); C.setXYZ(n + 1, c.r, c.g, c.b); n += 2; } };
     const way = (f, c, dash) => { const o = this.fleets.get(f.id); if (!o) return; let x = o.g.position.x, z = o.g.position.z; const pts = [...(f.lane ? [f.lane.to] : []), ...f.path];
       for (const id of pts) { const w = g.worlds[id]; seg(x, z, w.x, w.y, c, dash); x = w.x; z = w.y; } };
-    for (const f of g.fleets) if (f.side === 'foundry' && g.fleetSeen(f) && (f.lane || f.path.length)) way(f, this.col.foundry, true);
+    for (const f of g.fleets) if (f.side !== 'fed' && g.fleetSeen(f) && (f.lane || f.path.length)) way(f, this.col[f.side] || this.col.foundry, true);
     const sf = ui.fleet != null ? g.F(ui.fleet) : null; if (sf && sf.side === 'fed') way(sf, this.col.fed, false);
     P.needsUpdate = true; C.needsUpdate = true; this.paths.geometry.setDrawRange(0, n);
     // the room: the table's rim and top come up as the view widens, the stars go down; red alert dims it all to red
