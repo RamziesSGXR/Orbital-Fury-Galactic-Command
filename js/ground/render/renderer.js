@@ -102,7 +102,7 @@ function riderFig(a, v, t, R0, tint, lod, H_) {
   const i = Math.max(0, v.seats.indexOf(a)), S = LRV_SEATS[i % 4], K = 2 / 3.04 * trueR('lrv', 8.5), f = v.face || 0, c = Math.cos(f), sn = Math.sin(f);
   const fw = (0.04 - S[1]) * K, sd = S[0] * K, gun = i === 0, aim = gun && v.aimUntil > t;
   const pose = gun ? (aim ? (t - (v.shotAt ?? -9) < 0.09 ? 'fire' : 'aim') : 'stand') : 'sit';
-  return { k: H_ ? 'van' : 'inf', x: v.x + fw * c + sd * sn, y: v.y + fw * sn - sd * c, r: R0, face: easeFace(a, aim ? v.aimA : f + S[3]), tint, lod, pose, up: S[2] * K - (gun ? 0 : 0.47 * R0) };
+  return { k: H_ && !a.trooper ? 'van' : 'inf', x: v.x + fw * c + sd * sn, y: v.y + fw * sn - sd * c, r: R0, face: easeFace(a, aim ? v.aimA : f + S[3]), tint, lod, pose, up: S[2] * K - (gun ? 0 : 0.47 * R0) };
 }
 function allyFig(m, a, t, R0, tint, lod) {
   if (a.mounted && a.mounted.seats && !a.mounted.wreck && !a.mounted.dead) return riderFig(a, a.mounted, t, R0, tint, lod, a.type === 'H');
@@ -123,7 +123,7 @@ function allyFig(m, a, t, R0, tint, lod) {
   }
   // he faces what he is shooting at for as long as he is in the fight (he used to turn away between bursts)
   const face = easeFace(a, thr < 0.55 && a.throwA != null ? a.throwA : aiming || (fight && !moving && a.aimA !== undefined) ? a.aimA : a.face);
-  return { k: H_ ? 'van' : 'inf', x: a.x, y: a.y, r: R0, face, tint, lod, aim: fight, pose, up: a.high || 0, tumble: a.down ? Math.PI / 2 : undefined, walk: moving ? ph : null };
+  return { k: H_ && !a.trooper ? 'van' : 'inf', x: a.x, y: a.y, r: R0, face, tint, lod, aim: fight, pose, up: a.high || 0, tumble: a.down ? Math.PI / 2 : undefined, walk: moving ? ph : null };
 }
 
 export class Renderer {
