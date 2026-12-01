@@ -65,7 +65,8 @@ the plan and the game agree. Where something is still a proposal it says **(prop
 
 **The landing.** The dropship puts down the landing party (six people: two engineer crews' worth) and the stock
 (supplies as crates on the ground), and leaves. Nothing else is there. The first thing you do is choose where the base
-begins: lay a patch of dirt and put the Command Post on it. Until then nothing else is offered, and the clock waits.
+begins: the Command Post is in your hand, and where you set it down it rolls a patch of dirt under itself. Until then
+nothing else is offered, and the clock waits.
 The Command Post is a building like any other: you place it, you turn it, and you can take it down and put it
 somewhere else. There is no flag unless you plant one.
 
@@ -78,10 +79,11 @@ somewhere else. There is no flag unless you plant one.
 | Concrete | an Outpost with a Concrete Batch Plant | the heavy things: concrete walls, the Hab Block, the mortars, vehicles |
 | Reinforced concrete | a Fortress | the shield, the silo, the planetary battery |
 
-A building's card names the least foundation it will stand on; a better one always does. Buildings that come in
+A building's card names the least foundation it will stand on; a better one always does. A foundation can be relaid as
+the next kind up where it lies, whatever stands on it. Buildings that come in
 three forms take their form from their ground (tents on dirt, prefab on gravel, permanent on concrete), so better ground
 is a better building. Power needs no wiring: what stands on a foundation, or on the wall, draws on the base's supply.
-Walls, wire and flags go on bare ground.
+Walls, wire and flags go on bare ground. A wall has no gate until you put one in: a click on the wall opens one.
 
 **The unlock order.** The Command Post is raised to the next standing from its own card, for supplies, once the
 buildings that standing asks for are up. What is not yet open is drawn greyed, with what opens it.

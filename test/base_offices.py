@@ -109,10 +109,10 @@ with sync_playwright() as pw:
       return { placed: !!put, why, seen: put && put.seen, l0, l1: s.look, mor: s.mor.beauty }; })()''')
     print('beauty', bt)
     assert bt['placed'] and bt['l1'] > bt['l0'], 'a tree by the bunks did not lift the beauty score'
-    zoned = S('''(() => { const hq = s.b.find(b => b.type === 'hq'); for (let k = 0; k < 900; k++) { const x = hq.x - 30 + (k % 30) * 2, z = hq.z + 14 + Math.floor(k / 30) * 2; if (s.canPlace('tree', x, z, 0).ok && s.layCheck(x, z, x + 2, z + 2, 'ind', 0).ok) { s.lay(x, z, x + 2, z + 2, 'ind', 0, true); const c = s.canPlace('tree', x + 1, z + 1, 0); return c; } } return null; })()''')
-    print('tree in industry:', zoned)
-    assert zoned and not zoned['ok'] and 'Industry' in zoned['why'], 'beauty was allowed on an Industry foundation'
-    # --- the cursor says why: a Garden (it needs a road out front) over open ground far from any road
+    zoned = S('''(() => { const hq = s.b.find(b => b.type === 'hq'); for (let k = 0; k < 900; k++) { const x = hq.x - 30 + (k % 30) * 2, z = hq.z + 14 + Math.floor(k / 30) * 2; if (s.layCheck(x, z, x + 2, z + 2, 'dirt').ok) { const bare = s.canPlace('garden', x, z, 0); s.lay(x, z, x + 2, z + 2, 'dirt', true); return { bare: bare.ok || bare.why, on: s.canPlace('garden', x, z, 0).ok }; } } return null; })()''')
+    print('a garden on bare ground, then on dirt:', zoned)
+    assert zoned and zoned['bare'] is not True and 'dirt' in zoned['bare'] and zoned['on'], 'a garden went on bare ground, or was refused on a foundation'
+    # --- the cursor says why: a Garden (it needs a foundation) over open ground
     pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
     pg.evaluate("document.querySelector('#fb-groups [data-w=live]').click()"); pg.wait_for_timeout(200); pg.evaluate("document.querySelector('#fb-items [data-g=beauty]').click()"); pg.wait_for_timeout(300)
     assert pg.evaluate("document.querySelectorAll('#fb-items .bi[data-b]').length") == 5, 'the BEAUTY tab does not have its five'

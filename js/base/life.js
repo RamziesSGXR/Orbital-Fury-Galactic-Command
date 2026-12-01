@@ -2,7 +2,7 @@
 // vending machine, train on the range, march out on patrol and come home, and board transports to the front;
 // dropships bring supplies and recruits; inspectors poke at things. Trucks and forklifts live in the simulation.
 // It reads the simulation and never changes it. Positions are in tiles (a tile's centre is i + 0.5).
-import { B, ROADS, LAND } from './config.js';
+import { B, GOING, LAND } from './config.js';
 
 const WALK = 1.5, DRIVE = 2.4;
 // these run round the clock, so their crews skip the routine: a base never fully sleeps
@@ -189,8 +189,8 @@ export class Life {
 
   // ---------------------------------------------------------------- moving along a path; true on arrival
   move(a, step) {
-    const N = this.N, r = this.sim.roads, tx = Math.floor(a.x), tz = Math.floor(a.z);
-    if (tx >= 0 && tz >= 0 && tx < N && tz < N && r[tz * N + tx]) step *= ROADS[r[tz * N + tx]].walk;
+    const N = this.N, r = this.sim.surf || this.sim.roads, tx = Math.floor(a.x), tz = Math.floor(a.z);
+    if (tx >= 0 && tz >= 0 && tx < N && tz < N && r[tz * N + tx]) step *= GOING.walk[r[tz * N + tx]] || 1;
     while (a.path && a.path.length && step > 0) {
       const [tx, tz] = a.path[0], dx = tx - a.x, dz = tz - a.z, d = Math.hypot(dx, dz);
       if (d > 1e-4) a.yaw = Math.atan2(dx, dz);

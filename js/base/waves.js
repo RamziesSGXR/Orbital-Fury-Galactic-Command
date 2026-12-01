@@ -173,7 +173,7 @@ export const Waves = {
       let c = 1;
       if (this.walls[i] === 1 && !w.breach.has(i)) c = 1 + this.wallHpAt(i) / 12;
       else if (this.occ[i]) c = 14;
-      else { const t = this.terr?.[i]; if (t === 1) c = 1e9; else if (t === 2) c = 30; else if (this.rim?.[i] && !this.roads[i]) c = 4; }     // (water; rock; the drop off a raised foundation)
+      else { const t = this.terr?.[i]; if (t === 1) c = 1e9; else if (t === 2) c = 30; }     // (water; rock; the drop off a raised foundation)
       cost[k] = c;
     }
     // a binary heap on typed arrays (grown as needed)
