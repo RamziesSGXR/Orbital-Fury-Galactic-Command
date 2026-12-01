@@ -43,8 +43,8 @@ to Ramzies.
 **Where today's space models stand (30 November 2026):** the Federation's ships pass, rebuilt as "keel and frame" from
 Ramzies' picks D and E on their redesign board (tools/blender/space_fed.py; renders to Ramzies first); the fighter and
 bomber fail 5 (wings and tail fins; to be remade as lifting bodies with thrusters, as they now fly the ground strikes too); the Foundry
-in direction E passes, except the Drone Tender's launch tubes, whose grid of lights reads as windows (2); the station is
-to be checked against 6.
+in direction E passes, except the Drone Tender's launch tubes, whose grid of lights reads as windows (2); the station
+passes 6 (its rings and drums turn, 0.99.7) and, from 0.99.12, wears the look below on its parts (7).
 
 ## Each side's design language, everywhere
 
@@ -76,6 +76,19 @@ the map, in orbit, on the ground and at the base.
   crescent), as its ships and station; its mothership in the ground fight is its carrier (below).
 - *The Federation:* the fleet is "keel and frame" and the station has its real paints and turning rims. The troops
   (`soldier`, `vanguard`) and FOB's buildings are still to be checked against call 14's Cyberpunk on the ground.
+- *The Federation's station, its look (0.99.12, `tools/blender/station.py`; station.md section 4 and item 10):* the parts
+  keep the station game's own shapes (every join and size as it builds them) and wear the fleet's hardware over them, each
+  surface a material of its own so a game can dress it: bare aluminium armour rings round the modules and along the spine
+  (the keel and frame's banded blocks), rails on the box modules' edges and frames round the wings (`s_alu`); gold foil
+  on the modules people live in, silver on stores, tanks and works (`s_foil`, `s_foil2`); rows of windows where the
+  game has not lit its own (`s_window`); red and green running lights (`s_light`, `s_light2`); hazard yellow and black
+  round docks, airlocks, hangar mouths, the drydock's slip and the reactor (`s_hazard`, `s_hazard2`); solar cells in a
+  grid (`s_solar`); ribbed radiator panels (`s_radiator`); girder bracing on the trusses, racks, drydock and pylon
+  (`s_truss`); seams across the big boxes and the hangars' walls (`s_seam`). The livery stays on its bands (`s_trim`).
+  Every part has a far form (`lod`). The fleet battle draws all of it; the station game draws its roles as before until
+  it dresses the new ones (the war map session; what it needs is in tools/blender/station.py's head). Not yet: their own
+  UV layouts (the model file has no texture coordinates; the game makes them for the hull and trim), and the types' new
+  parts (the Shipyard's slip, the Fortress's gun deck), which wait for the station game to have them.
 
 **Who does it:** the enemies' ground troops, buildings and posts, the ground fight session (its guide's item 7); ships
 and stations, the fleet battle session; the Federation's troops and buildings, after those. Pictures of every model go
@@ -150,7 +163,7 @@ stand-ins) is not a model: it shows only until the model's file has loaded, or w
 | `medic` | people.py | ground fight, station, war room |
 | `pilot` | people.py | ground fight, station, war room |
 | `soldier` | people.py | ground fight, FOB Commander, station, war room |
-| `station` | station.py | ground fight, station, war room, COLLECTION |
+| `station` | station.py (the look, 0.99.12) | ground fight, station, war room, COLLECTION, the fleet battle (our station) |
 | `vanguard` | people.py | ground fight, FOB Commander, war room |
 
 ### Warships (old)

@@ -10,7 +10,8 @@ import { staticGeo, modelJSON } from '../model3d.js';
 import { paintWorld, WORLDS, WORLD_TYPES } from '../orbit/planets.js';
 import { RNG } from '../orbit/rng.js';
 import { SHIPS, CRAFT, WEAPONS, SMOKE } from './config.js';
-import { buildPart, loadHulls } from '../orbit/parts.js';
+import { buildPart, loadHulls, HULLS } from '../orbit/parts.js';
+import { roleGeos } from '../model3d.js';
 import { UNIT as ST_UNIT } from './station.js';
 import { hullMaterial, hullTwin, shieldMaterial, Ribbons, Glows, Puffs, glowTex, puffTex, ringTex, shardGeo, MAXH, MAXD } from './fx.js';
 
@@ -70,6 +71,7 @@ function standIn(L, W, H) {
 }
 // (GC 0.99.12) GRAPHICS AUTO's level on this machine: read, or (given one) kept
 function autoLevel(q) { try { if (q == null) return Math.min(3, Math.max(0, +localStorage.getItem('ofgc.space.autoq') || 0)); localStorage.setItem('ofgc.space.autoq', String(q)); } catch { /* (no storage: AUTO starts at full each battle) */ } return q ?? 0; }
+const ST_LOOK = new Set(['alu', 'foil', 'foil2', 'solar', 'radiator', 'truss', 'hazard', 'hazard2', 'seam', 'window', 'light', 'light2']);     // (GC 0.99.12) the station's look's roles
 
 export class SpaceView {
   // (GC 0.99.12) opts.aa false: the edges not smoothed (GRAPHICS LOW; see wantsAA below)
@@ -275,8 +277,23 @@ export class SpaceView {
     const M = this.stM = { hull: S({ color: 0xa4abb0 }), trim: S({ color: 0x6c7379 }), dark: S({ color: 0x2b3035 }), pod: S({ color: 0x9a7a45, metalness: 0.2 }), model: S({ color: 0x8e969c }),
       panel: S({ color: 0x1a2944, roughness: 0.3, metalness: 0.65 }), glass: S({ color: 0x5aa7c2, roughness: 0.1, transparent: true, opacity: 0.5 }),
       glow: new THREE.MeshBasicMaterial({ color: 0xffe3b4, toneMapped: false }), blue: new THREE.MeshBasicMaterial({ color: 0x6fd4ff, toneMapped: false }), screen: new THREE.MeshBasicMaterial({ color: 0x7fe0ff, toneMapped: false }),
-      wire: new THREE.LineBasicMaterial({ color: 0x7b848b }), dead: S({ color: 0x34383c, roughness: 0.85 }) };
+      wire: new THREE.LineBasicMaterial({ color: 0x7b848b }), dead: S({ color: 0x34383c, roughness: 0.85 }),
+      // (GC 0.99.12) the station's look (tools/blender/station.py; docs/vision/station.md section 4's palette): bare aluminium, gold and
+      // silver foil, solar cells, radiators, girders, hazard paint and its black, seams; windows lit warm, running lights red and green
+      alu: S({ color: 0xa7abad, metalness: 0.85, roughness: 0.35 }), foil: S({ color: 0xc8a24a, metalness: 0.9, roughness: 0.3 }), foil2: S({ color: 0xb9bcbf, metalness: 0.9, roughness: 0.32 }),
+      solar: S({ color: 0x1b2433, metalness: 0.5, roughness: 0.22 }), radiator: S({ color: 0xe4e6e2, metalness: 0.1, roughness: 0.55 }), truss: S({ color: 0x4a4f55, metalness: 0.7, roughness: 0.6 }),
+      hazard: S({ color: 0xe8b923, metalness: 0.05, roughness: 0.6 }), hazard2: S({ color: 0x1d1f22, metalness: 0.05, roughness: 0.6 }), seam: S({ color: 0x3a3f45, roughness: 0.7, metalness: 0.3 }),
+      window: new THREE.MeshBasicMaterial({ color: 0xffcf8a, toneMapped: false }), light: new THREE.MeshBasicMaterial({ color: 0xff3b30, toneMapped: false }), light2: new THREE.MeshBasicMaterial({ color: 0x34c759, toneMapped: false }) };
     return M;
+  }
+  // (GC 0.99.12) what only the station's model has (the look's own surfaces: the station game's parts.js draws only the roles its code
+  // builds), as geometries in the part's own frame, made once a part
+  _stLook(type) {
+    const L = this._stL || (this._stL = new Map()); if (L.has(type)) return L.get(type);
+    const d = HULLS.data.get(type); let out = [];
+    if (d) { try { const G = roleGeos(d); out = Object.keys(G).filter((k) => ST_LOOK.has(k.slice(2))).map((k) => ({ role: k.slice(2), geo: G[k] })); } catch { out = []; } }
+    if (HULLS.data.size) L.set(type, out);
+    return out;
   }
   _stationObj(s) {
     const D = SHIPS[s.key], g = new THREE.Group(), U = ST_UNIT * K, c = D.centre, M = this._stMats(), parts = new Map(), spins = [];
@@ -285,6 +302,7 @@ export class SpaceView {
       let pg; try { pg = buildPart(p.type); } catch { continue; }
       const pivot = new THREE.Group(); pivot.position.set((p.pos[0] - c[0]) * U, (p.pos[1] - c[1]) * U, (p.pos[2] - c[2]) * U); pivot.quaternion.set(p.quat[0], p.quat[1], p.quat[2], p.quat[3]); pivot.scale.setScalar(U);
       pg.traverse((x) => { const r = x.userData.role; if (!r) return; if (HIDE.has(r)) { x.visible = false; return; } x.material = M[r] || (x.isLineSegments ? M.wire : M.hull); });
+      for (const x of this._stLook(p.type)) { const m = new THREE.Mesh(x.geo, M[x.role]); m.userData.role = x.role; pg.add(m); }     // (GC 0.99.12: the look)
       pivot.add(pg); g.add(pivot); parts.set(p.id, pg);
       if (/^(ring|drum|disc)$/.test(p.type)) spins.push(pg);     // (GC 0.99.7, as the station game: the docking ring stays still)
     }
@@ -297,7 +315,7 @@ export class SpaceView {
   }
   _stationDark(v, id) {
     const pg = v.parts.get(id); if (!pg || pg.userData.dark) return; pg.userData.dark = true; const M = this._stMats();
-    pg.traverse((x) => { const r = x.userData.role; if (!r || !x.visible) return; if (r === 'glow' || r === 'blue' || r === 'screen') x.visible = false; else if (x.isMesh && r !== 'glass') x.material = M.dead; });
+    pg.traverse((x) => { const r = x.userData.role; if (!r || !x.visible) return; if (r === 'glow' || r === 'blue' || r === 'screen' || r === 'window' || r === 'light' || r === 'light2') x.visible = false; else if (x.isMesh && r !== 'glass') x.material = M.dead; });
   }
 
   // ---------------------------------------------------------------- buffers for the many small things

@@ -1,12 +1,76 @@
-# THE STATION'S PARTS, MADE IN BLENDER FROM THEIR PLANS. Run in Blender after gc_kit.py, with scripts/station_plans.json beside it
-# (written by tools/blender/dump_station.py). Each plan is a part's structural pieces as triangles, each with its role. Here every
-# closed piece is cleaned (flat faces joined) and its hard edges cut, and the part is written out as one model whose materials are
-# named s_<role>, so the game can lay its own skins and its own materials (hull, blueprint, x-ray, cutaway) on each role.
-# station.blend keeps every part side by side to be worked on by hand.
-import json, struct
+# THE STATION'S PARTS, MADE IN BLENDER FROM THEIR PLANS (GC 0.45; the look, GC 0.99.12). scripts/station_plans.json (written by
+# tools/blender/dump_station.py) has every part's structural pieces as triangles, each with its role. Every closed piece is cleaned
+# (flat faces joined) and its hard edges cut, and the part is written out as one model whose materials are named s_<role>, so the game
+# lays its own skins and materials (hull, blueprint, x-ray, cutaway) on each role. Those pieces are the game's own shapes: every join
+# and every size stays as the station game builds it.
+#
+# THE LOOK (GC 0.99.12; docs/vision/station.md section 4 and item 10; docs/ASSETS.md, the Federation's "keel and frame" and the realism
+# checklist): the Expanse's hardware, real paints and materials, worn and believable at size. It goes on as surfaces of their own over
+# the game's shapes, never on a face where a part joins another, each a role of its own so the game can dress it:
+#   s_alu      bare aluminium: armour rings round the modules and along the spine (keel and frame's banded blocks), rails on the
+#              edges of the box modules, frames round the solar wings and the radiators, a band round the spheres and discs
+#   s_foil     gold foil blankets on the pressurised modules people live in;  s_foil2  silver foil on stores, tanks and works
+#   s_window   rows of windows a person could stand behind, round the modules people live and work in (lit warm at night), only
+#              on a hull the game has not lit windows on itself (its 'glow' pieces, in the plans as refs)
+#   s_light    red running lights, s_light2 green ones (port and starboard, a pair at a module's end)
+#   s_hazard   hazard yellow, striped with s_hazard2 black, round docks, airlocks, hangar mouths and the drydock's slip
+#   s_solar    solar cells in a grid, both faces of each wing;  s_radiator  ribbed radiator panels, both faces
+#   s_truss    open girder bracing between the longerons of trusses, racks, the drydock and the pylon
+#   s_seam     panel seams across the big boxes and the hangars' walls
+# The hull itself (s_hull) is the guide's painted panel, the livery's bands (s_trim) stay where they were. Each model carries `lod`, a
+# far form: the shapes and the big surfaces (rings, foil, wings, radiators), without windows, lights, seams, stripes and bracing.
+# A view that does not know a role leaves it out, so the station game draws as before until it dresses them; the fleet battle does
+# (js/space/view.js _stLook: the roles only the model has, read from HULLS.data with model3d.js roleGeos, each a mesh added to the
+# part with a material of its own; the station game's parts.js bake() can do the same for the roles its code does not build).
+#
+# Run headless (it never opens or touches a scene of yours):
+#   "E:\SteamLibrary\steamapps\common\Blender\blender.exe" -b --factory-startup --python tools/blender/station.py -- --root <folder>
+#   after the --:  --root <folder>  build there (export/, renders/, station.blend);  --plans <json>  the plans (default
+#   <root>/scripts/station_plans.json);  --pack <json>  write the game's pack there (assets/models/station.json);  --plain  the
+#   shapes alone, as before the look;  --only a,b  just those parts;  --norender  no pictures
+# or in Blender's console after gc_kit.py, with ROOT set, as before.
+import bpy, bmesh, math, os, sys, json
+from mathutils import Vector, Matrix
+
+try: HERE = os.path.dirname(os.path.abspath(__file__))
+except NameError: HERE = None
+if not HERE or not os.path.exists(os.path.join(HERE, 'gc_kit.py')):
+    for _i, _a in enumerate(sys.argv):
+        if _a == '--python' and _i + 1 < len(sys.argv): HERE = os.path.dirname(os.path.abspath(sys.argv[_i + 1]))
+if HERE and os.path.exists(os.path.join(HERE, 'gc_kit.py')) and 'export' not in globals():
+    exec(open(os.path.join(HERE, 'gc_kit.py'), encoding='utf-8').read())
+ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
+def _arg(name, default=None): return ARGS[ARGS.index(name) + 1] if name in ARGS and ARGS.index(name) + 1 < len(ARGS) else default
+if _arg('--root'): ROOT = _arg('--root')
+PLAIN = '--plain' in ARGS; NORENDER = '--norender' in ARGS; ONLY = set(filter(None, (_arg('--only', '') or '').split(',')))
+for _d in ('export', 'renders'): os.makedirs(os.path.join(ROOT, _d), exist_ok=True)
 wipe()
-PLANS = json.load(open(os.path.join(ROOT, 'scripts', 'station_plans.json')))
-TONE = {'hull': '#8c9690', 'trim': '#f5d547', 'inner': '#59636b', 'hall': '#6b757d', 'wall': '#7b858c', 'dark': '#2a2e33', 'pod': '#a8b0b4'}
+PLANS = json.load(open(_arg('--plans', os.path.join(ROOT, 'scripts', 'station_plans.json'))))
+TAU = math.pi * 2
+def V(*a): return Vector(a)
+def G(x, y, z): return V(x, -z, y)      # the game's (x, y up, z) in Blender's frame (z up)
+
+# The colours in Blender and in the pack (the game dresses each role its own way): the guide's palette (station.md section 4)
+TONE = {'hull': '#c8ccc6', 'trim': '#3f6f9e', 'inner': '#59636b', 'hall': '#6b757d', 'wall': '#7b858c', 'dark': '#2a2e33', 'pod': '#a8b0b4',
+        'alu': '#a7abad', 'foil': '#c8a24a', 'foil2': '#b9bcbf', 'solar': '#1b2433', 'radiator': '#e4e6e2', 'truss': '#4a4f55',
+        'hazard': '#e8b923', 'hazard2': '#1d1f22', 'seam': '#3a3f45', 'window': '#ffcf8a', 'light': '#ff3b30', 'light2': '#34c759'}
+if PLAIN: TONE.update({'hull': '#8c9690', 'trim': '#f5d547'})     # (as the parts were before the look)
+FINISH = {'alu': (0.35, 0.85), 'foil': (0.28, 1.0), 'foil2': (0.3, 1.0), 'solar': (0.18, 0.5), 'radiator': (0.55, 0.1), 'truss': (0.6, 0.7),
+          'hazard': (0.6, 0.0), 'hazard2': (0.6, 0.0), 'seam': (0.7, 0.3), 'dark': (0.7, 0.2), 'hull': (0.62, 0.15), 'trim': (0.5, 0.2)}
+EMIT = {'window': 2.5, 'light': 6.0, 'light2': 6.0}
+def smat(role):
+    rough, metal = FINISH.get(role, (0.75, 0.0))
+    return mat('s_' + role, TONE.get(role, '#7a848a'), emit=EMIT.get(role, 0.0), rough=rough, metal=metal)
+
+# which parts are which (docs/vision/station.md: people live in spin and in the habs; stores and works; docks)
+CREW = {'command', 'hab', 'ring', 'drum', 'disc', 'tower', 'dome', 'blister', 'barracks', 'bigring', 'node', 'junction', 'core', 'longcore'}
+LIVE = {'hab', 'ring', 'drum', 'disc', 'tower', 'command', 'barracks', 'blister', 'node'}      # gold foil: pressurised, lived in
+STORE = {'cargo', 'tanks', 'refinery', 'fabshop', 'rack', 'reactor'}                                # silver foil
+SPINE = {'core', 'longcore', 'junction', 'tube'}                                                    # armour rings along it
+DOCK = {'dockport', 'pylon', 'bigring', 'hangar', 'drydock', 'strikerhangar', 'dshipbay', 'dronebay'}
+GIRDER = {'truss', 'rack', 'drydock', 'pylon', 'billboard', 'tanks', 'refinery', 'relay'}
+
+# ---------------------------------------------------------------- the game's shapes
 def piece(name, v, m):
     bm = bmesh.new(); vs = [bm.verts.new((v[i], -v[i + 2], v[i + 1])) for i in range(0, len(v), 3)]
     for i in range(0, len(vs) - 2, 3):
@@ -16,22 +80,351 @@ def piece(name, v, m):
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0004)
     bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(0.6), verts=bm.verts, edges=bm.edges)
     bm.edges.ensure_lookup_table(); closed = len(bm.edges) > 0 and all(len(e.link_faces) == 2 for e in bm.edges)
+    pts = [w.co.copy() for w in bm.verts]
     if closed and len(bm.verts) <= 400:
-        xs = [w.co for w in bm.verts]; dims = [max(c[k] for c in xs) - min(c[k] for c in xs) for k in range(3)]; off = min(0.035, 0.1 * min(dims))
+        xs = pts; dims = [max(c[k] for c in xs) - min(c[k] for c in xs) for k in range(3)]; off = min(0.035, 0.1 * min(dims))
         sharp = [e for e in bm.edges if e.calc_face_angle(0.0) > math.radians(35)]
         if off > 0.004 and sharp:
             try: bmesh.ops.bevel(bm, geom=sharp, offset=off, segments=1, affect='EDGES')
             except Exception: pass
-    return _obj(name, bm, [m], None)
-OUT = {}; FAIL = {}; COLS = 8; GAP = 16.0
+    return _obj(name, bm, [m], None), pts
+
+# ---------------------------------------------------------------- the look: surfaces over the shapes
+ACC = {}      # role -> bmesh for the part being made; 'role@near' only in the full model, 'role@far' only in the far form
+def acc(role): return ACC.setdefault(role, bmesh.new())
+def frame(ax):
+    """Two directions square to axis ax (0, 1, 2) and the axis itself."""
+    u = V(*[1.0 if k == ax else 0.0 for k in range(3)]); e1 = V(*[1.0 if k == (ax + 1) % 3 else 0.0 for k in range(3)]); return u, e1, u.cross(e1)
+def obox(role, c, ax, ay, az, hx, hy, hz):
+    """A box: centre c, its three directions (unit vectors) and half sizes."""
+    b = acc(role); vs = [b.verts.new(c + ax * (sx * hx) + ay * (sy * hy) + az * (sz * hz)) for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)]
+    for f in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)): b.faces.new([vs[i] for i in f])
+def shell(role, c, ax, ra, rb, a0, a1, n, ph=0.0, ang0=0.0, ang1=None):
+    """A solid band round axis ax through c: from radius ra (inside) to rb (outside), along the axis a0..a1 (relative to c), n sides
+    at phase ph (radii are to the corners, matching an n-sided hull), whole or from ang0 to ang1."""
+    u, e1, e2 = frame(ax); b = acc(role); whole = ang1 is None
+    k = n if whole else max(1, int(round(n * (ang1 - ang0) / TAU))); ring = []
+    for i in range(k + (0 if whole else 1)):
+        t = ph + (i * TAU / n if whole else ang0 + (ang1 - ang0) * i / k); d = e1 * math.cos(t) + e2 * math.sin(t)
+        ring.append([b.verts.new(c + u * a + d * r) for a, r in ((a0, ra), (a0, rb), (a1, rb), (a1, ra))])
+    m = len(ring)
+    for i in range(m if whole else m - 1):
+        A, B = ring[i], ring[(i + 1) % m]
+        for q in range(4): b.faces.new((A[q], B[q], B[(q + 1) % 4], A[(q + 1) % 4]))
+    if not whole: b.faces.new(list(reversed(ring[0]))); b.faces.new(ring[-1])
+def rod(role, p, q, r, n=6):
+    d = q - p; L = d.length
+    if L < 1e-4: return
+    u = d / L; e1 = u.cross(V(0, 0, 1)) if abs(u.z) < 0.9 else u.cross(V(1, 0, 0)); e1.normalize(); e2 = u.cross(e1); b = acc(role)
+    A = [b.verts.new(p + (e1 * math.cos(i * TAU / n) + e2 * math.sin(i * TAU / n)) * r) for i in range(n)]
+    B = [b.verts.new(q + (e1 * math.cos(i * TAU / n) + e2 * math.sin(i * TAU / n)) * r) for i in range(n)]
+    for i in range(n): b.faces.new((A[i], A[(i + 1) % n], B[(i + 1) % n], B[i]))
+    b.faces.new(list(reversed(A))); b.faces.new(B)
+
+def shape_of(pts):
+    """What a piece is: round about an axis (with its sides, phase, radius, inner radius and length), a box, or other."""
+    lo = V(*[min(p[k] for p in pts) for k in range(3)]); hi = V(*[max(p[k] for p in pts) for k in range(3)]); d = hi - lo; c = (lo + hi) / 2
+    out = {'lo': lo, 'hi': hi, 'd': d, 'c': c, 'kind': 'box' if len(pts) == 8 else 'other'}
+    best = None
+    for ax in range(3):
+        o0, o1 = [k for k in range(3) if k != ax]
+        if d[o0] < 1e-3 or abs(d[o0] - d[o1]) > 0.06 * max(d[o0], d[o1]): continue
+        rs = [math.hypot(p[o0] - c[o0], p[o1] - c[o1]) for p in pts]; R = max(rs)
+        if R < 1e-3 or abs(R - d[o0] / 2) > 0.09 * R or len(pts) < 12: continue
+        rim = [math.atan2(p[o1] - c[o1], p[o0] - c[o0]) for p, r in zip(pts, rs) if r > 0.97 * R]
+        angs = sorted({round(math.degrees(a)) % 360 for a in rim}); n = len(angs)
+        if n < 6: continue
+        score = abs(d[ax] - d[o0])
+        if best is None or score > best[0]: best = (score, ax, R, min(rs), n, math.radians(angs[0]))
+    if best:
+        _, ax, R, rin, n, ph = best
+        # (the band's frame is (axis, e1, e2) = frame(ax); turn the measured phase into it)
+        u, e1, e2 = frame(ax); o0, o1 = [k for k in range(3) if k != ax]
+        t0 = V(*[0.0] * 3); t0[o0] = math.cos(ph); t0[o1] = math.sin(ph); ph = math.atan2(t0.dot(e2), t0.dot(e1))
+        out.update(kind='round', ax=ax, R=R, rin=rin, n=min(n, 48), ph=ph, a0=lo[ax] - c[ax], a1=hi[ax] - c[ax])
+        if n > 48: out['ph'] = 0.0
+        o0, o1 = [k for k in range(3) if k != ax]; rr = [(math.hypot(p[o0] - c[o0], p[o1] - c[o1]), p[ax] - c[ax]) for p in pts]
+        outer = [a for r, a in rr if r > 0.97 * R]
+        out['f0'], out['f1'] = min(outer), max(outer)      # the straight section: where the hull is at its full radius
+        L = out['a1'] - out['a0']      # a taper (a cap, a cone: full radius only at one end); a ring's rim (open in the middle); solid
+        out['sub'] = 'taper' if out['f1'] - out['f0'] < 0.3 * L else 'ring' if 0.6 * R < rin < 0.97 * R else 'solid'
+    return out
+
+def windows(c, ax, R, n, ph, a, size=0.11, every=1):
+    """A row of windows round a round hull at a (along the axis from c), one on every few faces, standing just proud of the plate."""
+    u, e1, e2 = frame(ax); apo = R * math.cos(math.pi / n); w = min(size * 1.25, 2 * apo * math.tan(math.pi / n) * 0.45)
+    for i in range(0, n, every):
+        t = ph + (i + 0.5) * TAU / n; d = e1 * math.cos(t) + e2 * math.sin(t); s = u.cross(d)
+        obox('window', c + u * a + d * (apo + 0.006), d, s, u, 0.008, w / 2, size / 2)
+
+def dress_round(typ, role, S):
+    """Rings, foil, windows and lights on a round piece (a module, the spine, a ring's rim, a sphere, a disc)."""
+    c, ax, R, n, ph = S['c'], S['ax'], S['R'], S['n'], S['ph']; rin = S['rin']
+    if R < 0.3 or S['sub'] == 'taper': return
+    a0, a1 = S['f0'], S['f1']; L = a1 - a0      # (the straight section only: never round a taper or a cap)
+    k = 1.0 / math.cos(math.pi / n)      # (radii to the corners: a band k * t proud stands t off every face)
+    u = frame(ax)[0]
+    def livery(a, h):      # a livery band (the part's own trim) already round the hull here
+        p = c + u * a
+        for T in TRIMS:
+            if T['ax'] == ax and abs((T['c'] - p).dot(u)) < h / 2 + (T['a1'] - T['a0']) / 2 + 0.05 and ((T['c'] - p) - u * (T['c'] - p).dot(u)).length < 0.25 * R: return True
+        return False
+    def band(a, h, t=0.03, rl='alu'):
+        if not livery(a, h): shell(rl, c, ax, R * 0.985, R + t * k, a - h / 2, a + h / 2, n, ph)
+    def row(a, size, every):
+        if lit(S, R): return None      # (the game lights its own windows on this hull)
+        for da in (0.0, 0.22, -0.22, 0.4, -0.4):
+            if a0 + 0.1 < a + da < a1 - 0.1 and not livery(a + da, size + 0.04): windows(c, ax, R, n, ph, a + da, size, every); return a + da
+    if S['d'][ax] > 0.9 * 2 * R and abs(S['d'][(ax + 1) % 3] - S['d'][ax]) < 0.08 * S['d'][ax]:      # a sphere: a belt and a blanket
+        band(0.0, 0.12 * R)
+        if typ in STORE:      # a tank: wrapped in silver foil (under its belt)
+            b_ = acc('foil2'); bmesh.ops.create_uvsphere(b_, u_segments=24, v_segments=12, radius=R * 1.012, matrix=Matrix.Translation(c))
+        return
+    if S['sub'] == 'ring':      # a ring's rim (the turning rings, the docking ring, a collar): bands at its edges, windows round it
+        if L > 0.4:
+            for a in (a0 + 0.07, a1 - 0.07): band(a, 0.1)
+            if typ in CREW and typ not in DOCK or typ == 'bigring': row((a0 + a1) / 2, 0.11, 1)
+        return
+    if L < 0.75 * R:      # a disc, a dome's base, a hub: one band round it (the reactor's: hazard paint, for what is inside)
+        if L > 0.15 and typ == 'reactor': hazard_round(dict(S, a0=-0.08, a1=0.08), 0.16)
+        elif L > 0.15: band((a0 + a1) / 2, min(0.12, L * 0.4))
+        return
+    m = max(0.1, min(0.22, 0.07 * L)); w = max(0.08, min(0.16, 0.05 * L))      # (inset from the joins at the ends)
+    ends = (a0 + m + w / 2, a1 - m - w / 2); band(ends[0], w, 0.04); band(ends[1], w, 0.04)
+    if typ in SPINE:      # the spine: armour rings along it, a row of windows between each pair (people work in the core)
+        k_ = max(1, int(L / 1.4)); ys = [ends[0] + (ends[1] - ends[0]) * i / k_ for i in range(1, k_)]
+        for a in ys: band(a, 0.12, 0.04)
+        marks = [ends[0]] + ys + [ends[1]]
+        for i in range(len(marks) - 1): row((marks[i] + marks[i + 1]) / 2, 0.1, 2)
+    else:
+        foil = 'foil' if typ in LIVE else 'foil2' if typ in STORE else None; mid = (ends[0] + ends[1]) / 2; gap = 0.16
+        at = row(mid, 0.11, 1 if n <= 24 else 2) if typ in CREW else None      # (the windows first: the foil leaves them clear)
+        if foil and ends[1] - ends[0] > 0.6:
+            cuts = sorted([(T['c'] - c).dot(u) for T in TRIMS if T['ax'] == ax and ((T['c'] - c) - u * (T['c'] - c).dot(u)).length < 0.25 * R] + [at if at is not None else mid])
+            spans = [(ends[0] + w / 2 + 0.05, ends[1] - w / 2 - 0.05)]
+            for x in cuts:      # (split round each livery band and the windows' row)
+                spans = [q for sp in spans for q in (((sp[0], x - gap), (x + gap, sp[1])) if sp[0] < x < sp[1] else (sp,))]
+            for p0, p1 in spans:
+                if p1 - p0 > 0.12: shell(foil, c, ax, R * 0.99, R + 0.018 * k, p0, p1, n, ph)
+    if typ in CREW or typ in STORE:      # running lights: red to port, green to starboard, at the far end's ring
+        u, e1, e2 = frame(ax)
+        for t, rl in ((0.5 * math.pi, 'light'), (1.5 * math.pi, 'light2')):
+            d = e1 * math.cos(t) + e2 * math.sin(t); s = u.cross(d)
+            obox(rl, c + u * ends[1] + d * (R + 0.05 * k + 0.03), d, s, u, 0.03, 0.03, 0.03)
+
+def dress_box(typ, role, S):
+    """Aluminium rails on the edges of a box module, seams across its long faces; windows on the ones people work in."""
+    lo, hi, d, c = S['lo'], S['hi'], S['d'], S['c']
+    if min(d) < 0.25 and sorted(d)[1] > 1.5: return slab_seams(S)      # a wall or a roof: seams across its faces
+    if min(d) < 0.25 or max(d) < 0.6: return
+    t = 0.035; E = [V(1, 0, 0), V(0, 1, 0), V(0, 0, 1)]
+    for k in range(3):      # the 12 edges: along each axis, at the 4 corners of the other two
+        o0, o1 = [q for q in range(3) if q != k]
+        for s0 in (-1, 1):
+            for s1 in (-1, 1):
+                p = c.copy(); p[o0] += s0 * (d[o0] / 2 - t * 0.2); p[o1] += s1 * (d[o1] / 2 - t * 0.2)
+                h = [0, 0, 0]; h[k] = d[k] / 2; h[o0] = t; h[o1] = t
+                obox('alu', p, E[0], E[1], E[2], *h)
+    k = max(range(3), key=lambda q: d[q]); o0, o1 = [q for q in range(3) if q != k]      # seams across the long faces, every ~1.1
+    nseam = int(d[k] / 1.1)
+    for i in range(1, nseam + 1):
+        a = lo[k] + d[k] * i / (nseam + 1)
+        for q, s in ((o0, -1), (o0, 1), (o1, -1), (o1, 1)):
+            r = [q2 for q2 in (o0, o1) if q2 != q][0]
+            p = c.copy(); p[k] = a; p[q] = c[q] + s * (d[q] / 2 + 0.004)
+            h = [0, 0, 0]; h[k] = 0.012; h[q] = 0.008; h[r] = d[r] / 2 - t
+            obox('seam', p, E[0], E[1], E[2], *h)
+    if typ in ('barracks', 'command', 'fabshop', 'gunmount', 'battery', 'lance', 'dronebay') and d[k] > 1.5 and min(d[o0], d[o1]) > 0.8 and not lit(S):
+        up = o1 if d[o1] >= d[o0] else o0; side = o0 if up == o1 else o1      # a row of windows along both long sides, near the top
+        nw = int(d[k] / 0.45)
+        for s in (-1, 1):
+            for i in range(nw):
+                p = c.copy(); p[k] = lo[k] + d[k] * (i + 0.5) / nw; p[side] = c[side] + s * (d[side] / 2 + 0.006); p[up] = c[up] + d[up] * 0.22
+                h = [0, 0, 0]; h[k] = 0.07; h[side] = 0.008; h[up] = 0.05
+                obox('window', p, E[0], E[1], E[2], *h)
+
+def slab_seams(S):
+    """Seams across a big thin slab's two broad faces, every ~1.1 along its length."""
+    lo, d, c = S['lo'], S['d'], S['c']; E = [V(1, 0, 0), V(0, 1, 0), V(0, 0, 1)]
+    th = min(range(3), key=lambda q: d[q]); k = max([q for q in range(3) if q != th], key=lambda q: d[q]); r = 3 - th - k
+    nseam = int(d[k] / 1.1)
+    for i in range(1, nseam + 1):
+        for s in (-1, 1):
+            p = c.copy(); p[k] = lo[k] + d[k] * i / (nseam + 1); p[th] = c[th] + s * (d[th] / 2 + 0.004)
+            h = [0, 0, 0]; h[k] = 0.012; h[th] = 0.008; h[r] = d[r] / 2 - 0.02
+            obox('seam', p, E[0], E[1], E[2], *h)
+
+def hazard_round(S, w=None):
+    """Hazard stripes round a collar or mouth: yellow and black blocks in turn, just proud of it."""
+    c, ax, R, n, ph, a0, a1 = S['c'], S['ax'], S['R'], S['n'], S['ph'], S['a0'], S['a1']; k = 1.0 / math.cos(math.pi / n)
+    m = max(12, n - n % 2); w = w or (a1 - a0)
+    for i in range(m):
+        shell('hazard' if i % 2 == 0 else 'hazard2', c, ax, R * 0.99, R + 0.02 * k, -w / 2, w / 2, m, ph, ph + i * TAU / m, ph + (i + 1) * TAU / m)
+def hazard_box(S):
+    """Hazard stripes along a door post or a frame: yellow and black in turn along its length."""
+    lo, d, c = S['lo'], S['d'], S['c']; k = max(range(3), key=lambda q: d[q]); E = [V(1, 0, 0), V(0, 1, 0), V(0, 0, 1)]
+    nb = max(2, int(d[k] / 0.35))
+    for i in range(nb):
+        p = c.copy(); p[k] = lo[k] + d[k] * (i + 0.5) / nb; h = [d[q] / 2 + 0.012 for q in range(3)]; h[k] = d[k] / nb / 2
+        obox('hazard' if i % 2 == 0 else 'hazard2', p, E[0], E[1], E[2], *h)
+
+def bracing(typ, longs):
+    """Open girder bracing: a zig-zag of thin bars between neighbouring parallel longerons (the long thin boxes), on the faces only:
+    never across a truss's middle, where its corridor runs."""
+    def sep(A, B):
+        k = max(range(3), key=lambda q: A['d'][q]); g = A['c'] - B['c']; g[k] = 0.0; return g.length
+    near = {}
+    for A in longs:
+        ka = max(range(3), key=lambda q: A['d'][q]); ds = [sep(A, B) for B in longs if B is not A and max(range(3), key=lambda q: B['d'][q]) == ka and sep(A, B) > 0.2]
+        near[id(A)] = min(ds) if ds else 0
+    for i, A in enumerate(longs):
+        for B in longs[i + 1:]:
+            ka = max(range(3), key=lambda q: A['d'][q]); kb = max(range(3), key=lambda q: B['d'][q])
+            if ka != kb: continue
+            k = ka; gap = (A['c'] - B['c']); gap[k] = 0.0; D = gap.length
+            if D < 0.25 or D > 2.2 or D > 1.15 * min(near[id(A)], near[id(B)]): continue
+            a0 = max(A['lo'][k], B['lo'][k]) + 0.05; a1 = min(A['hi'][k], B['hi'][k]) - 0.05
+            if a1 - a0 < D: continue
+            nz = max(1, int(round((a1 - a0) / D))); r = max(0.02, min(0.045, min(A['d'][q] for q in range(3) if q != k) * 0.35))
+            for j in range(nz):
+                p = A['c'].copy(); q = B['c'].copy(); p[k] = a0 + (a1 - a0) * j / nz; q[k] = a0 + (a1 - a0) * (j + 0.5) / nz
+                p2 = B['c'].copy(); p2[k] = q[k]; q2 = A['c'].copy(); q2[k] = a0 + (a1 - a0) * (j + 1) / nz
+                rod('truss', p, q, r); rod('truss', p2, q2, r)
+
+def special(typ):
+    """The parts the game draws a wing or a panel on by itself (js/orbit/parts.js): the look over its own sizes."""
+    if typ == 'solar':      # two wings 2.2 x 5.2 at x 0.1..2.3, z = +-(0.8..6.0), 0.06 thick: cells on both faces, an aluminium frame
+        for s in (1, -1):
+            z0, z1 = s * 0.8, s * 6.0; nx, nz = 8, 19
+            for i in range(nx):
+                for j in range(nz):
+                    x = 0.1 + 2.2 * (i + 0.5) / nx; z = z0 + (z1 - z0) * (j + 0.5) / nz
+                    for f in (1, -1): obox('solar@near', G(x, f * 0.036, z), V(1, 0, 0), V(0, 1, 0), V(0, 0, 1), 2.2 / nx / 2 - 0.012, 5.2 / nz / 2 - 0.012, 0.007)
+            for f in (1, -1): obox('solar@far', G(1.2, f * 0.036, (z0 + z1) / 2), V(1, 0, 0), V(0, 1, 0), V(0, 0, 1), 1.1, 2.6, 0.007)
+            for p, q in ((G(0.08, 0, z0), G(2.32, 0, z0)), (G(0.08, 0, z1), G(2.32, 0, z1)), (G(0.08, 0, z0), G(0.08, 0, z1)), (G(2.32, 0, z0), G(2.32, 0, z1)), (G(1.2, 0, z0), G(1.2, 0, z1))):
+                rod('alu', p, q, 0.045, 6)
+    if typ == 'radiator':      # two panels 1.8 x 3.4 x 0.05 at x 1.0..2.8, y = +-(0.25..3.65): white ribbed panels, an aluminium frame
+        for s in (1, -1):
+            y0, y1 = s * 0.25, s * 3.65
+            for f in (1, -1): obox('radiator', G(1.9, s * 1.95, f * 0.031), V(1, 0, 0), V(0, 1, 0), V(0, 0, 1), 0.88, 0.006, 1.68)
+            for i in range(17):
+                y = y0 + (y1 - y0) * (i + 0.5) / 17
+                for f in (1, -1): obox('radiator@near', G(1.9, y, f * 0.045), V(1, 0, 0), V(0, 1, 0), V(0, 0, 1), 0.86, 0.012, 0.035)
+            for p, q in ((G(1.0, y0, 0), G(2.8, y0, 0)), (G(1.0, y1, 0), G(2.8, y1, 0)), (G(1.0, y0, 0), G(1.0, y1, 0)), (G(2.8, y0, 0), G(2.8, y1, 0))):
+                rod('alu', p, q, 0.04, 6)
+
+TRIMS = []      # the part's livery bands (round trim pieces): nothing new goes on top of them
+GLOWS = []      # the game's own lit windows on the part (their centres)
+def lit(S, R=None):
+    """Has the game lit windows on this piece's surface already?"""
+    lo, hi = S['lo'], S['hi']; m = 0.2
+    return any(all(lo[k] - m <= p[k] <= hi[k] + m for k in range(3)) and (R is None or abs(((p - S['c']) - frame(S['ax'])[0] * (p - S['c']).dot(frame(S['ax'])[0])).length - R) < 0.25) for p in GLOWS)
+def dress(typ, infos):
+    longs = []; TRIMS.clear(); GLOWS.clear()
+    for role, pts in infos:
+        if role == 'glow': GLOWS.append(sum(pts, V(0, 0, 0)) / len(pts))
+        if role == 'trim':
+            S = shape_of(pts)
+            if S['kind'] == 'round': TRIMS.append(S)
+    for role, pts in infos:
+        if role not in ('hull', 'trim'): continue
+        S = shape_of(pts); d = S['d']
+        if role == 'trim':
+            if typ in DOCK or typ in ('drydock',):      # the docks' collars and door posts: hazard paint, not the livery
+                if S['kind'] == 'round' and S['R'] > 0.4: hazard_round(S)
+                elif S['kind'] == 'box' and max(d) > 0.5: hazard_box(S)
+            continue
+        if S['kind'] == 'box' and max(d) > 5.5 * sorted(d)[1] and max(d) > 1.0: longs.append(S); continue
+        if S['kind'] == 'round': dress_round(typ, role, S)
+        elif S['kind'] == 'box': dress_box(typ, role, S)
+    if typ in GIRDER and len(longs) >= 2: bracing(typ, longs)
+    special(typ)
+
+# ---------------------------------------------------------------- each part: shapes, the look, the model and its far form
+FAR = {'alu', 'foil', 'foil2', 'solar', 'radiator'}       # (what the far form keeps of the look: the big surfaces)
+def write_model(typ, objs, shapes, far):
+    """The model, and its far form: the shapes cut down (the small ones left out, gc_kit's _light) with the look's big surfaces."""
+    allo = objs + [o for o in far if o not in objs]; pal = []; out = {'v': 2, 'name': 'stn_' + typ}; mats_at = {'stand': {o.name: o.matrix_world.copy() for o in allo}}
+    out.update(_pack(_full(objs), mats_at, pal)); size = max(out['size'])
+    out['lod'] = _pack(_light(shapes, 0.4, size) + _full(far), mats_at, pal); out['pal'] = pal
+    if out['nv'] > 65535: raise ValueError('too many corners for one model')
+    p = os.path.join(ROOT, 'export', 'stn_' + typ + '.json')
+    with open(p, 'w') as fh: json.dump(out, fh, separators=(',', ':'))
+    return out
+
+OUT = {}; FAIL = {}; COUNT = {}; COLS = 8; GAP = 16.0
 for bi, (typ, pieces) in enumerate(PLANS.items()):
-    CUR = coll('stn_' + typ)
-    for n, p in enumerate(pieces): piece('%s_%03d' % (typ, n), p['v'], mat('s_' + p['r'], TONE.get(p['r'], '#7a848a')))
-    bpy.context.view_layer.update()
-    try: OUT[typ] = export('stn_' + typ, CUR, {'stand': (lambda: None)}, None, lod=0)
-    except struct.error: FAIL[typ] = 'too many corners for one model'
+    if ONLY and typ not in ONLY: continue
+    CUR = coll('stn_' + typ); ACC.clear(); infos = []
+    for n, p in enumerate(pieces):
+        if p.get('ref'): infos.append((p['r'], [V(p['v'][i], -p['v'][i + 2], p['v'][i + 1]) for i in range(0, len(p['v']), 3)])); continue     # (the game's own: not built)
+        o, pts = piece('%s_%03d' % (typ, n), p['v'], smat(p['r'])); infos.append((p['r'], pts))
+    shapes = [o for o in CUR.objects]
+    if not PLAIN: dress(typ, infos)
+    near, far = [], []
+    for key, b in ACC.items():
+        role, _, only = key.partition('@'); bmesh.ops.remove_doubles(b, verts=b.verts, dist=0.0002)
+        o = _obj('%s_look_%s' % (typ, key.replace('@', '_')), b, [smat(role)], None)
+        if only != 'far': near.append(o)
+        if only == 'far' or (only == '' and role in FAR): far.append(o)
+        if only == 'far': o.hide_render = True
+    ACC.clear(); bpy.context.view_layer.update()
+    try: OUT[typ] = write_model(typ, shapes + near, shapes, far); COUNT[typ] = (OUT[typ]['nv'], OUT[typ]['nt'], OUT[typ]['lod']['nt'])
+    except (ValueError, Exception) as e: FAIL[typ] = str(e)
     root = bpy.data.objects.new('stn_' + typ, None); CUR.objects.link(root)
     for o in list(CUR.objects):
         if o is not root and o.parent is None: o.parent = root
     root.location = ((bi % COLS) * GAP - (COLS - 1) * GAP / 2, -(bi // COLS) * GAP, 0)
 bpy.context.view_layer.update()
+print('STATION parts', len(OUT), 'failed', FAIL)
+for k, v in COUNT.items(): print('  %-14s verts %6d  tris %6d  far tris %6d' % (k, *v))
+
+# the game's pack: every part's model under its type (assets/models/station.json)
+if _arg('--pack') and OUT:
+    pack = {}
+    if os.path.exists(_arg('--pack')) and ONLY: pack = json.load(open(_arg('--pack')))
+    pack.update(OUT)
+    with open(_arg('--pack'), 'w') as fh: json.dump(pack, fh, separators=(',', ':'))
+    print('STATION pack', _arg('--pack'), os.path.getsize(_arg('--pack')), 'bytes')
+
+# ---------------------------------------------------------------- pictures: every part in a row under a hard sun, and a few close
+def look_setup():
+    sc = bpy.context.scene; sc.render.engine = 'BLENDER_EEVEE'
+    try: sc.eevee.taa_render_samples = 48
+    except Exception: pass
+    w = sc.world or bpy.data.worlds.new('W'); sc.world = w
+    try: w.use_nodes = True
+    except Exception: pass
+    bg = w.node_tree.nodes.get('Background')
+    if bg: bg.inputs[0].default_value = (0.02, 0.025, 0.035, 1); bg.inputs[1].default_value = 1.0
+    for nm, en, col, rot in (('sun', 4.5, (1.0, 0.957, 0.88), (52, 0, 35)), ('earth', 0.9, (0.55, 0.68, 0.95), (-120, 0, -150))):
+        Lt = bpy.data.objects.new('L_' + nm, bpy.data.lights.new('L_' + nm, 'SUN')); Lt.data.energy = en; Lt.data.color = col
+        Lt.rotation_euler = tuple(math.radians(a) for a in rot); sc.collection.objects.link(Lt)
+    for m in bpy.data.materials:     # (the pictures only: less metal, so the paint and the foil read under one sun and a dark sky)
+        b_ = m.node_tree.nodes.get('Principled BSDF') if m.node_tree else None
+        if b_: b_.inputs['Metallic'].default_value = min(b_.inputs['Metallic'].default_value, 0.35)
+    cam = bpy.data.objects.new('ST_cam', bpy.data.cameras.new('ST_cam')); sc.collection.objects.link(cam); sc.camera = cam
+    sc.render.image_settings.file_format = 'PNG'
+    return cam
+def aim(cam, lo, hi, az, el, res, lens=50):
+    sc = bpy.context.scene; sc.render.resolution_x, sc.render.resolution_y = res; sc.render.resolution_percentage = 100
+    T = (lo + hi) / 2; a, e = math.radians(az), math.radians(el); d = V(math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e))
+    cam.rotation_euler = (-d).to_track_quat('-Z', 'Y').to_euler(); cam.data.lens = lens
+    r = (hi - lo).length / 2; dist = r / math.tan(math.atan(18 / lens)) * 1.05
+    cam.location = T + d * dist; cam.data.clip_start = 0.05; cam.data.clip_end = dist * 10
+def bounds(objs):
+    pts = [o.matrix_world @ V(*c) for o in objs for c in o.bound_box]
+    return V(*[min(p[k] for p in pts) for k in range(3)]), V(*[max(p[k] for p in pts) for k in range(3)])
+if not NORENDER and OUT:
+    cam = look_setup(); tag = 'plain' if PLAIN else 'look'; RD = os.path.join(ROOT, 'renders', 'station'); os.makedirs(RD, exist_ok=True)
+    allp = [o for o in bpy.data.objects if o.type == 'MESH']
+    lo, hi = bounds(allp); aim(cam, lo, hi, 30, 32, (1800, 1100), 50); bpy.context.scene.render.filepath = os.path.join(RD, '%s_all.png' % tag); bpy.ops.render.render(write_still=True)
+    for typ in [t for t in ('core', 'hab', 'ring', 'solar', 'radiator', 'truss', 'dockport', 'hangar', 'reactor', 'cargo', 'tanks', 'command', 'drum', 'gunmount', 'bigring', 'drydock') if t in OUT]:
+        objs = [o for o in bpy.data.collections['stn_' + typ].all_objects if o.type == 'MESH']
+        for c_ in bpy.data.collections:
+            if c_.name.startswith('stn_'): c_.hide_render = c_.name != 'stn_' + typ
+        lo, hi = bounds(objs); aim(cam, lo, hi, 35, 26, (900, 640), 50)
+        bpy.context.scene.render.filepath = os.path.join(RD, '%s_%s.png' % (tag, typ)); bpy.ops.render.render(write_still=True)
+    for c_ in bpy.data.collections: c_.hide_render = False
+try: bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ROOT, 'station.blend'))
+except Exception as e: print('STATION could not save the .blend:', e)
