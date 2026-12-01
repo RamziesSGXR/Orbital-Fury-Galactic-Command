@@ -18,8 +18,9 @@ with sync_playwright() as pw:
             print('  no menu after Escape:', pg.evaluate("[gc.state, document.getElementById('menu').hidden, document.getElementById('modal').hidden, document.activeElement.tagName + '#' + document.activeElement.id, document.getElementById('menu').innerHTML.slice(0, 1400), document.getElementById('menu').innerHTML.length]")); pg.screenshot(path=f'{out}/menu-fail.png'); raise
         pg.click('#m-title'); title(); pg.wait_for_timeout(400)
     slot = lambda g, n: pg.inner_text(f'#t-page .slot:has([data-g={g}][data-n="{n}"]) div')
-    # (0.60) one menu: six tabs, HOME first, the game's icon in the bar and in the browser tab. (GC 0.75) The livery has no tab: the crest at the right of the bar opens it
-    assert [b.get_attribute('data-tab') for b in pg.query_selector_all('#t-tabs [data-tab]')] == ['home', 'play', 'collection', 'career', 'store', 'options'], 'the six tabs'
+    # (0.60) one menu: HOME first, the game's icon in the bar and in the browser tab. (FEEDBACK.md, 1 December 2026) seven tabs:
+    # LIVERY is one again, and the crest at the right of the bar still opens it
+    assert [b.get_attribute('data-tab') for b in pg.query_selector_all('#t-tabs [data-tab]')] == ['home', 'play', 'collection', 'career', 'store', 'livery', 'options'], 'the seven tabs'
     tab = lambda t: (pg.click('#t-me') if t == 'livery' else pg.click(f'#t-tabs [data-tab={t}]'), pg.wait_for_timeout(250))
     assert pg.evaluate("document.querySelector('.tlogo').naturalWidth > 0 && document.querySelector('link[rel=icon]').href.endsWith('assets/icon.svg')"), "the game's icon is not shown"
     assert pg.is_visible('#b-new') and not pg.is_visible('#b-continue'), 'HOME offers a new campaign when there is none'
@@ -35,7 +36,9 @@ with sync_playwright() as pw:
     pg.evaluate("localStorage.removeItem('ofgc.career')"); tab('home')
     # (0.66) LIVERY: five styles and your own; the emblem in layers; the colours; the name. Nothing is kept until it is changed.
     assert not pg.evaluate("localStorage.getItem('ofgc.livery')") and pg.inner_text('#t-who') == 'NO LIVERY YET' and pg.is_visible('#t-crest'), 'before a livery is chosen, the crest is an empty shield to fill in'
-    tab('livery'); assert pg.evaluate("document.getElementById('t-me').classList.contains('on') && !document.querySelector('#t-tabs .on')"), 'the crest opens the livery, which has no tab'
+    tab('livery'); assert pg.evaluate("document.getElementById('t-me').classList.contains('on') && document.querySelector('#t-tabs .on').dataset.tab === 'livery'"), 'the crest opens the livery, its tab lit'
+    tab('home'); pg.click('#t-tabs [data-tab=livery]'); pg.wait_for_timeout(250); assert pg.evaluate("document.querySelectorAll('#t-page .lvcard[data-lv=preset]').length") == 5, 'the LIVERY tab does not open the livery'
+    pg.screenshot(path=f'{out}/menu-1c-livery-tab.png')
     assert pg.evaluate("document.querySelectorAll('#t-page .lvcard[data-lv=preset]').length") == 5, 'five ready-made styles'
     pg.click('[data-lv=preset][data-id=nova]'); pg.wait_for_timeout(150)
     lv = lambda: pg.evaluate("JSON.parse(localStorage.getItem('ofgc.livery'))")
@@ -55,7 +58,7 @@ with sync_playwright() as pw:
     tab('home')
     pg.keyboard.press('e'); pg.wait_for_timeout(200); assert pg.evaluate("document.querySelector('#t-tabs .on').dataset.tab") == 'play', 'E steps to the next tab'
     pg.keyboard.press('q'); pg.keyboard.press('q'); pg.wait_for_timeout(200); assert pg.evaluate("document.querySelector('#t-tabs .on').dataset.tab") == 'options', 'Q steps back, and round'
-    tab('livery'); pg.keyboard.press('e'); pg.wait_for_timeout(200); assert pg.evaluate("document.querySelector('#t-tabs .on').dataset.tab") == 'home', 'E from the livery: to the first tab'
+    tab('livery'); pg.keyboard.press('e'); pg.wait_for_timeout(200); assert pg.evaluate("document.querySelector('#t-tabs .on').dataset.tab") == 'options', 'E from the livery: to the next tab'
     tab('play'); assert pg.evaluate("[document.querySelectorAll('#t-page .gcard[data-act=game]').length, document.querySelectorAll('#t-page .gcard .gart img').length, document.querySelectorAll('#t-page .slot').length]") == [5, 5, 0], 'PLAY: five picture cards (the campaign is the war map), and no saves to choose while there are none'
     game = lambda g: (tab('play'), pg.click(f'#t-page .gcard[data-g={g}]'), pg.wait_for_timeout(300))
     found_base = lambda: (pg.wait_for_timeout(300), pg.evaluate("!document.getElementById('modal').hidden && !!document.querySelector('.fob-setup [data-g=go]')") and pg.click('.fob-setup [data-g=go]'))     # (a new base alone is set up first: js/base/setup.js)

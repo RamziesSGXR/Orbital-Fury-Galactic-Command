@@ -527,6 +527,7 @@ const mode = {
     start(w);
   },
   askLeave() { store(); app.leavePost(); },
+  restyle() { if (!view || !hud) return; const c = ownColour(); view.restyle(c); hud.style.setProperty('--wm-own', c); },     // (a livery changed from the menu: js/main.js)
   menuPage: () => (g && !g.over && !mode.off ? { label: 'THE WAR', open: () => openBrief(true) } : null),     // (the menu's own page for the war map: js/main.js)
   escape,
   report() { return { warmap: true }; },

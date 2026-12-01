@@ -356,3 +356,6 @@
   filter: drop-shadow(0 0 4px rgba(245, 213, 71, 0.75)); animation: wm-sel 1.4s ease-in-out infinite; }
 .wm-sel.fleet { background-size: 12px 3px, 3px 12px, 12px 3px, 3px 12px, 12px 3px, 3px 12px, 12px 3px, 3px 12px; }
 @keyframes wm-sel { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }     /* (no scale: it would scale the mark's place too) */
+
+/* (FEEDBACK.md: the livery worn) the Vanguards' screen in our colour: its cyan is our side's, so it is the livery's glow (--wm-own) */
+#wm-vg { --cyan: var(--wm-own); }

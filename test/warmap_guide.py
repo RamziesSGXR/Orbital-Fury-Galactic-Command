@@ -62,6 +62,13 @@ with sync_playwright() as pw:
     pg.screenshot(path=f'{out}/guide-5-the-war.png')
     pg.click('#wm-brief [data-b=own]'); pg.wait_for_timeout(300)
     assert pg.evaluate("document.getElementById('wm-brief').hidden && document.getElementById('th-stage').classList.contains('paused')"), 'BACK TO THE WAR did not close it on the war as it was (paused)'
+    # (FEEDBACK.md: the livery) the war map wears it: a livery changed mid-war repaints our side's colour and our hulls at once
+    hull = "(() => { const o = [...gc.mode.view.fleets.values()].find((x) => x.key && x.key.startsWith('fed_') && x.mesh); if (!o) return null; const a = o.mesh.geometry.attributes.color.array; let h = 0; for (let i = 0; i < a.length; i += 7) h = (h * 31 + Math.round(a[i] * 1000)) | 0; return h; })()"
+    h0 = pg.evaluate(hull)
+    pg.evaluate("(async () => { const L = await import('./js/core/livery.js'); const l = L.livery(); l.colours = { ...l.colours, glow: '#3fd06a', secondary: '#2050ff', accent: '#ffffff' }; L.setLivery(l); gc.mode.restyle(); })()"); pg.wait_for_timeout(2000)
+    h1, own = pg.evaluate(hull), pg.evaluate("gc.mode.view.col.fed.getHexString() + ' ' + getComputedStyle(document.getElementById('wm-hud')).getPropertyValue('--wm-own').trim()")
+    print('the livery on the map:', own, h0, '->', h1)
+    assert own == '3fd06a #3fd06a' and h0 is not None and h1 != h0, 'the war map does not wear a livery changed mid-war'
     pg.evaluate("gc.mode.store && gc.mode.store()")
     br.close()
 print('no page errors' if not errs else 'page errors: ' + '; '.join(errs[:3]))
