@@ -10,6 +10,7 @@ import { botThink } from '../js/warmap/bot.js';
 import { TROOPS, CAP, VG, GEAR, ARMOURY, SIDE } from '../js/warmap/config.js';
 import { ROLES, merge } from '../js/core/roster.js';
 import * as V from '../js/warmap/vanguards.js';
+import { guideNow, newGuide } from '../js/warmap/guide.js';
 import { SHIPS } from '../js/space/config.js';
 
 const bad = [];
@@ -528,6 +529,34 @@ say({ check: 'wars', ...tally, medianDay: days.length ? Math.round(days.sort((a,
   const fw = k.worlds.find((w) => w.owner === 'foundry' && !w.capital && w.station > 0), r3 = k.mkFleet('talon', fw.id, ['talon_cruiser', 'talon_destroyer', 'talon_frigate', 'talon_frigate'].map((key) => ({ key, hull: 1, troops: 0 }))); r3.raid = { to: fw.id, stage: 'out' };
   k.raidAt(r3, fw); if (k.waiting() || (k.F(r3.id) && k.F(r3.id).raid.stage !== 'home')) fault('a raid on another enemy\'s station waited, or the raiders stayed');
   say({ check: 'talon raids', sent, looted: home, took: Math.round(took), stationRaid: o && o.winner });
+}
+
+// ---------------------------------------------------------------- the guided opening: one prompt at a time, each gone once done
+{
+  const g = new War({ seed: 8 }); g.guide = newGuide(g, true); g.ai.foundry.t = 1e9;
+  const cap = g.capitalOf('fed'), ui = { sel: null, fleet: null, battle: null, clear: false }, seen = [];
+  const now = () => { const q = guideNow(g, ui); if (q && seen[seen.length - 1] !== q.id) seen.push(q.id); return q; };
+  let q = now(); if (!q || q.id !== 'panel' || !/SPACE pauses/.test(q.text) || !q.hl || q.hl.world !== cap.id) fault(`the guide's first prompt: ${JSON.stringify(q)}`);
+  ui.sel = cap.id; q = now(); if (!q || q.id !== 'ship') fault(`after the capital's panel: ${q && q.id}`);
+  g.queueShip(cap.id, 'fed_corvette'); q = now(); if (!q || q.id !== 'send' || q.hl.fleet == null) fault(`after a ship queued: ${q && q.id}`);
+  const free = g.worlds.filter((w) => !w.owner).sort((a, b) => g.routeDays(cap.id, a.id) - g.routeDays(cap.id, b.id))[0];
+  g.move(g.fleets.find((f) => f.side === 'fed').id, free.id); q = now(); if (!q || q.id !== 'claim') fault(`after the fleet sent: ${q && q.id}`);
+  for (let i = 0; i < 40 && g.holds('fed').length <= g.guide.held; i++) g.step(0.25);
+  q = now(); if (q && q.id === 'claim') fault('the claim prompt stayed after a world was claimed');
+  while (g.day < 6.1) g.step(0.25); q = now(); if (!q || q.id !== 'clearance') fault(`on day 7: ${q && q.id}`);
+  // a battle comes first whenever it comes, and goes once it is settled
+  const foe = g.worlds.find((w) => w.owner === 'foundry'); g.mkFleet('foundry', cap.id, [{ key: 'foundry_corvette', hull: 1, troops: 0 }]); const b = g.startBattle('space', cap.id, 'foundry', 'foundry');
+  ui.battle = b.id; q = now(); if (!q || q.id !== 'battle' || !/FIGHT IT/.test(q.text)) fault(`a battle open: ${q && q.id}`);
+  g.resolveBattle(b.id); ui.battle = null; q = now(); if (q && q.id === 'battle') fault('the battle prompt stayed after the battle');
+  ui.clear = true; q = now(); if (!q || !q.last || !/guide is done/.test(q.text)) fault(`the guide's end: ${q && q.id}`);
+  // a landing ready: it comes first
+  const g2 = new War({ seed: 8 }); g2.guide = newGuide(g2, true); const w2 = g2.worlds.find((w) => w.owner === 'foundry' && !w.capital); for (const f of g2.fleetsAt('foundry', w2.id)) g2.drop(f);
+  const f2 = g2.fleets.find((f) => f.side === 'fed'); f2.at = w2.id; f2.lane = null; f2.path = [];
+  const q2 = guideNow(g2, { sel: null, fleet: null, battle: null, clear: false }); if (!q2 || q2.id !== 'land' || !/LAND/.test(q2.text)) fault(`a landing ready: ${q2 && q2.id}`);
+  // off: nothing; a war without a guide (an old save) has none
+  g2.guide.on = false; if (guideNow(g2, {})) fault('a guide switched off still prompts');
+  const o = new War({ seed: 2 }); if (guideNow(o, {})) fault('a war with no guide prompts');
+  say({ check: 'guide', prompts: seen });
 }
 
 // ---------------------------------------------------------------- the fleet cap holds at the yard

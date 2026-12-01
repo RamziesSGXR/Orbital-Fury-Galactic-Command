@@ -20,6 +20,7 @@ import { vgHtml } from '../warmap/vgscreen.js';
 import { rename as vgRename, recruit as vgRecruit, teamsAt, handOff, canSend as vgCanSend, send as vgSendTeam, board as vgBoard, disembark as vgDisembark, raiseNew as vgRaise, fit as vgFit, canFit as vgCanFit } from '../warmap/vanguards.js';
 import { remember } from '../core/career.js';
 import { artStill } from '../core/lineart.js';
+import { guideNow, newGuide } from '../warmap/guide.js';     // (the guided opening of a first war)
 import { stationGuard } from '../space/station.js';
 
 let app, ui, audio, canvas, view = null, g = null, hud = null;
@@ -44,7 +45,7 @@ function ownColour() {
 function buildHud() {
   hud = document.createElement('div'); hud.id = 'wm-hud'; hud.className = 'hidden';
   hud.innerHTML = `<div id="wm-marks"></div><aside id="wm-list" class="plate"></aside><aside id="wm-world" class="plate hidden"></aside>
-    <div id="wm-tip" class="hidden"></div><div id="wm-battle" class="hidden"></div><div id="wm-vg" class="hidden"></div>
+    <div id="wm-tip" class="hidden"></div><div id="wm-battle" class="hidden"></div><div id="wm-guide" class="hidden"></div><div id="wm-vg" class="hidden"></div>
     <div id="wm-ticker"><b>NEWS</b><span id="wm-news"></span></div>`;
   $('th-stage').appendChild(hud);
   hud.addEventListener('click', onClick);
@@ -58,6 +59,20 @@ function buildHud() {
   $('wm-marks').addEventListener('dblclick', (e) => { const m = e.target.closest('[data-world]'); if (m) swoop(+m.dataset.world); });
 }
 function tip(t) { const el = $('wm-tip'); if (!el) return; el.textContent = t || ''; el.classList.toggle('hidden', !t); }
+// the guided opening (js/warmap/guide.js): one prompt at a time over the map, what it points at glowing; SKIP THE GUIDE
+// switches it off (for the next war too), GOT IT closes the last
+const GUIDE_KEY = 'ofgc.warmap.guide';
+let guideSig = '', guideHl = null;
+function drawGuide() {
+  const el = $('wm-guide'); if (!el || !g) return;
+  const q = guideNow(g, { sel, fleet, battle: battleOpen, clear: clearOpen, vg: !!vg });
+  guideHl = q && q.hl;
+  const html = q ? `<i>${q.last ? 'THE GUIDE' : q.n ? `GUIDE ${q.n} OF ${q.of}` : 'GUIDE'}</i><p>${P.esc(q.text)}</p>${q.last ? '<button class="plate btn sm go" data-act="guide-ok">GOT IT</button>' : '<button class="plate btn sm" data-act="guide-off">SKIP THE GUIDE</button>'}` : '';
+  if (html !== guideSig) { guideSig = html; el.innerHTML = html; el.classList.toggle('hidden', !html); }
+  for (const x of hud.querySelectorAll('.wm-hl')) if (!guideHl || !guideHl.sel || !x.matches(guideHl.sel)) x.classList.remove('wm-hl');
+  if (guideHl && guideHl.sel) for (const x of document.querySelectorAll(guideHl.sel)) x.classList.add('wm-hl');
+}
+function guideOff(how) { if (!g || !g.guide) return; g.guide.on = false; try { localStorage.setItem(GUIDE_KEY, how); } catch { /* no storage */ } audio.click(); store(); drawGuide(); }
 
 // ---------------------------------------------------------------- choosing things
 function openClearance() { clearOpen = true; audio.click(); drawPanels(true); }
@@ -252,6 +267,8 @@ function act(a, d) {
   const f = fleet != null ? g.F(fleet) : null;
   switch (a) {
     case 'close': sel = null; fleet = null; tool = null; slot = null; tip(''); return drawPanels(true);
+    case 'guide-off': return guideOff('off');
+    case 'guide-ok': return guideOff('done');
     case 'send': if (!f || f.side !== 'fed') return; tool = tool === 'send' ? null : 'send'; tip(tool ? `Click (or tap) the world to send ${f.name} to.` : ''); return drawPanels(true);
     case 'stop': if (f && f.lane) { g.move(f.id, f.lane.to); f.path = []; } else if (f) f.path = []; audio.click(); return drawPanels(true);
     case 'split': { if (!f) return; const n = g.split(f.id, [...pick]); if (n) { audio.click(); fleet = n.id; pick = new Set(); tip(`${n.name} split off. SEND it, or JOIN THE OTHERS.`); } return drawPanels(true); }
@@ -338,7 +355,7 @@ function showOver() {
     <p class="dim">Day ${Math.floor(g.day) + 1}. You held ${g.holds('fed').length} of ${g.worlds.length} worlds.</p>
     <div class="row"><button class="plate btn go" data-x="again">NEW WAR</button><button class="plate btn" data-x="menu">MAIN MENU</button></div></div>`;
   $('modal').hidden = false;
-  $('modal').querySelector('[data-x=again]').onclick = () => { $('modal').hidden = true; audio.click(); start({ mode: 'new', level: g.level, size: g.size, foes: g.foes, capital: g.capitalOf('fed').name }); };
+  $('modal').querySelector('[data-x=again]').onclick = () => { $('modal').hidden = true; audio.click(); start({ mode: 'new', level: g.level, size: g.size, foes: g.foes, guide: false, capital: g.capitalOf('fed').name }); };
   $('modal').querySelector('[data-x=menu]').onclick = () => { $('modal').hidden = true; audio.click(); g = null; app.leavePost(); };
   audio[won ? 'win' : 'lose']();
 }
@@ -357,7 +374,8 @@ function start(a) {
   view.setWar(g); view.setColours(ownColour()); hud.style.setProperty('--wm-own', ownColour());
   $('th-where').textContent = `${g.capitalOf('fed').name} · THE WAR MAP`;
   view.fit(($('wm-list').getBoundingClientRect().width || 272) + 10);
-  told = false; tip('The war is running. Click a world for its panel. Click your fleet, then SEND and a world. Space pauses.');
+  if (a.mode !== 'continue' || !g.guide) g.guide = g.guide || newGuide(g, a.mode !== 'continue' && !!a.guide);     // (a new war's guide: on if the setup asked)
+  guideSig = ''; told = false; tip(g.guide.on ? '' : 'The war is running. Click a world for its panel. Click your fleet, then SEND and a world. Space pauses.');
   if (ui.paused) $('th-pause').click();
   drawPanels(true); $('wm-news').textContent = P.tickerLine(g, 0);
   store();
@@ -485,8 +503,10 @@ const mode = {
     const alert = g.worlds.some((w) => w.owner === 'fed' && g.hostileAt('fed', w.id).length);
     $('th-stage').classList.toggle('alert', alert);
     view.sync(g, { sel, fleet, threatened: thr, now, alert }, real); view.render(); drawMarks();
+    if (guideHl && (guideHl.world != null || guideHl.fleet != null)) for (const [k, el] of els) el.classList.toggle('wm-hl', k === `w${guideHl.world}` || k === `f${guideHl.fleet}`);
+    else if (guideSig) for (const el of els.values()) el.classList.remove('wm-hl');
     $('th-stage').classList.toggle('paused', !!ui.paused);
-    if ((hudT -= real) <= 0) { hudT = 0.25; if (fleet != null && !g.F(fleet)) { fleet = null; tool = null; } drawPanels(); }
+    if ((hudT -= real) <= 0) { hudT = 0.25; if (fleet != null && !g.F(fleet)) { fleet = null; tool = null; } drawPanels(); drawGuide(); }
     if ((tickT -= real) <= 0) { tickT = 9; $('wm-news').textContent = P.tickerLine(g, tickN++); }
     if ((saveT -= real) <= 0) { saveT = 10; store(); }
     if (g.over && !overShown) { overShown = true; setTimeout(showOver, 1200); }
