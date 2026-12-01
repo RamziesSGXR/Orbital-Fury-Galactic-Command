@@ -1,6 +1,6 @@
 # Orbital Fury: Galactic Command
 
-**Prototype 0.99.11.** One war, five games, in one.
+**Prototype 0.99.12.** One war, five games, in one.
 
 You found a command (a name, a livery: emblem and colours) and take worlds back from the enemy. The **Galactic Campaign**
 joins five games into one war, and each of them can also be played on its own from the PLAY tab:
@@ -11,7 +11,7 @@ joins five games into one war, and each of them can also be played on its own fr
 | **Fleet Battle** | Command a fleet in orbit, in full 3D, against the Foundry, the Talon or the Molt. | Every fight in orbit. |
 | **Orbital Fury** (the ground) | Cover your Vanguards' landing from orbit with the guns of the fleet overhead. | Every landing you make. |
 | **FOB Commander** (the base) | Roads, zones and buildings on a world's own ground; hold the wall when a wave comes. | Your bases. An enemy landing on one is its wave. |
-| **Orbital Commander** (the station) | Build a station part by part and house its people. | Your stations. A battle over one has the station in the fight. |
+| **High Orbit** (the station) | Build a station for a job, part by part: a Shipyard, a Fortress or a Harbour. | Your stations. A battle over one has the station in the fight. |
 
 Everything can be played or resolved, and nothing has to be played to win. A war is against the Foundry, the Molt or
 the Talon, or two or all three of them at once, each with its own way of war on the map, in orbit and on the ground.
@@ -32,6 +32,43 @@ window are brought over. Touch screens work: tap, drag and pinch. `INSTALL.bat -
 the desktop. That plays whatever is in this folder when you open it, in its own window, with nothing cached, so every
 change is there the next time (F5 reads the files again without closing); it keeps its own saves (port 8775), apart from
 the installed game's.
+
+## What's new in 0.99.12: High Orbit rebuilt, stations that defend themselves, each enemy its own way on the ground
+
+- **High Orbit, the station game, is built for a job.** Each station is a Shipyard, a Fortress or a Harbour. A Shipyard's
+  slip lays down destroyers and up (in the war, they go to the map); a Fortress fights hardest; a Harbour trades most and
+  mends fleets fastest. Each has a great work at level 5 (the capital ship, the bastion, the jump gate), and finishing
+  it wins a station played alone. The Publicity Office, the tax, colonists, the weekly allotments and the market are
+  gone: the people who come aboard are spacers on leave, and the stores are three bars.
+- **Every join matters.** Power, air and heat run through the joins: a hab hung on a truss has power but no air, a
+  reactor with no radiator runs hot, and a broken core darkens everything beyond it. Zero g is the rule: quarters, the
+  mess, the bar and the medbay go only where the station turns.
+- **The crew's day.** Three watches round the clock (one at work, one in the mess and bars, one asleep), four
+  departments in place of seven divisions (the Yard, the Docks, the Guns, the Crew), and new hands off the next ship.
+- **Its screen reads like FOB Commander's**: a slim top bar, a task board of three goals for the station's type, one
+  feed line, a build bar of six words that open small cards, lenses drawn on the hull (L), and a click on a part to
+  step inside it (Esc steps back out).
+- **Stations defend themselves with what you build.** Every station of yours builds its own guard of small ships, and
+  it fights any enemy that reaches it. A station built in High Orbit fights with the guns, shields and hangars you put
+  on it. Played alone, a raid on your station is a fleet battle (fight it or resolve it), and what the raiders hit comes
+  back as repairs; raids that get through wound the crew, and the dead are named on the station's roll.
+- **FOB Commander.** Its own artillery, the Mortar Pit, shells the thickest knot of an attack over the wall. The wire
+  cuts the enemy, raiders who get through steal supplies, and breaches stay open until they are repaired. Twelve
+  buildings are remade as cyberpunk military prefab: the command post, barracks, vehicle bay, ore mine, biofuel
+  extractor, Floodlight Tower, Underground Bunker, Supply Depot, Solar Array, Biofuel Generator, Comms Tower and Medical
+  Bay (now with the green aid cross). DEFEND has its own GUNS group, the top bar is slimmer with a clock for the next
+  landing, and the lenses are on keys 1 to 5. Fixed: the trucks have their headlights back, and an idle generator no
+  longer dims every lamp in the base.
+- **The ground fight: each enemy its own way.** The Molt's operation is burning a hive's heart while the creep closes
+  in. The Foundry build forward as they come: a war party that is not fighting puts up a gun post. The Talon raid: they
+  go for the weak point, pull back, and come again. A downed Vanguard's helmet camera cuts in at the top of the screen.
+  The troops take three orders (go here, hold, follow the team) and are three squads.
+- **The Federation's troops in their new look**, in every game: the soldier a corporate security trooper with a lit
+  visor, the Vanguard with a chrome jaw and arm and lit seams.
+- **The fleet battle.** The set battles can be won at a learning player's pace. Attacking an enemy station takes a
+  large fleet. When a fight goes quiet, a callout says what is left and what to do. It plays by touch, every control a
+  finger's size. On a weak laptop, OPTIONS > GRAPHICS > LOW holds 30 frames a second in a large battle, and AUTO learns
+  your machine after one battle.
 
 ## What's new in 0.99.11: a leaner FOB Commander, and each game played through as a new player
 
@@ -1036,9 +1073,10 @@ With the game served on :8080: `bash test/all.sh` runs every check, one line eac
 
 ## Not in this version
 
-- The Federation's troops and FOB Commander's buildings in their new look.
-- The station's defence as something you build; the rest of the station's guide.
-- Each enemy's own way of fighting on the ground.
+- The station's parts in their new look inside High Orbit (they are built; the game does not dress them yet), and
+  people floating in its still parts.
+- The rest of FOB Commander's buildings in their new look.
+- Lit parts that hold their light at night, in every game.
 - FOB Commander's own rework: enemy-held sites, the lab as a building, publicity out of the base played alone.
 - Music, a tutorial for the new campaign, controller support, French and Spanish.
 
