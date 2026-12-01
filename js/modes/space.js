@@ -63,7 +63,7 @@ function ownColour() {
 
 function buildHud() {
   hud = document.createElement('div'); hud.id = 'sp-hud'; hud.className = 'hidden';
-  hud.innerHTML = `<div id="sp-left"><div id="sp-fleet" class="plate"></div><div id="sp-calls"></div></div><div id="sp-marks"></div><div id="sp-box" class="hidden"></div>
+  hud.innerHTML = `<div id="sp-marks"></div><div id="sp-left"><div id="sp-fleet" class="plate"></div><div id="sp-calls"></div></div><div id="sp-box" class="hidden"></div>
     <div id="sp-target" class="plate hidden"></div>
     <div id="sp-height" class="plate hidden"><b>HEIGHT</b><input id="sp-hval" type="range" min="-3000" max="3000" step="50" value="0"><span id="sp-hnum">0 m</span><button class="plate btn sm" data-sp="go">GO</button><button class="plate btn sm" data-sp="cancel">CANCEL</button></div>
     <div id="sp-orders" class="plate"></div>
