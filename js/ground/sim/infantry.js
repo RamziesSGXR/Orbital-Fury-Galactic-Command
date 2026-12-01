@@ -1,4 +1,4 @@
-// Infantry: the troops the player directs. A troop dropship flies each drop in; the troops join a numbered squad (1 to 9, C.infantry.squads).
+// Infantry: the troops the player directs. A troop dropship flies each drop in; the troops join a numbered squad (1 to 3, C.infantry.squads).
 // A squad carries out one standing order: auto (clear the nearest objective), move, protect, attack, escort, a drawn route
 // (path), or a drawn formation (line, ring). Medics patch up anyone nearby.
 import { t as tr } from '../i18n.js';

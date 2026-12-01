@@ -13,13 +13,13 @@ export const GROUPS = [
     ['w7', 'Digit7', []], ['w8', 'Digit8', []], ['w9', 'Digit9', []], ['cyclePrev', 'KeyQ', []], ['cycleNext', 'KeyE', []], ['strikerRearm', 'Digit0', []]]],
   // (the ground fight's guide, item 2) the team's four orders and back to its plan; with Shift, the same keys give the troops theirs
   ['team', [['tGo', 'KeyV', []], ['tHold', 'KeyZ', []], ['tBack', 'KeyX', []], ['tWounded', 'KeyC', []], ['tPlan', 'KeyN', []]]],
-  ['infantry', [['infantry', 'KeyG', []], ['allSquads', 'Backquote', []], ['draw', 'KeyR', []], ['disband', 'Delete', ['Backspace']]]],
+  ['infantry', [['infantry', 'KeyG', []], ['allSquads', 'Backquote', []], ['disband', 'Delete', ['Backspace']]]],     // (item 2: drawn plays gone)
   ['panel', [['build', 'KeyB', []], ['armory', 'KeyY', []], ['supply', 'KeyU', []], ['look', 'KeyJ', []], ['timeYes', 'KeyK', []], ['info', 'KeyI', []],
     ['radio', 'KeyO', []], ['thermal', 'KeyT', []], ['relief', 'KeyH', []], ['hideUi', 'F2', []], ['debug', 'F3', []]]],
   ['time', [['pause', 'Space', []], ['softPause', 'KeyP', []], ['speed', 'Comma', []], ['deploy', 'Enter', ['NumpadEnter']]]],
 ];
-// (item 2) a team order's key with Shift: the troops' order (go here, hold, follow the team, their own job, attack the marked foe)
-export const TROOP_SHIFT = { tGo: 'move', tHold: 'protect', tWounded: 'escort', tBack: 'auto', tPlan: 'attack' };
+// (item 2) a team order's key with Shift: the troops' broad order (the guide's three: go here, hold, follow the team)
+export const TROOP_SHIFT = { tGo: 'move', tHold: 'protect', tWounded: 'escort' };
 export const TROOP_KEY = Object.fromEntries(Object.entries(TROOP_SHIFT).map(([a, o]) => [o, a]));
 const DEF = {}, ALT = {};
 for (const [, list] of GROUPS) for (const [a, k, alt] of list) { DEF[a] = k; ALT[a] = alt; }

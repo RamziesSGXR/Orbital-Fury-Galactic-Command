@@ -112,7 +112,7 @@ export const CONFIG = {
               followSpread: 28, protectR: 36, protectLeash: 80, clearR: 55, clearMaxSec: 70,
               // (0.26) four roles: a Squad Leader in every drop, Riflemen, Specialists (machine gun and rocket launcher) and Medics. Everyone carries
               // G-12 grenades (grenades each, plus the armory's G-12 upgrade).
-              specChance: 0.6, squads: 9, medicChance: 0.45,
+              specChance: 0.6, squads: 3, medicChance: 0.45,     /* (the ground fight's guide, item 2: two or three groups) */
               // (0.50) the troop mixes (kit.js MIXES): ASSAULT's extra grenades each; the chance of a second Specialist / Medic in
               // ANTI-ARMOUR / MEDICAL is at most secondMax; the other role comes this much as often as in STANDARD
               mix: { assaultGren: 2, secondMax: 0.9, other: 0.5 }, grenades: 2, braceMul: 0.3, coverSeek: 12,
@@ -442,7 +442,7 @@ export const CONFIG = {
               // more often than every cool seconds.
               breakOff: { deaths: 3, deathSec: 120, deathR: 170, wave: 200, waveR: 150, w: { L: 1, M: 3, H: 8, boss: 25 }, sideR: 200, reach: 700,
                           forceSec: 150, fallD: 150, fallSec: 35, avoidSec: 240, cool: 120, every: 1 },
-              work: { base: 70, radio: 45, propaganda: 35, spore: 40, rescue: 60, arty: 40, jammer: 60, nuke: 150, vip: 100, evac: 220, fortress: 240, oil: 260, cannon: 120, dome: 220 } },
+              work: { base: 70, radio: 45, propaganda: 35, spore: 40, rescue: 60, arty: 40, jammer: 60, nuke: 150, vip: 100, evac: 220, fortress: 240, oil: 260, heart: 200, cannon: 120, dome: 220 } },
   // An enemy that fires on an ally gives itself away: it shows for `sec` seconds after each shot, and once it has shown for lockSec
   // without a break it is locked: orbitals and the ship gun can hit it (within lockR of it) even outside the strike zone.
   reveal:   { sec: 5, lockSec: 3, lockR: 12 },
@@ -484,7 +484,7 @@ export const CONFIG = {
   // (0.62.16) every, minEvery and cap are the level-10 numbers and scale with the level like the rest (difficulty.js); the
   // evacuation's gap 1.6 -> 2 (with the bot gunner and a kit, it was won 2 times in 9 at level 10, against 6 in 6 for the nuke)
   siege:    { first: 10, every: 18, minEvery: 10, rampSec: 150, extra: 3, fortressR: 120, cap: 60, capR: 200, capWait: 4,
-              defend: { every: 17, minEvery: 11, extra: 1, sides: 2, sides3: 2, sides3At: 180, pMin: 1.2, cap: 70, maxN: 4, gap: { oil: 1.6, evac: 2 } } },
+              defend: { every: 17, minEvery: 11, extra: 1, sides: 2, sides3: 2, sides3At: 180, pMin: 1.2, cap: 70, maxN: 4, gap: { oil: 1.6, heart: 1.4, evac: 2 } } },
   // The citadel: a cluster of bases round a central keep (parts bases partR metres out, partHp each), guarded by a super heavy that
   // turns out when the squad arrives (its health x guardHp at level 1, rising to full at level 10). Every part has to come down.
   fortress: { hp: 4500, radius: 24, parts: 3, partHp: 2000, partR: 62, guardHp: 0.55, garrisonGroups: 2, garrisonCap: 24, spawnSec: 22, minFromLz: 650, detectR: 150 },
@@ -669,6 +669,10 @@ export const CONFIG = {
     // oil (bugs): hold an oil pump while it fills a tank (fillSec while the squad holds it; slowRate with the enemy on the pump,
     //   within r), then a dropship comes for the tank (inSec, loadSec, outSec). trips loads and it is done.
     oil:    { r: 22, trips: 3, fillSec: 55, slowRate: 0.3, inSec: 6, loadSec: 9, outSec: 6, pad: 16 },
+    // (item 7) the Molt's own: a hive's heart (r m) burned through in burnSec with the squad round it (slowRate with the Molt on it,
+    // dying down at coolRate a second with nobody there); the creep closes in from creepOut to creepIn m over closeSec, burning
+    // creepDps a second into anyone of ours out on it
+    heart:  { r: 14, burnSec: 150, slowRate: 0.3, coolRate: 0.004, creepOut: 190, creepIn: 34, closeSec: 170, creepDps: 7 },
     // cannon (bots): an orbital defence cannon firing at the ship every `every` seconds. While it stands the ship keeps
     //   dodging: the player's strikes land up to scatter metres off, the ship gun spreads gunMul times as wide. Destroy it (hp).
     cannon: { hp: 6500, r: 14, every: 6, scatter: 16, gunMul: 1.8 },

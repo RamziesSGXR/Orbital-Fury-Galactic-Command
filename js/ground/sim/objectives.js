@@ -5,7 +5,7 @@ import { alertRaise } from './alert.js';
 import { t as tr } from '../i18n.js';
 import { CONFIG as C } from '../config.js';
 import { setupGun, updateGun, gunStatus } from './gun.js';
-import { OP_OF, OP_TYPES, setupOil, setupCannon, setupDome, setupKeep, updateOil, updateCannon, updateDome, updateKeep, demochargeGoal, keepStatus } from './ops.js';
+import { OP_OF, OP_TYPES, setupOil, setupHeart, setupCannon, setupDome, setupKeep, updateOil, updateHeart, updateCannon, updateDome, updateKeep, demochargeGoal, keepStatus } from './ops.js';
 import { openTasks } from './planner.js';
 import { COMMS } from '../data/data.js';
 import { spawnNear } from './director.js';
@@ -22,7 +22,7 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 // The name of each objective type, in the current language (obj.name.<type>).
 export const OBJ_NAME = {};
-for (const k of ['nuke', 'vip', 'fortress', 'evac', 'oil', 'cannon', 'dome', 'gun']) Object.defineProperty(OBJ_NAME, k, { get: () => tr('obj.name.' + k), enumerable: true });
+for (const k of ['nuke', 'vip', 'fortress', 'evac', 'oil', 'heart', 'cannon', 'dome', 'gun']) Object.defineProperty(OBJ_NAME, k, { get: () => tr('obj.name.' + k), enumerable: true });
 
 // A random point that keeps its distance from everything in avoids ({x, y, r}). Relaxes if the map is crowded.
 // near ({x, y, r}), when given, keeps the point within reach of the landing zone (early missions keep their objectives close).
@@ -93,6 +93,8 @@ export function setupObjectives(m, forced) {
       o = setupGun(m, openSpot(m, av, near));     // (0.53) the defence gun, in the open
     } else if (type === 'oil') {
       o = setupOil(m, findSpot(m, av, 150, near));
+    } else if (type === 'heart') {
+      o = setupHeart(m, findSpot(m, av, 150, near));     // (item 7) the Molt's own: a hive's heart to burn
     } else if (type === 'cannon') {
       o = setupCannon(m, findSpot(m, [...av, ...baseAv.map((b) => ({ ...b, r: aoScale(m, C.bases.spacing) }))], 150, near));
     } else if (type === 'dome') {
@@ -153,7 +155,8 @@ export function objectiveGoal(m) {
   const o = activeObjective(m);
   if (!o) return null;
   if (o.type === 'fortress') { const hg = demochargeGoal(m, o); return hg ? { o, ...hg } : { o, base: nextPart(m, o) }; }
-  if (o.type === 'oil') return { o, x: o.x, y: o.y, stop: 15 };     // (0.52) clear of the rig, which is solid to its edge: they hold the ground round it, in the open, where they can move and shoot
+  if (o.type === 'oil') return { o, x: o.x, y: o.y, stop: 15 };
+  if (o.type === 'heart') return { o, x: o.x, y: o.y, stop: 16 };     // (item 7) round the heart, which is solid to its edge     // (0.52) clear of the rig, which is solid to its edge: they hold the ground round it, in the open, where they can move and shoot
   if (o.type === 'gun') return { o, x: o.x, y: o.y, stop: 14 };
   if (o.type === 'cannon') return { o, base: o.base };
   if (o.type === 'dome') return { o, base: nextDomePart(m, o) };
@@ -174,7 +177,7 @@ const waveSize = (m) => (m.pressure >= 1.7 ? 1 : 0);
 // The enemy closes in on an objective while it is being worked: its backup calls come faster and bigger the longer the squad
 // stays at it (CONFIG.siege). Four Vanguards alone are ground down by it; fire support from the gunner is what holds a site.
 // (0.40) A site the squad holds (DEFEND) is what the enemy wants them off most: it comes harder there (CONFIG.siege.defend).
-const DEFEND = new Set(['nuke', 'evac', 'oil', 'gun']);
+const DEFEND = new Set(['nuke', 'evac', 'oil', 'heart', 'gun']);
 export const defended = (o) => DEFEND.has(o.type) || (o.type === 'vip' && o.state === 'deliver');
 export function siege(m, o, x, y, dt, mul = 1) {
   const G = C.siege, D = defended(o) ? G.defend : null, every = D ? D.every : G.every, minEvery = D ? D.minEvery : G.minEvery;
@@ -352,6 +355,7 @@ export function updateObjectives(m, dt) {
     else if (o.type === 'vip') updateVip(m, o, dt);
     else if (o.type === 'evac') updateEvac(m, o, dt);
     else if (o.type === 'oil') updateOil(m, o, dt, FNS);
+    else if (o.type === 'heart') updateHeart(m, o, dt, FNS);
     else if (o.type === 'gun') updateGun(m, o, dt, FNS);
     else if (o.type === 'cannon') updateCannon(m, o, dt, FNS);
     else if (o.type === 'dome') updateDome(m, o, dt, FNS);
@@ -396,6 +400,11 @@ export function objectiveStatus(m) {
     if (o.state === 'pick') return { text: tr('obj.vip.pick', { of }), p: o.pickT / (o.picked ? O.vip.regrabSec : O.vip.pickSec) };
     if (o.state === 'carry') return { text: tr('obj.vip.carry', { of }), p: 0.5 };
     return { text: tr('obj.vip.deliver', { of }), p: o.delT / O.vip.deliverSec };
+  }
+  if (o.type === 'heart') {     // (item 7) the hive's heart: how far it has burned, and what is on it
+    if (o.state === 'travel') return { text: tr('obj.heart.travel', { of }), p: 0 };
+    if (o.state === 'setup') return { text: tr('obj.heart.setup'), p: 0 };
+    return { text: tr(o.onHeart ? 'obj.heart.on' : 'obj.heart.burn', { p: Math.round(o.burn * 100) }), p: o.burn, urgent: !!o.onHeart };
   }
   if (o.type === 'oil') {
     const K = O.oil;
