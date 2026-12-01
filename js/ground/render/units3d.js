@@ -237,8 +237,38 @@ function ringCol(s) {
   else c = null;
   if (RING_C.size > 4000) RING_C.clear(); RING_C.set(s, c); return c;
 }
+// (GC 0.99.13, Ramzies: "Ground fight still has lots of 2d effects like smoke with the bots that look odd") SMOKE AND FIRE THAT
+// STAND IN THE WORLD. A puff was a soft grey disc turned to the eye, unlit, the same disc every time: from above it read as a
+// sticker. Now each is a ball of smoke: shaded by the sun as a ball is (lit on its sunny side, dark under), ragged at its edge (a
+// cloud picture, four of them, each puff turned its own way), darkened by the night and the unseen as the ground is (the same
+// mask), and thinning as it climbs. Flames, where something burns, are tongues of light that flicker, drawn with depth.
+function cloudAtlas() {     // four clouds in a 2 x 2 picture: soft noise, thick in the middle, ragged at the edge
+  const N = 128, cv = document.createElement('canvas'); cv.width = cv.height = N * 2; const c2 = cv.getContext('2d'), img = c2.createImageData(N * 2, N * 2), D = img.data;
+  let sd = 1337; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  for (let v = 0; v < 4; v++) {
+    const G = 9, g = []; for (let i = 0; i < G * G; i++) g.push(rnd());
+    const vn = (x, y) => { const xi = Math.floor(x) % G, yi = Math.floor(y) % G, xf = x - Math.floor(x), yf = y - Math.floor(y), s = (t) => t * t * (3 - 2 * t), a = g[yi * G + xi], b = g[yi * G + (xi + 1) % G], c = g[((yi + 1) % G) * G + xi], d = g[((yi + 1) % G) * G + (xi + 1) % G]; return a + (b - a) * s(xf) + (c - a) * s(yf) + (a - b - c + d) * s(xf) * s(yf); };
+    const ox = (v % 2) * N, oy = (v >> 1) * N;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const u = (x + 0.5) / N * 2 - 1, w = (y + 0.5) / N * 2 - 1, r = Math.hypot(u, w);
+      let n = 0, amp = 0.5, f = 2.2; for (let o = 0; o < 4; o++) { n += vn((u + 1) * f + v * 3.1, (w + 1) * f + v * 1.7) * amp; amp *= 0.5; f *= 2; }
+      const a = Math.max(0, Math.min(1, (1 - r * r) * 1.35 - (1 - n) * 0.75 + 0.05));
+      const k = ((oy + y) * N * 2 + ox + x) * 4; D[k] = D[k + 1] = D[k + 2] = 255; D[k + 3] = Math.round(a * 255);
+    }
+  }
+  c2.putImageData(img, 0, 0); const t = new THREE.CanvasTexture(cv); t.needsUpdate = true; return t;
+}
+function flameTex() {     // a tongue of fire: round and white-hot low down, gold, then orange-red licking up into a soft tip
+  const W = 64, H = 96, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c2 = cv.getContext('2d'), img = c2.createImageData(W, H), D = img.data;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const u = (x + 0.5) / W * 2 - 1, h = 1 - (y + 0.5) / H, wid = 0.95 * Math.pow(Math.max(0, 1 - h), 0.55) * (h < 0.25 ? Math.sqrt(h / 0.25) : 1), e = Math.abs(u) / Math.max(0.04, wid);
+    const a = Math.max(0, 1 - e * e) * Math.min(1, (1 - h) * 2.2), core = Math.max(0, 1 - Math.hypot(u * 1.6, (h - 0.25) * 2.4));
+    const k = (y * W + x) * 4; D[k] = 255; D[k + 1] = Math.round(255 * Math.min(1, 0.32 + 0.45 * (1 - h) + 0.5 * core)); D[k + 2] = Math.round(255 * Math.min(1, 0.06 + 0.8 * core * core)); D[k + 3] = Math.round(Math.min(1, a) * 255);
+  }
+  c2.putImageData(img, 0, 0); const t = new THREE.CanvasTexture(cv); t.needsUpdate = true; return t;
+}
 export class Fx3D {
-  constructor(scene) {
+  constructor(scene, light = null) {     // light: the 3D ground's (ground3d.js), for the night's mask on the smoke
     const lit = (c) => new THREE.MeshLambertMaterial({ color: c }), glow = (c) => new THREE.MeshBasicMaterial({ color: c });
     const inst = (geo, m, n) => { const o = new THREE.InstancedMesh(geo, m, n); o.count = 0; o.frustumCulled = false; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(o); return o; };
     const dome = new THREE.SphereGeometry(1, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2);     // a canopy: the top half of a ball
@@ -264,13 +294,34 @@ export class Fx3D {
     };
     this.dome.material.customProgramCacheKey = () => 'gcrim';
     this.bolt.renderOrder = this.orb.renderOrder = 4; this.dome.renderOrder = 6;
-    // smoke: soft grey puffs that face the eye, swell and climb. Four meshes, each fainter than the last: a puff moves down them as it thins.
-    { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c2 = cv.getContext('2d'), gr = c2.createRadialGradient(32, 32, 0, 32, 32, 32);
-      gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.55, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); c2.fillStyle = gr; c2.fillRect(0, 0, 64, 64);
-      const tex = new THREE.CanvasTexture(cv), quad = new THREE.PlaneGeometry(2, 2);
-      this.smoke = [0.36, 0.25, 0.15, 0.07].map((op) => { const im = inst(quad, new THREE.MeshBasicMaterial({ color: 0xffffff, map: tex, transparent: true, opacity: op, depthWrite: false }), 90); im.renderOrder = 3; return im; }); }
+    // smoke (GC 0.99.13): balls of smoke, lit (above); one mesh, each puff its own thinness, turn and cloud (aFx)
+    { const quad = new THREE.PlaneGeometry(2, 2), N = 420; this.fxA = new THREE.InstancedBufferAttribute(new Float32Array(N * 3), 3); this.fxA.setUsage(THREE.DynamicDrawUsage); quad.setAttribute('aFx', this.fxA);
+      const U = this.smokeU = { tCloud: { value: cloudAtlas() }, uSunV: { value: new THREE.Vector3(0.3, 0.6, 0.7) }, uSunK: { value: 0.8 }, uAmb: { value: 0.45 },
+        tDark: light ? light.uDark : { value: null }, uDkOn: light ? light.uDkOn : { value: 0 }, uDkO: light ? light.uDkO : { value: new THREE.Vector3() } };
+      const m = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false });
+      m.onBeforeCompile = (sh) => {
+        Object.assign(sh.uniforms, U);
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aFx; varying vec3 vFx; varying vec2 vQ; varying vec2 vDk; uniform vec3 uDkO;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFx = aFx; vQ = position.xy; { vec4 wc = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0); vDk = vec2((wc.x - uDkO.x) * uDkO.z, 1.0 - (wc.z - uDkO.y) * uDkO.z); }');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFx; varying vec2 vQ; varying vec2 vDk; uniform sampler2D tCloud; uniform vec3 uSunV; uniform float uSunK; uniform float uAmb; uniform sampler2D tDark; uniform float uDkOn;')
+          .replace('#include <color_fragment>', `#include <color_fragment>
+  { float r2 = dot(vQ, vQ); if (r2 > 1.0) discard;
+    float cr = cos(vFx.y), sr = sin(vFx.y); vec2 rq = vec2(cr * vQ.x - sr * vQ.y, sr * vQ.x + cr * vQ.y);
+    vec2 tuv = (rq * 0.5 + 0.5) * 0.5 + vec2(mod(vFx.z, 2.0), floor(vFx.z / 2.0)) * 0.5;
+    float a = texture2D(tCloud, tuv).a;
+    vec3 n = vec3(vQ, sqrt(max(0.0, 1.0 - r2)));
+    float sl = dot(n, uSunV) * 0.5 + 0.5, L = uAmb + uSunK * sl;
+    float dk = uDkOn > 0.0 ? texture2D(tDark, vDk).a * uDkOn : 0.0;
+    diffuseColor.rgb = (diffuseColor.rgb * L * 1.35 + vec3(0.30, 0.30, 0.31) * uSunK * sl * sl) * (1.0 - 0.85 * dk);     // (lit tops: the sun on smoke is pale)
+    diffuseColor.a *= a * vFx.x; }`);
+      };
+      m.customProgramCacheKey = () => 'gcpuff';
+      this.puff = inst(quad, m, N); this.puff.renderOrder = 3; }
+    // flames (GC 0.99.13): tongues of fire, turned to the eye, flickering; added light, drawn with depth
+    { const fl = new THREE.PlaneGeometry(1, 2); fl.translate(0, 1, 0);
+      this.flame = inst(fl, new THREE.MeshBasicMaterial({ color: 0xffffff, map: flameTex(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), 120); this.flame.renderOrder = 4; }
     this.blast = inst(new THREE.IcosahedronGeometry(1, 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), 96); this.blast.renderOrder = 5;
-    this.dir = new THREE.Vector3(); this.a = new THREE.Vector3(); this.b = new THREE.Vector3(); this.z = new THREE.Vector3(0, 0, 1); this.yv = new THREE.Vector3(0, 1, 0);
+    this.dir = new THREE.Vector3(); this.a = new THREE.Vector3(); this.b = new THREE.Vector3(); this.z = new THREE.Vector3(0, 0, 1); this.yv = new THREE.Vector3(0, 1, 0); this.qInv = new THREE.Quaternion();
     // (GC 0.41) rings: zones, ranges and selections as lines of light just off the ground. Each ring is a run of thin bars that
     // follow the land; a bar has its own colour and its own strength (an attribute, since an instance's colour has no alpha).
     { const N = 5000, geo = new THREE.BoxGeometry(1, 1, 1); this.ringA = new THREE.InstancedBufferAttribute(new Float32Array(N), 1); this.ringA.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('ringA', this.ringA);
@@ -346,14 +397,36 @@ export class Fx3D {
     let dn = 0;
     for (const s of o.domes || []) { if (dn >= 48) break; Q.identity(); P.set(s.x, ground(s.x, s.y) - 0.5, s.y); S.setScalar(s.r); this.dome.setMatrixAt(dn, M4.compose(P, Q, S)); COL.setRGB(0.3 * s.k, 0.42 * s.k, 0.55 * s.k); this.dome.setColorAt(dn++, COL); }
     this.dome.count = dn; if (dn) { this.dome.instanceMatrix.needsUpdate = true; if (this.dome.instanceColor) this.dome.instanceColor.needsUpdate = true; }
-    // puffs: [{ x, y, r, up, p (0 new to 1 gone), col }]; o.eye: the camera's turn, so each puff faces it
-    const sn = [0, 0, 0, 0]; let st = 0;
-    if (o.eye) for (const s of o.puffs || []) {
-      if (!(s.p >= 0) || !Number.isFinite(s.r)) continue;     // (0.49.1) a puff with no age or size is left out, not drawn from a mesh that is not there
-      const bi = Math.min(3, Math.floor(s.p * 4)), im = this.smoke[bi]; if (sn[bi] >= 90) continue;
-      P.set(s.x, ground(s.x, s.y) + (s.up || 0) + s.r * 0.45, s.y); S.set(s.r, s.r * 0.85, s.r); im.setMatrixAt(sn[bi], M4.compose(P, o.eye, S)); COL.set(s.col || '#4a4e4a'); im.setColorAt(sn[bi]++, COL); st++;
+    // puffs: [{ x, y, r, up, p (0 new to 1 gone), col, seed }]; o.eye: the camera's turn, so each puff faces it (GC 0.99.13: lit as a
+    // ball, by the sun the 3D ground gives (o.sun: towards it, k, amb); each its own cloud and turn, from its seed or its place)
+    let pn = 0;
+    if (o.eye) {
+      const U = this.smokeU, Sn = o.sun;
+      if (Sn) { this.a.set(Sn.x, Sn.y, Sn.z).normalize().applyQuaternion(this.qInv.copy(o.eye).invert()); U.uSunV.value.copy(this.a); U.uSunK.value = Sn.k; U.uAmb.value = Sn.amb; }
+      const A = this.fxA.array;
+      for (const s of o.puffs || []) {
+        if (!(s.p >= 0) || !Number.isFinite(s.r)) continue;     // (0.49.1) a puff with no age or size is left out
+        if (pn >= 420) break;
+        const sd = s.seed ?? (Math.floor(s.x * 0.2) * 7.31 + Math.floor(s.y * 0.2) * 3.17 + Math.round(s.r * 2) * 1.93), hv = Math.sin(sd * 12.9898 + 78.233) * 43758.5453, h = hv - Math.floor(hv);
+        P.set(s.x, ground(s.x, s.y) + (s.up || 0) + s.r * 0.45, s.y); S.set(s.r, s.r * 0.9, s.r); this.puff.setMatrixAt(pn, M4.compose(P, o.eye, S)); COL.set(s.col || '#4a4e4a'); this.puff.setColorAt(pn, COL);
+        A[pn * 3] = 0.62 * Math.pow(1 - Math.min(0.99, s.p), 1.2) + 0.05; A[pn * 3 + 1] = h * 6.283 + (s.p || 0) * (h > 0.5 ? 1.2 : -1.2); A[pn * 3 + 2] = Math.floor(h * 4) % 4; pn++;
+      }
     }
-    for (let i = 0; i < 4; i++) { const im = this.smoke[i]; im.count = sn[i]; if (sn[i]) { im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; } }
+    this.puff.count = pn; if (pn) { this.puff.instanceMatrix.needsUpdate = true; if (this.puff.instanceColor) this.puff.instanceColor.needsUpdate = true; this.fxA.needsUpdate = true; }
+    // flames: [{ x, y, up, r, k (0 to 1: how much it burns), seed }]: two or three tongues each, flickering, turned to the eye (upright)
+    let fn = 0;
+    if (o.eye) {
+      const t = performance.now() / 1000; this.b.set(1, 0, 0).applyQuaternion(o.eye);     // (across the picture)
+      for (const s of o.fires || []) {
+        const n = s.k > 0.6 ? 3 : 2, sd = s.seed ?? (s.x * 13.7 + s.y * 7.3);
+        for (let i = 0; i < n && fn < 120; i++) {
+          const ph = sd + i * 2.1, fk = 0.72 + 0.28 * Math.sin(t * 9 + ph) * Math.sin(t * 5.3 + ph * 1.7), off = (i - (n - 1) / 2) * s.r * 0.45, big = i === (n >> 1) ? 1.2 : 0.85;
+          P.set(s.x + this.b.x * off, ground(s.x, s.y) + (s.up || 0), s.y + this.b.z * off); S.set(s.r * (0.95 + 0.15 * fk) * big, s.r * (0.85 + 0.45 * fk) * big, 1);
+          this.flame.setMatrixAt(fn, M4.compose(P, o.eye, S)); COL.setRGB(fk * s.k, fk * s.k * 0.9, fk * s.k * 0.85); this.flame.setColorAt(fn++, COL);
+        }
+      }
+    }
+    this.flame.count = fn; if (fn) { this.flame.instanceMatrix.needsUpdate = true; if (this.flame.instanceColor) this.flame.instanceColor.needsUpdate = true; }
     // rings: [{ x, y, r, a0, span, w, col, al, on, gap, off }] (metres and radians; on/gap: the dashes; off: how far they have crawled)
     let rn = 0;
     for (const g of o.rings || []) {
@@ -368,6 +441,6 @@ export class Fx3D {
       }
     }
     this.ring.count = rn; if (rn) { this.ring.instanceMatrix.needsUpdate = true; this.ringA.needsUpdate = true; if (this.ring.instanceColor) this.ring.instanceColor.needsUpdate = true; }
-    this.n = { drops: n, shells: k, strobes: j, blasts: w, bolts: bn, orbs: on, domes: dn, puffs: st, rings: rn };
+    this.n = { drops: n, shells: k, strobes: j, blasts: w, bolts: bn, orbs: on, domes: dn, puffs: pn, flames: fn, rings: rn };
   }
 }

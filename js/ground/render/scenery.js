@@ -300,7 +300,7 @@ export function drawPresence(ctx, st, m, now, px, vb, low) {
   const P = st.pres, fac = m.faction.id;
   if (!P || !P.size) return;
   if (low !== (fac === 'bugs')) return;
-  let haze = null;
+  let haze = null, n3 = 0;
   for (const [k, v] of P) {
     const cx = ((k / 1000) | 0) * PCELL + PCELL / 2, cy = (k % 1000) * PCELL + PCELL / 2;
     if (cx < vb.x0 - PCELL || cx > vb.x1 + PCELL || cy < vb.y0 - PCELL || cy > vb.y1 + PCELL || v < 0.12) continue;
@@ -319,6 +319,15 @@ export function drawPresence(ctx, st, m, now, px, vb, low) {
     } else if (fac === 'lizards') {
       // a heat haze: kept for after the loop (the ground under it is bent, all the cells in one go)
       (haze || (haze = [])).push(cx, cy, a, h);
+    } else if (st._sm3) {
+      // (GC 0.99.13, Ramzies: "Ground fight still has lots of 2d effects like smoke with the bots that look odd") in 3D the Foundry's
+      // smoke stands in the world as all smoke does: lit puffs rising off the ground, swelling and thinning, each faded in and out
+      // (they were dark discs painted on the ground, sliding over it). Not over what the squad cannot see; at most 140 of them.
+      for (let i = 0; i < 2 && n3 < 140; i++) {
+        const ph = (now * 0.08 + h * 3 + i / 2) % 1, x = cx + (((h * (i + 1) * 11.7) % 1) - 0.5) * PCELL * 0.8 + ph * 6, y = cy + (((h * (i + 4) * 6.1) % 1) - 0.5) * PCELL * 0.8;
+        if (m.visLevel(x, y) <= 0) continue;
+        st._sm3.push({ x, y, r: 2.4 + ph * 5.5, up: 0.4 + ph * 11, p: Math.min(0.97, 1 - 0.6 * Math.sin(ph * Math.PI) * a), col: '#2a2a2e', seed: k * 7 + i }); n3++;
+      }
     } else {
       // black smoke: dark puffs drifting up and away
       for (let i = 0; i < 3; i++) {
