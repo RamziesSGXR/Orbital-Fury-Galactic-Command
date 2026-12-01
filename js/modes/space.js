@@ -245,6 +245,10 @@ function drawHud(force = false) {
       <p class="dim">${sel.size ? 'Each part a button: aim at it. Or click a part on the drawing.' : 'Select ships of yours to give them this target.'}</p>${sel.size ? `<button class="plate btn sm" data-sp="hit">ATTACK THE SHIP</button>` : ''}`;
   }
   if (force || t !== sigT) { sigT = t; $('sp-target').innerHTML = t + (t ? '<button class="sp-x" data-sp="untarget" aria-label="Close">×</button>' : ''); $('sp-target').classList.toggle('hidden', !t); }
+  // (GC 0.99.9, played through: in a large battle the orders wrap to two rows and the callouts ran under them) the fleet and
+  // the callouts keep above the orders as they are now: the fleet list gives up the room (it scrolls)
+  const L = $('sp-left'), O = $('sp-orders');
+  if (L && O && !O.classList.contains('hidden')) { const mh = Math.max(160, Math.floor(O.getBoundingClientRect().top - L.getBoundingClientRect().top - 8)) + 'px'; if (L.style.maxHeight !== mh) L.style.maxHeight = mh; }
 }
 // (GC 0.99.5) the station's card: you command its guns (a target, or a part of one, as any ship's), its power between guns
 // and shields, its squadron (out to its target, or home), and you see what is left of its parts
