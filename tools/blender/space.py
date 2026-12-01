@@ -86,7 +86,7 @@ def read_stations(path):
     return out
 SHIPS, CRAFT = read_config(CONFIG)
 STATIONS = read_stations(CONFIG)
-assert len(SHIPS) == 22 and len(CRAFT) == 5, (len(SHIPS), len(CRAFT))     # (GC 0.99.7) the Talon's and the Molt's too; (GC 0.99.9) the gun platform
+assert len(SHIPS) == 25 and len(CRAFT) == 5, (len(SHIPS), len(CRAFT))     # (GC 0.99.7) the Talon's and the Molt's too; (GC 0.99.9) the gun platform, and the enemy stations' defences
 def P(S, f, r, u): return V(-r * S['W'] / 2, -f * S['L'] / 2, u * S['H'] / 2)
 def PP(S, i): p = S['parts'][i]; return P(S, p['f'], p['r'], p['u'])
 
@@ -1294,6 +1294,39 @@ def thrusters(sh, c, dirs, r=1.2):
     for d in dirs:
         d = Vector(d).normalized(); nozzle(sh.dt, c + d * (r * 2), d, r * 0.8, r * 1.1, r * 1.6, D['slab'], D['steel'], D['eng'], sides=8)
     lamp(sh.lt, c + V(0, 0, r * 2.2), r * 0.3)
+def fd_gunblock():
+    # (GC 0.99.9) the Foundry's gun block, a station's defence (the hub: heavy gun blocks): a slab fortress with no drive. A sloped
+    # plough of riveted plate toward the enemy, its sensor slits amber; the block behind it banded and hung with plates, the siege
+    # driver on top and point defence under it; the power plant astern in its own block, radiator fins out to the flanks glowing
+    # furnace orange; thruster blocks at its corners that hold it in place; a sensor mast, a dish under.
+    sh = Ship('foundry_gunblock'); sb, dt, lt = sh.sb, sh.dt, sh.lt
+    slab = [(-32.0, -10.0), (-30.0, -13.0), (-20.0, -13.0), (-20.0, 13.0), (-26.5, 13.0)]
+    ext_yz(sb, slab, -19.9, 19.9, D['iron'], mcap=D['iron_d'])
+    face_n = V(0, -23.0, 5.5).normalized()     # (the plough's face, out and up)
+    for j in range(3):
+        for k_ in range(5):
+            u0, u1 = j / 3, (j + 1) / 3; x0, x1 = -19.4 + k_ * 7.76 + 0.3, -19.4 + (k_ + 1) * 7.76 - 0.3
+            a = V(0, -32.0, -10.0).lerp(V(0, -26.5, 13.0), u0 + 0.01); b_ = V(0, -32.0, -10.0).lerp(V(0, -26.5, 13.0), u1 - 0.01)
+            prism(dt, [V(x0, a.y, a.z), V(x1, a.y, a.z), V(x1, b_.y, b_.z), V(x0, b_.y, b_.z)], face_n, 0.45, (D['iron_hi'] if (j + k_) % 3 else D['iron_d']))
+            rivets(dt, V(x0 + 0.4, a.y, a.z) + face_n * 0.45, V(x0 + 0.4, b_.y, b_.z) + face_n * 0.45, face_n, 4, 0.16, D['rivet'], 0.03)
+    for x in (-12, -4, 4, 12): decal(lt, (x, -32.0 + 5.5 * 0.55, -10.0 + 23.0 * 0.55), face_n, (1, 0, 0), 1.4, 0.22, D['amber'], 0.55)
+    blk(sb, -16, 16, -20, 6, -12, 12.4, EM(D['iron_hi'], D['iron'], D['slab']), ch=1.2)
+    for sx in (-1, 1):
+        for y0, y1 in ((-19, -8), (-6, 5)):
+            hang(sh, sx * 16, sx * 19.6, y0, y1, -9, 9, EM(D['iron'], D['iron'] if y0 % 2 else D['iron_d'], D['slab']), [((sx * 12, (y0 + y1) / 2, z), (sx * 16, (y0 + y1) / 2, z)) for z in (-4, 4)])
+            rband(dt, (sx * 19.6, y0 + 0.8, 8.3), (sx * 19.6, y1 - 0.8, 8.3), (sx, 0, 0), 2.2, 0.18)
+        rband(dt, (sx * 16, -19, 12.0), (sx * 16, 5, 12.0), (sx, 0, 0), 2.6, 0.18)
+        lamp(lt, (sx * 19.2, -27.0, 13.4), 0.35); streak(dt, (sx * 19.6, -12, -3), (sx, 0, 0), 0.8, 4.0)
+    blk(sb, -9, 9, 6, 29.5, -8.5, 8.5, EM(D['slab'], D['iron_d'], D['slab']), ch=0.8)
+    hang(sh, -6, 6, 5, 15, -13, -8.5, EM(D['slab'], D['iron_d'], D['slab']), [((s * 3, 10, -6), (s * 3, 10, -8.5)) for s in (-1, 1)])
+    for sx in (-1, 1): radiator(sb, dt, (sx * 14.2, 18.5, 0), (0, 0, 1), (0, 1, 0), 8.0, 5.0, 0.6, ribs=4)
+    for sx in (-1, 1):
+        for sz in (-1, 1): blk(sb, sx * 9 - 1.3, sx * 9 + 1.3, 29.4, 32.0, sz * 8.5 - 1.3, sz * 8.5 + 1.3, D['iron_d'], ch=0.3)
+    fmast(dt, lt, (0, 24, 8.5), (0, 24, 13.6), 1.4)
+    bar(dt, (0, 26, -8.5), (0, 26, -12.4), 0.3, 0.3, D['girder'], up=V(1, 0, 0)); dish(dt, (0, 26, -12.4), (0, 0, -1), 1.8)
+    fd_mounts(sh, {1: 2.9, 2: 2.4})
+    return sh.done()
+
 def fd_station():
     sh = Ship('foundry_station'); sb, dt, lt = sh.sb, sh.dt, sh.lt
     # the cross: the spine fore and aft, the arm athwart
@@ -1491,10 +1524,10 @@ def lineup(path):
 
 # ================================================================ BUILD, EXPORT, PICTURES
 TURRETS = [('sp_pd', t_pd), ('sp_fed_turret', t_fed_heavy), ('sp_fed_turret_light', t_fed_light), ('sp_foundry_turret', t_fd_heavy), ('sp_foundry_artillery', t_fd_artillery)] + ENEMY_TURRETS
-CRAFTS = [('sp_fed_fighter', c_fed_fighter), ('sp_fed_bomber', c_fed_bomber), ('sp_foundry_drone', c_fd_drone)] + ENEMY_CRAFTS
+CRAFTS = [('sp_fed_fighter', c_fed_fighter), ('sp_fed_bomber', c_fed_bomber), ('sp_foundry_drone', c_fd_drone), ('sp_fed_vanguard_boat', fed_vanguard_boat)] + ENEMY_CRAFTS     # (GC 0.99.9: the Vanguard boat, for the war map)
 SHIPLIST = [('fed_corvette', fed_corvette), ('fed_frigate', fed_frigate), ('fed_destroyer', fed_destroyer), ('fed_cruiser', fed_cruiser), ('fed_carrier', fed_carrier),
             ('fed_transport', fed_transport), ('fed_platform', fed_platform), ('foundry_corvette', fd_corvette), ('foundry_frigate', fd_frigate), ('foundry_destroyer', fd_destroyer),
-            ('foundry_cruiser', fd_cruiser), ('foundry_carrier', fd_carrier)] + ENEMY_SHIPS
+            ('foundry_cruiser', fd_cruiser), ('foundry_carrier', fd_carrier), ('foundry_gunblock', fd_gunblock)] + ENEMY_SHIPS
 assert set(k for k, _ in SHIPLIST) == set(SHIPS), 'config.js and space.py name different ships'
 def g3(v): return [round(v.x, 3) + 0.0, round(v.z, 3) + 0.0, round(-v.y, 3) + 0.0]     # Blender (x, y, z) -> the game's model frame (x, y up, z to the bow)
 def b3(v): return [round(v.x, 3) + 0.0, round(v.y, 3) + 0.0, round(v.z, 3) + 0.0]

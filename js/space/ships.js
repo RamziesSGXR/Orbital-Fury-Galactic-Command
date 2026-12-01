@@ -96,6 +96,12 @@ export function bestStance(key) {
 export const isBomber = (key) => !!CRAFT[key]?.torps;
 // (GC 0.99.8) a ship's crew, and what it leaves its guns: a ship fighting boarders, short of hands, fires slower
 export const crewOf = (cls) => BOARD.crew[cls] || 50;
+// (GC 0.99.9) a Talon pylon while its station's shield holds: hits on it fall on that shield, so nobody picks it by choice
+export function shielded(b, T) {
+  if (!SHIPS[T.key].underShield) return false;
+  const st = b.ships.find((x) => x.side === T.side && x.cls === 'station' && !x.dead && !x.gone);
+  return !!(st && st.shield > 0 && shieldUp(st));
+}
 export const crewK = (s) => (s.crewMax > 0 ? 0.4 + 0.6 * Math.max(0, s.crew) / s.crewMax : 1);
 // what a ship is worth now: its cost times what is left of its hull
 export const worth = (s) => SHIPS[s.key].cost * Math.max(0, s.hull) / s.hullMax;

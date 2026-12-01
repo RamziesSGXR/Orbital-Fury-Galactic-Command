@@ -292,6 +292,90 @@ try {
   }
 } catch (e) { fault('station check threw: ' + e.message + ' ' + String(e.stack).split('\n')[1]); }
 
+// ---------------------------------------------------------------- (GC 0.99.9) the enemy stations' defences, each its own way
+// as many as the level says, ringed in front of their station, never moving; a Talon pylon is untouched while the spire's
+// shield takes the hit and hurt once it is down; the Molt's pods breed boarders and sit in their own smoke; the Foundry's
+// blocks shell with their siege drivers; and attacking a Talon spire ends (an AI that can hurt nothing pulls back)
+try {
+  const { enemyStationDef, enemyStationKey, registerStation, enemyDefences } = await import('../js/space/station.js');
+  const { damage: hit } = await import('../js/space/combat.js');
+  const want = { foundry: [1, 2, 2, 3, 3], talon: [2, 3, 4, 5, 6], molt: [1, 2, 3, 4, 5] }, kind = { foundry: 'foundry_gunblock', talon: 'talon_pylon', molt: 'molt_pod' };
+  for (const E in want) {
+    const n = [1, 2, 3, 4, 5].map((lv) => enemyDefences(E, lv).length).join(',');
+    if (n !== want[E].join(',') || enemyDefences(E, 3).some((k) => k !== kind[E] || !SHIPS[k] || SHIPS[k].cls !== 'platform')) fault(`enemy defences: ${E} by level ${n}`);
+    const key = enemyStationKey(E); registerStation(enemyStationDef(E, 3, null), key);
+    const b = new Battle({ seed: 3, a: { faction: 'fed', ships: ['fed_cruiser', 'fed_frigate'] }, b: { faction: E, ships: [E + '_corvette', key, ...enemyDefences(E, 3)] }, ai: { a: false, b: true } });
+    const st = b.ships.find((x) => x.cls === 'station'), P = b.ships.filter((x) => x.cls === 'platform'), p0 = P.map((x) => x.pos.slice());
+    for (const x of b.ships) if (x.side === 'a') { x.pos = [x.pos[0], st.pos[1], st.pos[2] - 5200]; x.order = { k: 'hold' }; }     // (ours in their guns' reach)
+    if (P.some((x) => x.side !== 'b' || x.pos[2] > st.pos[2])) fault(`enemy defences: ${E}'s are not in front of their station`);
+    let fired = 0, launch = 0; run(b, 40, (e) => { if (e.t === 'fire' && P.some((x) => x.id === e.ship)) fired++; if (e.t === 'launch') { const w = b.get(e.wing); if (w && P.some((x) => x.id === w.carrier)) launch++; } });
+    const moved = Math.max(...P.map((x, i) => Math.hypot(x.pos[0] - p0[i][0], x.pos[1] - p0[i][1], x.pos[2] - p0[i][2])));
+    const r = { E, n: P.length, moved: +moved.toFixed(2), fired, launch, smoke: P.filter((x) => x.smoke).length };
+    if (E === 'talon') {
+      const T = P[0], h0 = T.hull, s0 = st.shield; hit(b, T, 'mdHeavy', [0, 0, -1], T.pos, {}); r.covered = [h0 - T.hull, Math.round(s0 - st.shield)];
+      st.shield = 0; hit(b, T, 'mdHeavy', [0, 0, -1], T.pos, {}); r.bare = Math.round(h0 - T.hull);
+      if (r.covered[0] !== 0 || !(r.covered[1] > 0) || !(r.bare > 0)) fault(`enemy defences: a Talon pylon behind its shield ${JSON.stringify(r)}`);
+    }
+    say({ check: 'enemy defences', ...r });
+    if (moved > 0.5) fault(`enemy defences: ${E}'s moved ${moved}`);
+    if (E === 'molt' && (launch < 1 || r.smoke < 1)) fault(`enemy defences: the Molt's pods launched ${launch} and ${r.smoke} are in smoke`);
+    if (E === 'foundry' && fired < 1) fault('enemy defences: the Foundry gun blocks never fired');
+  }
+  // attacking a Talon spire with its pylons ends, AI against AI, well inside the safety limit
+  const key = enemyStationKey('talon'); registerStation(enemyStationDef('talon', 3, null), key); const ts = [];
+  for (const seed of [3, 8]) {
+    const b = new Battle({ seed, a: { faction: 'fed', ships: ['fed_cruiser', 'fed_destroyer', 'fed_frigate', 'fed_frigate', 'fed_corvette', 'fed_corvette', 'fed_carrier'] }, b: { faction: 'talon', ships: ['talon_cruiser', 'talon_frigate', 'talon_corvette', 'talon_corvette', key, ...enemyDefences('talon', 3)] }, ai: { a: true, b: true } });
+    while (!b.over && b.t < 1800) { b.step(DT); b.events.length = 0; }
+    ts.push(Math.round(b.t)); if (!b.over || b.t > 900) fault(`enemy defences: attacking a Talon spire (seed ${seed}) ran ${Math.round(b.t)} s, ${JSON.stringify(b.over)}`);
+  }
+  say({ check: 'attacking a Talon spire ends', t: ts });
+} catch (e) { fault('enemy defences check threw: ' + e.message + ' ' + String(e.stack).split(String.fromCharCode(10))[1]); }
+
+// ---------------------------------------------------------------- (GC 0.99.9) enemy ships use wrecks as cover
+// a Talon breaking off with a big wreck near goes behind it (the wreck between it and our fleet), and says so; a Foundry ship,
+// badly hurt, does not (they never run)
+try {
+  const { killShip } = await import('../js/space/combat.js');
+  const c = new Battle({ seed: 5, a: { faction: 'fed', ships: ['fed_cruiser', 'fed_cruiser', 'fed_frigate'] }, b: { faction: 'talon', ships: ['talon_cruiser', 'talon_frigate', 'molt_corvette'.replace('molt', 'talon')] }, ai: { a: false, b: true } });
+  for (const s of c.ships) s.order = { k: 'hold' };
+  const ours = c.ships.filter((s) => s.side === 'a'), tc = ours[1], tf = c.ships.find((s) => s.key === 'talon_frigate');     // (the wreck one of ours: theirs lost would send them home)
+  const C = [0, 1, 2].map((i) => ours.reduce((a, s) => a + s.pos[i], 0) / ours.length);
+  tc.pos = [C[0] + 400, C[1], C[2] + 3000]; tc.vel = [0, 0, 0]; killShip(c, tc);     // (a big wreck between us and them)
+  tf.pos = [C[0] - 300, C[1], C[2] + 3600]; tf.vel = [0, 0, 0]; tf.shield = 0.2 * tf.shieldMax;     // (low: it breaks off)
+  let said = 0; run(c, 25, (e) => { if (e.t === 'cover' && e.ship === tf.id) said++; });
+  const P = tc.wreck.pcs.filter((q) => q.pos), behind = P.some((q) => { const toW = q.pos.map((v, i) => v - C[i]), toS = tf.pos.map((v, i) => v - C[i]), dw = Math.hypot(...toW), ds = Math.hypot(...toS); return ds > dw && (toW[0] * toS[0] + toW[1] * toS[1] + toW[2] * toS[2]) / (dw * ds) > 0.97; });
+  say({ check: 'cover: a Talon breaking off', said, behind, d: Math.round(Math.hypot(...tf.pos.map((v, i) => v - C[i]))) });
+  if (!said || !behind) fault(`cover: a Talon breaking off did not go behind the wreck (said ${said}, behind ${behind})`);
+  const f = new Battle({ seed: 5, a: { faction: 'fed', ships: ['fed_cruiser', 'fed_cruiser'] }, b: { faction: 'foundry', ships: ['foundry_cruiser', 'foundry_frigate'] }, ai: { a: false, b: true } });
+  const fc = f.ships.find((s) => s.key === 'foundry_cruiser'), ff = f.ships.find((s) => s.key === 'foundry_frigate'); killShip(f, fc); ff.hull = 0.2 * ff.hullMax;
+  let fsaid = 0; run(f, 20, (e) => { if (e.t === 'cover') fsaid++; ff.hurt = ff.hullMax * 0.05; });
+  if (fsaid) fault('cover: a Foundry ship took cover (they never run)');
+} catch (e) { fault('cover check threw: ' + e.message + ' ' + String(e.stack).split(String.fromCharCode(10))[1]); }
+
+// ---------------------------------------------------------------- (GC 0.99.9) the set battles
+// four steps in order (the Foundry, the Talon, the Molt, a raid), each with one plain line; a step opens when the one before is
+// won; each is a battle the rules take; and on each one's own seed, an admiral who gives no orders loses (doing what its line
+// says wins it: fitted with a script of each lesson, AI against AI, in the session's notes)
+try {
+  const { LADDER, ladderArgs, stepOpen, nextStep } = await import('../js/space/ladder.js');
+  const { standIn, stationDef, registerStation, STATION_KEY, stationPlatforms } = await import('../js/space/station.js');
+  const ids = LADDER.map((s) => s.id).join(',');
+  if (ids !== 'foundry,talon,molt,raid') fault(`set battles: the steps are ${ids}`);
+  for (const s of LADDER) if (!s.lesson || /\n/.test(s.lesson) || s.lesson.length > 220) fault(`set battles: ${s.id}'s lesson is not one plain line (${(s.lesson || '').length} characters)`);
+  if (!stepOpen(0, []) || stepOpen(1, []) || !stepOpen(1, ['foundry']) || stepOpen(2, ['foundry']) || nextStep([]) !== 0 || nextStep(['foundry', 'talon']) !== 2 || nextStep(['foundry', 'talon', 'molt', 'raid']) !== 3) fault('set battles: a step opens out of turn');
+  const out = [];
+  for (let i = 0; i < LADDER.length; i++) {
+    const A = ladderArgs(i);
+    if (A.raid) registerStation(stationDef(await standIn(A.station.level, A.seed + 11), { level: A.station.level }));
+    const a = A.raid ? { ...A.a, ships: [...A.a.ships, STATION_KEY, ...stationPlatforms(A.station.level)] } : A.a;
+    const b = new Battle({ seed: A.seed, a, b: A.b, ai: { a: false, b: true }, raid: !!A.raid }); b.sides.a.retreatAt = 0;
+    while (!b.over && b.t < 1500) { b.step(DT); b.events.length = 0; }
+    out.push(`${A.ladder.id}:${b.over && b.over.winner}:${Math.round(b.t)}`);
+    if (!b.over || b.over.winner === 'a') fault(`set battle ${i + 1} (${A.ladder.id}): an admiral who gives no orders ${b.over ? 'wins it' : 'does not finish it'} on its own seed`);
+  }
+  say({ check: 'set battles, no orders given', out });
+} catch (e) { fault('set battles check threw: ' + e.message + ' ' + String(e.stack).split(String.fromCharCode(10))[1]); }
+
 // ---------------------------------------------------------------- (GC 0.99.9) wrecks as cover
 // a big ship killed breaks into great pieces (three from 250 m, two below; a corvette none) that drift apart; a shell fired
 // through a piece stops on it and the ship behind is not hit; a gun's fire control holds fire on a ship hidden behind a wreck

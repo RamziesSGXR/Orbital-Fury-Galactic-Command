@@ -335,6 +335,12 @@ def tl_carrier():
         deck=(-17, 17, -12, 52, 4, 12),
         parts=[('drive', 0), ('at', V(0, 30, 12), V(0, 0, 1)), ('at', V(0, 40, 8), V(0, 0, 1)), ('hull', 0, 0.45, 'port'), ('hull', 1, 0.45, 'stbd'), ('at', V(0, 2, 12), V(0, 0, 1)),
                ('cres', 0, 0.12, 'top'), ('cres', 0, 0.88, 'top'), ('cres', 0, 0.5, 'bot')]))
+def tl_pylon():
+    """(GC 0.99.9) the Talon's ward pylon, a spire's defence inside its shield: a little bronze crescent on a stub of hull, a beam
+    turret on top and a point-defence node under it, no drive (it is held where it is)."""
+    return talon_ship('talon_pylon', 0.4, dict(cres=[(20, -8, 2.3, 6.4, 2.4, 0, 21)], drives=[], rep=2,
+        hulls=[dict(x=0, y0=20, y1=-26, z=0.4, n=10, w=[(0, 2.6), (0.3, 3.4), (0.75, 2.6), (1, 0.05)], h=[(0, 3.6), (0.3, 5.0), (0.75, 3.6), (1, 0.05)])],
+        parts=[('hull', 0, 0.62, 'c'), ('hull', 0, 0.42, 'top'), ('hull', 0, 0.42, 'bot')]))
 def t_tl_beam():
     """The Talon's beam turret: a bronze dome on a collar, two crystal prongs forward with violet tips, a lens between them."""
     sh = _Craft('sp_talon_turret', 0.5, centre=False); b, d, l = sh.sb, sh.dt, sh.lt
@@ -507,6 +513,14 @@ def ml_cruiser():
     return molt_ship('molt_cruiser', 1.0, dict(strands=[dict(ctrl=[S(0, -150, 0), S(2, -80, 3), S(-3, 0, 0), S(2, 70, -3), S(0, 140, 0)], W=[(0, 0.05), (0.07, 7), (0.4, 27), (0.75, 21), (0.95, 10), (1, 8)], Hk=0.9, n=18, rings=34, tw=7)],
         thorns=(44, 6, 30, 2.2), growth=[(0, 0.45, 0.68, 180, 4)], ram=(S(0, -148, 0), S(0, -196, 0), 6), siphon=(S(0, 141.5, 0), V(0, 1, 0), 6.5), tendrils=(5, 28, 48, 2.8),
         parts=[('siphon',), ('at', S(0, -10, 0)), (0, 0.3, 90), (0, 0.3, 270), (0, 0.42, 0), (0, 0.3, 180), (0, 0.22, 45), (0, 0.7, 315), (0, 0.7, 135), (0, 0.56, 180)]))
+def ml_pod():
+    """(GC 0.99.9) the Molt's brood pod, a hive's defence: a fat grown pod wrapped in thorns, brood sacs swelling on it, a brood
+    mouth on top that lets out boarders, a spine pit on its flank, a spine cluster under it, tendrils hanging; it breathes smoke
+    from a siphon that only holds it where it is."""
+    S = lambda x, y, z: V(x, y, z)
+    return molt_ship('molt_pod', 0.42, dict(strands=[dict(ctrl=[S(0, -22, 0), S(1, -8, 2), S(-1, 8, -2), S(0, 22, 0)], W=[(0, 0.05), (0.15, 12), (0.5, 20), (0.85, 14), (1, 4)], Hk=0.95, n=16, rings=20, tw=3)],
+        thorns=(30, 4, 12, 1.2), growth=[(0, 0.35, 0.7, 200, 2)], ram=(S(0, -21, 0), S(0, -26, 0), 2.0), siphon=(S(0, 22.5, 0), V(0, 1, 0), 2.6), tendrils=(4, 10, 18, 1.0),
+        parts=[(0, 0.5, 90), (0, 0.4, 0), (0, 0.55, 270)]))
 def ml_carrier():
     S = lambda x, y, z: V(x, y, z)
     return molt_ship('molt_carrier', 1.0, dict(strands=[dict(ctrl=[S(0, -150, 0), S(0, -70, 4), S(0, 20, 0), S(0, 100, -4), S(0, 150, 0)], W=[(0, 0.05), (0.08, 14), (0.45, 50), (0.8, 42), (0.96, 16), (1, 12)], Hk=0.88, n=18, rings=34, tw=5)],
@@ -612,5 +626,6 @@ def ml_station():
 ENEMY_TURRETS = [('sp_talon_turret', t_tl_beam), ('sp_talon_pd', t_tl_pd)]
 ENEMY_CRAFTS = [('sp_talon_raider', c_tl_raider), ('sp_molt_tick', c_ml_tick)]
 ENEMY_SHIPS = [('talon_corvette', tl_corvette), ('talon_frigate', tl_frigate), ('talon_destroyer', tl_destroyer), ('talon_cruiser', tl_cruiser), ('talon_carrier', tl_carrier),
-               ('molt_corvette', ml_corvette), ('molt_frigate', ml_frigate), ('molt_destroyer', ml_destroyer), ('molt_cruiser', ml_cruiser), ('molt_carrier', ml_carrier)]
+               ('molt_corvette', ml_corvette), ('molt_frigate', ml_frigate), ('molt_destroyer', ml_destroyer), ('molt_cruiser', ml_cruiser), ('molt_carrier', ml_carrier),
+               ('talon_pylon', tl_pylon), ('molt_pod', ml_pod)]     # (GC 0.99.9) the stations' defences
 ENEMY_STATIONS = [('talon_station', tl_station), ('molt_station', ml_station)]

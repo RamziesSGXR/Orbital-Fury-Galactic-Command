@@ -255,7 +255,9 @@ export class SpaceView {
     // a shield (ours): a clear pale skin seen only where it is hit, and all over as it drops; (GC 0.99.8) the Talon's: a full violet
     // bubble, always faintly there while it holds, rippling, thinning as it drains, flaring where it is hit
     let shield = null;
-    if (D.shield) { const tal = D.faction === 'talon'; shield = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), shieldMaterial(tal ? '#b58cff' : undefined, tal)); if (tal) shield.scale.set(D.W * 0.58 * K, Math.max(D.H * 1.3, D.W * 0.14) * K, D.L * 0.62 * K); else shield.scale.set(D.W * 0.62 * K, D.H * 0.75 * K, D.L * 0.58 * K); shield.visible = false; g.add(shield); }
+    if (D.shield) { const tal = D.faction === 'talon'; shield = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), shieldMaterial(tal ? '#b58cff' : undefined, tal)); if (tal) shield.scale.set(D.W * 0.58 * K, Math.max(D.H * 1.3, D.W * 0.14) * K, D.L * 0.62 * K); else shield.scale.set(D.W * 0.62 * K, D.H * 0.75 * K, D.L * 0.58 * K); shield.visible = false; g.add(shield);
+      // (GC 0.99.9) a Talon spire with its ward pylons: one great bubble round them all (they are inside it; sim.js rings them close)
+      if (D.station && this.b && this.b.ships.some((x) => x.side === s.side && SHIPS[x.key] && SHIPS[x.key].underShield)) shield.scale.setScalar((Math.max(D.L, D.W, D.H) * 0.42 + 290) * K); }
     v = { g, hull, mat, tmat, turrets, engines, shield, key: s.key, holes: [], darks: [], vents: [], drop: 0, shWas: s.shield, kick: 0, flick: 1, flickT: 0, death: null, broken: false, spin: null };
     this.world.add(g); this.ships.set(s.id, v); return v;
   }

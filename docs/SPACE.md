@@ -76,7 +76,10 @@ Real, then readable:
   missile or torpedo that meets one stops there, a beam ends on it, and a gun's fire control holds fire through one and
   fires on what it can see instead. Small wrecks are no cover. The pieces are the rules' (`js/space/wrecks.js`, saved with
   the battle); the view draws them where they are. AI against AI it stops one to five shots in a hundred, mostly missiles
-  crossing the field, and changes neither who wins nor how long it takes; the ships do not yet seek it out.
+  crossing the field, and changes neither who wins nor how long it takes. (0.99.9) Enemy ships use it: a Talon breaking off
+  goes behind the nearest big wreck to recharge, and a badly hurt ship of a side that retreats takes cover there; the
+  Foundry and the Molt never do. The first time one does, a callout says so ("come round it, or keep at the ones in the
+  open"). AI against AI a few times a battle, changing neither who wins nor how long it takes.
 - **Each side protects itself its own way** (Ramzies, 29 November 2026):
   - **The Federation**: armour, with **light shields** that stop the small fast stuff (point-defence rounds, fighters'
     guns, splinters) and recharge; heavy shells and torpedoes go through them to the armour.
@@ -162,6 +165,23 @@ otherwise at will; you do not order them yourself (clicking one picks the statio
 list count them). They cannot jump, and they alone do not hold a battle open. The raids are refit with them (the
 station holds 41 of 75, AI against AI at NORMAL, half over in three and a half minutes).
 
+**The enemy stations' defences (0.99.9**; the hub, decided by the direction: each side its own way, StarCraft's rule of
+enemies that play nothing alike). With an enemy station in a battle (THEIRS: ATTACK IT, or the war map's), round it, by its
+level (`enemyDefences`):
+- **The Foundry: gun blocks** (`foundry_gunblock`, `sp_foundry_gunblock`): slab fortresses with no drive, a sloped plough of
+  plate toward you, a siege driver on top, point defence under it, radiator fins astern. Few and heavy: one, two from level
+  2, three from level 4. Break them like any armour: from the side.
+- **The Talon: ward pylons** (`talon_pylon`, `sp_talon_pylon`): little crescents with a beam turret, close round the spire
+  inside its shield (drawn as one great bubble round them all). While the spire's shield can take it, what hits a pylon
+  falls on the shield instead: break the shield (its crowns) first. One more than its level. Nobody picks one by choice
+  while it is covered (fire control, free ships and the AI).
+- **The Molt: brood pods** (`molt_pod`, `sp_molt_pod`): grown pods of thorns and brood sacs that breed boarders, spit spines
+  and breathe their own smoke. As many as its level.
+They are platforms like our station's: fixed, they cannot jump, and they alone do not hold a battle open.
+**A fight gone quiet (0.99.9):** an AI side that has hurt no hull for `BATTLE.quiet` seconds (90) after it first did, and has
+no station there, pulls back, unless it never runs (the Foundry and the Molt) (a station it cannot hurt, an enemy that will not come out; a shield that soaks it all is no
+progress). Attacking a Talon spire no longer ends in a draw at the safety limit.
+
 ## The enemies
 
 Each fights its own way, so each wants a different fleet:
@@ -194,7 +214,23 @@ Each fights its own way, so each wants a different fleet:
 
 A skirmish: pick your fleet from a budget (or a ready-made one), the enemy, the world over which you fight, and the
 difficulty. Win and it pays into the STORE and CAREER like the other games. Or a raid on your station (0.99.8, above).
-Later, a run of set battles.
+
+**The set battles (0.99.9**, `js/space/ladder.js`; the hub, decided by the direction): the first thing the fleet battle
+shows a newcomer, a short ladder that teaches each enemy in turn and gives playing alone a reason to go on. Four battles in
+order, each the same battle every time (its fleets, world, light and seed set, at NORMAL), each opening when the one before
+it is won (kept in this browser):
+1. **First contact**, the Foundry: "come at them from the side, and knock out their engines first".
+2. **Shields**, the Talon: "keep your fleet together, put every gun on the nearest of them, and let the ones that run go".
+3. **Into the smoke**, the Molt: "close in with destroyers and corvettes, and turn point defence up (PD+) when the swarms
+   come".
+4. **Hold the station**, a Talon raid: "give its guns a target, launch its squadron, keep the guard close, and hold until the
+   patrols come".
+Each step's one plain line is said in the setup, the briefing and the first callout as it begins; lost, the debrief says it
+again with TRY AGAIN; won, NEXT opens the next. The battles are set so that an admiral who gives no orders loses and one who
+does what the line says wins (fitted with a script of each line, AI against AI, 13 battles a step: no orders 1, 1, 3 and 0
+won; the line 10, 12, 13 and 12; on each step's own seed, no orders loses and the line wins; the Talon's refit lighter when
+they took to hiding behind wrecks: no orders 3, the line 13). Fitting them showed the Talon's
+runners are better let go than chased (the whole fleet chasing splits it): the callout for one breaking off says so now.
 
 ## Resolving it
 

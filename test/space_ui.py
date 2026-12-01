@@ -16,6 +16,10 @@ with sync_playwright() as pw:
     pg.click('#t-tabs [data-tab=play]'); pg.wait_for_timeout(250)
     assert pg.locator('#t-page .gcard[data-g=space]').count() == 1, 'PLAY has no fleet battle'
     pg.click('#t-page .gcard[data-g=space]'); pg.wait_for_selector('.sp-setup', timeout=10000)
+    # (GC 0.99.9) a newcomer sees the set battles first: four steps, only the first open, its lesson said plainly
+    r = pg.evaluate("(() => { const m = document.querySelector('.sp-setup'), st = [...m.querySelectorAll('[data-g=step]')]; return { kind: (m.querySelector('[data-g=kind].on') || {}).dataset?.k, steps: st.length, open: st.filter((x) => !x.disabled).length, on: (m.querySelector('[data-g=step].on') || {}).dataset?.k, lesson: (m.querySelector('.sp-lesson') || {}).innerText || '', go: !m.querySelector('[data-g=go]').disabled }; })()")
+    print('set battles:', r)
+    assert r['kind'] == 'ladder' and r['steps'] == 4 and r['open'] == 1 and r['on'] == '0' and 'Foundry' in r['lesson'] and r['go'], f'the set battles are wrong: {r}'
     # (GC 0.99.8) a raid on your station: no fleet to build, the station's guard and the raid sized to it; then back to a fleet
     pg.click('.sp-setup [data-g=kind][data-k=raid]'); pg.wait_for_timeout(150)
     r = pg.evaluate("(() => { const m = document.querySelector('.sp-setup'); return { build: m.querySelectorAll('.sp-build').length, stations: m.querySelectorAll('[data-g=rstation]').length, go: !m.querySelector('[data-g=go]').disabled, text: m.innerText }; })()")

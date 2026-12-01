@@ -7,9 +7,9 @@
 // perfect one. (GC 0.99.8) Each enemy its own way: the Talon break off when a ship's shield runs low and come back when it
 // is up again (hit and run), and leave when they are losing; the Molt close to fight inside their smoke, breathe a burst of
 // spores going in, and send their boarders at the ships best to take. Anything hidden in smoke is shot at last.
-import { SHIPS, CRAFT, WEAPONS, FACTIONS, SMOKE } from './config.js';
+import { SHIPS, CRAFT, WEAPONS, FACTIONS, SMOKE, BATTLE } from './config.js';
 import { rand, sub, norm, dist, dist2 } from './util.js';
-import { info, partWorld, gunLive, bestStance, worth, wdps, isBomber, engineOK, hangars, shieldDef, shieldUp } from './ships.js';
+import { info, partWorld, gunLive, bestStance, worth, wdps, isBomber, engineOK, hangars, shieldDef, shieldUp, shielded } from './ships.js';
 import { strikeTarget, softest, pdNear } from './craft.js';
 import { boardTarget } from './enemies.js';
 
@@ -25,6 +25,22 @@ const PREF = {
 const pdOf = (S) => { let n = 0; for (const g of S.guns) if (g.w === 'pd' && gunLive(S, g)) n++; return n; };
 const centroid = (list) => { const c = [0, 0, 0]; for (const s of list) { c[0] += s.pos[0]; c[1] += s.pos[1]; c[2] += s.pos[2]; } return [c[0] / list.length, c[1] / list.length, c[2] / list.length]; };
 
+// (GC 0.99.9) cover: the far side of a big wreck (wrecks.js) from the enemy's middle, big enough to hide the ship, the nearest
+// within reach; null if there is none
+export function coverSpot(b, s, ec, within = 3500) {
+  const L = b._cover; if (!L || !L.length) return null; const R = info(s.key).R; let best = null, bd = within;
+  for (const o of L) {
+    if (o.r < R * 0.6) continue;
+    const away = norm(sub(o.c, ec), [0, 0, 1]), k = o.r + R + 80, spot = [o.c[0] + away[0] * k, o.c[1] + away[1] * k, o.c[2] + away[2] * k];
+    const d = dist(spot, s.pos); if (d < bd) { bd = d; best = spot; }
+  }
+  return best;
+}
+function toCover(b, s, spot, ec) {
+  const fresh = !s.order || s.order.k !== 'move' || dist(s.order.to, spot) > 300;
+  if (fresh) { b.order([s.id], { k: 'move', to: spot, face: norm(sub(ec, spot), s.fwd) }); if (!s.inCover) b.events.push({ t: 'cover', ship: s.id, at: spot.slice() }); }
+  s.inCover = true; s.stance = 'away';
+}
 export function aiStep(b, side) {
   const S = b.sides[side], mine = [], foes = [];
   for (const s of b.ships) if (!s.dead && !s.gone) (s.side === side ? mine : foes).push(s);
@@ -33,6 +49,10 @@ export function aiStep(b, side) {
   // (and only when it is losing: what the enemy has left is worth more)
   const value = mine.reduce((a, s) => a + worth(s), 0), theirs = foes.reduce((a, s) => a + worth(s), 0);
   if (S.retreatAt > 0 && S.jump == null && value < S.retreatAt * S.value0 && theirs > value) b.pullBack(side);
+  // (GC 0.99.9) and when the fight has gone quiet: nothing of ours has landed a hit for BATTLE.quiet seconds since we first did
+  // (a station we cannot hurt, an enemy that will not come out), we go; a side with a station of its own stays, and those who
+  // never run (the Foundry, the Molt: retreatAt 0) do not
+  if (S.retreatAt > 0 && S.jump == null && S.hitT != null && b.t - S.hitT > BATTLE.quiet && !mine.some((s) => s.cls === 'station')) b.pullBack(side);
   const jumping = S.jump != null;
   // the line: armed ships other than carriers, transports and the corvettes that screen them; the rest keep behind it.
   // With no line left, the corvettes and carriers fight it out themselves.
@@ -61,11 +81,15 @@ export function aiStep(b, side) {
       if (up && s.shield < 0.3 * s.shieldMax && s.hull > 0.12 * s.hullMax) s.run = true;
       if (s.run && (!up || s.shield > 0.85 * s.shieldMax)) s.run = false;
       if (s.run && !jumping) {
+        const cv = coverSpot(b, s, ec); if (cv) { toCover(b, s, cv, ec); continue; }     // (GC 0.99.9) behind a wreck, if there is one near, to recharge
         const away = norm(sub(s.pos, ec), [0, 0, side === 'a' ? -1 : 1]), want = [s.pos[0] + away[0] * 3200, s.pos[1] + away[1] * 1200 + 300, s.pos[2] + away[2] * 3200];
         if (!s.order || s.order.k !== 'move' || dist(s.order.to, want) > 1200) b.order([s.id], { k: 'move', to: want });
         s.stance = 'away'; continue;
       }
     }
+    // (GC 0.99.9) badly hurt and under fire: behind a wreck, if one is near (not those who never run: the Foundry, the Molt)
+    if (S.retreatAt > 0 && !jumping && s.cls !== 'platform' && s.hull < 0.35 * s.hullMax && s.hurt > 0.01 * s.hullMax) { const cv = coverSpot(b, s, ec, 2500); if (cv) { toCover(b, s, cv, ec); continue; } }
+    s.inCover = false;
     if ((s.cls === 'carrier' || s.cls === 'transport' || !gun) && !front.length && (!gun || s.cls === 'transport')) {
       // nothing in front of it and nothing to fight with: it holds where it is
       if (!s.order || s.order.k !== 'hold') b.order([s.id], { k: 'hold' });
@@ -103,6 +127,7 @@ export function aiStep(b, side) {
       sc *= 1 + 0.22 * Math.min(3, focus.get(F.id) || 0);
       if (F.smoke && d > SMOKE.see) sc *= 0.35;                       // (hidden in smoke: what can be seen first)
       if (F.run) sc *= 1.15;                                          // (a Talon breaking off: pin it, keep its shield down)
+      if (shielded(b, F)) sc *= 0.05;                                 // (GC 0.99.9) a pylon inside a shield that holds: last
       if (missiles > 0.5 * I.dps) sc /= 1 + 0.12 * pdOf(F);              // missiles: where the point defence is thin
       if (F.id === cur) sc *= 1.3;
       sc *= 0.88 + 0.24 * rand(b);

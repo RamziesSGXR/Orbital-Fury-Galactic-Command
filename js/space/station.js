@@ -115,6 +115,11 @@ export const stationGuard = (level = 3) => STATION_GUARD[lv5(level)].flatMap(([k
 // each one the raiders can shoot down, more of them by its level) one gun platform for each level of the station, in every battle
 // it is in (the raid and a fleet battle over it). sim.js rings them round the station.
 export const stationPlatforms = (level = 3) => Array(lv5(level)).fill('fed_platform');
+// (GC 0.99.9, the hub: the enemy stations' defences, each side its own way) the Foundry's gun blocks (few and heavy: one, two at
+// level 2, three at 4), the Talon's ward pylons inside its shield (one more than its level), the Molt's brood pods (its level).
+// js/modes/space.js puts them with an enemy station in every battle it is in; sim.js rings them round it.
+const DEFENCE = { foundry: ['foundry_gunblock', (lv) => 1 + Math.floor(lv / 2)], talon: ['talon_pylon', (lv) => lv + 1], molt: ['molt_pod', (lv) => lv] };
+export const enemyDefences = (faction, level = 3) => { const d = DEFENCE[faction]; return d ? Array(d[1](lv5(level))).fill(d[0]) : []; };
 const RAID_BUDGET = { 1: 1300, 2: 2050, 3: 3500, 4: 4300, 5: 5300 };     // (GC 0.99.9: refit with the gun platforms)
 export const raidBudget = (level = 3) => RAID_BUDGET[lv5(level)];
 const RAID_LISTS = [['frigate', 'corvette', 'destroyer', 'corvette', 'frigate', 'corvette'], ['destroyer', 'frigate', 'corvette', 'frigate', 'destroyer', 'corvette']];
