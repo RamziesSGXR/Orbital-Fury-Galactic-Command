@@ -163,7 +163,7 @@ export const GEAR = {
   adrenal:   { name: 'Adrenal pump', maker: 'Orison', slot: 'implant', clear: 2, cost: 400, line: 'Stays in the fight longer than is wise.', fx: { speed: 1.06, nerve: 0.8 } },
   optic:     { name: 'Optic graft', maker: 'Kestrel Arms', slot: 'implant', clear: 3, cost: 450, line: 'Sees further. Blinks less.', fx: { sight: 1.15, gun: { range: 1.06 } } },
   lacing:    { name: 'Bone lacing', maker: 'Halvorsen Defence', slot: 'implant', clear: 4, cost: 650, line: 'Composite through the long bones.', fx: { hp: 1.15 } },
-  neural:    { name: 'Neural link', maker: 'Federation Arsenal', slot: 'implant', clear: 5, cost: 900, line: 'Rifle and hand, one system. Updates are mandatory.', fx: { gun: { acc: 1.08, every: 0.92 } } },
+  neural:    { name: 'Neural link', maker: 'Federation Arsenal', slot: 'implant', clear: 5, cost: 900, line: 'Rifle and hand, one system. Updates are mandatory.', fx: { gun: { dmg: 1, every: 0.92, acc: 1.08 } } },
 };
 export const ARMOURY = {
   implants: 2,

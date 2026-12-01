@@ -43,6 +43,7 @@ with sync_playwright() as pw:
     pg.keyboard.press('c'); pg.wait_for_timeout(200)
     # the Molt's spread: a colony of ours next to a world of theirs, not garrisoned: infested (on its label, in WHAT'S
     # COMING, in its panel); full, the Molt rise on it (a landing of theirs that waits for us), resolved
+    if not pg.evaluate("document.getElementById('th-pause').classList.contains('on')"): pg.click('#th-pause')     # (the map waits while we look)
     col = pg.evaluate("""(() => { const g = gc.mode.war; for (const s of g.foes) g.ai[s].t = 1e9;
       const w = g.worlds.find((x) => x.owner === 'fed' && !x.capital && g.neighbours(x.id).some((j) => !g.W(j).owner && !g.W(j).capital));
       const n = g.neighbours(w.id).find((j) => !g.W(j).owner && !g.W(j).capital); g.take(g.W(n), 'molt', 'spread');
