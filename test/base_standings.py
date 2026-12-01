@@ -34,7 +34,13 @@ with sync_playwright() as pw:
     # --- the words, and greyed cards
     words = pg.evaluate("[...document.querySelectorAll('#fb-groups [data-w]')].map(b => b.textContent.trim())")
     print('words', words); assert words == ['GROUND', 'GATHER', 'BUILD', 'HOUSE', 'DEFEND'], words
-    pg.evaluate("document.querySelector('#fb-groups [data-w=gather]').click()"); pg.wait_for_timeout(300)
+    # (piece 7: one screen) keys 1 to 5 are the build words; no Offices dock, no OWED
+    pg.mouse.move(640, 300); pg.keyboard.press('Digit5'); pg.wait_for_timeout(300)
+    assert pg.evaluate("document.querySelector('#fb-groups [data-w=defend]').classList.contains('on')"), '5 does not open DEFEND'
+    pg.keyboard.press('Digit2'); pg.wait_for_timeout(300)
+    assert pg.evaluate("document.querySelector('#fb-groups [data-w=gather]').classList.contains('on') && !document.getElementById('fb-items').hidden"), '2 does not open GATHER'
+    assert pg.evaluate("!document.querySelector('#fb-dock [data-mt]') && getComputedStyle(document.getElementById('fr-debt').parentElement).display === 'none'"), 'the Offices dock or OWED is still on the screen'
+    pg.screenshot(path=f'{out}/p7-screen.png')
     pad = pg.evaluate("(() => { const b = document.querySelector('#fb-items [data-b=pad]'); return b ? { lock: b.classList.contains('lock'), why: b.querySelector('.why').textContent } : null; })()")
     print('pad card at a Foothold', pad); assert pad and pad['lock'] and 'Outpost' in pad['why'], 'the Landing Pad is not greyed with what opens it'
     assert not pg.evaluate("!!document.querySelector('#fb-items [data-b=casino], #fb-items [data-b=vend], #fb-items [data-b=patrol]')"), 'a hold-over building is offered'
