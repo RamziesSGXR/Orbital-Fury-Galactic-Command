@@ -518,7 +518,11 @@ export class SpaceView {
     this.focusTo = { to: c, from: this.controls.target.clone(), off, t: snap ? 1 : 0, dist, d0: this.camera.position.distanceTo(this.controls.target) };
     this.follow = follow ? all.map((s) => s.id) : null; this.followC = null; this.followN = 0;     // (what it framed: ours and what they fight)
   }
-  pan(dx, dz, real) {     // the keys: along the ground under the camera, as fast as the view is far (GC 0.99.13: easing in and out)
+  // (GC 0.99.13) the camera's own clock: the time really gone since it last moved (the main loop hands the frames at most 0.1 s,
+  // for the battle's sake, so on a slow machine a held key covered a third of the way: the hub on the software renderer)
+  _camDt(key) { const now = performance.now(), last = this[key] || now; this[key] = now; return Math.min(1, Math.max(0, (now - last) / 1000)); }
+  pan(dx, dz) {     // the keys: along the ground under the camera, as fast as the view is far (GC 0.99.13: easing in and out)
+    const real = this._camDt('_panT');
     const p = this.pv || (this.pv = { x: 0, z: 0 }), e = Math.min(1, real * 9); p.x += (dx - p.x) * e; p.z += (dz - p.z) * e;
     if (dx || dz) { this.follow = null; this.focusTo = null; }      // (the view moved by hand: it no longer follows)
     if (Math.abs(p.x) < 0.004 && Math.abs(p.z) < 0.004) { p.x = p.z = 0; return; }
@@ -724,10 +728,10 @@ export class SpaceView {
   // ---------------------------------------------------------------- each frame. real: seconds of the screen; dt: seconds of the
   // battle (0 while it is paused: then the effects stand still too)
   sync(real, dt = real) {
-    const b = this.b; if (!b) return; this._retryModels(); const ft = Math.min(0.25, Math.max(0, dt));
+    const b = this.b; if (!b) return; this._retryModels(); const ft = Math.min(0.25, Math.max(0, dt)); const rcam = this._camDt('_syncT');     // (the camera's own clock)
     const A = this.arriving; if (A) { A.t += real; if (A.t >= A.T) this.arriving = null; }
     // the camera eases to a focus asked for
-    if (this.focusTo) { const f = this.focusTo; f.t = Math.min(1, f.t + real * 2.5); const k = f.t * f.t * (3 - 2 * f.t), at = (f.from || this.controls.target).clone().lerp(f.to, k), d = at.clone().sub(this.controls.target); this.controls.target.copy(at); this.camera.position.add(d);
+    if (this.focusTo) { const f = this.focusTo; f.t = Math.min(1, f.t + rcam * 2.5); const k = f.t * f.t * (3 - 2 * f.t), at = (f.from || this.controls.target).clone().lerp(f.to, k), d = at.clone().sub(this.controls.target); this.controls.target.copy(at); this.camera.position.add(d);
       if (f.dist) { const dir = this.camera.position.clone().sub(at).normalize(); this.camera.position.copy(at).addScaledVector(dir, f.d0 + (f.dist - f.d0) * k); }
       if (f.t >= 1) this.focusTo = null; }
     else if (this.follow) {      // following: the view drifts with the ships it was asked to keep (what is left of them)

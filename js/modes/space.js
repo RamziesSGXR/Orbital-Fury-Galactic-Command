@@ -40,6 +40,7 @@ const STPART = { gate: 'The jump gate', power: 'A power plant', artillery: 'A si
 const PART = { gate: 'JUMP GATE', power: 'POWER', dock: 'DOCKS', engine: 'ENGINES', turret: 'TURRETS', artillery: 'SIEGE DRIVERS', launcher: 'MISSILE CELLS', tube: 'TORPEDO TUBE', spinal: 'SPINAL DRIVER', pd: 'POINT DEFENCE', hangar: 'HANGARS', reactor: 'REACTOR', shieldgen: 'SHIELD GENERATOR' };
 const SHORT = { gate: 'GTE', power: 'PWR', dock: 'DCK', engine: 'ENG', turret: 'GUN', artillery: 'GUN', launcher: 'MSL', tube: 'TRP', spinal: 'GUN', pd: 'PD', hangar: 'HGR', reactor: 'RCT', shieldgen: 'SHD' };
 const ABKEYS = ['1', '2', '3', '4'];     // (GC 0.99.13: no ability on W A S D, the view's keys in every game)
+const tapped = new Set();     // (GC 0.99.13: a view key pressed and let go between two frames still moves it, on a slow machine)
 const DIRS = { arrowup: 'up', w: 'up', arrowdown: 'down', s: 'down', arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right' };
 const ABSHORT = { pdBoost: 'PD+', salvo: 'SALVO', torpSpread: 'SPREAD', flank: 'FLANK', strike: 'STRIKE', brace: 'BRACE', overcharge: 'CHARGE', swarm: 'SWARM', mainBattery: 'BATTERY' };
 // the sides' colours and shapes (docs/vision/README.md, calls 1, 6 and 7)
@@ -192,7 +193,7 @@ function rightClick(x, y) {
 function onKey(e) {
   if (mode.off || !b) return; if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return; if (!$('modal').hidden || !$('menu').hidden) return;
   const k = e.key.toLowerCase();
-  if (DIRS[k] && !e.ctrlKey && !e.metaKey && !e.altKey) { held.add(DIRS[k]); e.preventDefault(); return; }
+  if (DIRS[k] && !e.ctrlKey && !e.metaKey && !e.altKey) { held.add(DIRS[k]); tapped.add(DIRS[k]); e.preventDefault(); return; }
   const dg = /^(?:Digit|Numpad)([0-9])$/.exec(e.code || '');
   if (dg && !e.ctrlKey && !e.metaKey && !e.shiftKey) { const n = +dg[1]; if (n >= 1 && n <= ABKEYS.length) useAbility(n - 1); e.preventDefault(); return; }
   if (dg) { const k = dg[1]; e.preventDefault(); if (e.ctrlKey || e.metaKey) { groups[k] = [...sel]; call(`Group ${k}: ${sel.size} ship${sel.size === 1 ? '' : 's'}`, 'cmd'); } else if (groups[k]) { const g = groups[k].filter((id) => { const s = ship(id); return s && !s.dead; }); if (g.length) { const again = [...sel].join() === g.join(); select(g); if (again) view.focus(g, false, false, true); } } drawHud(true); return; }
@@ -508,7 +509,7 @@ const mode = {
     if (!b) return;
     if (dt > 0 && !b.over) { try { b.step(Math.min(dt, 0.25)); } catch (err) { console.error(err); } }     // (the battle runs every step owed: a long frame is clamped here)
     hear(b.events); sound.update(b, b.events, view, real, { paused: !!ui.paused, tactical }); view.drain(b.events); b.events.length = 0;
-    { const h = (k) => (held.has(k) ? 1 : 0); view.pan(h('right') - h('left'), h('up') - h('down'), real); }     // (GC 0.99.13: every frame: it eases in and out)
+    { const h = (k) => (held.has(k) || tapped.has(k) ? 1 : 0); view.pan(h('right') - h('left'), h('up') - h('down')); tapped.clear(); }     // (GC 0.99.13: every frame: it eases in and out)
     view.sync(real, dt); view.render();
     if (!(view.q >= 3) || (mode._mk = !mode._mk)) drawMarks();     // (GC 0.99.12: at the lowest GRAPHICS level the marks every other frame)
     // paused: the frame says so (tinted, the clock blinking); the briefing goes once the battle begins
