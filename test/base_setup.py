@@ -12,6 +12,11 @@ with sync_playwright() as pw:
     br = pw.chromium.launch(executable_path=os.environ.get('CHROME', '/usr/bin/google-chrome'), args=['--mute-audio', '--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
     pg = br.new_page(viewport={'width': 1366, 'height': 768}); pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
     pg.goto(BASE + '/?seed=7'); pg.wait_for_timeout(400); pg.evaluate('localStorage.clear()'); pg.reload(); pg.wait_for_function("gc.state === 'title'", timeout=20000); pg.wait_for_timeout(500)
+    # (the landing: a new base opens with the Command Post in hand, and Esc puts that down before it opens the menu)
+    def to_menu():
+        pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
+        if pg.evaluate("document.getElementById('menu').hidden"): pg.keyboard.press('Escape')
+        pg.wait_for_selector('#m-title', timeout=20000)
     def open_base():
         pg.click('#t-tabs [data-tab=play]'); pg.wait_for_timeout(250); pg.click('#t-page .gcard[data-g=base]'); pg.wait_for_timeout(600)
         if pg.evaluate("gc.state") == 'found': pg.click('#f-go'); pg.wait_for_timeout(500)
@@ -26,14 +31,14 @@ with sync_playwright() as pw:
     assert a['sites'] == 4 and a['held'] == ['molt', 'molt'] and a['foe'] == 'bugs' and not a['noRaids'] and a['biome'] == 'desert' and a['marks'], 'the base is not set up as chosen'
     pg.evaluate("(() => { gc.mode.view.zoomT = 46; })()"); pg.wait_for_timeout(2500); pg.screenshot(path=f'{out}/base-setup-sites.png')
     # left and opened again: the same base, the same sites held
-    pg.keyboard.press('Escape'); pg.wait_for_selector('#m-title', timeout=20000); pg.click('#m-title'); pg.wait_for_function("gc.state === 'title'", timeout=20000); pg.wait_for_timeout(400)
+    to_menu(); pg.click('#m-title'); pg.wait_for_function("gc.state === 'title'", timeout=20000); pg.wait_for_timeout(400)
     pg.click('#t-tabs [data-tab=play]'); pg.wait_for_timeout(250); pg.click('#t-page .gcard[data-g=base]'); pg.wait_for_timeout(400)
     if pg.query_selector('[data-act=slot][data-g=base][data-n="0"]'): pg.click('[data-act=slot][data-g=base][data-n="0"]')
     pg.wait_for_function("gc.state === 'base' && document.getElementById('trans').hidden && gc.mode.sim", timeout=120000); pg.wait_for_timeout(1500)
     b = S(); print('again:', b)
     assert b['sites'] == 4 and b['held'] == ['molt', 'molt'] and b['foe'] == 'bugs' and not pg.evaluate("!document.getElementById('modal').hidden && !!document.querySelector('.fob-setup')"), 'the base did not come back as it was'
     # a second base, pacified: the setup remembers the last choices; no raids, nothing held
-    pg.keyboard.press('Escape'); pg.wait_for_selector('#m-title', timeout=20000); pg.click('#m-title'); pg.wait_for_function("gc.state === 'title'", timeout=20000); pg.wait_for_timeout(400)
+    to_menu(); pg.click('#m-title'); pg.wait_for_function("gc.state === 'title'", timeout=20000); pg.wait_for_timeout(400)
     pg.click('#t-tabs [data-tab=play]'); pg.wait_for_timeout(250); pg.click('#t-page .gcard[data-g=base]'); pg.wait_for_timeout(400)
     pg.click('[data-act=slot][data-g=base][data-n="1"]'); pg.wait_for_selector('.fob-setup', timeout=10000)
     rem = pg.evaluate("[...document.querySelectorAll('.fob-setup .btn.on')].map((b) => b.dataset.g + ':' + b.dataset.k)"); print('remembered:', rem)

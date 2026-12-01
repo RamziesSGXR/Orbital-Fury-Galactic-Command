@@ -36,6 +36,7 @@ with sync_playwright() as pw:
     # the base there: the same two sites held, marked; a Lookout Tower in reach of one takes it in half a day
     pg.click('#wm-world [data-act=post][data-kind=base]')
     pg.wait_for_function("gc.state === 'base' && document.getElementById('trans').hidden && gc.mode.sim", timeout=120000); pg.wait_for_timeout(2500)
+    pg.evaluate('gc.mode.settle()')     # (the landing: the Command Post and a pad set down, as a player would on a first visit)
     b = pg.evaluate("(() => { const s = gc.mode.sim; return { sites: s.sites.length, held: s.sites.filter((q) => q.held).map((q) => q.held) }; })()"); print('base:', b)
     assert b['sites'] == 4 and b['held'] == ['foundry', 'foundry'], 'the base does not have the held sites'
     pg.evaluate("(() => { gc.mode.view.zoomT = 46; })()"); pg.wait_for_timeout(2500); pg.screenshot(path=f'{out}/pacify-base.png'); pg.evaluate("(() => { gc.mode.view.zoomT = 16; })()")

@@ -1,12 +1,14 @@
 // The land (0.16). A base sits on a section of a planet: GRID x GRID parcels of PARCEL x PARCEL tiles. The Bureau never
-// grants the ring of parcels round the edge, so 441 of the 529 can be held. You call the HQ down anywhere on the section,
-// the 3 x 3 parcels round it are yours, and more are bought one at a time next to what you hold, up to the charter's
-// allowance.
+// grants the ring of parcels round the edge, so 441 of the 529 can be held. The dropship lands on the section, the
+// 3 x 3 parcels round the landing zone are yours, and more are bought one at a time next to what you hold, up to the
+// charter's allowance.
 import { isLine } from './net.js';     // (GC 0.89)
 import { C, B, LAND, SCRUB } from './config.js';
 import { GROUND } from './site.js';
 
 const P = LAND.PARCEL, G = LAND.GRID;
+// the Command Post's footprint, turned
+const postDims = (rot) => (rot % 2 ? [B.hq.d, B.hq.w] : [B.hq.w, B.hq.d]);
 
 export const Land = {
   pIdx(px, pz) { return pz * G + px; },
@@ -57,7 +59,7 @@ export const Land = {
     return this.canBuy(px, pz).ok ? 'buy' : 'next';
   },
   canBuy(px, pz) {
-    if (this.callIn) return { ok: false, why: 'Call in the HQ first' };
+    if (this.callIn) return { ok: false, why: 'Set down the Command Post first' };
     if (!this.grantable(px, pz)) return { ok: false, why: 'The edge of the section: the Bureau does not grant it' };
     if (this.owns(px, pz)) return { ok: false, why: 'Already yours' };
     if (!this.touches(px, pz)) return { ok: false, why: 'Must touch ground you already hold' };
@@ -79,10 +81,12 @@ export const Land = {
   // a name for a parcel on the grid: columns lettered A.., rows numbered 1..
   parcelName(px, pz) { return `${String.fromCharCode(65 + px - 1)}${pz}`; },
 
-  // ---------------------------------------------------------------- the landing: flag first, then the Command Post
-  // The first dropship comes down where the Commander points. The troopers raise the Head Office flag there, and the
-  // 3 x 3 parcels round it are granted, cleared of scrub from orbit. Then the Commander sets down the Command Post (the HQ
-  // and its landing pad, with the HQ's stores) anywhere on that ground: the nexus of the base.
+  // ---------------------------------------------------------------- the landing (docs/vision/fob-commander.md, section 3a)
+  // Ramzies, 1 December 2026: "You land with nothing but a few guys and some supplies and you make a base." The dropship
+  // sets the landing party and its stock down on open ground, and leaves. Nothing else is there: no command post, no flag,
+  // no pad. The 3 x 3 parcels round the landing zone are yours. The first thing the Commander does is choose where the
+  // base begins: the Command Post, set down anywhere on that ground and turned any way. Until it stands the clock waits
+  // (callIn === 'post'). It is never fixed: it can be moved to another spot whenever the base is not under attack.
   // the 3 x 3 parcels round a point, kept off the ungranted edge
   startParcels(x, z, w = 1, d = 1) {
     const [cx, cz] = this.parcelAt(x + w / 2, z + d / 2), h = (LAND.START - 1) / 2;
@@ -90,87 +94,88 @@ export const Land = {
     const out = []; for (let j = -h; j <= h; j++) for (let i = -h; i <= h; i++) out.push([px + i, pz + j]);
     return out;
   },
-  canFlag(x, z) {
-    const N = this.N, t = this.terr?.[z * N + x];
-    if (x < P || z < P || x >= N - P || z >= N - P) return { ok: false, why: 'Too close to the edge of the section' };
-    if (t === GROUND.WATER || t === GROUND.ROCK) return { ok: false, why: t === GROUND.WATER ? 'That is water' : 'Solid rock' };
-    // somewhere on the 3 x 3 there has to be room for the Command Post
-    const ps = this.startParcels(x, z), free = ps.reduce((a, [px, pz]) => a + this.parcelInfo(px, pz).open, 0);
-    if (free < P * P * 2) return { ok: false, why: 'Too little open ground round it to build a base on' };
-    return { ok: true, parcels: ps };
-  },
-  plantFlag(x, z, opts = {}) {
-    const c = opts.force ? { ok: true, parcels: this.startParcels(x, z) } : this.canFlag(x, z); if (!c.ok) return c;
+  // can the dropship come down here? Open ground with room round it for the first buildings
+  canLand(x, z) {
     const N = this.N;
-    this.own.fill(0); for (const [px, pz] of c.parcels) this.own[pz * G + px] = 1; this.ownV = (this.ownV || 0) + 1;
-    // the starting ground is always clear: scrub only grows on the land you buy later
-    if (this.scrub) for (const [px, pz] of c.parcels) for (let j = 0; j < P; j++) for (let i = 0; i < P; i++) this.scrub[(pz * P + j) * N + px * P + i] = 0;
-    this.scrubV = (this.scrubV || 0) + 1;
-    this.lzAt = [x, z]; this.flagAt = [x, z]; this.callIn = 'road';   // next: a dirt track, then the Command Post, then the flag
-    this.rebuildNet();
-    return { ok: true };
-  },
-  // where the Command Post's two halves go for a rotation: [hq x, hq z, pad x, pad z]
-  starterParts(x, z, rot) { return [[x, z, x + 3, z], [x, z + 3, x, z], [x + 3, z, x, z], [x, z, x, z + 3]][rot & 3]; },
-  // by hand the Command Post goes down alone and the pad is placed separately; both together is for the bot and tests
-  canStarter(x, z, rot = 0, both = false) {
-    if (!both) return this.fits('hq', x, z, rot);
-    const [hx, hz, px, pz] = this.starterParts(x, z, rot);
-    const a = this.fits('hq', hx, hz, rot), b = this.fits('pad', px, pz, rot);
-    if (!a.ok) return a; if (!b.ok) return { ok: false, why: 'No room for the landing pad: ' + b.why.toLowerCase() };
-    return { ok: true };
-  },
-  placeStarter(x, z, rot = 0, opts = {}) {
-    const both = !!(opts.force || opts.both), c = opts.force ? { ok: true } : this.canStarter(x, z, rot, both); if (!c.ok) return c;
-    const [hx, hz, px, pz] = both ? this.starterParts(x, z, rot) : [x, z, 0, 0];
-    const hq = this.place('hq', hx, hz, rot, true, { std: this.std });
-    if (both) this.place('pad', px, pz, rot, true);
-    hq.stock = { ...B.hq.store }; for (const g in hq.stock) hq.stock[g] = this.storeCap(hq, g);
-    this.callIn = both ? 'flagpost' : 'pad'; this.hqSet = true;
-    this.rebuildNet();
-    return { ok: true };
-  },
-  // last, the colours: the Head Office flag goes up wherever the Commander wants it on the new ground
-  canPadPost(x, z) { return this.fits('pad', x, z, 0); },
-  placePad(x, z) { const c = this.canPadPost(x, z); if (!c.ok) return c; this.place('pad', x, z, 0, true); this.callIn = 'flagpost'; this.rebuildNet(); return { ok: true }; },
-  canFlagPost(x, z) { return this.fits('seflag', x, z, 0); },
-  placeFlag(x, z, opts = {}) {
-    const c = opts.force ? { ok: true } : this.canFlagPost(x, z); if (!c.ok) return c;
-    this.place('seflag', x, z, 0, true); this.callIn = false; this.rebuildNet();
-    return { ok: true };
-  },
-  // how much dirt track has been laid (the landing wants a few cells before the Command Post comes down)
-  trackLen() { let L = 0; for (const g of this.net.segs) if (!isLine(g.k)) { const a = this.net.nodes.find(n => n.id === g.a), b = this.net.nodes.find(n => n.id === g.b); L += Math.hypot(b.x - a.x, b.z - a.z); } return L; },
-  // both at once, for tests, the bot and the title demo: the Command Post at (x, z) facing south, the flag beside it
-  canFound(x, z) {
-    const N = this.N;
-    if (x < P + 3 || z < P + 3 || x + 9 > N - P || z + 6 > N - P) return { ok: false, why: 'Too close to the edge of the section' };
-    for (let j = -3; j < 6; j++) for (let i = -3; i < 9; i++) {
+    if (x < P + 6 || z < P + 6 || x + 6 > N - P || z + 6 > N - P) return { ok: false, why: 'Too close to the edge of the section' };
+    for (let j = -5; j <= 5; j++) for (let i = -5; i <= 5; i++) {
       const t = this.terr?.[(z + j) * N + x + i];
       if (t === GROUND.WATER || t === GROUND.ROCK) return { ok: false, why: t === GROUND.WATER ? 'Water too near' : 'Rock too near' };
     }
-    return { ok: true, parcels: this.startParcels(x - 2, z + 1) };
+    return { ok: true, parcels: this.startParcels(x, z) };
   },
-  found(x, z, opts = {}) {
-    const c = opts.force ? { ok: true } : this.canFound(x, z); if (!c.ok) return c;
-    this.plantFlag(x - 2, z + 1, { force: true });
-    this.placeStarter(x, z, 0, { force: true });
-    return this.placeFlag(x - 2, z + 1, { force: true });
+  // the landing zone: its ground is yours and clear, and the base waits for its Command Post
+  land(x, z) {
+    const N = this.N, ps = this.startParcels(x, z);
+    this.own.fill(0); for (const [px, pz] of ps) this.own[pz * G + px] = 1; this.ownV = (this.ownV || 0) + 1;
+    // the starting ground is always clear: scrub only grows on the land you take later
+    if (this.scrub) for (const [px, pz] of ps) for (let j = 0; j < P; j++) for (let i = 0; i < P; i++) this.scrub[(pz * P + j) * N + px * P + i] = 0;
+    this.scrubV = (this.scrubV || 0) + 1;
+    this.lzAt = [x, z]; this.callIn = 'post';
+    this.rebuildNet();
+    return { ok: true };
   },
-  // somewhere sensible to put the HQ when nobody is choosing (tests, the bot, the suggestion on the call-in screen): the
-  // start whose 3 x 3 parcels have the most open ground, nearer the middle on a tie
+  // the Command Post, once it stands
+  post() { return this.b.find(b => b.type === 'hq') || null; },
+  // the middle of the base: the Command Post, or the landing zone before there is one
+  heart() { const hq = this.post(); return hq ? [hq.x + hq.w / 2, hq.z + hq.d / 2] : this.lzAt ? [this.lzAt[0] + 0.5, this.lzAt[1] + 0.5] : [this.N / 2, this.N / 2]; },
+  // what moving the Command Post costs: nothing while it stands alone, the move's labour once there is a base round it
+  postMoveCost() { return this.b.some(b => b.type !== 'hq') || this.net?.segs.length ? C.POSTMOVE : 0; },
+  // can the Command Post go here, turned this way? The first time it is set down; after that it is moved
+  canPost(x, z, rot = 0) {
+    const hq = this.post();
+    if (hq && (this.wave || this.raid?.live)) return { ok: false, why: 'Not while the base is under attack' };
+    const f = this.fits('hq', x, z, rot, 0, hq ? hq.id : 0); if (!f.ok) return f;
+    const cost = hq ? this.postMoveCost() : 0;
+    if (cost > this.supplies) return { ok: false, why: `Moving the Command Post costs ${cost} supplies`, cost };
+    return { ok: true, move: !!hq, cost };
+  },
+  setPost(x, z, rot = 0, opts = {}) {
+    const c = opts.force ? { ok: true, cost: 0 } : this.canPost(x, z, rot); if (!c.ok) return null;
+    let hq = this.post();
+    if (hq) {     // moved: the same post, its stores and its people with it
+      for (let j = 0; j < hq.d; j++) for (let i = 0; i < hq.w; i++) this.occ[(hq.z + j) * this.N + hq.x + i] = 0;
+      if (c.cost) this.spend('build', c.cost);
+      const [w, d] = postDims(rot); hq.x = x; hq.z = z; hq.rot = rot; hq.w = w; hq.d = d;
+      for (const i of this.scrubUnder(x, z, w, d)) this.clearTile(i, false);
+      for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) this.occ[(z + j) * this.N + x + i] = hq.id;
+      this.levelFoot(x, z, w, d);
+      this.events.push({ t: 'moved', id: hq.id }); this.say('base', 'The Command Post has been struck and set up again on its new ground.');
+    } else {
+      hq = this.place('hq', x, z, rot, true, { std: this.std });
+      hq.stock = { ...B.hq.store }; for (const g in hq.stock) hq.stock[g] = this.storeCap(hq, g);
+      this.callIn = false; this.hqSet = true;
+      this.events.push({ t: 'placed', id: hq.id }, { t: 'built', id: hq.id });
+      this.say('base', 'The Command Post is down: the base begins here. The clock is running, Commander.');
+    }
+    this.rebuildNet();
+    return hq;
+  },
+  // for tests, the bot and the title demo: the Command Post on the nearest open ground beside the landing zone, and
+  // (pad) a Landing Pad on the zone itself, where the first dropship came down
+  autoPost(pad = false) {
+    if (this.post()) return this.post();
+    const [lx, lz] = this.lzAt || [this.N / 2 | 0, this.N / 2 | 0];
+    const spot = (type, cx, cz, ok) => { for (let r = 0; r < 30; r++) for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) if (Math.max(Math.abs(dx), Math.abs(dz)) === r && ok(cx + dx, cz + dz)) return [cx + dx, cz + dz]; return null; };
+    const at = spot('hq', lx - 5, lz - 1, (x, z) => this.fits('hq', x, z, 0).ok) || [lx - 5, lz - 1];
+    const hq = this.setPost(at[0], at[1], 0, { force: true });
+    if (pad) { const p = spot('pad', hq.x + 3, hq.z, (x, z) => this.fits('pad', x, z, 0).ok); if (p) { this.place('pad', p[0], p[1], 0, true); this.rebuildNet(); } }
+    return hq;
+  },
+  // somewhere sensible for the dropship to come down when nobody is choosing: the middle of the 3 x 3 parcels with the
+  // most open ground, nearer the middle of the section on a tie
   autoSpot() {
-    const N = this.N, [w, d] = [6, 3], m = N / 2; let best = null;
+    const N = this.N, m = N / 2; let best = null;
     const open = new Float32Array(G * G); for (let pz = 0; pz < G; pz++) for (let px = 0; px < G; px++) open[pz * G + px] = this.parcelInfo(px, pz).frac;
     for (let pz = 2; pz < G - 2; pz++) for (let px = 2; px < G - 2; px++) {
       let o = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) o += open[(pz + j) * G + px + i];
       const score = o / 9 - Math.hypot(px * P + P / 2 - m, pz * P + P / 2 - m) / N * 0.25;
       if (best && score <= best.score) continue;
-      // the HQ goes as near the middle of that block as the ground allows
-      const cx = px * P + P / 2 - w / 2 | 0, cz = pz * P + P / 2 - d / 2 | 0;
-      for (let r = 0; r < P / 2; r++) { let hit = null; for (let dz = -r; dz <= r && !hit; dz++) for (let dx = -r; dx <= r && !hit; dx++) if (Math.max(Math.abs(dx), Math.abs(dz)) === r && this.canFound(cx + dx, cz + dz).ok) hit = [cx + dx, cz + dz]; if (hit) { best = { score, at: hit }; break; } }
+      // as near the middle of that block as the ground allows
+      const cx = px * P + P / 2 | 0, cz = pz * P + P / 2 | 0;
+      for (let r = 0; r < P / 2; r++) { let hit = null; for (let dz = -r; dz <= r && !hit; dz++) for (let dx = -r; dx <= r && !hit; dx++) if (Math.max(Math.abs(dx), Math.abs(dz)) === r && this.canLand(cx + dx, cz + dz).ok) hit = [cx + dx, cz + dz]; if (hit) { best = { score, at: hit }; break; } }
     }
-    return best ? best.at : [m - w / 2 | 0, m - d / 2 | 0];
+    return best ? best.at : [m | 0, m | 0];
   },
   packOwn() { return [...this.own].join(''); },
   unpackOwn(s) { const o = new Uint8Array(G * G); if (!s) return o; for (let i = 0; i < s.length && i < o.length; i++) o[i] = +s[i]; return o; },

@@ -24,6 +24,7 @@ with sync_playwright() as pw:
     last = lambda: pg.evaluate("JSON.parse(localStorage.getItem('ofgc.last') || 'null')")
     def to_title():
         pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
+        if pg.evaluate("document.getElementById('menu').hidden"): pg.keyboard.press('Escape'); pg.wait_for_timeout(300)     # (a base's landing has the Command Post in hand: Esc puts that down first, then opens the menu)
         pg.click('#menu [data-act=title]'); pg.wait_for_function("gc.state === 'title'", timeout=30000); pg.wait_for_timeout(300)
     def in_war(): pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden && gc.mode.war", timeout=90000); pg.wait_for_timeout(800)
     # NEW CAMPAIGN: founding, then the war map's setup

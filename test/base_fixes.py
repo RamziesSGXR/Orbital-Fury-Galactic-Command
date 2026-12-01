@@ -26,6 +26,7 @@ with sync_playwright() as pw:
         elif st == 'title': pg.click('[data-act=slot][data-g=base][data-n="0"]')
         pg.wait_for_timeout(400); pg.evaluate("!document.getElementById('modal').hidden && !!document.querySelector('.fob-setup [data-g=go]')") and pg.click('.fob-setup [data-g=go]')     # (a new base alone is set up first)
         pg.wait_for_function("gc.state === 'base' && document.getElementById('trans').hidden", timeout=90000); pg.wait_for_timeout(1500)
+        pg.evaluate('gc.mode.settle()')     # (the landing: the Command Post and a pad set down for the check)
     # (FOB Commander's guide, item 3: the slim top bar: supplies, credits, troops, morale, power and the next landing's clock)
     nums = lambda: pg.evaluate("document.querySelectorAll('#th-stats .fbig b, #th-stats .fres .ri b, #th-stats .fnext b').length - [...document.querySelectorAll('#th-stats .fbig b, #th-stats .fres .ri b, #th-stats .fnext b')].filter((b) => !b.textContent).length")
     # --- the numbers at the top right, three visits running, the game paused as it is left
