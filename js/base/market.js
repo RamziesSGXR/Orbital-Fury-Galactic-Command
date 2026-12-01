@@ -64,12 +64,12 @@ export const Market = {
     return { ok: true, cr: this.quote(g, n, false) };
   },
   trade(g, n, buy) {
-    if (this.campaign && !buy) return { ok: false, why: 'Nothing is sold in a campaign' };     // (the war map: one purse, no market)
+    if (this.lean && !buy) return { ok: false, why: 'Nothing is sold: supplies are bought at their plain price' };     // (publicity out: no market, campaign or alone)
     const c = this.canTrade(g, n, buy); if (!c.ok) return c;
     const G = this.market.goods[g];
     if (buy) { this.spend('market', 0, c.cr); this.putStore(g, n); }
     else { this.takeStore(g, n); this.earn('market', 0, c.cr); }
-    if (!this.campaign) G.p = clamp(G.p * (1 + (buy ? 1 : -1) * MARKET.impact * n), MARKET.goods[g].base * 0.35, MARKET.goods[g].base * 3);
+    if (!this.lean) G.p = clamp(G.p * (1 + (buy ? 1 : -1) * MARKET.impact * n), MARKET.goods[g].base * 0.35, MARKET.goods[g].base * 3);
     const t = this.market.traded; t[g] = (t[g] || 0) + (buy ? n : -n); this.stats.mkt = (this.stats.mkt || 0) + 1;
     return { ok: true, cr: c.cr };
   },
@@ -81,6 +81,8 @@ export const Market = {
     // (the war map) in a campaign there is no market: goods are bought with the war's credits at their plain price, never
     // sold; no shocks, no offers, no commitments to Head Office
     if (this.campaign) { for (const g of GK) M.goods[g].p = MARKET.goods[g].base; M.shocks = []; M.offers = []; M.traded = {}; for (const m of MKEYS_ALL) this.commit[m] = 0; return; }
+    // (publicity out) alone too: plain prices, no shocks, no offers from rival bases; the commitments to the Offices stay
+    if (this.lean) { for (const g of GK) M.goods[g].p = MARKET.goods[g].base; M.shocks = []; M.offers = []; M.traded = {}; this.payCommitments(); return; }
     // shocks: news that moves an index for a few days
     M.shocks = M.shocks.filter(s => s.until >= day);
     if (this.rng.chance(0.1) && !M.shocks.length) {
@@ -105,7 +107,7 @@ export const Market = {
   },
   // a rival base posts an offer, mid-morning: something it has too much of, or is short of
   marketHour(h) {
-    this.marketInit(); if (this.campaign) return;     // (the war map) no rival bases posting offers
+    this.marketInit(); if (this.campaign || this.lean) return;     // (the war map, and publicity out) no rival bases posting offers
     if (h !== 10 && h !== 15) return;
     const M = this.market, day = this.time?.day || 1;
     if (M.offers.length >= 3 || !this.rng.chance(0.55)) return;

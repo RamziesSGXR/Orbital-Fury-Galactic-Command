@@ -49,7 +49,7 @@ export const C = {
   REVIEWS_DAY: 5,          // files the Head Office will accept from you in a day
   REVIEW: 14,              // days before a trooper's file comes round again
   // Head Office splits its allocation by rank: 1st, 2nd, 3rd, 4th.
-  ALLOC: { base: 650, mult: [1.5, 1.15, 0.85, 0.6] },
+  ALLOC: { base: 650, mult: [1.5, 1.15, 0.85, 0.6], flat: 1 },     // (publicity out: no rival bases; alone, a flat allocation by charter, `flat` of base)
   // (0.62) the efficiency review at each day's close: supplies for a base laid out and run well. Each check passed pays `per`,
   // all of them `all` more. From day `from` (the first days are for building).
   TIDY: { per: 12, all: 30, from: 2, perPotty: 10, walk: 80 },   // walk: (GC 0.68) the most metres a trooper should walk on average, bunks to work, mess and latrine

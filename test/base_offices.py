@@ -2,9 +2,10 @@
 # (needs the server on 8080)
 #   - (GC 0.83) the dock opens each page (POPULATION, BUDGET & TRADE, EFFICIENCY, HAPPINESS, OPERATIONS, SCIENCE) and
 #     marks it; each leads with its measure; every page fits a 1280 x 720 screen without scrolling
-#   - the big numbers open BUDGET (OWED: TRADE & LOANS), the day the budget, MORALE HAPPINESS; Esc closes, O opens
-#   - the controls work: trade on the market, a commitment up a level, borrow and repay, send a special operation; a
-#     file graded from the task board
+#   - the big numbers open BUDGET, the day the budget, MORALE HAPPINESS; Esc closes, O opens
+#   - (FOB Commander's guide, publicity out) BUDGET alone: no TRADE, no LOANS, no OWED, no rank among rival bases; the
+#     allocation is the charter's; BUY SUPPLIES buys at the plain price and nothing is sold
+#   - the controls work: BUY SUPPLIES, a commitment up a level, send a special operation; a file graded from the task board
 #   - (GC 0.84) no SCIENCE: upgrades come with milestones (the ladder on POPULATION); beauty lifts morale near the bunks,
 #     not at all on an Industry foundation; the cursor says why a building cannot go where it points
 import sys
@@ -16,7 +17,7 @@ with sync_playwright() as pw:
     pg = br.new_page(viewport={'width': 1280, 'height': 720})
     pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
     pg.on('console', lambda m: errs.append('console: ' + m.text) if m.type == 'error' and 'fonts.g' not in m.text and 'ERR_' not in m.text else None)
-    pg.goto('http://localhost:8080/?seed=7'); pg.wait_for_timeout(400); pg.evaluate('localStorage.clear()'); pg.reload(); pg.wait_for_timeout(400)
+    pg.goto(__import__('os').environ.get('BASE', 'http://localhost:8080').rstrip('/') + '/?seed=7'); pg.wait_for_timeout(400); pg.evaluate('localStorage.clear()'); pg.reload(); pg.wait_for_timeout(400)
     pid = 1     # (step 6: a test world of its own)
     pg.evaluate(f'gc.openGame("base")')
     pg.wait_for_function("gc.state === 'base' && document.getElementById('trans').hidden", timeout=120000)
@@ -43,20 +44,17 @@ with sync_playwright() as pw:
         pg.screenshot(path=f'{out}/offices-{t}.png')
         assert pg.evaluate("!!document.querySelector('#fb-mi-body .ln-big')"), f'{t}: no big measure at the head of the page'
         assert pg.evaluate("document.getElementById('s-theatre').classList.contains('lens')") and pg.evaluate("!!gc.mode.view.info && gc.mode.view.info.size > 0"), f'{t}: the base does not show the lens'
-        if t == 'bud':
-            for sub in ['trade', 'loans', 'budget']:
-                pg.evaluate(f"document.querySelector('#fb-mi-body [data-et={sub}]').click()"); pg.wait_for_timeout(300)
-                sh, ch = pg.evaluate("[document.getElementById('fb-mi-body').scrollHeight, document.getElementById('fb-mi-body').clientHeight]")
-                assert pg.evaluate(f"!!document.querySelector('#fb-mi-body [data-et={sub}].on')"), f'BUDGET {sub} did not open'
-                assert sh <= ch + 1, f'BUDGET {sub}: the page scrolls ({sh} > {ch})'
+        if t == 'bud':     # (publicity out: BUDGET alone, the allocation by charter, no rival outfits)
+            subs = pg.evaluate("[...document.querySelectorAll('#fb-mi-body [data-et]')].map(b => b.dataset.et)")
+            body = pg.inner_text('#fb-mi-body')
+            assert subs == ['budget'] and 'CHARTER' in body and 'ALLOCATION' in body and not pg.evaluate("!!document.querySelector('#fb-mi-body .oc-ranks')"), f'BUDGET still has a market, loans or a rank: {subs}'
     assert pg.evaluate("[...document.querySelectorAll('#fb-dock .mdm u')].filter(u => parseFloat(u.style.width) > 0).length") >= 3, 'the dock has no measures'
     assert not pg.evaluate("!!document.querySelector('#fb-dock [data-mt=sci]')"), 'SCIENCE is still on the dock'
     pg.click('#fb-dock [data-mt=ops]'); pg.wait_for_timeout(300)
     assert pg.evaluate("document.getElementById('fb-mins').hidden"), 'the dock button does not close its own window'
 
     # --- the readouts open the right page; Esc closes; O opens
-    pg.click('.fbig.debt'); pg.wait_for_timeout(300)
-    assert pg.evaluate("!document.getElementById('fb-mins').hidden && !!document.querySelector('#fb-mi-body [data-et=loans].on')"), 'OWED does not open LOANS'
+    assert pg.evaluate("getComputedStyle(document.getElementById('fr-debt').parentElement).display === 'none'"), 'OWED is still on the top bar'
     pg.click('.fweek'); pg.wait_for_timeout(300)
     assert pg.evaluate("!!document.querySelector('#fb-mi-tabs [data-mt=bud].on') && document.getElementById('fb-mi-body').textContent.includes('ALLOCATION')"), 'the day does not open the budget'
     pg.click('#th-stats .ri[data-info=morale]'); pg.wait_for_timeout(300)
@@ -71,32 +69,30 @@ with sync_playwright() as pw:
     assert pg.evaluate(f"!!document.querySelector('#fb-marks .mk[data-mk=\"{mk}\"]')"), 'a switched-off building carries no mark'
     pg.evaluate(f"document.querySelector('#fb-marks .mk[data-mk=\"{mk}\"]').click()"); pg.wait_for_timeout(300)
     assert not pg.evaluate("document.getElementById('fb-selp').hidden"), 'clicking a mark does not open the building\'s card'
-    pg.evaluate(f"(() => {{ const s = gc.mode.sim, b = s.byId({mk}); b.off = false; s.cash(s.hqId(), 123); }})()"); pg.wait_for_timeout(400)
+    pg.evaluate(f"(() => {{ const s = gc.mode.sim, b = s.byId({mk}); b.off = false; s.cash(s.hqId(), 123); }})()")
+    try: pg.wait_for_function("[...document.querySelectorAll('#fb-floats .fl')].some(f => f.textContent.includes('+123 SUP'))", timeout=10000)     # (drawn a frame or two later under load)
+    except Exception: pass
     assert pg.evaluate("[...document.querySelectorAll('#fb-floats .fl')].some(f => f.textContent.includes('+123 SUP'))"), 'money made does not rise off the building'
     pg.keyboard.press('KeyO'); pg.wait_for_timeout(300)
     assert not pg.evaluate("document.getElementById('fb-mins').hidden"), 'O does not open the Offices'
 
     js = lambda sel: pg.evaluate(f"(() => {{ const b = document.querySelector({sel!r}); if (!b) return 'missing'; if (b.disabled) return 'disabled'; b.click(); return 'ok'; }})()")
     S = lambda e: pg.evaluate(f'(() => {{ const s = gc.mode.sim; return {e}; }})()')
-    # --- the market
-    pg.click('.fbig.sup'); pg.evaluate("document.querySelector('#fb-mi-body [data-et=trade]').click()"); pg.wait_for_timeout(300)
-    h0, c0 = S('[s.holding("rations"), s.credits]')
-    assert js('#fb-mi-body [data-tq="10"]') == 'ok'; pg.wait_for_timeout(150)
-    assert js('#fb-mi-body [data-trade="rations:1"]') == 'ok', 'BUY rations is not there'; pg.wait_for_timeout(200)
-    h1, c1 = S('[s.holding("rations"), s.credits]'); print('market', h0, '->', h1, 'credits', round(c0), '->', round(c1))
-    assert 9 <= h1 - h0 <= 10.5 and c1 < c0, 'buying on the market did nothing'     # (rations are eaten as it runs)
+    # --- supplies bought at the plain price; nothing sold; no loans (publicity out)
+    S('(s.credits = Math.max(s.credits, 2000), 0)'); s0, c0 = S('[s.supplies, s.credits]')
+    assert js('#fr-buy') == 'ok', 'BUY SUPPLIES is not there'; pg.wait_for_timeout(200)
+    s1, c1 = S('[s.supplies, s.credits]'); print('buy supplies', round(s0), '->', round(s1), 'credits', round(c0), '->', round(c1))
+    assert s1 - s0 >= 99 and c1 < c0, 'BUY SUPPLIES did nothing'
+    lean = S('({ sell: s.trade("rations", 1, false).ok, borrow: s.canBorrow("quick"), loans: s.loans.length, offers: s.market.offers.length })'); print('lean:', lean)
+    assert not lean['sell'] and not lean['borrow'] and lean['loans'] == 0 and lean['offers'] == 0, 'something is still sold, borrowed or offered'
     # --- a commitment
-    pg.evaluate("document.querySelector('#fb-mi-body [data-et=budget]').click()"); pg.wait_for_timeout(200)
+    pg.click('.fweek'); pg.wait_for_timeout(300)     # (the day opens the budget, where the commitments are)
     l0 = S('s.commit.def || 0'); assert js(f'#fb-mi-body [data-commit="def:{l0 + 1}"]') == 'ok', 'COMMIT + is not there'; pg.wait_for_timeout(200)
     assert S('s.commit.def') == l0 + 1, 'the commitment did not go up a level'
-    # --- borrow and repay
-    pg.evaluate("document.querySelector('#fb-mi-body [data-et=loans]').click()"); pg.wait_for_timeout(200)
-    n0 = S('s.loans.length'); assert js('#fb-mi-body [data-borrow=quick]') == 'ok', 'BORROW is not offered'; pg.wait_for_timeout(200)
-    assert S('s.loans.length') == n0 + 1 and S('s.loans.some(l => l.k === "quick")'), 'borrowing did nothing'
-    i = S('s.loans.findIndex(l => l.k === "quick")'); b0 = S(f's.loans[{i}].bal')
-    assert js(f'#fb-mi-body [data-repay="{i}:100"]') == 'ok'; pg.wait_for_timeout(200)
-    assert S(f's.loans[{i}].bal') == b0 - 100, 'REPAY 100 did nothing'
-    pg.screenshot(path=f'{out}/offices-loans.png')
+    # --- the day's close: the allocation by charter
+    al = S('(() => { const c0 = s.supplies, n = s.log.length; s.endWeek(); return { got: Math.round(s.supplies - c0), want: s.allocOf(), said: s.log.slice(n).map(l => l.text || l).join(" | ") }; })()'); print('allocation:', al)
+    assert al['want'] > 0 and 'charter' in al['said'] and 'ranks' not in al['said'], 'the allocation is not by charter'
+    pg.screenshot(path=f'{out}/offices-budget.png')
     # --- milestones, not research: 45 on the base unlocks the better solar arrays; the Hab Block waits for the FOB charter
     ms = S('(() => { const a = s.hasTech("solar"), why = s.milestoneText("solar"), blk = (s.locked("block") || []).join(", "); s.peak = Math.max(s.peak || 0, 45); s.recalc(); return { a, why, blk, b: s.hasTech("solar"), said: s.log.slice(-2).map(l => l.text || l).join(" | ") }; })()')
     print('milestones', ms)
