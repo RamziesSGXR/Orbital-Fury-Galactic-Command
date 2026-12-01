@@ -146,6 +146,7 @@ function setTool(t) {
   tool = tool === t ? null : t; sel = 0; view.select(null);
   view.setGhost(null); view.showLine(null); view.setSlabGhost(null);
   audio.click(); hud.buildBar(true); hud.selPanel(); hud.pointerTip(null); hud.slabCard(null); showSites();
+  view.showResources(!!(tool && B[tool]?.deposit));     // (piece 4) a mine or an extractor in hand: the ore and the seeps marked on the ground
 }
 const clearSel = () => { sel = 0; view.select(null); hud.selPanel(); };
 function demolish() { const b = sim.byId(sel), s0 = sim.supplies, r = sim.demolish(sel); if (r === false || (r && r.ok === false)) { audio.deny(); if (r && r.why) app.toast(r.why); } else { audio.baseDown(); if (b && sim.supplies > s0) hud.floatWorld(b.x + b.w / 2, b.z + b.d / 2, 1, `+${Math.round(sim.supplies - s0)} SUP`, 'up'); clearSel(); } }     // (GC 0.85: the refund rises off it)
@@ -418,6 +419,8 @@ const mode = {
     sim.drain();
     return { laid: !!laid, at: laid ? [laid.x, laid.z, laid.w, laid.d] : null, buildings: sim.b.length, day: sim.time && sim.time.day };
   },
+  // the tests: a building's card opened as a click on it would
+  select(id) { sel = id || 0; view.select(sel ? sim.byId(sel) : null); hud.selPanel(); },
   get sim() { return sim; }, get view() { return view; },
 };
 export default mode;

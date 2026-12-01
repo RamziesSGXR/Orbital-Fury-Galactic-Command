@@ -13,7 +13,7 @@
 //   - the status bar: the clock (slower, pause, faster), the day, the time and what the base is doing at that hour, and
 //     (GC 0.82) the dock: a button for each of the Offices' windows (base-offices.js), with how that Office is doing.
 // Ministries are Offices here, votes are troops, the pelican a dropship.
-import { C, B, GROUPS, GOODS, GKEYS, STD, TRAIN, TECH, VEHICLES, LOANS, CHAINS, SUPPLY_MODES, SUPPLY_CAPS, COMMIT, MARKET, FOUNDATION, MIN, SLABS, SKEYS, SLAB_H, FOUND } from '../base/config.js';
+import { C, B, GROUPS, GOODS, GKEYS, STD, TRAIN, TECH, VEHICLES, LOANS, CHAINS, SUPPLY_MODES, SUPPLY_CAPS, COMMIT, MARKET, TIER, CAMPAIGN, MIN, SLABS, SKEYS, SLAB_H, FOUND } from '../base/config.js';
 import { gradeOf, kindOf } from '../base/slabs.js';     // foundations
 import { isLine } from '../base/net.js';
 import { MKEYS, rankOf } from '../base/sim.js';
@@ -78,24 +78,16 @@ export const CONDITION = 'Condition: every building wears a little each day, and
 // (GC 0.85) [a short line for the board, the whole of it for its tip, the test]
 const ORDERS = [
   ['Set down the Command Post', 'Choose where the base begins: the Command Post is in your hand. Click open ground to set it down; R turns it. It can be moved later from its card (MOVE)', (s) => !s.callIn],
-  ['Lay a patch of dirt', 'Lay a foundation (BUILD, then GROUND: pick DIRT and drag on the ground). Everything is built on a foundation, and it carries power to what stands on it', (s) => s.slabs().some((x) => x.done && x.cost > 0)],     // (the Command Post's own patch cost nothing, and does not count)
-  ['The groundwork: pad, depot, barracks, range', 'Put up the groundwork: a Supply Depot and Barracks (tents, on dirt), and on gravel a Landing Pad (supplies and recruits come in on it) and a Firing Range', (s) => s.founded()],
-  ['Power the base', 'Power the base: a Solar Array on dirt, or a Biofuel Generator on gravel (POWER). No wiring: whatever stands on a foundation draws on it', (s) => s.b.some((b) => b.done && B[b.type].pw > 0 && b.type !== 'hq')],
+  ['Lay a patch of dirt', 'Lay a foundation (GROUND, key 1: pick DIRT and drag on the ground). Everything is built on a foundation, and it carries power to what stands on it', (s) => s.slabs().some((x) => x.done && x.cost > 0)],     // (the Command Post's own patch cost nothing, and does not count)
+  ['Bunks and stores: Barracks and a Supply Depot', 'Put up Barracks (HOUSE) and a Supply Depot (GATHER), tents on dirt: bunks for more people, room for what you gather', (s) => s.has('barracks') && s.has('depot')],
+  ['Mine the ore', 'Put an Ore Mine on the ore field (GATHER): supplies out of the ground, every watch', (s) => s.has('mine')],
+  ['Power the base', 'A Solar Array (BUILD). No wiring: whatever stands on a foundation draws on it', (s) => s.b.some((b) => b.done && B[b.type].pw > 0 && b.type !== 'hq')],
   ['Wall the base in, with a gate and a Lookout', 'Wall the base in (DEFEND), put a GATE in the wall for your own people, and put up a Lookout Tower: inside a closed wall everything produces 5% more and morale is +3; with a tower, 10% and +6', (s) => s.wallBonus().tower],
-  ['Build an Engineer Yard', 'Build an Engineer Yard (MAKE, then INDUSTRY): a third engineer crew means three jobs at once', (s) => s.crews.some((c) => c.yard)],
-  ['Plant something by the bunks (LIVE, then BEAUTY)', 'Trees, planters, gardens and the rest lift morale where the bunks can see them (LIVE, then BEAUTY)', (s) => (s.look || 0) > 0],
-  ['Open a shop', 'Open a shop: a vending machine, a club or a franchise (LIVE, then CIVIC)', (s) => s.b.some((b) => ['vend', 'club', 'burger', 'chicken', 'cola', 'mart', 'casino'].includes(b.type))],
-  ['Relay a foundation as gravel', 'Make a foundation better where it lies: tap a patch of dirt and RELAY it as gravel. What stands on it stays; tents on it can then be upgraded to prefabs', (s) => s.slabs().some((x) => x.done && gradeOf(x.k) >= 1)],
-  ['Upgrade a tent to a prefab', 'Upgrade a tent to a prefab: it needs gravel under it; then tap it and press UPGRADE', (s) => s.b.some((b) => b.done && s.hasStd(b.type) && b.type !== 'hq' && s.stdOf(b) >= 1)],
-  ['Ship troopers to the front', 'Ship trained troopers to the front: transports leave the landing pad at 16:00', (s) => s.stats.deployed > 0],
-  ['Answer a request', 'Deal with the desk: answer a request', (s) => (s.stats.desk || 0) + (s.stats.graded || 0) > 0],
-  ['Answer an Office call', 'Answer an Office call: set aside what they ask for', (s) => (s.stats.calls || 0) > 0],
-  ['Buy supplies', 'Buy supplies with credits (BUY SUPPLIES, at the top)', (s) => (s.stats.mkt || 0) > 0],     // (publicity out: no market, no offers)
-  ['Keep supplies and credits rising', 'Keep supplies and credits rising: the change a watch is under each, at the top', (s) => { const r = s.rates(); return s.week >= 2 && r.supNet >= 0 && r.crNet >= 0; }],
-  ['Build a Patrol Office', 'Build a Patrol Office for standing patrols (DEFEND, then OPERATIONS)', (s) => s.has('patrol')],
-  ['Reach the FOB charter', 'Be granted a Forward Operating Base charter (STANDING, then the charter\'s terms)', (s) => s.stage >= 1],
-  ['Reach the Fort charter', 'Be granted a Fort: more land, reinforced concrete', (s) => s.stage >= 2],
-  ['Reach a Major Base', 'Be granted a Major Base', (s) => s.stage >= 3],
+  ['Raise the base to an Outpost', 'Tap the Command Post and RAISE it: Barracks, a Supply Depot and an Ore Mine standing, and the supplies. An Outpost opens gravel, the first guns and the Landing Pad', (s) => s.stage >= 1],
+  ['Build a Landing Pad', 'A Landing Pad on gravel (GATHER): the supply flight comes in on it every day, with recruits for the empty bunks', (s) => s.has('pad')],
+  ['A turret on the wall', 'A Defence Turret (DEFEND, then GUNS), on gravel or on the wall itself', (s) => s.has('turret')],
+  ['Raise the base to a Fortress', 'A Firing Range, a Concrete Batch Plant and a turret standing, and the supplies: concrete, mortars, the bunker and the shield dome', (s) => s.stage >= 2],
+  ['Raise the base to a Planetary Defence', 'A Shield Generator, a Mortar Pit and a Comms Tower standing, and the supplies: reinforced concrete and the silo', (s) => s.stage >= 3],
 ];
 
 // a panel under the pointer keeps still: redrawing it would pull the button out from under a click (the numbers catch up a moment later)
@@ -174,6 +166,7 @@ export function makeHud(o) {
     set('fr-sup', fmt(s.supplies)); set('fr-sup-d', `${sg(r.supNet)}/watch`); $('fr-sup-d').className = r.supNet < 0 ? 'down' : 'up';
     set('fr-cr', fmt(s.credits)); set('fr-cr-d', `${sg(r.crNet)}/watch`); $('fr-cr-d').className = r.crNet < 0 ? 'down' : 'up';
     $('fr-cr').parentElement.classList.toggle('bad', s.credits < 0);
+    $('fr-cr').parentElement.style.display = s.campaign ? '' : 'none'; $('fr-buy').style.display = s.campaign ? '' : 'none';     // (piece 4: alone, nothing is paid in credits)
     const debt = s.debt(), pay = s.loans.reduce((a, l) => a + Math.min(l.bal, LOANS[l.k].pay), 0);
     $('fr-debt').parentElement.style.display = s.campaign || s.lean ? 'none' : '';     // (the war map, and publicity out: no loans)
     set('fr-debt', fmt(debt)); set('fr-debt-d', pay ? `−${fmt(pay)}/day` : debt ? 'overdraft' : 'clear'); $('fr-debt').parentElement.classList.toggle('clear', debt <= 0);
@@ -185,16 +178,16 @@ export function makeHud(o) {
     // (FOB Commander's guide, section 9 item 3: a slim top bar, with the next landing's clock; the goods and the ready troops are the lenses' now)
     { const nx = nextLanding(s); set('fr-next', nx.text); $('fr-nextb').className = `fnext ${nx.tone}`; }
     set('fw-title', `DAY ${s.time.cday || 1}`); $('fw-fill').style.width = (s.wt / C.WEEK * 100) + '%';
-    set('fw-rank', s.campaign ? `${C.STAGES[s.stage || 0].name.toUpperCase()} · WAR CREDITS` : `${C.STAGES[s.stage || 0].name.toUpperCase()} · ALLOCATION IN ${dur(C.WEEK - s.wt).toUpperCase()}`);     // (no rank: no rival bases)
+    set('fw-rank', s.campaign ? `${C.STAGES[s.stage || 0].name.toUpperCase()} · WAR CREDITS` : `${C.STAGES[s.stage || 0].name.toUpperCase()}${s.flightOf() ? ` · SUPPLY FLIGHT IN ${dur(C.WEEK - s.wt).toUpperCase()}` : ''}`);
     // the clock
     const hh = Math.floor(s.time.hour), mm = Math.floor((s.time.hour - hh) * 60);
     set('fb-day', `DAY ${s.time.cday || 1}`); set('fb-time', `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`); set('fb-phase', PHASE[s.time.phase] || '');
     set('fb-pause', o.ui.paused ? '▶' : 'II'); $('fb-pause').classList.toggle('on', o.ui.paused); set('fb-speed', o.ui.speed + '×');
-    // the dock (the Offices' buttons are base-offices.js's); beside it, the next charter
+    // the dock (the Offices' buttons are base-offices.js's); beside it, the next standing
     const nx = C.STAGES[(s.stage || 0) + 1], ck = nx ? s.stageCheck() : null;
     offices.dock();
     let nt = '';
-    if (nx && ck) { const met = ck.filter((c) => c.ok).length; nt = `NEXT CHARTER · ${(nx.short || nx.name).toUpperCase()}: ${met === ck.length ? 'every term met, granted within the hour' : 'still ' + ck.find((c) => !c.ok).text.replace(/ \(.*\)$/, '')}`; }
+    if (nx && ck) { const met = ck.filter((c) => c.ok).length; nt = `NEXT · ${(nx.short || nx.name).toUpperCase()}: ${met === ck.length ? 'ready: RAISE it from the Command Post' : 'needs ' + ck.find((c) => !c.ok).text.replace(/ \(.*\)$/, '')}`; }
     set('fb-next', nt);
   }
   // a readout's breakdown, on hover
@@ -223,7 +216,7 @@ export function makeHud(o) {
       const ready = s.troops.filter((x) => x.train >= 100 && x.state !== 'patrol').length, rec = s.troops.filter((x) => x.train < 100), od = s.orders[0];
       return t(`READY ${ready} · IN TRAINING ${rec.length}`, row('Training places', s.b.filter((b) => b.done && B[b.type].train).reduce((a, b) => a + s.cap(b, 'slots'), 0), '') + row('Average progress', rec.length ? Math.round(rec.reduce((a, x) => a + x.train, 0) / rec.length) + '%' : '—', '') + (od ? row('Deployment order', `${od.sent} of ${od.n}, by day ${calDay(od.due)}`, od.sent < od.n && od.due - s.time.day <= 1 ? 'down' : '') : ''), 'At 100 points a recruit is a trooper. Transports leave the pad at 16:00.');
     }
-    if (k === 'week') return t(`DAY ${s.time.cday || 1}`, (s.campaign ? row('Credits', 'the war\'s', '') : row('Allocation, by charter', `${fmt(s.allocOf())} SUP a day`, '')) + row('Charter', C.STAGES[s.stage || 0].name, ''), 'Tap for the budget: the allocation by charter, and what the base makes and loses.');
+    if (k === 'week') return t(`DAY ${s.time.cday || 1}`, (s.campaign ? row('Credits', 'the war\'s', '') : row('The supply flight', s.flightOf() ? `${fmt(s.flightOf())} SUP a day` : 'none: no Landing Pad', '')) + row('Standing', C.STAGES[s.stage || 0].name, ''), 'The supply flight lands on a Landing Pad once a day; a higher standing, a bigger load.');
     return '';
   }
 
@@ -234,25 +227,6 @@ export function makeHud(o) {
     if (next >= 0) h += `<div class="tb-next" title="${esc(words(ORDERS[next][1]))}"><i>${nd + 1}/${ORDERS.length}</i><b>${esc(ORDERS[next][0])}</b><span class="tb-prog"><u style="width:${nd / ORDERS.length * 100}%"></u></span></div>`;
     // (the landing) nothing is running yet: the board says the one thing to do, and nothing else
     if (s.callIn) { lastWarn = []; $('fb-n').textContent = ''; const el = $('fb-body'); if (h !== boardSig && !held(el)) { boardSig = h; el.innerHTML = h; } const pn = $('fb-orders'); if (pn) pn.classList.toggle('empty', !h); return; }
-    // the Offices' calls: set aside what they ask for by a day, or pay for ignoring them
-    for (const c of s.calls.filter((x) => !x.acc)) {
-      const q = CALLS[c.k], have = s.have(c.g);
-      items.push(`<div class="tb-i call" title="${esc(`${OFFICE[q.m]}, due day ${calDay(c.due)}. ${q.text}`)}"><b>${esc(q.title)}</b><span><em class="c-${q.m}">${fmt(c.n)} ${c.g.toUpperCase()}</em> · <span class="${have < c.n ? 'warn' : 'up'}">have ${fmt(have)}</span></span><div class="tb-b"><button class="plate btn sm" data-call="${c.id}:1">SET ASIDE</button><button class="plate btn sm" data-call="${c.id}:0">DECLINE</button></div></div>`);
-    }
-    // requests
-    for (const r of s.desk) {
-      const q = REQUESTS[r.k];
-      items.push(`<div class="tb-i" title="${esc(`${q.from}, ${dur(Math.max(0, r.due - s.t))} left. ${q.text.replaceAll('NAME', r.name)}`)}"><b>${esc(q.title)}</b><div class="tb-b">${q.opts.map((op, i) => `<button class="plate btn sm" data-dec="${r.id}:${i}" ${s.canDecide(r, i) ? '' : 'disabled'}>${esc(op.label)}</button>`).join('')}</div></div>`);
-    }
-    // the roster review: one trooper's file at a time
-    { const files = s.toReview(), left = s.reviewsLeft();
-      if (files.length && left > 0) { const t = files[0], f = fileOf(t);
-        items.push(`<div class="tb-i file" title="${esc(`Roster review: ${files.length} file${files.length > 1 ? 's' : ''}, ${left} more this watch. Conduct: ${f.conduct} Next of kin: ${f.kin}`)}"><b>${rankOf(t.missions)} ${esc(t.name)}</b><span class="tb-chips"><em title="Range">${icon('training')}${f.range.replace(' of 10 targets', '/10')}</em><em title="Course">${icon('roads')}${f.course}</em><em title="Missions">${icon('star')}${f.missions}</em>${f.medals ? `<em title="Medals">★${f.medals}</em>` : ''}</span><div class="tb-b">${GRADES.map((g) => `<button class="plate btn sm" data-grade="${t.id}:${g}" title="${GTIP[g]}">${g}</button>`).join('')}</div></div>`); } }
-    // offers from the other bases
-    for (const of of s.market.offers) {
-      const M = MARKET.goods[of.g], mk = (of.buys ? s.sellAt(of.g) : s.buyAt(of.g)) * 10, ok = s.canTakeOffer(of), better = of.buys ? of.p * 10 > mk : of.p * 10 < mk;
-      items.push(`<div class="tb-i offer" title="${esc(`${of.from}, until day ${calDay(of.until)}. The market ${of.buys ? 'pays' : 'charges'} ${mk.toFixed(1)} per 10.${ok.ok ? '' : ' ' + (ok.why || '')}`)}"><b>${of.buys ? 'WANTS' : 'SELLS'} ${of.n} ${M.short} <span class="${better ? 'up' : 'down'}">${(of.p * 10).toFixed(1)}/10</span></b><div class="tb-b"><button class="plate btn sm" data-offer="${of.id}" ${ok.ok ? '' : 'disabled'}>${of.buys ? 'SELL' : 'BUY'}</button></div></div>`);
-    }
     // what needs fixing: an icon and a few words; the why in the tip; a click opens the lens that shows it on the map
     lastWarn = [];
     const fixes = [];
@@ -263,10 +237,9 @@ export function makeHud(o) {
     for (const m of MKEYS) if ((s.commit?.[m] || 0) && (s.commitLast?.[m] ?? 1) < 0.6) warn(`${MIN[m].short} commitment short`, `Only ${Math.round(s.commitLast[m] * 100)}% paid last watch: the stores ran short.`, 'coin', 'bud');
     if (s.power.dark) warn(`${s.power.dark} without power`, `${s.power.dark} building${s.power.dark > 1 ? 's stand' : ' stands'} on bare ground: a foundation carries power to what stands on it.`, 'power');
     if (s.power.ratio < 1) warn('Power short', `${s.power.made} made, ${s.power.used} wanted: buildings run slow. A Generator or a Solar Array (POWER).`, 'power');
-    if (s.hunger > 0.15) warn('Hungry', 'Not enough rations in the depots: buy supplies, or bring more in.', 'living', 'pop');
     if (s.troops.length > s.beds) warn('Bunks short', `${s.troops.length} troops, ${s.beds} bunks. Put up more barracks.`, 'living', 'pop');
-    if (s.credits < -s.OD) warn('Overdrawn', 'Wages go unpaid and franchises stop. Take an offer that pays, or sell supplies.', 'coin', 'bud');
-    if (s.nextStage() && s.stageCheck().every((c) => c.ok)) warn('Charter coming', 'Every term is met: it is granted within the hour.', 'star', 'pop');
+    if (s.campaign && s.credits < -s.OD) warn('Overdrawn', 'The war\'s credits are spent: sell supplies.', 'coin', 'bud');
+    if (s.nextStage() && s.stageCheck().every((c) => c.ok)) warn(`Ready: ${s.nextStage().short}`, `Everything ${s.stageSay((s.stage || 0) + 1)} asks for is there: tap the Command Post and RAISE it.`, 'star', 'pop');
     if (fixes.length) h += `<div class="tb-fix">${fixes.join('')}</div>`;
     if (items.length) h += items.join('');
     $('fb-n').textContent = items.length || '';
@@ -307,16 +280,17 @@ export function makeHud(o) {
   const TABS = GROUPS;
   // (FOB Commander's guide, item 3: a leaner interface) a few build words, not thirteen tabs: each opens its groups, as small
   // chips over the cards (the guide's first cut: BUILD, LIVE, MAKE, POWER, DEFEND, PACIFY)
-  const WORDS = [['build', 'BUILD', ['found'], 'Foundations: the ground the base stands on.'], ['live', 'LIVE', ['living', 'income', 'beauty'], 'Bunks and homes, shops and clubs, and what the base looks like.'],
-    ['make', 'MAKE', ['logistics', 'industry', 'training'], 'Supplies in and stored, industry, and troopers trained.'], ['power', 'POWER', ['power'], 'Power for the base.'],
-    ['defend', 'DEFEND', ['walls', 'defence', 'guns', 'command'], 'The wall, its gates, guns and lights; patrols, command and medicine.'], ['pacify', 'PACIFY', ['truth'], 'Banners, loudspeakers and monuments: morale, and in a campaign the world pacified.']];
+  const WORDS = [['ground', 'GROUND', ['found'], 'Foundations: the ground the base stands on, and what carries power to it.'], ['gather', 'GATHER', ['gather'], 'Supplies out of the ground, fuel out of a seep, the stores, and the pad the supply flight lands on.'],
+    ['works', 'BUILD', ['works'], 'Engineers, concrete and power.'], ['house', 'HOUSE', ['house'], 'Bunks, training, the wounded, and what keeps spirits up.'],
+    ['defend', 'DEFEND', ['walls', 'defence', 'guns'], 'The wall and its gates, wire and field works, towers, and the guns.']];
+  const WIC = { ground: 'zones', gather: 'drop', works: 'income', house: 'people', defend: 'gate' };
   const wordOf = (g) => WORDS.find((w) => w[2].includes(g)) || WORDS[0], lastIn = {};
   // a building in hand can be turned: R, or this button (the way it faces is drawn on the blueprint)
   const turnBtn = () => (B[o.tool()] ? `<button class="plate btn sm go2 bi-turn" data-fb="turn" title="Turn the building in hand a quarter turn (R)">&#x27F3; TURN &middot; R</button>` : '');
   function buildBar(force) {
     const s = sim(), tool = o.tool();
     const cw = wordOf(group)[0]; lastIn[cw] = group;
-    const gh = WORDS.map(([k, n, gs, desc]) => `<button class="bg${k === cw ? ' on' : ''}${k === cw && buildOpen ? ' open' : ''}" data-w="${k}" title="${esc(desc)}">${icon(gs[0])}<span>${n}</span></button>`).join('');
+    const gh = WORDS.map(([k, n, gs, desc]) => `<button class="bg${k === cw ? ' on' : ''}${k === cw && buildOpen ? ' open' : ''}" data-w="${k}" title="${esc(desc)}">${icon(WIC[k] || gs[0])}<span>${n}</span></button>`).join('');
     if (force || gh !== groupsSig) { groupsSig = gh; $('fb-groups').innerHTML = gh; }
     $('fb-groups').classList.toggle('landing', !!s.callIn);
     if (s.callIn) {     // (the landing) nothing is offered but the Command Post, until it stands
@@ -331,21 +305,21 @@ export function makeHud(o) {
     let html;
     if (group === 'found') html = foundBar(G);
     else {
-      const found = s.founded(), fm = s.foundMissing();
-      const items = [...G[3], ...(s.campaign && group === 'industry' ? ['lab'] : [])].filter((k) => B[k] && !B[k].fixed);     // (the war map: in a campaign the Science Lab is a slot building, the war's research; alone it is not offered)
+      // (piece 4, the unlock order) everything of the group, open or greyed with what opens it; in a campaign the war map's slot buildings join their group
+      const items = [...G[3], ...(s.campaign ? Object.keys(CAMPAIGN).filter((k) => CAMPAIGN[k] === group) : [])].filter((k) => B[k] && !B[k].fixed).sort((x, y) => (TIER[x] ?? 9) - (TIER[y] ?? 9));
       const stdRow = items.some((k) => s.hasStd(k)) ? '<span class="bi-crews" title="A building that comes in three forms takes the form from its ground: a tent on dirt, a prefab on gravel, permanent on concrete or better. Relay its foundation, then UPGRADE it.">TENT ON DIRT · PREFAB ON GRAVEL · PERMANENT ON CONCRETE</span>' : '';
-      const utilLine = group === 'power' ? `<span class="bi-crews">POWER ${s.power.made}/${s.power.used}${s.power.dark ? ` · ${s.power.dark} ON BARE GROUND` : ''}</span>` : '';
+      const utilLine = group === 'works' ? `<span class="bi-crews">POWER ${s.power.made}/${s.power.used}${s.power.dark ? ` · ${s.power.dark} ON BARE GROUND` : ''}</span>` : '';
       const cs = s.crews || [], busy = cs.filter((c) => c.job != null && !c.wait).length, q = s.jobQueue().length;
       const crews = `<span class="bi-crews${q > cs.length + 2 ? ' bad' : ''}" title="Engineer crews do every building job, one each. An Engineer Yard (MAKE, then INDUSTRY) trains another.">CREWS ${busy}/${cs.length} AT WORK · ${q} JOB${q === 1 ? '' : 'S'} OPEN${!s.secure() ? ' · SWEEP UNDER WAY' : ''}</span>`;
-      const head = `<div class="bi-head"><b>${G[1]}</b><span class="bi-desc"></span>${turnBtn()}${utilLine}${crews}${stdRow}${!found && group !== 'walls' ? `<em>Groundwork first: ${fm.map((t) => B[t].name).join(', ')}. These bring the money in.</em>` : ''}</div>`;
+      const head = `<div class="bi-head"><b>${G[1]}</b><span class="bi-desc"></span>${turnBtn()}${utilLine}${crews}${stdRow}</div>`;
       let cards = '';
       if (group === 'walls' || group === 'defence') {
-        const lines = group === 'walls' ? ['fence', 'wall', 'cwall', 'rampart', 'gate', 'unroad'] : ['wire', 'bags', 'trench'];
+        const lines = group === 'walls' ? ['wall', 'cwall', 'rampart', 'gate', 'unroad'] : ['wire', 'bags', 'trench'];     // (piece 4: the timber barricade is not offered: the barrier wall is the first wall)
         if (group === 'walls') cards += `<button class="bi road" data-snap="1">${pic('t_snap')}<b>SNAP</b><span class="why">${SNAPNAME[snapMode]}${matchMedia('(pointer: fine)').matches ? ' · Shift draws free' : ''}</span><span class="cost">G TO SWITCH</span></button>`;
-        cards += lines.map((k) => { const L = LINES[k], lk = L.k ? s.equipLock(L.k) : null; return `<button class="bi road${tool === k ? ' on' : ''}${lk ? ' lock' : ''}" data-b="${k}">${pic(L.pic, L.ic)}<b>${L.name}</b><span class="why">${esc(lk || L.why)}</span><span class="cost">${k === 'gate' ? s.linePrice('gate') + ' SUP' : L.k ? Math.round(s.linePrice(L.k) * 10) / 10 + ' SUP / TILE' : 'HALF BACK'}</span></button>`; }).join('');
+        cards += lines.map((k) => { const L = LINES[k], lk = L.k ? s.lineLock(L.k) : null; return `<button class="bi road${tool === k ? ' on' : ''}${lk ? ' lock' : ''}" data-b="${k}">${pic(L.pic, L.ic)}<b>${L.name}</b><span class="why">${esc(lk || L.why)}</span><span class="cost">${k === 'gate' ? s.linePrice('gate') + ' SUP' : L.k ? Math.round(s.linePrice(L.k) * 10) / 10 + ' SUP / TILE' : 'HALF BACK'}</span></button>`; }).join('');
       }
       cards += items.map((k) => {
-        const d = B[k], lk = s.locked(k), spec = o.specOf(k), cost = s.costOf(k, spec), c = typeof cost === 'object' ? cost.sup ?? cost.cost ?? 0 : cost, poor = s.supplies < c, fnd = !found && FOUNDATION.includes(k) && fm.includes(k);
+        const d = B[k], lk = s.locked(k), spec = o.specOf(k), cost = s.costOf(k, spec), c = typeof cost === 'object' ? cost.sup ?? cost.cost ?? 0 : cost, poor = s.supplies < c, fnd = false;
         const up = d.up ? ` · <i>−${perWatch(d.up * (s.hasStd(k) ? STD[formMin(k)].up : 1))}/watch</i>` : '', pw = d.pw < 0 ? ` · <i>${d.pw}⚡</i>` : '';
         const need = s.slabNeed(k), noSlab = need != null && !s.slabs().some((x) => gradeOf(x.k) >= need);     // nowhere for it yet: no foundation good enough
         return `<button class="bi${lk ? ' lock' : ''}${poor ? ' poor' : ''}${tool === k ? ' on' : ''}${fnd ? ' found' : ''}" data-b="${k}">${pic(k)}<b>${esc(d.name)}</b><span class="why${noSlab && !lk ? ' warn' : ''}">${esc(lk ? 'Needs ' + lk.join(' and ') : noSlab ? `Needs ${SLABS[kindOf(need)].name.toLowerCase()}${need < 3 ? ' or better' : ''}: lay it first` : whyOf(k))}</span><span class="cost">${s.designable(k) || s.hasStd(k) ? 'FROM ' : ''}${Math.round(c)} SUP${up}${pw}${need != null ? ` · <i>${SLABS[kindOf(need)].short}</i>` : ''}</span></button>`;
@@ -468,6 +442,8 @@ export function makeHud(o) {
       if (b.type === 'memorial') bits.push(kv('NAMES ON THE WALL', s.fallen.length));
       if (b.type === 'hq') bits.push(o.supplyRow());
       if (b.type === 'silo') bits.push(o.siloRow(b));
+      // (piece 4) the standing, and what the next one asks for: RAISE below
+      if (b.type === 'hq') { const n = s.nextStage(); bits.push(kv('STANDING', esc(C.STAGES[s.stage || 0].name)) + (n ? `<div class="kv"><span>TO ${esc(n.short)}</span><b>${s.stageCheck().map((c) => `<span class="${c.ok ? 'up' : 'down'}">${c.ok ? '✓' : '✕'} ${esc(c.text)}</span>`).join('<br>')}</b></div>` : '')); }
     }
     const crew = s.troops.filter((t) => t.job === b.id).slice(0, 6).map((t) => `${rankOf(t.missions)} ${esc(t.name)}`).join(', ');
     const out = d.need && Object.keys(d.need).find((g) => (b.stock[g] || 0) < 0.5);
@@ -480,6 +456,7 @@ export function makeHud(o) {
     const btns = [b.done && b.cond < 100 ? `<button class="plate btn sm" data-fb="rep" title="${esc(CONDITION)}" ${s.supplies < s.repairCost(b) ? 'disabled' : ''}>REPAIR · ${s.repairCost(b)}</button>` : '',
       b.done && d.crew ? `<button class="plate btn sm${b.first ? ' on' : ''}" data-fb="first" title="Crew this before anything else, taking hands from the least needed if nobody is free">CREW FIRST</button>` : '',
       b.done && (d.crew || d.pw < 0) ? `<button class="plate btn sm${b.off ? ' on' : ''}" data-fb="off">${b.off ? 'SWITCH ON' : 'SWITCH OFF'}</button>` : '', upg,
+      b.type === 'hq' && b.done && s.nextStage() ? (() => { const ck = s.stageCheck(), ok = ck.every((c) => c.ok), n = s.nextStage(); return `<button class="plate btn sm${ok ? ' go2' : ''}" data-fb="raise" title="${esc(`Raise the base to ${s.stageSay((s.stage || 0) + 1)}: ${n.what} ` + ck.map((c) => (c.ok ? '✓ ' : '✕ ') + c.text).join('; '))}" ${ok ? '' : 'disabled'}>RAISE TO ${n.short} · ${fmt(n.sup || 0)}</button>`; })() : '',
       b.type === 'hq' ? `<button class="plate btn sm" data-b="hq" title="Strike the Command Post and set it up somewhere else: pick the new spot on the ground (R turns it). ${s.postMoveCost() ? s.postMoveCost() + ' supplies.' : 'Free while it stands alone.'} Not while the base is under attack.">MOVE${s.postMoveCost() ? ' · ' + s.postMoveCost() : ''}</button>` : d.fixed ? '' : `<button class="plate btn sm danger" data-fb="del">${b.done ? 'DEMOLISH +' + Math.round((b.cost ?? d.cost) * C.REFUND) : 'CANCEL +' + (b.cost ?? d.cost)}</button>`].filter(Boolean).join('');
     return `<div class="fph"><span>${esc(d.name.toUpperCase())}</span><button class="fx" data-fb="close" aria-label="Close">×</button></div>${top}<div class="sp-body">${bits.join('')}<p>${esc(d.desc || '')}</p>${crew ? `<p>On duty: ${crew}</p>` : ''}</div><div class="sp-btns">${btns}</div>`;
   }
@@ -514,6 +491,7 @@ export function makeHud(o) {
     else if (a === 'first') { if (s.crewFirst(b.id)) audio.click(); }
     else if (a === 'off') { s.toggle(b.id); audio.click(); }
     else if (a === 'relay') { const u = s.relay(b.id); if (!u || u.ok === false) { flash((u && u.why) || 'Not now.'); audio.deny(); } else { audio.click(); buildBar(true); } }
+    else if (a === 'raise') { const u = s.raise(); if (!u.ok) { flash(u.why || 'Not now.'); audio.deny(); } else { audio.coin ? audio.coin() : audio.click(); buildBar(true); boardSig = ''; } }
     else if (a === 'upg') { const u = s.upgrade(b.id); if (!u || u.ok === false) { flash((u && u.why) || 'Not now.'); audio.deny(); } else audio.click(); }
     else if (a.startsWith('sq:')) { s.setSquads(b.id, b.squads + +a.slice(3)); audio.click(); }
     else if (a === 'del') { o.demolish(); return; }

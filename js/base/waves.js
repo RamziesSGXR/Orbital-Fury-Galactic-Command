@@ -358,9 +358,11 @@ export const Waves = {
         w.shells.push({ x0: bx, z0: bz, x1: best.x + (this.rng.next() * 2 - 1) * M.spread, z1: best.z + (this.rng.next() * 2 - 1) * M.spread, t0: w.t, T: M.flight, src: 'b' + b.id, ours: true });
         b.aim = Math.atan2(best.x - bx, best.z - bz);
       }
+      // (piece 4) a staffed Armory: the troopers on the wall hit a quarter harder
+      const arm = this.b.some(b => b.type === 'armory' && b.done && !b.off && (b.crew || 0) > 0) ? 1.25 : 1;
       for (const [id, p] of w.posts) {
         const t = this.troop(id); if (!t || t.hurt > 0 || w.t < p.eta) continue;     // (until they have run to their posts)
-        const T = WAVE.trooper; fire(p.x, p.z, T.r + (p.onWalk ? T.up : 0), T.dps, 't' + id, p.wall && !p.onWalk && !p.fence ? T.ground : 1, T.turn);     // (a fence is seen through)
+        const T = WAVE.trooper; fire(p.x, p.z, T.r + (p.onWalk ? T.up : 0), T.dps * arm, 't' + id, p.wall && !p.onWalk && !p.fence ? T.ground : 1, T.turn);     // (a fence is seen through)
       }
     }
     if (w.t > WAVE.maxT) for (const f of w.foes) if (f.st !== 'dead' && f.st !== 'gone' && f.st !== 'aboard') { f.st = 'gone'; w.fled = (w.fled || 0) + 1; }     // (what is left gives up)

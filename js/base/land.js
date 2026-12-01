@@ -87,8 +87,8 @@ export const Land = {
   // base begins: the Command Post, set down anywhere on that ground and turned any way. Until it stands the clock waits
   // (callIn === 'post'). It is never fixed: it can be moved to another spot whenever the base is not under attack.
   // the 3 x 3 parcels round a point, kept off the ungranted edge
-  startParcels(x, z, w = 1, d = 1) {
-    const [cx, cz] = this.parcelAt(x + w / 2, z + d / 2), h = (LAND.START - 1) / 2;
+  startParcels(x, z, w = 1, d = 1, side = C.STAGES[0].land || LAND.START) {
+    const [cx, cz] = this.parcelAt(x + w / 2, z + d / 2), h = (side - 1) / 2;
     const px = Math.max(1 + h, Math.min(G - 2 - h, cx)), pz = Math.max(1 + h, Math.min(G - 2 - h, cz));
     const out = []; for (let j = -h; j <= h; j++) for (let i = -h; i <= h; i++) out.push([px + i, pz + j]);
     return out;
@@ -110,9 +110,39 @@ export const Land = {
     // the starting ground is always clear: scrub only grows on the land you take later
     if (this.scrub) for (const [px, pz] of ps) for (let j = 0; j < P; j++) for (let i = 0; i < P; i++) this.scrub[(pz * P + j) * N + px * P + i] = 0;
     this.scrubV = (this.scrubV || 0) + 1;
-    this.lzAt = [x, z]; this.callIn = 'post';
+    this.lzAt = [x, z]; this.callIn = 'post'; this.stakeDeposits();
     this.rebuildNet();
     return { ok: true };
+  },
+  // (piece 4, Ramzies: "Very star craft age of empires like") every landing has an ore field and a Biofuel seep within
+  // reach: if the ground has none within 30 tiles of the landing zone, a patch of each is laid 14 to 24 tiles out, on open
+  // ground, the same every time the base is loaded (genMap calls this again)
+  stakeDeposits() {
+    const T = this.terr, N = this.N; if (!T || !this.lzAt || this.flat) return;     // (not on the flat test map)
+    const [x, z] = this.lzAt, at = (i, j) => (i < 0 || j < 0 || i >= N || j >= N ? -1 : T[j * N + i]);
+    const near = (k, r) => { for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (at(x + i, z + j) === k) return true; return false; };
+    let h = ((this.site?.seed || 1) ^ Math.imul(x, 73856093) ^ Math.imul(z, 19349663)) >>> 0;
+    const rnd = () => (h = (Math.imul(h, 1664525) + 1013904223) >>> 0) / 4294967296;
+    for (const k of [GROUND.ORE, GROUND.SEEP]) {
+      if (near(k, 30)) continue;
+      const r = k === GROUND.ORE ? 2.6 : 2.1, R = Math.ceil(r) + 1;
+      for (let n = 0; n < 60; n++) {
+        const a = rnd() * Math.PI * 2, d = 14 + rnd() * 10, cx = Math.round(x + Math.cos(a) * d), cz = Math.round(z + Math.sin(a) * d);
+        let ok = true;
+        for (let j = -R; j <= R && ok; j++) for (let i = -R; i <= R; i++) if (at(cx + i, cz + j) !== GROUND.OPEN) { ok = false; break; }
+        if (!ok) continue;
+        for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) if (i * i + j * j <= r * r) { T[(cz + j) * N + cx + i] = k; if (this.terr0) this.terr0[(cz + j) * N + cx + i] = k; }
+        break;
+      }
+    }
+  },
+  // (no land to buy: Ramzies, 1 December 2026) the base's ground grows with its standing: the square of parcels round the
+  // landing zone that the standing holds, kept off the ungranted edge. What is already held stays held
+  growLand() {
+    const [x, z] = this.lzAt || [this.N / 2 | 0, this.N / 2 | 0]; let n = 0;
+    for (const [px, pz] of this.startParcels(x, z, 1, 1, C.STAGES[this.stage || 0].land || LAND.START)) if (!this.own[pz * G + px]) { this.own[pz * G + px] = 1; this.scrubParcel(px, pz); n++; }
+    if (n) { this.ownV = (this.ownV || 0) + 1; this.rebuildNet(); this.events.push({ t: 'land' }); }
+    return n;
   },
   // the Command Post, once it stands
   post() { return this.b.find(b => b.type === 'hq') || null; },
