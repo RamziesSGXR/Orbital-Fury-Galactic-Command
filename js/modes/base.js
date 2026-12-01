@@ -142,6 +142,22 @@ const TUT = [
   { t: 'CHECK ON A BUILDING', x: 'With no tool in hand, tap any building: its card shows its crew, whether it has power, water and sewage, its condition and what is wrong with it. <b>CREW FIRST</b> staffs it before the rest; <b>REPAIR</b> puts a worn one back to 100%.', done: () => !!sel },
   { t: 'WHAT MATTERS', x: 'Keep morale up and the books in profit: troops need beds, food, water and power, and every charter you earn makes the base worth more. Drag to move, right-drag or Q and E to turn, wheel or pinch to zoom. <b>II</b> pauses and <b>1×</b> speeds time up. A foundation can be made better where it lies: tap it and <b>RELAY</b> it. Requests land on your desk at the side: answer them or they are filed without you. A supply dropship lands every watch, six times a day, and bills you for what it brings: tap the command post to choose what it buys and how much it may spend.', last: true },
 ];
+// PHOTO MODE (Ramzies, 1 December 2026: "Photo mode is gone I'd like it back"), as in the ground fight: the base stops, the
+// interface goes away, and the camera is yours: drag to go round and tilt down to the ground, right-drag to move over it,
+// the wheel to come closer. F4, Esc or DONE puts everything back as it was. js/base/view.js setPhoto is the camera
+let photo = false, photoWas = false;
+function setPhoto(on) {
+  on = !!on; if (on === photo || !sim || !view) return;
+  if (on && sim.callIn) { app.toast('Set down the Command Post first.'); return; }
+  photo = on;
+  if (on) { photoWas = ui.paused; if (!ui.paused) $('th-pause').click(); if (tool) setTool(tool); clearSel(); }
+  else if (!photoWas && ui.paused) $('th-pause').click();
+  view.setPhoto(on);
+  for (const id of ['fob', 'th-top', 'th-feed', 'th-msg']) { const el = $(id); if (el) el.style.visibility = on ? 'hidden' : ''; }
+  let bar = $('fb-photo');
+  if (on && !bar) { bar = document.createElement('div'); bar.id = 'fb-photo'; bar.innerHTML = '<span>PHOTO MODE · drag to go round and tilt · right-drag to move · wheel to come closer · H hides this</span><button class="plate btn sm">DONE · F4</button>'; bar.style.cssText = 'position:absolute;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:12px;align-items:center;padding:6px 10px;background:rgba(8,12,14,.72);border:1px solid rgba(255,255,255,.18);font:12px/1.2 var(--mono, monospace);letter-spacing:.08em;color:#e6eadc;z-index:30'; bar.querySelector('button').onclick = () => setPhoto(false); $('th-stage').appendChild(bar); }
+  if (bar) bar.hidden = !on;
+}
 function setTool(t) {
   tool = tool === t ? null : t; sel = 0; view.select(null);
   view.setGhost(null); view.showLine(null); view.setSlabGhost(null);
@@ -222,8 +238,9 @@ function bind(canvasOnly = false) {     // (GC 0.78: canvasOnly, for a view buil
     if (p0) {
       const dx = e.clientX - p0.x, dy = e.clientY - p0.y; p0.x = e.clientX; p0.y = e.clientY;
       if (pinch && ptrs.size === 2) { const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y), ang = Math.atan2(b.y - a.y, b.x - a.x); view.zoomBy(pinch.d / Math.max(1, d)); view.spin(-(ang - pinch.ang)); pinch.d = d; pinch.ang = ang; return; }
-      if (drag) { if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 6) drag.moved = true; if (drag.moved) { if (drag.btn === 2 || drag.btn === 1) view.spin(-dx * 0.008); else view.pan(dx, dy); } }
+      if (drag) { if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 6) drag.moved = true; if (drag.moved) { if (photo) { if (drag.btn === 2 || drag.btn === 1) view.pan(dx, dy); else { view.spin(-dx * 0.008); view.tiltBy(dy * 0.006); } } else if (drag.btn === 2 || drag.btn === 1) view.spin(-dx * 0.008); else view.pan(dx, dy); } }
     }
+    if (photo) return;
     if (isSlabT(tool) && !drag?.moved) { slabHover(e); return; }
     if (roadDrag && !roadDrag.bull) { const end = lineEnd(e), c = sim.checkLine(roadDrag, end, ROADS[tool].k); view.showLine(roadDrag, end, 1, c.ok, isLine(ROADS[tool].k)); hud.pointerTip(!c.ok && c.why && c.why !== 'Too short' ? c.why : null, e.clientX, e.clientY); return; }
     if (tool === 'gate' && !drag?.moved) { gateHover(e); return; }
@@ -233,6 +250,7 @@ function bind(canvasOnly = false) {     // (GC 0.78: canvasOnly, for a view buil
   const up = (e) => {
     if (mode.off) return;
     ptrs.delete(e.pointerId);
+    if (photo) { drag = null; pinch = null; return; }
     if (slabDrag) {     // (GC 0.87) lay it
       const { k, c } = slabNow(e); slabDrag = null;
       if (!c.ok) { audio.deny(); app.toast(c.why || 'It cannot go there.'); slabHover(e); return; }
@@ -264,10 +282,12 @@ function bind(canvasOnly = false) {     // (GC 0.78: canvasOnly, for a view buil
   canvas.addEventListener('pointerup', up);
   canvas.addEventListener('pointerleave', () => { if (hud) { hud.pointerTip(null); hud.slabCard(null); } if (view && !slabDrag) view.setSlabGhost(null); });     // (GC 0.84)
   canvas.addEventListener('pointercancel', (e) => { ptrs.delete(e.pointerId); drag = null; pinch = null; roadDrag = null; slabDrag = null; });
-  canvas.addEventListener('wheel', (e) => { e.preventDefault(); view.zoomBy(Math.exp(e.deltaY * 0.0012)); }, { passive: false });
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (photo) view.dolly(Math.exp(e.deltaY * 0.0012)); else view.zoomBy(Math.exp(e.deltaY * 0.0012)); }, { passive: false });
   if (canvasOnly) return;
   window.addEventListener('keydown', (e) => {
     if (mode.off || e.target.tagName === 'INPUT') return;
+    if (e.code === 'F4' && !e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); setPhoto(!photo); return; }
+    if (photo) { e.stopImmediatePropagation(); if (e.code === 'Escape') { e.preventDefault(); setPhoto(false); } else if (e.code === 'KeyH') { const b = $('fb-photo'); if (b) b.style.visibility = b.style.visibility === 'hidden' ? '' : 'hidden'; } else if (!['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyQ', 'KeyE'].includes(e.code)) return; else held.add(e.code); if (e.code === 'KeyQ') view.spin(-0.3); else if (e.code === 'KeyE') view.spin(0.3); return; }
     held.add(e.code); const a = KB.actionOf(e.code);     // (GC 0.73) the player's own keys (js/core/binds.js)
     if (a === 'rotate') turn(); else if (a === 'turnLeft') view.spin(-0.3); else if (a === 'turnRight') view.spin(0.3);
     else if (e.code === 'Escape' && hud && hud.offices() && hud.offices().isOpen()) { e.stopImmediatePropagation(); hud.offices().close(); }     // (GC 0.82)
@@ -353,7 +373,7 @@ const mode = {
     view.zoomT = view.zoom = sim.callIn ? 11 : 16;
     view.resize();
     acc = 0; tool = null; sel = 0; hover = null; saveT = 25; ui.speeds = [1, 2, 4];
-    if (!hud) { hud = makeHud({ app, ui, audio, sim: () => sim, view: () => view, tool: () => tool, setTool, sel: () => sel, clearSel, demolish, specOf, supplyRow, siloRow, turn, rot: () => rot, onLens: (k) => { landOn = k === 'land'; showSites(); }, select: (id) => { sel = id; view.select(sim.byId(id)); audio.click(); hud.selPanel(); }, toast: (t) => app.toast(t) }); hud.mount(); }
+    if (!hud) { hud = makeHud({ app, ui, audio, sim: () => sim, view: () => view, tool: () => tool, setTool, sel: () => sel, clearSel, demolish, specOf, supplyRow, siloRow, turn, photo: (on) => setPhoto(on), rot: () => rot, onLens: (k) => { landOn = k === 'land'; showSites(); }, select: (id) => { sel = id; view.select(sim.byId(id)); audio.click(); hud.selPanel(); }, toast: (t) => app.toast(t) }); hud.mount(); }
     hud.show(true);
     if (a.warmap && a.warmap.wave && mapWave && !mapWave.out) setTimeout(() => { if (!mode.off && mapWave && !mapWave.out) mapBrief(a.warmap.wave); }, 700);     // (the landing's briefing card)
     tut = app.tutorial ? makeGuide(TUT, { key: TUT_KEY, tutorial: app.tutorial, words, audio, exit: () => app.leavePost() }) : null;     // (GC 0.81) outside the tutorial, the task board's ORDERS teach the base
@@ -367,7 +387,7 @@ const mode = {
   },
   store() { if (sim && args) { try { app.siteSave('base', args.system.id, sim.save()); } catch (err) { console.error(err); } } },
   report() { const s = sim.stage || 0, r = sim.rates(), net = r.crNet + r.supNet; return { ...(args && args.warmap ? { credits: sim.credits, def: sim.raidStrength(), troops: sim.troops.length, wave: mapWave ? mapWave.out || 'unfinished' : null, waveLeft: mapWave && !mapWave.out ? waveLeft() : null, slots: siteSlots(), held: (sim.sites || []).filter((q) => q.held).length } : {}), profit: sim.flow.days.length > 0 ? net > 0 : null, net,     /* (GC 0.98.1) null: no day closed yet, too soon to say */ level: Math.min(4, s + 1), charter: C.STAGES[s].name, troops: sim.troops.length }; },
-  leave() { mode.store(); mode.off = true; held.clear(); if ($('wavebar')) $('wavebar').hidden = true; if (hud) hud.show(false); if (tut) tut.hide(); tut = null; if (view) { view.setGhost(null); view.showLine(null); view.setSlabGhost(null); } },
+  leave() { setPhoto(false); mode.store(); mode.off = true; held.clear(); if ($('wavebar')) $('wavebar').hidden = true; if (hud) hud.show(false); if (tut) tut.hide(); tut = null; if (view) { view.setGhost(null); view.showLine(null); view.setSlabGhost(null); } },
   frame(dt, now, real) {
     if (!sim) return;
     const fx = (KB.held('panRight', held) ? 1 : 0) - (KB.held('panLeft', held) ? 1 : 0), fz = (KB.held('panUp', held) ? 1 : 0) - (KB.held('panDown', held) ? 1 : 0);
@@ -420,6 +440,7 @@ const mode = {
     return { laid: !!laid, at: laid ? [laid.x, laid.z, laid.w, laid.d] : null, buildings: sim.b.length, day: sim.time && sim.time.day };
   },
   // the tests: a building's card opened as a click on it would
+  photo(on) { setPhoto(on); return photo; },
   select(id) { sel = id || 0; view.select(sel ? sim.byId(sel) : null); hud.selPanel(); },
   get sim() { return sim; }, get view() { return view; },
 };

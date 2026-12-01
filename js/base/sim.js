@@ -143,7 +143,7 @@ export class Sim {
   // a standing as it is said in a sentence: an Outpost, a Fortress, Planetary Defence
   stageSay(n) { const t = this.stageName(n); return n >= 3 ? t : `${/^[AEIOU]/.test(t) ? 'an' : 'a'} ${t}`; }
   // a wall or a field work: what opens it (a standing, the batch plant), or null
-  lineLock(k) { const t = LINE_TIER[k]; if (this.equipFree) return null; if (t != null && (this.stage || 0) < t) return `Needs ${this.stageSay(t)}`; return this.equipLock(k); }
+  lineLock(k) { const t = LINE_TIER[k]; if (this.equipFree) return null; const n = []; if (t != null && (this.stage || 0) < t) n.push(this.stageSay(t)); const q = this.equipLock(k); if (q) n.push(q.replace(/^Needs /, '')); return n.length ? `Needs ${n.join(' and ')}` : null; }
   // what the next standing asks for: [{ ok, text }]; null at the top
   stageCheck() {
     const n = this.nextStage(); if (!n) return null;
