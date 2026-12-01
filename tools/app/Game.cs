@@ -188,6 +188,21 @@ static class GameApp {
     return false;
   }
 
+  // A file as it is this instant, also while another program is writing it (the project's folder being updated under an
+  // open game): shared with writers, and tried again for a moment if it cannot be opened.
+  static byte[] ReadNow(string path) {
+    for (int i = 0; ; i++) {
+      try {
+        using (var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
+          var data = new byte[f.Length]; int n = 0;
+          while (n < data.Length) { int r = f.Read(data, n, data.Length - n); if (r <= 0) break; n += r; }
+          if (n == data.Length) return data;
+          var part = new byte[n]; Array.Copy(data, part, n); return part;
+        }
+      } catch (IOException) { if (i >= 8) throw; Thread.Sleep(120); }
+    }
+  }
+
   static void Serve(HttpListener l) {
     while (l.IsListening) {
       HttpListenerContext ctx;
@@ -206,7 +221,7 @@ static class GameApp {
       string type; if (!Types.TryGetValue(Path.GetExtension(full), out type)) type = "application/octet-stream";
       res.ContentType = type;
       res.Headers["Cache-Control"] = Cache;      // the latest build: always the files as they are now; the installed game: checked each time
-      byte[] data = File.ReadAllBytes(full);
+      byte[] data = ReadNow(full);
       res.ContentLength64 = data.Length; res.OutputStream.Write(data, 0, data.Length); res.Close();
     } catch { try { res.StatusCode = 500; res.Close(); } catch { } }
   }

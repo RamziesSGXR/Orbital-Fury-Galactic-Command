@@ -6,7 +6,7 @@
 //   pod   - cargo containers                                         screen - the propaganda screen
 // Port positions in config.js and slot positions here match these shapes.
 import * as THREE from './vendor/three.js';
-import { roleGeos, staticGeo, modelJSON } from '../model3d.js';
+import { roleGeos, staticGeo, modelJSON, fetchJSON } from '../model3d.js';
 import { fleetGeo } from '../fleet3d.js';
 import { SHIPS } from '../space/config.js';
 
@@ -213,7 +213,7 @@ export const HULLS = { data: new Map(), geo: new Map(), asked: false };
 export const HULL_SKIP = new Set(['crate', 'glow', 'lane', 'screen', 'glass', 'spark', 'blue', 'alarm', 'cross', 'awning', 'decal', 'mark', 'panel', 'tile']);
 export function loadHulls(done) {
   if (HULLS.asked || typeof fetch !== 'function') return; HULLS.asked = true;
-  fetch('assets/models/station.json').then((r) => (r.ok ? r.json() : null)).then((pack) => { for (const [k, d] of Object.entries(pack || {})) if (d && d.frames) HULLS.data.set(k, d); if (HULLS.data.size && done) done(); }).catch(() => {});
+  fetchJSON('assets/models/station.json').then((pack) => { for (const [k, d] of Object.entries(pack || {})) if (d && d.frames) HULLS.data.set(k, d); if (HULLS.data.size && done) done(); }).catch(() => {});
 }
 function hullGeo(key, role) {
   if (!key || !HULLS.data.has(key)) return null; let G = HULLS.geo.get(key);
