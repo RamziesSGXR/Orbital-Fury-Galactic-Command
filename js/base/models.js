@@ -225,7 +225,7 @@ const MAKE = {
     slab(g, m, 2, 2);
     box(g, 1.3, 0.85, 1.1, m.metal, -0.1, 0.5, -0.15); box(g, 1.35, 0.06, 1.15, m.prim, -0.1, 0.95, -0.15);
     for (const x of [-0.4, 0.05]) { cyl(g, 0.09, 0.11, 0.8, m.steel, x, 1.3, -0.4); box(g, 0.2, 0.06, 0.2, m.dark, x, 1.72, -0.4); }
-    const glow = box(g, 0.9, 0.12, 0.03, m.glowY, -0.1, 0.55, 0.42); g.userData.glow = glow;
+    const glow = box(g, 0.9, 0.12, 0.03, m.glowY.clone(), -0.1, 0.55, 0.42); g.userData.glow = glow;     // (its own: the view sets a generator's light by whether it runs, which on the shared sodium material dimmed every lamp and sign in the base)
     cyl(g, 0.22, 0.22, 0.9, m.prim, 0.72, 0.3, 0.25, { rz: Math.PI / 2 }); box(g, 0.05, 0.05, 0.6, m.steel, 0.55, 0.5, -0.1);
   },
   barracks(g, m) {   // two stacked accommodation modules with an outside stair and walkway, plant and a sign mast on the roof
