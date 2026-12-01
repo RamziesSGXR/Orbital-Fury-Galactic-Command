@@ -14,6 +14,7 @@ import { LETTERS, SLOT_NAME, DEALS, roleName, roleOf, rankOf, gearOf, fitToFight
   shelfOf, canFit, canFitHere, inStores, roleWith, fxOf, rankWords } from './vanguards.js';
 import { fxLines } from '../core/roster.js';
 import { esc, days } from './panels.js';
+import { warName } from '../core/front.js';     // (the war named by its enemies: the hub's, one wording for HOME and here)
 
 const up = (s) => esc(String(s || '').toUpperCase());
 const dayOf = (d) => Math.floor(d || 0) + 1;
@@ -138,7 +139,7 @@ function wallTab(g, company) {
   const list = g.wall;     // in the order they were lost, as names are cut
   const names = list.length ? list.map((x) => `<div class="nm"><b>${up(x.name)}</b><span>Team ${x.team} · ${esc(x.role || 'Vanguard')} · ${esc(x.rank)}</span><span>${esc(x.cause || 'Lost')} at <i>${esc(x.world)}</i> · day ${dayOf(x.day)}</span></div>`).join('')
     : '<p class="vg-none">No names yet. Bring them all out, and keep it that way.</p>';
-  return `<div class="vg-wall"><h3>THEY WERE NOT BROUGHT OUT</h3><div class="sub">THE FOUNDRY WAR · ${up(company)}, FOR THE FEDERATION</div><div class="names">${names}</div>
+  return `<div class="vg-wall"><h3>THEY WERE NOT BROUGHT OUT</h3><div class="sub">${up(warName(g))} · ${up(company)}, FOR THE FEDERATION</div><div class="names">${names}</div>
     <div class="plaque">Their contracts are concluded. Benefits have been paid to the next of kin or, in their absence, to the Federation.</div></div>`;
 }
 
