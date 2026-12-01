@@ -1,6 +1,7 @@
 # (the ground fight's guide, item 7) Browser check of the Foundry building forward as they come: a Foundry war party hunting the squad,
 # out of the fight, puts up a gun post where it stands (sim/forward.js); the post goes up, then fires at ours in reach as a base's turret
-# does; ours shoot it when nothing else is near, and a strike takes it down; in 3D it is the Foundry's turret model.
+# does; ours shoot it when nothing else is near, and a strike takes it down; in 3D it is the Foundry's turret model. Its two
+# walls go up with it; an assembler, as it looks (its making: test/forward.mjs).
 # python3 test/forward.py [out]  (BASE: the server, :8080 by default)
 import os, sys
 from playwright.sync_api import sync_playwright
@@ -40,12 +41,17 @@ with sync_playwright() as pw:
     f.wait_for_function("__game.mission.fwd[0].build >= 1 || __game.mission.fwd[0].dead", timeout=60000)
     q = f.evaluate("(() => { const p = __game.mission.fwd[0]; return { build: p.build, dead: p.dead }; })()")
     print('post up:', q); assert q['build'] >= 1 and not q['dead'], 'the post did not go up'
+    w = f.evaluate("(() => { const m = __game.mission, p = m.fwd.find((q) => q.kind === 'gun'); return m.fwd.filter((q) => q.kind === 'wall' && q.of === p.id && q.build >= 1).length; })()")
+    print('its walls up:', w); assert w == 2, 'the post has not its two walls'
     # it fires at ours in reach; ours shoot it when nothing else is near
     f.evaluate("""(() => { const m = __game.mission, p = m.fwd[0], a = m.vgAlive[0]; a.x = p.x + 30; a.y = p.y + 4; for (const e of m.enemies) if (!e.dead && Math.hypot(e.x - p.x, e.y - p.y) < 90) { e.hp = 0; m.killEnemy(e, 'player'); } })()""")
     f.wait_for_function("__game.mission.fwd[0].firedAt > 0", timeout=30000)
     pg.wait_for_timeout(1500); pg.screenshot(path=f'{out}/forward-1-post.png')
     drawn = f.evaluate("(() => { const P = __game.renderer._g3 && __game.renderer._g3.props; return P ? !!P.files && P.files.has('prop_turret_bots') : null; })()")
     print('the Foundry turret model in:', drawn)
+    # an assembler beside the post (its making is test/forward.mjs's): how it looks, with the post and its walls
+    f.evaluate("(() => { const m = __game.mission, p = m.fwd.find((q) => q.kind === 'gun'), K = __game.mission && 1; m.fwd.push({ id: 'fwdA', kind: 'asm', x: p.x - Math.cos(p.face) * 14, y: p.y - Math.sin(p.face) * 14, r: 4.2, hp: 1600, maxHp: 1600, build: 1, face: p.face, hurtAt: -9, dead: false, makeAt: m.t + 999, made: [], n: 0 }); })()")
+    f.evaluate("%s(%f, %f, 90)" % (LOOK, p['x'], p['y'] + 10)); pg.wait_for_timeout(2500); pg.screenshot(path=f'{out}/forward-2-walls-assembler.png')
     st = f.evaluate("(() => { const p = __game.mission.fwd[0]; return { hp: p.hp, max: p.maxHp, fired: p.firedAt > 0 }; })()")
     print('after a while:', st); assert st['fired'], 'the post does not fire'
     # a strike takes it down
