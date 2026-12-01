@@ -3,7 +3,7 @@
 # Three enemies, three ways of building, each from its own creatures:
 #   the Molt     (bugs)     the thorn (direction E): wet dark chitin twisted like a spindle, lit spiral grooves, raked thorns, sacs on one side
 #   the Foundry  (bots)     spine and blocks (direction E): girder frames hung with black slab, red iron plates, radiator fins, amber lamps
-#   the Talon    (lizards)  violet hide on great bones, standing stone, living crystal: things raised and worn
+#   the Talon    (lizards)  the crescent (direction C): old bronze gone green on worn stone, crescents horns forward, violet only for relic tech
 # For each: its nest (where its troops come from), its turret, and its four places worth taking out (a relay, a cache, a
 # battery, a broadcast); the Foundry's great gun and the Talon's shield node besides.
 # Each stands on the ground at the origin with a footprint radius of about one (the game sizes it), Z up, front to -Y.
@@ -22,10 +22,6 @@ silk = mat('e_m_silk', '#6b6551', rough=0.9); ichor = mat('e_m_ichor', '#9cc43a'
 # the Foundry
 iron = mat('e_f_iron', '#7a2c22', rough=0.55, metal=0.5); iron_d = mat('e_f_iron_d', '#2a1512', rough=0.6, metal=0.4); steel = mat('e_f_steel', '#6e6a68', rough=0.45, metal=0.7)
 brass = mat('e_f_brass', '#b08a3a', rough=0.4, metal=0.8); soot = mat('e_f_soot', '#1c1918', rough=0.9); fhot = mat('e_f_hot', '#ff7a2a', emit=3.0)
-# the Talon
-hide = mat('e_t_hide', '#6a3ea8', rough=0.85); hide_d = mat('e_t_hide_d', '#3b2066', rough=0.85); tbone = mat('e_t_bone', '#efe6cf', rough=0.6); tbone_d = mat('e_t_bone_d', '#bdb093', rough=0.7)
-stone = mat('e_t_stone', '#5c5668', rough=0.95); stone_d = mat('e_t_stone_d', '#3c3846', rough=0.95); scale_g = mat('e_t_scale', '#2f7a5a', rough=0.7); gold = mat('e_t_gold', '#d8b24a', rough=0.4, metal=0.7)
-cry = mat('e_t_crystal', '#d8ff6a', emit=2.5); cry_c = mat('e_t_crystal_c', '#7fe9ff', emit=2.5)
 # the enemy's own colour, laid on by the game (bugs orange, bots red, lizards violet)
 accent = mat('accent', '#ff7a1a'); accent_lit = mat('accent_lit', '#ff7a1a', emit=2.5)
 OUTDIR = os.path.join(ROOT, 'renders', 'export'); os.makedirs(OUTDIR, exist_ok=True)
@@ -625,151 +621,278 @@ def broadcast_bots():
     U.__exit__(None, None, None)
     rubble(10, 1.0, [fslab, fslab_hi, fgird], seed=47)
 
-# ================================================================ THE TALON: raised and worn
-@how(seed=53, slump=('tent', 'skirt', 'door'), stay=('ring', 'stake'), flat=('rib', 'pole'))
+# ================================================================ THE TALON: the crescent
+# (item 7 of the ground fight's guide; docs/ASSETS.md, "Each side's design language, everywhere": direction C, "the crescent", as
+# its ships, its spire and its troops) Relic predators camped in what is left of an old empire: footings of worn stone, and on them
+# old bronze gone green in its creases, patched with odd plate and riveted; old leather and red cloth. Their sign is the crescent,
+# horns forward: round their towers, on their crowns, yokes and standards. Violet only where the relic tech still works (a
+# shield's edge, a beam's point, a cell's core); dull red where it sheds its heat. Each wears one small crescent in the side's
+# colour (`accent`, laid on by the game): it marks, never paints.
+tbz = mat('e_t_bronze', '#7a5c36', rough=0.46, metal=0.35); tbz_hi = mat('e_t_bronze_hi', '#b38d55', rough=0.36, metal=0.4); tbz_d = mat('e_t_bronze_d', '#4d3923', rough=0.52, metal=0.35)
+tverd = mat('e_t_verdigris', '#4b5f55', rough=0.88, metal=0.1); tpat = mat('e_t_patch', '#55504a', rough=0.6, metal=0.35); tpat_d = mat('e_t_patch_d', '#302c28', rough=0.65, metal=0.3)
+tseam = mat('e_t_seam', '#15110d', rough=0.85, metal=0.2); triv = mat('e_t_rivet', '#a48c64', rough=0.5, metal=0.4)
+tst = mat('e_t_stone', '#6f675c', rough=0.92); tst_d = mat('e_t_stone_d', '#4a443c', rough=0.95)
+tlea = mat('e_t_leather', '#4a3424', rough=0.8); tlea_d = mat('e_t_leather_d', '#2c1f16', rough=0.85); tred = mat('e_t_cloth_red', '#5a2a1f', rough=0.95)
+tshd = mat('e_t_shield_glow', '#9a62ff', emit=1.7); tbeam = mat('e_t_beam_glow', '#dcc8ff', emit=5.0); tvane = mat('e_t_vane_glow', '#7d4fd8', emit=1.1)
+trad = mat('e_t_radiator_glow', '#5a2010', emit=1.0)
+def orient(loc, fwd=(0, -1, 0), up=(0, 0, 1)):
+    """A matrix that sets a part built facing -Y (its Z up) at loc, facing fwd, its up toward up."""
+    f = V(*fwd).normalized(); x = V(*up).cross(f)
+    if x.length < 1e-6: x = V(1, 0, 0)
+    x.normalize(); y = -f; z = x.cross(y)
+    m = Matrix((x, y, z)).transposed().to_4x4(); m.translation = V(*loc); return m
+def upright(loc, out):
+    """For a crescent standing up, horns to the sky, its face turned toward out."""
+    return orient(loc, (0, 0, 1), out)
+CRES = [(-0.5, 0.0), (-0.2, 0.5), (0.26, 0.42), (0.5, 0.16), (0.5, -0.16), (0.26, -0.42), (-0.2, -0.5)]
+def crescent(name, M, rr, wr, hz, gap=0.8, n=16, rx=None, lift=0.0, seed=0, edge=True, rads=True, horns=False):
+    """The Talon's sign, as on their ships and troops (tools/blender/talon.py): a blade bent round into a crescent, horns forward,
+    built in its own plane (local XY, -Y forward) and set by M (orient). Bronze in panels, old patches and verdigris among them;
+    dull-red radiator panels round its outer edge (rads); the shield lit violet down its inner edge (edge); a beam's glint at each
+    horn (horns). rr: the blade's middle from the centre (rx across, if not round); wr: its width; hz: its thickness; gap: how
+    far each horn stands from straight ahead (radians); lift: the horns rise by it."""
+    rx = rx or rr; a0, a1 = -math.pi / 2 + gap, 3 * math.pi / 2 - gap
+    bm = bmesh.new(); rings = []; inner = []; tips = []; Z = V(0, 0, 1)
+    for i in range(n + 1):
+        t = i / n; a = a0 + (a1 - a0) * t; s = max(0.02, math.sin(math.pi * t)) ** 0.7
+        w = wr * s; h = hz * max(0.25, s)
+        c = V(rx * math.cos(a), rr * math.sin(a), lift * (1 - math.sin(math.pi * t)) ** 2)
+        u = V(math.cos(a) / rx, math.sin(a) / rr, 0).normalized()
+        rings.append([bm.verts.new(M @ (c + u * (w * px) + Z * (h * pz))) for px, pz in CRES])
+        if 0.06 < t < 0.94: inner.append(M @ (c - u * (w * 0.47)))
+        if i in (0, n): tips.append(M @ c)
+    for i in range(n):
+        t = (i + 0.5) / n; r = hsh(i, seed, 1.3)
+        top = 3 if r < 0.12 else 4 if r < 0.2 else 1 if r < 0.38 else 0
+        for k in range(7):
+            f = bm.faces.new((rings[i][k], rings[i][(k + 1) % 7], rings[i + 1][(k + 1) % 7], rings[i + 1][k]))
+            f.material_index = 1 if k in (0, 6) else top if k == 1 else (5 if rads and i % 2 == 0 and 0.14 < t < 0.86 else 2) if k == 3 else (6 if hsh(i, seed, 7.1) < 0.3 else 2) if k == 5 else 2
+    for rg in (rings[0], rings[-1]):
+        try: bm.faces.new(rg).material_index = 2
+        except ValueError: pass
+    o = _obj(name, bm, [tbz, tbz_hi, tbz_d, tpat, tverd, trad, tpat_d], None)
+    if edge and len(inner) > 1: loft(name + 'edge', [(tuple(p), hz * 0.2, hz * 0.2) for p in inner], sides=4, m=tshd)
+    if horns:
+        for k, p in enumerate(tips): blob(name + 'beam%d' % k, max(0.006, hz * 0.45), (1, 1, 1), tuple(p), sub=1, m=tbeam)
+    return o
+def tmark(name, M, r=0.08):
+    """The side's mark: a small crescent raised on a face (M: orient, its Z out of the face), in its colour (`accent`)."""
+    secs = []
+    for k in range(11):
+        t = k / 10; a = -math.pi / 2 + 0.95 + t * (TAU - 1.9); s = max(0.18, math.sin(math.pi * t)) ** 0.8
+        secs.append((tuple(M @ V(r * math.cos(a), r * math.sin(a) + r * 0.2, 0)), r * 0.2 * s, r * 0.2 * s))
+    return loft(name, secs, sides=4, m=accent)
+def tier(name, z0, z1, r0, r1, m, S=8, at=(0, 0)):
+    """A course of a tower: S faces, one of them to the front (face k looks along k * TAU / S)."""
+    return loft(name, [((at[0], at[1], z0), r0, r0, math.pi / S), ((at[0], at[1], z1), r1, r1, math.pi / S)], sides=S, m=m)
+def facet(name, k, z0, z1, r0, r1, zz, h, w, m, S=8, t=0.022, at=(0, 0)):
+    """A plate on face k of a tier (z0..z1, r0..r1): from zz up h, w across. Old patch, new bronze, or gone green."""
+    a = k * TAU / S; ap = math.cos(math.pi / S); zc = zz + h / 2; rz = r0 + (r1 - r0) * (zc - z0) / (z1 - z0)
+    lean = math.atan2((r0 - r1) * ap, z1 - z0); d = rz * ap + t * 0.3
+    return box(name, (w, t, h), (at[0] + math.cos(a) * d, at[1] + math.sin(a) * d, zc), m=m, rot=(lean, 0, a - math.pi / 2), bevel=0.004)
+def faceat(k, z, z0, z1, r0, r1, S=8, out=0.0, at=(0, 0)):
+    """The point on face k of a tier at height z (out: off its face), and the way the face looks."""
+    a = k * TAU / S; rz = (r0 + (r1 - r0) * (z - z0) / (z1 - z0)) * math.cos(math.pi / S) + out
+    return (at[0] + math.cos(a) * rz, at[1] + math.sin(a) * rz, z), (math.cos(a), math.sin(a), 0)
+def studs(name, a, b, n, r=0.018, m=None):
+    """A row of rivet heads from a to b."""
+    a, b = V(*a), V(*b)
+    for i in range(n): box('%s%d' % (name, i), (r, r, r), tuple(a.lerp(b, (i + 0.5) / n)), m=m or triv, bevel=r * 0.25)
+def standard(name, x, y, z0, h, face):
+    """A standard: a bronze pole, a little crescent at its head (horns up), a red banner on a crossbar with the mark on it."""
+    cyl(name, (x, y, z0), (x, y, z0 + h), 0.022, m=tbz_d, sides=6)
+    crescent(name + 'cres', upright((x, y, z0 + h + 0.07), face), 0.08, 0.034, 0.016, gap=0.95, n=10, rads=False, edge=False, seed=int(x * 10) + 3)
+    c, s = face[0], face[1]; tx, ty = -s, c
+    box(name + 'bar', (0.32, 0.03, 0.03), (x + c * 0.03, y + s * 0.03, z0 + h - 0.12), m=tbz_d, rot=(0, 0, math.atan2(ty, tx)))
+    box(name + 'flag', (0.24, 0.016, 0.46), (x + c * 0.045, y + s * 0.045, z0 + h - 0.36), m=tred, rot=(0, 0, math.atan2(ty, tx)), taper=0.85)
+    tmark(name + 'mark', upright((x + c * 0.055, y + s * 0.055, z0 + h - 0.36), face), 0.06)
+
+@how(seed=53, slump=('keep',), stay=('plinth', 'step'), flat=('cres', 'pole', 'awn'))
 def camp():
-    # the roost: a broad hide pavilion stretched over great curved ribs, a crown of bone claws holding a living crystal, a
-    # doorway of two tusks, banners with the clan's mark, a ring of stones and stakes round it
+    # the keep, as their spire in orbit: an old stepped tower of the empire on a stone footing; a great crescent on struts round it,
+    # horns forward, the shield violet down its inner edge and its outer edge shedding heat dull red; the beam spire at its top that
+    # calls the warp barges down; a leather awning over its door; standards with red banners by the horns
     start('prop_camp')
-    disc('ring', 1.0, 0.1, 0, stone_d, 9, r2=0.96)
-    loft('tent', [((0, 0, 0.08), 0.86, 0.86), ((0, 0, 0.6), 0.74, 0.74), ((0, 0, 1.05), 0.48, 0.48), ((0, 0, 1.38), 0.16, 0.16)], sides=7, m=hide, cap=True)
-    loft('skirt', [((0, 0, 0.08), 0.92, 0.92), ((0, 0, 0.34), 0.84, 0.84)], sides=7, m=hide_d, cap=False)
-    for i in range(7):     # the ribs, from the ground up over the hide to the crown
-        a = (i + 0.5) / 7 * TAU; c, s = math.cos(a), math.sin(a)
-        bone('rib%d' % i, (c * 0.96, s * 0.96, 0.08), (c * 0.95, s * 0.95, 1.05), (c * 0.14, s * 0.14, 1.52), 0.045, tbone, n=8, r_end=0.03)
-    with unit('crown'):
-        disc('crown', 0.16, 0.12, 1.44, tbone_d, 7)
-        for i in range(4): a = i / 4 * TAU + 0.4; spike('claw%d' % i, (math.cos(a) * 0.1, math.sin(a) * 0.1, 1.54), (math.cos(a) * 0.22, math.sin(a) * 0.22, 1.92), 0.04, m=tbone)
-        o = box('crystal', (0.2, 0.2, 0.48), (0, 0, 1.78), m=cry, taper=0.25, rot=(0, 0, R(20)))
-        box('crystalb', (0.1, 0.1, 0.16), (0, 0, 1.5), m=cry, taper=2.0, rot=(0, 0, R(20)))
-    for s in (-1, 1):
-        spike('tusk%d' % (s > 0), (s * 0.3, -0.82, 0.08), (s * 0.08, -0.98, 0.95), 0.07, m=tbone)
-    box('door', (0.4, 0.05, 0.6), (0, -0.82, 0.38), m=hide_d, taper=0.55)
-    for i, (a, h) in enumerate([(R(-60), 1.2), (R(-120), 1.05), (R(80), 1.3)]):
-        c, s = math.cos(a), math.sin(a)
-        with unit('pole%d' % i):
-            cyl('pole%d' % i, (c * 1.12, s * 1.12, 0.0), (c * 1.12, s * 1.12, h), 0.025, m=tbone_d, sides=5)
-            box('banner%d' % i, (0.02, 0.24, 0.5), (c * 1.12 - s * 0.13, s * 1.12 + c * 0.13, h - 0.3), m=hide_d, rot=(0, 0, a))
-            box('mark%d' % i, (0.03, 0.1, 0.26), (c * 1.12 - s * 0.13, s * 1.12 + c * 0.13, h - 0.3), m=accent, rot=(0, 0, a))
-    for i in range(9): a = i / 9 * TAU + 0.2; cyl('stake%d' % i, (math.cos(a) * 1.02, math.sin(a) * 1.02, 0.06), (math.cos(a) * 1.07, math.sin(a) * 1.07, 0.5), 0.025, m=tbone, sides=4, r2=0.008)
-    rubble(14, 1.15, [hide, hide_d, tbone, stone], seed=53)
+    disc('plinth', 0.98, 0.12, 0, tst_d, 9); tier('step', 0.12, 0.22, 0.8, 0.76, tst, S=9)
+    box('stepfront', (0.44, 0.3, 0.12), (0, -0.84, 0.1), m=tst, bevel=0.01)
+    K0 = (0.22, 0.86, 0.5, 0.44); K1 = (0.86, 1.38, 0.36, 0.3); K2 = (1.38, 1.68, 0.23, 0.19)
+    with unit('keep'):
+        tier('keep', *K0, tbz); tier('keepband0', 0.22, 0.3, 0.53, 0.52, tbz_d); tier('keepband1', 0.78, 0.88, 0.47, 0.46, tbz_d)
+        PL = {0: (0.34, 0.3, tpat), 1: (0.4, 0.34, tverd), 2: (0.32, 0.24, tbz_hi), 3: (0.46, 0.26, tpat_d), 4: (0.36, 0.36, tverd), 5: (0.38, 0.28, tpat), 7: (0.34, 0.3, tbz_hi)}
+        for k, (zz, h, m_) in PL.items():
+            facet('keepplate%d' % k, k, *K0, zz, h, 0.26 if k % 2 else 0.2, m_)
+            if k in (1, 4): p, n = faceat(k, zz + h - 0.03, *K0, out=0.02); studs('keepstud%d' % k, (p[0] - n[1] * 0.09, p[1] + n[0] * 0.09, p[2]), (p[0] + n[1] * 0.09, p[1] - n[0] * 0.09, p[2]), 4)
+        p, n = faceat(6, 0.5, *K0, out=0.0)
+        box('keepdoor', (0.24, 0.06, 0.42), (p[0], p[1], 0.52), m=tseam); box('keeplintel', (0.34, 0.07, 0.07), (p[0], p[1] - 0.01, 0.76), m=tbz_hi, bevel=0.01)
+    with unit('top'):
+        tier('keep1', *K1, tbz); tier('keep1band', 1.32, 1.4, 0.33, 0.32, tbz_d)
+        for k, m_ in ((1, tverd), (3, tpat), (5, tverd), (7, tpat_d)): facet('keep1plate%d' % k, k, *K1, 0.96 + 0.04 * (k % 3), 0.24, 0.16, m_)
+        tmark('keepmark', upright(faceat(6, 1.12, *K1, out=0.003)[0], (0, -1, 0)), 0.05)
+        tier('keep2', *K2, tbz_hi); tier('spire', 1.68, 2.04, 0.17, 0.012, tbz)
+        for k in (2, 6):     # the beam up the spire, as on their spire in orbit
+            a, b = faceat(k, 1.7, 1.68, 2.04, 0.17, 0.012, out=0.004)[0], faceat(k, 2.0, 1.68, 2.04, 0.17, 0.012, out=0.002)[0]
+            loft('spirebeam%d' % k, [(a, 0.008, 0.008), (b, 0.004, 0.004)], sides=4, m=tshd)
+        blob('spiretip', 0.03, (1, 1, 1.3), (0, 0, 2.04), sub=1, m=tbeam)
+    with unit('cres'):
+        crescent('cres', orient((0, 0.04, 0.98)), 0.72, 0.26, 0.07, gap=0.72, lift=0.12, horns=True, seed=3)
+        for i, a in enumerate((R(-20), R(30), R(90), R(150), R(200))):     # (each meets the blade where its horns have lifted it)
+            t = (a - (-math.pi / 2 + 0.72)) / (2 * math.pi - 1.44); zb = 0.98 + 0.12 * (1 - math.sin(math.pi * t)) ** 2
+            cyl('cresstrut%d' % i, (math.cos(a) * 0.28, 0.04 + math.sin(a) * 0.28, 1.06), (math.cos(a) * 0.7, 0.04 + math.sin(a) * 0.7, zb), 0.028, m=tbz_d, sides=6)
+    with unit('awn'):
+        for s in (-1, 1): cyl('awnpole%d' % (s > 0), (s * 0.2, -0.7, 0.22), (s * 0.2, -0.7, 0.66), 0.018, m=tbz_d, sides=5)
+        box('awning', (0.52, 0.36, 0.025), (0, -0.56, 0.7), m=tlea, rot=(R(12), 0, 0))
+    for i, s in enumerate((-1, 1)):
+        with unit('pole%d' % i): standard('pole%d' % i, s * 0.62, -0.66, 0.12, 1.36, (0, -1, 0))
+    rubble(14, 1.1, [tst, tbz, tlea, tst_d], seed=53)
 
-@how(seed=59, stay=('drum', 'claw', 'lip', 'rune', 'shard'))
+@how(seed=59, stay=('drum', 'lip', 'foot'))
 def turret_lizards():
-    # the crystal lance: a carved stone drum, two curved bone claws cradling a long faceted crystal aimed forward, hide wrapped
-    # round its butt, small crystals bristling from the stone
+    # the beam lance, as their ships' beam turrets: a worn stone drum, a domed bronze mantlet on a turning ring, and the lance a
+    # crescent drawn out long, its two horns the prongs reaching forward, the beam lit violet down between them, a glint at the points
     start('prop_turret_lizards')
-    disc('drum', 0.6, 0.26, 0, stone, 7, r2=0.54); disc('lip', 0.46, 0.06, 0.26, stone_d, 7)
-    for i in range(7): a = (i + 0.5) / 7 * TAU; box('rune%d' % i, (0.1, 0.02, 0.12), (math.cos(a) * 0.575, math.sin(a) * 0.575, 0.13), m=accent_lit, rot=(0, 0, a + R(90)))
-    U = unit('lance'); U.__enter__()
-    for s in (-1, 1): bone('cradle%d' % (s > 0), (s * 0.34, 0.2, 0.3), (s * 0.42, -0.1, 0.78), (s * 0.12, -0.3, 0.68), 0.05, tbone, n=7, r_end=0.025)
-    loft('lance', [((0, 0.42, 0.56), 0.1, 0.1), ((0, -0.2, 0.66), 0.14, 0.14), ((0, -0.9, 0.78), 0.09, 0.09), ((0, -1.35, 0.86), 0.01, 0.01)], sides=6, m=cry_c)
-    loft('wrap', [((0, 0.5, 0.55), 0.12, 0.12), ((0, 0.18, 0.6), 0.16, 0.16)], sides=7, m=hide_d)
-    cyl('post', (0, 0.2, 0.3), (0, 0.22, 0.58), 0.07, m=tbone_d, sides=6)
-    U.__exit__(None, None, None)
-    for i, (x, y, h) in enumerate([(0.32, 0.3, 0.26), (-0.3, 0.34, 0.22), (0.18, -0.34, 0.18), (-0.36, -0.2, 0.2)]):
-        box('shard%d' % i, (0.07, 0.07, h), (x, y, 0.3 + h * 0.4), m=cry, taper=0.2, rot=(R(10 * (i - 1.5)), R(12 * (1 - i % 2 * 2)), R(25 * i)))
-    for i in range(3): a = R(30) + i * R(120); spike('claw%d' % i, (math.cos(a) * 0.5, math.sin(a) * 0.5, 0.18), (math.cos(a) * 0.82, math.sin(a) * 0.82, 0.0), 0.05, m=tbone)
-    rubble(8, 0.8, [stone, tbone, hide_d], seed=59, size=(0.06, 0.15))
+    tier('drum', 0, 0.26, 0.62, 0.56, tst, S=9); tier('lip', 0.26, 0.32, 0.5, 0.48, tst_d, S=9)
+    for i in range(3): a = R(30) + i * R(120); box('foot%d' % i, (0.16, 0.24, 0.3), (math.cos(a) * 0.6, math.sin(a) * 0.6, 0.12), m=tbz_d, rot=(0, 0, a - math.pi / 2), bevel=0.02, taper=0.7)
+    with unit('lance'):
+        tier('ring', 0.32, 0.4, 0.46, 0.46, tbz_d, S=12); tier('skirt', 0.32, 0.44, 0.44, 0.4, tlea_d, S=10)
+        MC, MR = V(0, 0.05, 0.38), (0.38, 0.42, 0.26)
+        blob('mantle', 1.0, MR, tuple(MC), sub=2, m=tbz)
+        for i, (d, m_, sz) in enumerate([((0.6, 0.2, 0.75), tpat, (0.18, 0.14)), ((-0.5, 0.45, 0.7), tverd, (0.2, 0.16)), ((-0.2, -0.5, 0.8), tbz_hi, (0.14, 0.12)), ((0.3, 0.7, 0.6), tpat_d, (0.16, 0.12))]):
+            d = V(*d).normalized(); k = 1.0 / math.sqrt((d.x / MR[0]) ** 2 + (d.y / MR[1]) ** 2 + (d.z / MR[2]) ** 2); p = MC + d * k
+            nrm = V(p.x - MC.x, (p.y - MC.y) * (MR[0] / MR[1]) ** 2, (p.z - MC.z) * (MR[0] / MR[2]) ** 2).normalized()
+            o = box('mantleplate%d' % i, (sz[0], sz[1], 0.02), (0, 0, 0), m=m_, bevel=0.004); o.rotation_euler = nrm.to_track_quat('Z', 'Y').to_euler(); o.location = tuple(p - nrm * 0.004)
+        crescent('yoke', orient((0, -0.42, 0.56), (0, -1, 0.1)), 0.86, 0.13, 0.08, gap=0.2, rx=0.2, horns=True, seed=5)
+        d = V(0.8, -0.1, 0.6).normalized(); k = 1.0 / math.sqrt((d.x / MR[0]) ** 2 + (d.y / MR[1]) ** 2 + (d.z / MR[2]) ** 2); p = MC + d * k
+        tmark('lancemark', upright(tuple(p), (d.x, d.y, 0)), 0.05)
+        box('sight', (0.08, 0.16, 0.08), (-0.2, -0.12, 0.58), m=tbz_d, bevel=0.01)
+    rubble(8, 0.8, [tst, tbz, tlea_d], seed=59, size=(0.06, 0.15))
 
-@how(seed=61, stay=('plinth',))
+@how(seed=61, stay=('plinth', 'drum'))
 def node():
-    # the shield node (the Talon's dome): a stone plinth, three bone tines curving in to hold a great pale crystal, hide wrapped
-    # round them, runes lit on the stone
+    # the shield node, as the shield crowns of their spire: a stone plinth, a bronze drum, a crescent collar about its top, horns
+    # forward, and three bronze tines curving in to hold a shard of the old relic tech, lit violet with the shield it feeds
     start('prop_node')
-    disc('plinth', 0.6, 0.3, 0, stone, 6, r2=0.5); disc('plinth2', 0.42, 0.16, 0.3, stone_d, 6, r2=0.36)
-    for i in range(6): a = (i + 0.5) / 6 * TAU; box('rune%d' % i, (0.12, 0.02, 0.14), (math.cos(a) * 0.53, math.sin(a) * 0.53, 0.16), m=accent_lit, rot=(0, 0, a + R(90)))
-    for i in range(3):
-        a = i / 3 * TAU + R(90); c, s = math.cos(a), math.sin(a)
-        bone('tine%d' % i, (c * 0.3, s * 0.3, 0.44), (c * 0.52, s * 0.52, 1.3), (c * 0.14, s * 0.14, 2.05), 0.055, tbone, n=8, r_end=0.02)
-        loft('wrap%d' % i, [((c * 0.36, s * 0.36, 0.62), 0.09, 0.09), ((c * 0.44, s * 0.44, 0.9), 0.085, 0.085)], sides=6, m=hide)
-    U = unit('crystal'); U.__enter__()
-    box('crystal', (0.32, 0.32, 0.9), (0, 0, 1.48), m=cry_c, taper=0.3, rot=(0, 0, R(15)))
-    box('crystalb', (0.14, 0.14, 0.36), (0, 0, 0.85), m=cry_c, taper=0.32 / 0.14, rot=(0, 0, R(15)))
-    U.__exit__(None, None, None)
-    disc('seat', 0.14, 0.24, 0.46, tbone_d, 6)
-    rubble(8, 0.85, [stone, tbone], seed=61)
+    tier('plinth', 0, 0.26, 0.6, 0.54, tst, S=6); tier('plinth2', 0.26, 0.38, 0.46, 0.42, tst_d, S=6)
+    D = (0.38, 0.72, 0.34, 0.3)
+    tier('drum', *D, tbz); tier('drumband0', 0.38, 0.44, 0.36, 0.355, tbz_d); tier('drumband1', 0.66, 0.72, 0.33, 0.32, tbz_d)
+    for k, m_ in ((0, tpat), (2, tverd), (4, tpat_d), (7, tverd)): facet('drumplate%d' % k, k, *D, 0.46, 0.18, 0.14, m_)
+    tmark('drummark', upright(faceat(6, 0.56, *D, out=0.003)[0], (0, -1, 0)), 0.05)
+    with unit('crown'):
+        tier('seat', 0.72, 0.8, 0.36, 0.34, tbz_d, S=10)
+        crescent('collar', orient((0, 0.02, 0.76)), 0.42, 0.2, 0.06, gap=0.75, horns=True, seed=5)
+        for i in range(3):
+            a = i / 3 * TAU + R(90); c, s = math.cos(a), math.sin(a)
+            bone('tine%d' % i, (c * 0.24, s * 0.24, 0.8), (c * 0.52, s * 0.52, 1.3), (c * 0.13, s * 0.13, 2.0), 0.045, tbz, n=8, r_end=0.018)
+            loft('tinewrap%d' % i, [((c * 0.33, s * 0.33, 0.95), 0.06, 0.06), ((c * 0.4, s * 0.4, 1.12), 0.058, 0.058)], sides=6, m=tverd if i else tlea)
+        box('crystal', (0.28, 0.28, 0.86), (0, 0, 1.42), m=tshd, taper=0.3, rot=(0, 0, R(15)))
+        box('crystalb', (0.14, 0.14, 0.34), (0, 0, 0.87), m=tshd, taper=0.28 / 0.14, rot=(0, 0, R(15)))
+        disc('crystalseat', 0.13, 0.1, 0.78, tbz_hi, 8)
+    rubble(8, 0.85, [tst, tbz], seed=61)
 
-@how(seed=67, stay=('stone', 'drumleg'))
+@how(seed=67, stay=('stone',))
 def relay_lizards():
-    # the drum tower: three long bones lashed as a tripod, a great hide drum slung in it, a crystal spire at its top, skins hanging
+    # the signal mast: a bronze mast on a stone footing, held up by three raking legs; at its head a crescent standing up, horns to
+    # the sky, the relic signal glinting at its points; leather wound round its foot, red banners on a crossbar
     start('poi_relay_lizards')
-    disc('stone', 0.5, 0.12, 0, stone_d, 7)
-    U = unit('frame'); U.__enter__()
-    for i in range(3):
-        a = i / 3 * TAU + R(30); c, s = math.cos(a), math.sin(a)
-        bone('leg%d' % i, (c * 0.92, s * 0.92, 0.0), (c * 0.6, s * 0.6, 1.2), (c * 0.05, s * 0.05, 2.1), 0.05, tbone, n=7, r_end=0.035, knob=1.25)
-    loft('lash', [((0, 0, 1.92), 0.1, 0.1), ((0, 0, 2.06), 0.1, 0.1)], sides=6, m=hide_d)
-    box('spire', (0.14, 0.14, 0.5), (0, 0, 2.3), m=cry, taper=0.15, rot=(0, 0, R(30)))
-    U.__exit__(None, None, None)
-    o = disc('drum', 0.34, 0.34, 0, hide, 10); o.location = (0, 0, 0.95)
-    disc('drumtop', 0.33, 0.02, 1.29, tbone_d, 10); disc('drumbot', 0.33, 0.02, 0.93, tbone_d, 10)
-    for i in range(3): a = i / 3 * TAU + R(30); c, s = math.cos(a), math.sin(a); cyl('drumleg%d' % i, (c * 0.3, s * 0.3, 0.12), (c * 0.3, s * 0.3, 0.95), 0.025, m=tbone_d, sides=4)
-    for i in range(3):
-        a = i / 3 * TAU + R(30); c, s = math.cos(a), math.sin(a); r = 0.43
-        with unit('frame'):
-            box('skin%d' % i, (0.3, 0.02, 0.4), (c * r, s * r, 1.4), m=hide_d if i % 2 else hide, rot=(0, 0, a + R(90)), taper=0.7)
-            box('skinmark%d' % i, (0.12, 0.025, 0.16), (c * (r + 0.005), s * (r + 0.005), 1.42), m=accent, rot=(0, 0, a + R(90)))
-    rubble(10, 1.0, [tbone, hide, stone], seed=67)
+    tier('stone', 0, 0.12, 0.5, 0.46, tst_d, S=7)
+    for i in range(3): a = i / 3 * TAU + R(30); box('stonefoot%d' % i, (0.2, 0.2, 0.08), (math.cos(a) * 0.86, math.sin(a) * 0.86, 0.04), m=tst, bevel=0.015, rot=(0, 0, a))
+    with unit('mast'):
+        for i in range(3):
+            a = i / 3 * TAU + R(30); c, s = math.cos(a), math.sin(a)
+            cyl('leg%d' % i, (c * 0.86, s * 0.86, 0.06), (c * 0.08, s * 0.08, 1.92), 0.036, m=tbz_d, sides=6)
+            loft('legband%d' % i, [((c * 0.62, s * 0.62, 0.62), 0.05, 0.05), ((c * 0.58, s * 0.58, 0.72), 0.05, 0.05)], sides=6, m=tverd)
+        tier('mast', 0.12, 2.12, 0.07, 0.045, tbz, S=6)
+        for k, z in enumerate((0.5, 1.0, 1.5)): tier('mastband%d' % k, z, z + 0.06, 0.08 - z * 0.012, 0.078 - z * 0.012, tbz_d, S=6)
+        tier('mastwrap', 0.3, 0.9, 0.1, 0.085, tlea, S=7)
+        crescent('mastcres', upright((0, 0, 2.2), (0, -1, 0)), 0.3, 0.12, 0.05, gap=0.75, horns=True, seed=7)
+        blob('mastcore', 0.05, (1, 1, 1), (0, 0, 2.15), sub=1, m=tvane)
+        box('mastbar', (0.62, 0.04, 0.04), (0, -0.05, 1.76), m=tbz_d, bevel=0.006)
+        for s in (-1, 1):
+            box('mastflag%d' % (s > 0), (0.16, 0.014, 0.44), (s * 0.22, -0.075, 1.535), m=tred, taper=0.8)
+        tmark('mastmark', upright((0.22, -0.084, 1.54), (0, -1, 0)), 0.045)
+    rubble(10, 1.0, [tbz, tlea, tst], seed=67)
 
-@how(seed=71, stay=('ground', 'basket', 'heap'))
+@how(seed=71, stay=('ground', 'wall', 'chest', 'shell', 'rack'), flat=('awn', 'shield'))
 def cache_lizards():
-    # the hoard: hide-covered baskets, a heap of crystals, bone shields leaning on a rack, a hide stretched to dry on bones
+    # the hoard, behind a low crescent of worn stone, horns forward: bronze-bound chests, a rack of shells for the mortars with their
+    # violet charges, crescent shields leant on the wall, a leather awning on two poles
     start('poi_cache_lizards')
-    disc('ground', 0.95, 0.06, 0, stone_d, 9)
-    for i, (x, y, r, h) in enumerate([(-0.42, 0.3, 0.2, 0.36), (-0.12, 0.45, 0.18, 0.3), (-0.55, -0.1, 0.17, 0.28)]):
-        disc('basket%d' % i, r, h, 0.06, tbone_d, 9, r2=r * 1.15, at=(x, y)); disc('basketlid%d' % i, r * 1.12, 0.06, 0.06 + h, hide, 9, at=(x, y))
-    blob('heap', r=0.34, scale=(1, 1, 0.4), loc=(0.3, 0.12, 0.06), sub=1, m=stone)
-    for i, (x, y, h, m_) in enumerate([(0.3, 0.12, 0.42, cry), (0.42, 0.24, 0.3, cry), (0.16, 0.2, 0.28, cry_c), (0.38, -0.02, 0.26, cry), (0.2, -0.04, 0.22, accent_lit)]):
-        box('cry%d' % i, (0.09, 0.09, h), (x, y, 0.14 + h * 0.4), m=m_, taper=0.2, rot=(R(14 * (i - 2)), R(10 * (1 - i % 2 * 2)), R(30 * i)))
-    for i, x in enumerate((-0.3, 0.3)): cyl('rackpost%d' % i, (x, -0.55, 0.06), (x, -0.55, 0.7), 0.025, m=tbone, sides=5)
-    cyl('rackbar', (-0.36, -0.55, 0.68), (0.36, -0.55, 0.68), 0.025, m=tbone, sides=5)
-    for i, x in enumerate((-0.18, 0.12)):
-        o = blob('shield%d' % i, r=0.2, scale=(1, 0.18, 1.3), sub=1, m=tbone_d); o.location = (x, -0.62, 0.32); o.rotation_euler = (R(-14), 0, 0)
-        box('shieldmark%d' % i, (0.1, 0.02, 0.18), (x, -0.665, 0.33), m=accent_lit, rot=(R(-14), 0, 0))
-    for i, x in enumerate((0.55, 0.85)): cyl('dry%d' % i, (x, -0.2, 0.06), (x, -0.2, 0.8), 0.022, m=tbone, sides=4)
-    box('hide', (0.32, 0.02, 0.5), (0.7, -0.2, 0.5), m=hide); cyl('drybar', (0.53, -0.2, 0.77), (0.87, -0.2, 0.77), 0.02, m=tbone, sides=4)
-    rubble(10, 1.0, [tbone, hide, stone], seed=71)
+    tier('ground', 0, 0.06, 0.95, 0.93, tst_d, S=9)
+    for i in range(9):
+        a = R(-30) + i * R(30); c, s = math.cos(a), math.sin(a); h = 0.3 - 0.05 * (i % 3)
+        box('wall%d' % i, (0.26, 0.18, h), (c * 0.8, s * 0.8, 0.06 + h / 2), m=tst if i % 2 else tst_d, rot=(0, 0, a + math.pi / 2), bevel=0.015)
+    for i, (x, y, z, w, d, h, rz) in enumerate([(-0.42, 0.22, 0.06, 0.4, 0.28, 0.24, 8), (-0.4, 0.24, 0.3, 0.3, 0.22, 0.18, 2), (-0.02, 0.4, 0.06, 0.34, 0.24, 0.22, -6)]):
+        with unit('chest%d' % i):
+            box('chest%d' % i, (w, d, h), (x, y, z + h / 2), m=tlea_d if i != 1 else tbz_d, rot=(0, 0, R(rz)), bevel=0.012)
+            for j, f in enumerate((-0.32, 0.32)):
+                box('chestband%d_%d' % (i, j), (w * 0.12, d * 1.04, h * 1.03), (x + math.cos(R(rz)) * w * f, y + math.sin(R(rz)) * w * f, z + h / 2), m=tbz_hi if i != 1 else tverd, rot=(0, 0, R(rz)))
+            if i == 0: tmark('chestmark', upright((x - math.sin(R(rz)) * 0.0 + math.sin(R(rz)) * d * 0.52, y - math.cos(R(rz)) * d * 0.52, z + h * 0.55), (math.sin(R(rz)), -math.cos(R(rz)), 0)), 0.05)
+    with unit('rack'):
+        for j, y in enumerate((-0.42, -0.06)): box('rack%d' % j, (0.4, 0.05, 0.14), (0.34, y, 0.13), m=tbz_d, bevel=0.008)
+    for i in range(3):
+        x = 0.22 + i * 0.12; z = 0.245
+        with unit('shell%d' % i):
+            cyl('shell%d' % i, (x, 0.0, z), (x, -0.4, z), 0.05, m=tbz if i % 2 else tbz_hi, sides=8)
+            spike('shellnose%d' % i, (x, -0.4, z), (x, -0.52, z), 0.05, m=tbz_hi, sides=8)
+            loft('shellcharge%d' % i, [((x, -0.08, z), 0.053, 0.053), ((x, -0.12, z), 0.053, 0.053)], sides=8, m=tvane)
+    for i, x in enumerate((-0.3, 0.2)):
+        with unit('shield%d' % i): crescent('shield%d' % i, orient((x, 0.66, 0.22), (0, 0.3, 1), (0, -1, 0.3)), 0.19, 0.08, 0.03, gap=0.8, n=12, rads=False, seed=11 + i)
+    with unit('awn'):
+        for j, (x, y) in enumerate(((0.68, -0.52), (0.68, 0.06))): cyl('awnpole%d' % j, (x, y, 0.06), (x, y, 0.74), 0.018, m=tbz_d, sides=5)
+        box('awning', (0.42, 0.7, 0.022), (0.5, -0.23, 0.74), m=tlea, rot=(0, R(14), 0))
+    rubble(10, 1.0, [tbz, tlea, tst], seed=71)
 
 @how(seed=73, stay=('base', 'menhir'))
 def battery_lizards():
-    # the geode: a ring of standing stones round a split boulder from which great crystals grow, bone braces leaning on them
+    # the relic cell: a ring of worn standing stones round an old bronze cell of the empire, its core showing violet through its
+    # slots, dull-red radiator fins shedding its heat, a crescent clasped about its shoulders, cables run out to the stones
     start('poi_battery_lizards')
-    disc('base', 0.98, 0.08, 0, stone_d, 10)
+    tier('base', 0, 0.08, 0.98, 0.96, tst_d, S=10)
     for i in range(6):
-        a = i / 6 * TAU + 0.3; c, s = math.cos(a), math.sin(a); h = 0.7 + 0.25 * ((i * 7) % 3) / 2
-        box('menhir%d' % i, (0.2, 0.14, h), (c * 0.82, s * 0.82, 0.08 + h / 2), m=stone, taper=0.7, rot=(0, R(-6), a))
-        box('glyph%d' % i, (0.1, 0.02, 0.2), (c * 0.89, s * 0.89, 0.3 + h * 0.35), m=accent_lit, rot=(0, 0, a + R(90)))
-    blob('boulder', r=0.45, scale=(1, 1, 0.6), loc=(0, 0, 0.12), sub=1, m=stone_d, rough=0.2, seed=4)
-    for i, (x, y, h, w, rx, ry) in enumerate([(0, 0, 1.6, 0.26, 0, 0), (0.18, 0.1, 1.1, 0.2, 10, 16), (-0.2, 0.06, 1.0, 0.18, -8, -18), (0.02, -0.2, 0.9, 0.18, -18, 4), (-0.06, 0.24, 0.8, 0.16, 16, -6)]):
-        box('cry%d' % i, (w, w, h), (x, y, 0.3 + h * 0.42), m=cry if i % 2 == 0 else cry_c, taper=0.18, rot=(R(rx), R(ry), R(23 * i)))
+        a = i / 6 * TAU + 0.3; c, s = math.cos(a), math.sin(a); h = 0.62 + 0.22 * ((i * 7) % 3) / 2
+        box('menhir%d' % i, (0.2, 0.15, h), (c * 0.8, s * 0.8, 0.08 + h / 2), m=tst, taper=0.72, rot=(0, R(-5), a))
+        box('menhirband%d' % i, (0.205, 0.155, 0.06), (c * 0.8, s * 0.8, 0.08 + h * 0.62), m=tbz_d, rot=(0, R(-5), a))
+    C = [((0, 0, 0.28), 0.3, 0.3, math.pi / 8), ((0, 0, 0.5), 0.36, 0.36, math.pi / 8), ((0, 0, 1.08), 0.34, 0.34, math.pi / 8), ((0, 0, 1.4), 0.2, 0.2, math.pi / 8), ((0, 0, 1.56), 0.05, 0.05, math.pi / 8)]
+    with unit('cell'):
+        tier('cradle', 0.08, 0.3, 0.42, 0.38, tbz_d)
+        loft('cell', C, sides=8, m=tbz)
+        tier('cellheat', 0.36, 0.64, 0.33, 0.33, trad)     # its heat, dull red between the radiator rings
+        for k in range(5): z = 0.38 + k * 0.06; tier('cellfin%d' % k, z, z + 0.022, 0.46, 0.46, tbz_d)
+        for k in (0, 2, 4):
+            p, n = faceat(k, 0.86, 0.5, 1.08, 0.36, 0.34, out=-0.006)
+            box('cellslot%d' % k, (0.07, 0.03, 0.3), p, m=tvane, rot=(R(2), 0, k * TAU / 8 - math.pi / 2))
+        for k, m_ in ((1, tpat), (3, tverd), (5, tpat_d), (7, tverd)): facet('cellplate%d' % k, k, 0.5, 1.08, 0.36, 0.34, 0.7 + 0.04 * (k % 3), 0.26, 0.16, m_)
+        tier('cellband', 1.08, 1.18, 0.36, 0.34, tbz_hi)
+        crescent('cellcres', orient((0, 0.02, 1.12)), 0.4, 0.18, 0.06, gap=0.72, horns=True, seed=9)
+        blob('celltip', 0.035, (1, 1, 1.2), (0, 0, 1.58), sub=1, m=tbeam)
+        tmark('cellmark', upright(faceat(6, 0.84, 0.5, 1.08, 0.36, 0.34, out=0.003)[0], (0, -1, 0)), 0.05)
     for i in range(3):
-        a = i / 3 * TAU + 1.0; c, s = math.cos(a), math.sin(a)
-        cyl('brace%d' % i, (c * 0.62, s * 0.62, 0.08), (c * 0.1, s * 0.1, 1.0), 0.035, m=tbone, sides=5)
-    rubble(10, 1.05, [stone, stone_d, tbone], seed=73)
+        a = i / 3 * TAU + 0.3; c, s = math.cos(a), math.sin(a)     # out to every other stone
+        with unit('cable%d' % i): cyl('cable%d' % i, (c * 0.28, s * 0.28, 0.2), (c * 0.73, s * 0.73, 0.32), 0.025, m=tseam, sides=5)
+    rubble(10, 1.05, [tst, tst_d, tbz], seed=73)
 
 @how(seed=79, stay=('base', 'plinth'))
 def broadcast_lizards():
-    # the war-horn tower: a squat stone tower, three great curled horns sounding out from its top, banners, a crystal at the peak
+    # the war-horn tower: a squat tower of worn stone banded in bronze, three great bronze horns curling out from its top to sound
+    # their cries over the field, a crescent crown at its peak with the relic signal at its points, red banners down its sides
     start('poi_broadcast_lizards')
-    disc('base', 0.8, 0.12, 0, stone_d, 8)
-    disc('plinth', 0.5, 0.2, 0.12, stone_d, 8, r2=0.46)
-    U = unit('tower'); U.__enter__()
-    disc('tower', 0.42, 1.3, 0.12, stone, 8, r2=0.32)
-    for k in range(3): disc('band%d' % k, 0.4 - k * 0.03, 0.06, 0.5 + k * 0.32, tbone_d, 8)
-    disc('top', 0.4, 0.1, 1.42, stone_d, 8)
-    for i, a in enumerate((R(-90), R(30), R(150))):
-        c, s = math.cos(a), math.sin(a); n = V(-s, c, 0)
-        P = [V(c * 0.15, s * 0.15, 1.5) + V(c, s, 0) * (0.62 * t) + V(0, 0, 0.42 * math.sin(t * 2.6)) + n * (0.12 * math.sin(t * 3.4)) for t in (k / 7 for k in range(8))]
-        loft('horn%d' % i, [(tuple(p), 0.06 + 0.15 * (k / 7) ** 1.6, 0.06 + 0.15 * (k / 7) ** 1.6) for k, p in enumerate(P)], sides=8, m=tbone, cap=False)
-        disc('bell%d' % i, 0.2, 0.02, 0, accent_lit, 8).matrix_world = Matrix.Translation(P[-1] + (P[-1] - P[-2]).normalized() * -0.02) @ (P[-1] - P[-2]).to_track_quat('Z', 'Y').to_matrix().to_4x4()
-    cyl('mast', (0, 0, 1.52), (0, 0, 2.0), 0.03, m=tbone_d, sides=5); box('peak', (0.12, 0.12, 0.36), (0, 0, 2.12), m=cry, taper=0.15)
-    for i, a in enumerate((R(-30), R(90), R(210))):
-        c, s = math.cos(a), math.sin(a)
-        box('banner%d' % i, (0.26, 0.02, 0.6), (c * 0.34, s * 0.34, 0.95), m=hide_d, rot=(0, 0, a + R(90)), taper=0.8)
-        box('bmark%d' % i, (0.1, 0.025, 0.2), (c * 0.352, s * 0.352, 1.0), m=accent, rot=(0, 0, a + R(90)))
-    U.__exit__(None, None, None)
-    rubble(10, 1.0, [stone, tbone, hide_d], seed=79)
+    tier('base', 0, 0.12, 0.8, 0.78, tst_d, S=8)
+    tier('plinth', 0.12, 0.32, 0.5, 0.46, tst_d, S=8)
+    with unit('tower'):
+        tier('tower', 0.32, 1.42, 0.42, 0.32, tst, S=8)
+        for k in range(3): z = 0.5 + k * 0.32; f = (z - 0.32) / 1.1; r = 0.42 - 0.1 * f + 0.02; tier('band%d' % k, z, z + 0.06, r, r - 0.006, tbz_d if k % 2 else tbz)
+        tier('top', 1.42, 1.52, 0.4, 0.4, tbz, S=8)
+        for i, a in enumerate((R(-90), R(30), R(150))):
+            c, s = math.cos(a), math.sin(a); n = V(-s, c, 0)
+            P = [V(c * 0.15, s * 0.15, 1.5) + V(c, s, 0) * (0.62 * t) + V(0, 0, 0.42 * math.sin(t * 2.6)) + n * (0.12 * math.sin(t * 3.4)) for t in (k / 7 for k in range(8))]
+            loft('horn%d' % i, [(tuple(p), 0.06 + 0.15 * (k / 7) ** 1.6, 0.06 + 0.15 * (k / 7) ** 1.6) for k, p in enumerate(P)], sides=8, m=tbz if i != 1 else tbz_d, cap=False)
+            loft('hornband%d' % i, [(tuple(P[2] + (P[3] - P[2]) * 0.1), 0.085, 0.085), (tuple(P[2] + (P[3] - P[2]) * 0.4), 0.085, 0.085)], sides=8, m=tbz_hi)
+            disc('bell%d' % i, 0.2, 0.02, 0, tseam, 8).matrix_world = Matrix.Translation(P[-1] + (P[-1] - P[-2]).normalized() * -0.02) @ (P[-1] - P[-2]).to_track_quat('Z', 'Y').to_matrix().to_4x4()
+        cyl('mast', (0, 0, 1.52), (0, 0, 1.96), 0.03, m=tbz_d, sides=6)
+        crescent('crown', upright((0, 0, 2.12), (0, -1, 0)), 0.2, 0.08, 0.04, gap=0.8, n=12, horns=True, seed=13)
+        for i, k in enumerate((7, 2, 5)):     # (on the faces between the horns)
+            facet('banner%d' % i, k, 0.32, 1.42, 0.42, 0.32, 0.66, 0.6, 0.24, tred, t=0.02)
+            if i == 0: tmark('bmark', upright(*faceat(7, 1.02, 0.32, 1.42, 0.42, 0.32, out=0.02)), 0.055)
+    rubble(10, 1.0, [tst, tbz, tlea_d], seed=79)
 
 # ---------------------------------------------------------------- make them, and a picture of each standing and fallen
 ALL = (hive, turret_bugs, relay_bugs, cache_bugs, battery_bugs, broadcast_bugs,

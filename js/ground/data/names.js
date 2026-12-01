@@ -25,6 +25,13 @@ const SURNAMES = ['HOLLIS', 'KESSLER', 'MARLOWE', 'OKAFOR', 'BRANDT', 'VASQUEZ',
   'WHITAKER', 'CASTELLAN', 'PETROV', 'ADEYEMI', 'MOREAU', 'SATO', 'QUINN', 'BARLOW', 'FONTAINE', 'KOWALSKI', 'ABARA', 'THORNE', 'DELACROIX',
   'MBEKI', 'HARGROVE', 'ESPOSITO', 'NAKAMURA', 'OYELARAN', 'BRIGHTWELL', 'VOSS', 'CALLAHAN', 'ROSALES', 'IVANOV', 'PEMBERTON'];
 export const surname = (rng) => SURNAMES[rng.int(SURNAMES.length)];
+// (troops only) a landing sent down with no Vanguard team: a sergeant of the line leads each group in a Vanguard's place, n of
+// them, all different, the same for the same landing (seed)
+export function sergeants(seed, n = 4) {
+  const out = []; let h = ((seed | 0) * 2654435761) >>> 0;
+  while (out.length < n) { h = (Math.imul(h, 1103515245) + 12345) >>> 0; const s = `SGT ${SURNAMES[(h >>> 8) % SURNAMES.length]}`; if (!out.includes(s)) out.push(s); }
+  return out;
+}
 export function infantryName(rng, role) {
   const rank = role === 'leader' ? 'SGT' : role === 'spec' ? 'SPC' : role === 'medic' ? 'DOC' : rng.next() < 0.25 ? 'CPL' : 'PVT';     // (0.26) by role
   return `${rank} ${surname(rng)}`;

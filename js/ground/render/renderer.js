@@ -40,7 +40,7 @@ const TAU = Math.PI * 2;
 const uiRgb = () => (typeof document !== 'undefined' && document.body.classList.contains('ui-scifi') ? '127,233,224' : '157,255,184');
 // (0.58) the colours a hit throws off, by faction: the main colour, then the bright one
 const FP_LIFE = 9, FP_MAX = 6000;     // (0.58) footprints: how long one lasts, how many at most
-const BURST = { bugs: ['#a9d63a', '#f2ff9a'], bots: ['#ff9a3a', '#fff0c0'], lizards: ['#b26cff', '#7af6ff'] };
+const BURST = { bugs: ['#a9d63a', '#f2ff9a'], bots: ['#ff9a3a', '#fff0c0'], lizards: ['#b26cff', '#dcc8ff'] };     // (item 7: the Talon's violet shield and beam, no more cyan crystal)
 // (0.37) the ship's pass over the fight: how far the view swings either side of the middle (radians), and how steeply it looks down at the ends and in the middle (degrees)
 const PASS = { swing: 0.66, low: 53, high: 62 };
 // (GC 0.41) the field works that have a model of their own in 3D
@@ -102,7 +102,7 @@ function riderFig(a, v, t, R0, tint, lod, H_) {
   const i = Math.max(0, v.seats.indexOf(a)), S = LRV_SEATS[i % 4], K = 2 / 3.04 * trueR('lrv', 8.5), f = v.face || 0, c = Math.cos(f), sn = Math.sin(f);
   const fw = (0.04 - S[1]) * K, sd = S[0] * K, gun = i === 0, aim = gun && v.aimUntil > t;
   const pose = gun ? (aim ? (t - (v.shotAt ?? -9) < 0.09 ? 'fire' : 'aim') : 'stand') : 'sit';
-  return { k: H_ ? 'van' : 'inf', x: v.x + fw * c + sd * sn, y: v.y + fw * sn - sd * c, r: R0, face: easeFace(a, aim ? v.aimA : f + S[3]), tint, lod, pose, up: S[2] * K - (gun ? 0 : 0.47 * R0) };
+  return { k: H_ && !a.trooper ? 'van' : 'inf', x: v.x + fw * c + sd * sn, y: v.y + fw * sn - sd * c, r: R0, face: easeFace(a, aim ? v.aimA : f + S[3]), tint, lod, pose, up: S[2] * K - (gun ? 0 : 0.47 * R0) };
 }
 function allyFig(m, a, t, R0, tint, lod) {
   if (a.mounted && a.mounted.seats && !a.mounted.wreck && !a.mounted.dead) return riderFig(a, a.mounted, t, R0, tint, lod, a.type === 'H');
@@ -123,7 +123,7 @@ function allyFig(m, a, t, R0, tint, lod) {
   }
   // he faces what he is shooting at for as long as he is in the fight (he used to turn away between bursts)
   const face = easeFace(a, thr < 0.55 && a.throwA != null ? a.throwA : aiming || (fight && !moving && a.aimA !== undefined) ? a.aimA : a.face);
-  return { k: H_ ? 'van' : 'inf', x: a.x, y: a.y, r: R0, face, tint, lod, aim: fight, pose, up: a.high || 0, tumble: a.down ? Math.PI / 2 : undefined, walk: moving ? ph : null };
+  return { k: H_ && !a.trooper ? 'van' : 'inf', x: a.x, y: a.y, r: R0, face, tint, lod, aim: fight, pose, up: a.high || 0, tumble: a.down ? Math.PI / 2 : undefined, walk: moving ? ph : null };
 }
 
 export class Renderer {
@@ -596,7 +596,7 @@ export class Renderer {
     // (0.72) the enemy capital's curtain walls, keep to each outer base (they were lines painted on the ground): in two lengths
     // with a gap in the middle to go through, standing while both ends do and thrown down to a low heap once either falls
     if (VIEW.m3.has('prop_fortwall')) {
-      const wt = { bugs: '#9a6a3c', bots: '#7c838c', lizards: RC }[m.faction.id] || RC;
+      const wt = { bugs: '#4a4a2c', bots: '#4a423c', lizards: RC }[m.faction.id] || RC;     // (item 7: the Molt's walls grown of old pale chitin, the Foundry's of black slab, the Talon's of the world's own worn stone)
       for (const o of m.objectives || []) {
         if (o.type !== 'fortress' || !o.parts) continue;
         const k = o.base;

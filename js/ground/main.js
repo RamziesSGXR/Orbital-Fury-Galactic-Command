@@ -26,7 +26,7 @@ import { acceptSupply, declineSupply, fillSupply, launchSupply, supplyFilling } 
 import { hbFilling, tapDemoCharge } from './sim/ops.js';
 import { note, remember } from '../core/career.js';
 import { squad } from '../core/roster.js';
-import { LETTERS } from './data/names.js';
+import { LETTERS, sergeants } from './data/names.js';
 import { setOwn, FOE_SIDE, OWN } from './data/side.js';
 import { DropFilm } from './render/drop.js';
 import { applyFleet, SIZES as FLEET_SIZES, forLevel, fromShips, grown as growFleet, otherFire } from './data/fleet.js';
@@ -1153,8 +1153,14 @@ function persist() {
 // roster.js's own language); their names. Played alone, the STORE's roster as before.
 const teamRoster = (tm) => { const r = tm.members.slice().sort((a, b) => String(a.letter).localeCompare(String(b.letter))).slice(0, LETTERS.length).map((p) => ({ role: p.role || 'rifle', persona: 'none', tag: p.tag || '', ptag: '', fx: p.fx || {}, id: p.id, name: p.name || '', letter: p.letter, rank: p.rank })); r.fromTeam = true; return r; };
 const mapTeam = () => (GCX && GCX.team && Array.isArray(GCX.team.members) && GCX.team.members.length ? GCX.team : null);
-const rosterFor = () => (session && session.tutorial ? null : mapTeam() ? teamRoster(mapTeam()) : squad());
-const namesFor = () => (mapTeam() && !(session && session.tutorial) ? { ...session.names, vg: teamRoster(mapTeam()).map((p) => p.name) } : session.names);
+// (troops only) a landing the war map sends down with no Vanguard team (GCX.troopsOnly): a sergeant of the line leads each group in a
+// Vanguard's place, in the Infantry's kit and no more: less to them, a trooper's gun, a stim and a grenade fewer; drawn as the
+// Infantry, named as the Infantry's sergeants, and gone with no place on the memorial wall. The fight is played as ever.
+const TROOPER = { hp: 0.7, gun: { dmg: 0.85, acc: 0.9 }, stims: -1, gren: -2 };
+const troopsOnly = () => !!(GCX && GCX.troopsOnly && !mapTeam());
+const trooperRoster = () => { const r = LETTERS.map((L) => ({ role: 'rifle', persona: 'none', tag: '', ptag: '', fx: TROOPER, letter: L, trooper: true })); r.troopers = true; return r; };
+const rosterFor = () => (session && session.tutorial ? null : mapTeam() ? teamRoster(mapTeam()) : troopsOnly() ? trooperRoster() : squad());
+const namesFor = () => (session && session.tutorial ? session.names : mapTeam() ? { ...session.names, vg: teamRoster(mapTeam()).map((p) => p.name) } : troopsOnly() ? { ...session.names, vg: sergeants(GCX.seed || 1, LETTERS.length) } : session.names);
 const upsFor = () => null;     // (piece 4: the STORE has no upgrades for the ground left; Reserve contracts and Better policy went with the lives)
 const doneN = (s) => (s && s.missions ? s.missions.filter((r) => S.carriesOn(r.outcome)).length : 0);
 // (0.26) the tutorial is one mission: its ranks come with kills
@@ -1517,7 +1523,7 @@ function noteCareer(res) {
   note(tut ? {} : { missions: 1, won: won ? 1 : 0, kills: res.kills || 0, objectives: (res.objectives || []).filter((o) => o.done).length, starsLost: st.lostH || 0, troopsLost: st.lostS || 0,
     downsH: st.downsH || 0, upsH: st.upsH || 0, skill: cr.skill || 0, groundCr: cr.total || 0, groundSec: Math.round(res.t || 0) }, met);
   // (piece 4) the memorial wall: who is gone for good, by name, where and how
-  if (!tut) remember((res.team || []).filter((q) => q.state === 'gone').map((q) => ({ name: q.name || q.code, where: info.place || t('biome.' + info.biome), foe: f, cause: q.cause })));
+  if (!tut) remember((res.team || []).filter((q) => q.state === 'gone' && !q.trooper).map((q) => ({ name: q.name || q.code, where: info.place || t('biome.' + info.biome), foe: f, cause: q.cause })));
 }
 
 function finishMission() {

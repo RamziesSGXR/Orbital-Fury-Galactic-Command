@@ -17,11 +17,12 @@ const ngon = (c, n, r, a0 = 0, x = 0, y = 0) => { c.beginPath(); for (let i = 0;
 function slab(c, x, y, w, h, fill, px, edge = 'rgba(0,0,0,0.55)') { c.fillStyle = fill; c.fillRect(x - w / 2, y - h / 2, w, h); c.strokeStyle = edge; c.lineWidth = px(0.9); c.strokeRect(x - w / 2, y - h / 2, w, h); }
 const blink = (now, id, hz = 2) => Math.floor(now * hz + id) % 2 === 0;
 
-// The palettes. k: how lit it is (seen: 1; in the fog: dimmer).
+// The palettes. k: how lit it is (seen: 1; in the fog: dimmer). (Item 7: the Molt's wet dark chitin and its sickly green, the Talon's
+// bronze on worn stone and its violet, as their models.)
 const P = {
   bots: (k) => ({ a: `rgba(${150 * k | 0},${152 * k | 0},${148 * k | 0},1)`, b: `rgba(${104 * k | 0},${108 * k | 0},${106 * k | 0},1)`, d: `rgba(${52 * k | 0},${54 * k | 0},${56 * k | 0},1)`, hot: '#ff5a3a' }),
-  bugs: (k) => ({ a: `rgba(${156 * k | 0},${112 * k | 0},${62 * k | 0},1)`, b: `rgba(${112 * k | 0},${76 * k | 0},${42 * k | 0},1)`, d: `rgba(${58 * k | 0},${38 * k | 0},${22 * k | 0},1)`, hot: '#d8f070' }),
-  lizards: (k) => ({ a: `rgba(${196 * k | 0},${184 * k | 0},${222 * k | 0},1)`, b: `rgba(${132 * k | 0},${118 * k | 0},${170 * k | 0},1)`, d: `rgba(${56 * k | 0},${46 * k | 0},${84 * k | 0},1)`, hot: '#8fe9ff' }),
+  bugs: (k) => ({ a: `rgba(${104 * k | 0},${102 * k | 0},${66 * k | 0},1)`, b: `rgba(${70 * k | 0},${72 * k | 0},${46 * k | 0},1)`, d: `rgba(${30 * k | 0},${32 * k | 0},${21 * k | 0},1)`, hot: '#b8e84e' }),
+  lizards: (k) => ({ a: `rgba(${179 * k | 0},${141 * k | 0},${85 * k | 0},1)`, b: `rgba(${122 * k | 0},${92 * k | 0},${54 * k | 0},1)`, d: `rgba(${74 * k | 0},${68 * k | 0},${60 * k | 0},1)`, hot: '#9a62ff' }),
   se: (k) => ({ a: `rgba(${176 * k | 0},${186 * k | 0},${192 * k | 0},1)`, b: `rgba(${112 * k | 0},${124 * k | 0},${134 * k | 0},1)`, d: `rgba(${46 * k | 0},${54 * k | 0},${62 * k | 0},1)`, hot: '#7fd8ff' }),
 };
 const pal = (fac, seen) => (P[fac] || P.bots)(seen ? 1 : 0.72);

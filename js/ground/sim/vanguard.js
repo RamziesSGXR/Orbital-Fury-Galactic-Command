@@ -30,6 +30,7 @@ export function initKit(m, a) {
 export function applyRoster(m, a, ti) {
   const s = m.roster && m.roster[ti], fx = (s && s.fx) || {}, g = fx.gun;
   a.vr = s ? s.role : 'rifle'; a.vp = s ? s.persona : 'none'; a.vtag = s && s.role !== 'rifle' ? s.tag : '';
+  a.trooper = !!(s && s.trooper);     // (troops only) a sergeant of the line in a Vanguard's place: drawn as the Infantry, and kept off the wall
   if (fx.hp) a.hp = a.maxHp = Math.round(a.maxHp * fx.hp);
   if (fx.armor) a.armorMul = (a.armorMul || 1) * fx.armor;
   a.stimMax = K.stims + (fx.stims || 0); a.grenMax = K.grenades + (fx.gren || 0); a.stims = a.stimMax; a.gren = a.grenMax;

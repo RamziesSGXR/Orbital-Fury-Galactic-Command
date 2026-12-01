@@ -1266,7 +1266,7 @@ export class Mission {
   // (piece 4) how a team's Vanguard came out of it: 'back', 'wounded' (went down at least once and came back) or 'gone'
   _teamState(q) { return q.gone ? 'gone' : q.downs ? 'wounded' : 'back'; }
   // (the war map's teams, CAMPAIGN.md step 4) with a team from the map: the member's own id and letter echoed back, and their kills
-  _teamOut(q) { const d = this.deaths.find((x) => x.type === 'H' && x.team === q.i), s = this.roster && this.roster.fromTeam ? this.roster[q.i] : null; return { id: s ? s.id : null, letter: s && s.letter ? s.letter : q.letter, name: this.names.vg[q.i] || '', code: `${q.letter}${Math.max(1, q.n)}`, state: this._teamState(q), downs: q.downs || 0, cause: d ? d.cause : null, kills: q.kills || 0 }; }
+  _teamOut(q) { const d = this.deaths.find((x) => x.type === 'H' && x.team === q.i), s = this.roster && this.roster.fromTeam ? this.roster[q.i] : null; return { id: s ? s.id : null, letter: s && s.letter ? s.letter : q.letter, name: this.names.vg[q.i] || '', code: `${q.letter}${Math.max(1, q.n)}`, state: this._teamState(q), downs: q.downs || 0, cause: d ? d.cause : null, kills: q.kills || 0, trooper: !!(this.roster && this.roster.troopers) }; }
   get _sent() { return this.teams.filter((q) => !q.absent); }
   result() {
     const sc = this.sc;

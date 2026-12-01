@@ -14,7 +14,13 @@ olive = mat('s_olive', '#5a6248'); olive_d = mat('s_olive_d', '#3c4232'); bag = 
 wood = mat('s_wood', '#6a5a40'); rust = mat('s_rust', '#7a4a30', rough=0.9); burnt = mat('s_burnt', '#2c2826', rough=1.0); glass = mat('s_glass', '#2a4a5a', rough=0.2)
 flagc = mat('s_flag', '#7fe9e0'); accent = mat('accent', '#ff5a3a'); accent_lit = mat('accent_lit', '#ff5a3a', emit=2.0)
 m_mound = mat('s_m_mound', '#7a4a22', rough=1.0); m_light = mat('s_m_light', '#96602e', rough=1.0); m_dark = mat('s_m_dark', '#2a1608'); m_hot = mat('s_m_hot', '#ff9a3a', emit=2.0); bone = mat('s_bone', '#e0d2aa')
-t_hide = mat('s_t_hide', '#6a3ea8'); t_dark = mat('s_t_dark', '#2c1848'); t_bone = mat('s_t_bone', '#efe6cf'); t_lit = mat('s_t_lit', '#c8ff6a', emit=2.0)
+# (the Talon in direction C, "the crescent", as its ships, troops and buildings: old bronze gone green on worn stone, red cloth,
+# crescents horns forward; violet only where the relic tech still works)
+t_bz = mat('s_t_bronze', '#7a5c36', rough=0.46, metal=0.35); t_bz_hi = mat('s_t_bronze_hi', '#b38d55', rough=0.36, metal=0.4); t_bz_d = mat('s_t_bronze_d', '#4d3923', rough=0.52, metal=0.35)
+t_verd = mat('s_t_verdigris', '#4b5f55', rough=0.88, metal=0.1); t_pat = mat('s_t_patch', '#55504a', rough=0.6, metal=0.35); t_pat_d = mat('s_t_patch_d', '#302c28', rough=0.65, metal=0.3)
+t_st = mat('s_t_stone', '#6f675c', rough=0.92); t_st_d = mat('s_t_stone_d', '#4a443c', rough=0.95); t_red = mat('s_t_cloth_red', '#5a2a1f', rough=0.95)
+t_shd = mat('s_t_shield_glow', '#9a62ff', emit=1.7); t_beam = mat('s_t_beam_glow', '#dcc8ff', emit=5.0); t_rad = mat('s_t_radiator_glow', '#5a2010', emit=1.0)
+T_MATS = [t_bz, t_bz_hi, t_bz_d, t_pat, t_verd, t_rad, t_pat_d]; T_SHIELD, T_BEAM = t_shd, t_beam
 f_iron = mat('s_f_iron', '#5a2a24', rough=0.6, metal=0.4); f_dark = mat('s_f_dark', '#231210'); f_hot = mat('s_f_hot', '#ff5a3a', emit=2.0); f_steel = mat('s_f_steel', '#6a6a6e', rough=0.5, metal=0.6)
 # (the Foundry in direction E: black slab on girders, red iron plates, furnace-orange vents and radiators, amber lamps)
 fj_slab = mat('s_f_slab', '#19140f', rough=0.7, metal=0.25); fj_slab_hi = mat('s_f_slab_hi', '#2b231d', rough=0.68, metal=0.25); fj_girder = mat('s_f_girder', '#2f2a28', rough=0.6, metal=0.5)
@@ -259,17 +265,69 @@ def jam_bots(): # the Foundry's jammer (direction E, as its ships and troops): a
     for k, sg in enumerate((1, -1)): box('e%d' % (k + 1), (0.08, 0.08, 0.08), (sg * math.cos(R(25)) * 0.5, sg * math.sin(R(25)) * 0.5, 2.34), m=fj_amber)
     box('eye', (0.14, 0.12, 0.1), (0, 0, 2.41), m=fj_slab_hi)
     for k in range(3): box('lens%d' % k, (0.025, 0.016, 0.025), (-0.035 + k * 0.035, -0.066, 2.41), m=fj_amber)
-def jam_lizards():  # the Talon's jammer: a living crystal hung between three great bones, that clouds the mind
+def t_orient(loc, fwd=(0, -1, 0), up=(0, 0, 1)):
+    """A matrix that sets a part built facing -Y (its Z up) at loc, facing fwd, its up toward up."""
+    from mathutils import Matrix
+    f = Vector(fwd).normalized(); x = Vector(up).cross(f)
+    if x.length < 1e-6: x = Vector((1, 0, 0))
+    x.normalize(); y = -f; z = x.cross(y)
+    m = Matrix((x, y, z)).transposed().to_4x4(); m.translation = Vector(loc); return m
+def t_hsh(*a):
+    h = math.sin(sum(v * k for v, k in zip(a, (12.9898, 78.233, 37.719, 4.581)))) * 43758.5453; return h - math.floor(h)
+T_CRES = [(-0.5, 0.0), (-0.2, 0.5), (0.26, 0.42), (0.5, 0.16), (0.5, -0.16), (0.26, -0.42), (-0.2, -0.5)]
+def t_cres(name, M, rr, wr, hz, gap=0.8, n=16, rx=None, lift=0.0, seed=0, edge=True, rads=True, horns=False, parent=None):
+    """The Talon's sign, as on their ships, troops and buildings (tools/blender/enemy.py's crescent): a blade bent round into a
+    crescent, horns forward, built in its own plane (local XY, -Y forward) and set by M (t_orient). Bronze in panels, old patches
+    and verdigris among them; dull-red radiator panels round its outer edge (rads); the shield lit violet down its inner edge
+    (edge); a beam's glint at each horn (horns). rr: the blade's middle from the centre (rx across); wr: its width; hz: its thickness."""
+    rx = rx or rr; a0, a1 = -math.pi / 2 + gap, 3 * math.pi / 2 - gap
+    bm = bmesh.new(); rings = []; inner = []; tips = []; Z = Vector((0, 0, 1))
+    for i in range(n + 1):
+        t = i / n; a = a0 + (a1 - a0) * t; s = max(0.02, math.sin(math.pi * t)) ** 0.7
+        w = wr * s; h = hz * max(0.25, s)
+        c = Vector((rx * math.cos(a), rr * math.sin(a), lift * (1 - math.sin(math.pi * t)) ** 2))
+        u = Vector((math.cos(a) / rx, math.sin(a) / rr, 0)).normalized()
+        rings.append([bm.verts.new(M @ (c + u * (w * px) + Z * (h * pz))) for px, pz in T_CRES])
+        if 0.06 < t < 0.94: inner.append(M @ (c - u * (w * 0.47)))
+        if i in (0, n): tips.append(M @ c)
+    for i in range(n):
+        t = (i + 0.5) / n; r = t_hsh(i, seed, 1.3)
+        top = 3 if r < 0.12 else 4 if r < 0.2 else 1 if r < 0.38 else 0
+        for k in range(7):
+            f = bm.faces.new((rings[i][k], rings[i][(k + 1) % 7], rings[i + 1][(k + 1) % 7], rings[i + 1][k]))
+            f.material_index = 1 if k in (0, 6) else top if k == 1 else (5 if rads and i % 2 == 0 and 0.14 < t < 0.86 else 2) if k == 3 else (6 if t_hsh(i, seed, 7.1) < 0.3 else 2) if k == 5 else 2
+    for rg in (rings[0], rings[-1]):
+        try: bm.faces.new(rg).material_index = 2
+        except ValueError: pass
+    o = _obj(name, bm, T_MATS, parent)
+    if edge and len(inner) > 1: loft(name + 'edge', [(tuple(p), hz * 0.2, hz * 0.2) for p in inner], sides=4, m=T_SHIELD, parent=parent)
+    if horns:
+        for k, p in enumerate(tips): blob(name + 'beam%d' % k, max(0.006, hz * 0.45), (1, 1, 1), tuple(p), sub=1, m=T_BEAM, parent=parent)
+    return o
+def t_mark(name, M, r=0.06):
+    """The side's mark: a small crescent raised on a face (M: t_orient, its Z out of the face), in its colour (`accent`)."""
+    secs = []
+    for k in range(11):
+        t = k / 10; a = -math.pi / 2 + 0.95 + t * (TAU - 1.9); s = max(0.18, math.sin(math.pi * t)) ** 0.8
+        secs.append((tuple(M @ Vector((r * math.cos(a), r * math.sin(a) + r * 0.2, 0))), r * 0.2 * s, r * 0.2 * s))
+    return loft(name, secs, sides=4, m=accent)
+def jam_lizards():  # the Talon's jammer (direction C, "the crescent"): a relic of the old empire that clouds your radio, raised on a
+    # bronze tripod over worn stones: a violet shard in a cradle of two crescents standing crossed, horns to the sky, the shield's
+    # light down their inner edges and a glint at each horn; red cloths hung between the legs, one with the side's mark
     start('side_jam_lizards')
-    for i, (x, y, r) in enumerate([(0.3, 0.2, 0.34), (-0.36, 0.1, 0.3), (0.02, -0.36, 0.28)]): blob('stone%d' % i, r=r, scale=(1, 1, 0.42), loc=(x, y, 0.04), sub=1, m=t_dark, rough=0.2, seed=i)
+    for i, (x, y, r) in enumerate([(0.3, 0.2, 0.34), (-0.36, 0.1, 0.3), (0.02, -0.36, 0.28)]): blob('stone%d' % i, r=r, scale=(1, 1, 0.42), loc=(x, y, 0.04), sub=1, m=t_st_d, rough=0.2, seed=i)
     for i in range(3):
-        a = i / 3 * TAU + 0.6; cyl('bone%d' % i, (math.cos(a) * 0.86, math.sin(a) * 0.86, 0), (math.cos(a) * 0.1, math.sin(a) * 0.1, 1.75), 0.075, m=t_bone, sides=6, r2=0.03)
-        spike('horn%d' % i, (math.cos(a) * 0.1, math.sin(a) * 0.1, 1.72), (math.cos(a) * 0.5, math.sin(a) * 0.5, 2.5), 0.05, m=t_bone)
-        box('hide%d' % i, (0.5, 0.02, 0.5), (math.cos(a + TAU / 6) * 0.135, math.sin(a + TAU / 6) * 0.135, 1.36), m=t_hide, rot=(0, 0, a + TAU / 6 + math.pi / 2))     # (GC 0.64: hung from bone to bone, not in the air)
-    blob('crystal', r=0.3, scale=(1, 1, 1.75), loc=(0, 0, 2.2), sub=1, m=t_lit)
-    for i in range(6):
-        a = i / 6 * TAU; spike('shard%d' % i, (math.cos(a) * 0.24, math.sin(a) * 0.24, 2.2), (math.cos(a) * 0.62, math.sin(a) * 0.62, 2.32), 0.05, m=t_lit, sides=4)     # (GC 0.64: out of the crystal)
-    blob('skull', r=0.13, scale=(1, 1.3, 0.9), loc=(0.62, -0.5, 0.12), sub=1, m=t_bone)
+        a = i / 3 * TAU + 0.6; c, s = math.cos(a), math.sin(a)
+        cyl('leg%d' % i, (c * 0.86, s * 0.86, 0), (c * 0.1, s * 0.1, 1.78), 0.055, m=t_bz_d, sides=6, r2=0.035)
+        box('foot%d' % i, (0.18, 0.18, 0.06), (c * 0.86, s * 0.86, 0.03), m=t_st, rot=(0, 0, a), bevel=0.01)
+        loft('legband%d' % i, [((c * 0.632, s * 0.632, 0.534), 0.066, 0.066), ((c * 0.59, s * 0.59, 0.63), 0.065, 0.065)], sides=6, m=t_verd)
+        box('cloth%d' % i, (0.5, 0.02, 0.5), (math.cos(a + TAU / 6) * 0.135, math.sin(a + TAU / 6) * 0.135, 1.36), m=t_red, rot=(0, 0, a + TAU / 6 + math.pi / 2), taper=0.85)     # (GC 0.64: hung from leg to leg, not in the air)
+    o = math.cos(0.6 + TAU / 6 + TAU / 3), math.sin(0.6 + TAU / 6 + TAU / 3)
+    t_mark('mark', t_orient((o[0] * 0.152, o[1] * 0.152, 1.38), (0, 0, 1), (o[0], o[1], 0)), 0.07)
+    disc('hub', 0.14, 0.18, 1.72, t_bz, 8); cyl('spindle', (0, 0, 1.9), (0, 0, 2.12), 0.03, m=t_bz_hi, sides=6)
+    blob('shard', r=0.2, scale=(1, 1, 1.5), loc=(0, 0, 2.32), sub=1, m=t_shd)
+    t_cres('cradle0', t_orient((0, 0, 2.3), (0, 0, 1), (0, -1, 0)), 0.45, 0.12, 0.05, gap=0.8, horns=True, seed=2)
+    t_cres('cradle1', t_orient((0, 0, 2.3), (0, 0, 1), (1, 0, 0)), 0.4, 0.11, 0.05, gap=0.85, horns=True, seed=5)
 
 # ---------------------------------------------------------------- the enemy's side sites (points of interest)
 def broadcast():    # a propaganda tower: a screen, four horns, the hut it runs from
