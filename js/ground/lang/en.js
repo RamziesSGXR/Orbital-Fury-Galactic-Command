@@ -107,6 +107,7 @@ export default {
   'n.medevac': '{who} LIFTED OUT  WOUNDED',     // (item 2) the medevac
   'n.fwdBuild': 'THE FOUNDRY IS PUTTING UP A GUN POST', 'n.fwdDown': 'FOUNDRY GUN POST DOWN', 'n.asmBuild': 'THE FOUNDRY IS PUTTING UP AN ASSEMBLER', 'n.asmDown': 'FOUNDRY ASSEMBLER DOWN',     // (item 7) the Foundry build forward
   'n.raidPull': 'THE TALON STRIKE AND PULL BACK  THEY WILL COME AGAIN',     // (item 7) the Talon raid
+  'n.raidCrate': 'THE TALON TOOK A SUPPLY CRATE', 'n.civTaken': 'THE TALON CARRIED OFF A CIVILIAN',     // (item 7) what the Talon raid takes
   'n.strain': 'THE MOLT HERE HAVE CHANGED: {what}', 'strain.plates': 'GROWN PLATES', 'strain.acid': 'ACID THAT BURSTS WHEN THEY DIE', 'strain.spit': 'SPITTERS', 'strain.fly': 'FLIERS',     // (item 7) the Molt's strains
   'ci.helmet': '{who} · HELMET CAM', 'ci.down': 'DOWN · {s}', 'ci.lost': 'SIGNAL LOST', 'ci.charge': 'CHARGE CAM', 'ci.fuse': 'CHARGE · {s}', 'ci.door': 'DROPSHIP · DOOR CAM', 'ci.aboard': '{n} ABOARD',     // (item 5) the cut-ins (cutin.js)
   'n.vgDown': '{who} DOWN  {s}S TO GET THEM UP', 'n.vgUp': '{who} GOT {what} BACK UP', 'n.vgCarried': '{who} CARRYING {what} TO THE DROPSHIP', 'n.vgGone': '{who} GONE  {cause}',

@@ -12,6 +12,7 @@ import { dropNear } from './reinforce.js';
 import { turretStep } from './eturret.js';
 import { fwdNear, hurtFwd } from './forward.js';
 import { aoX, aoY } from './ao.js';
+import { takeCiv } from './civilians.js';
 import { claim, claimedBy } from './vanguard.js';
 
 const DIRS = ['e', 'ne', 'n', 'nw', 'w', 'sw', 's', 'se'];
@@ -742,6 +743,19 @@ function cavStep(g, tgt, engaged, dt) {
   else if (g.cav === 'charge') { g.cavT += dt; if (g.cavT >= K.chargeSec || !g.members.some((e) => !e.dead && rides(e) && e.cavHit !== g.cavN)) { g.cav = 'wheel'; g.cavT = 0; } }
   else { g.cavT += dt; if (g.cavT >= K.wheelSec) { g.cav = 'form'; g.cavT = 0; } }
 }
+// (item 7, the Talon raid: "take what they came for") as a party pulls back it takes the nearest of ours within takeR: one of our
+// supply crates on the ground (gone, with what it would have built), else a civilian (carried off: lost, as one killed)
+export function raidTake(m, g) {
+  const R = C.enemies.tactics.raid; let best = null, bd = R.takeR * R.takeR, what = null;
+  for (const c of m.crates) if (c.landed && !c.used && !c.dig && !c.lay && !(c.prog > 0)) { const d = (c.x - g.cx) ** 2 + (c.y - g.cy) ** 2; if (d < bd) { bd = d; best = c; what = 'crate'; } }
+  if (!best) for (const c of m.civs) if (!c.dead && !c.safe) { const d = (c.x - g.cx) ** 2 + (c.y - g.cy) ** 2; if (d < bd) { bd = d; best = c; what = 'civ'; } }
+  if (!best) return null;
+  if (what === 'crate') { best.used = true; m.crates = m.crates.filter((q) => q !== best); m.notice(tr('n.raidCrate'), 'bad'); }
+  else takeCiv(m, best);
+  g.took = (g.took || 0) + 1; m.stats.raidTaken = (m.stats.raidTaken || 0) + 1;
+  m.emit('raid_take', { x: best.x, y: best.y, what });
+  return what;
+}
 // (item 7) how weak a point one of ours is to a Talon party, as a weight on how far it is: troops, civilians, a Vanguard with nobody of
 // the team close by (or down) count as nearer; the team together as farther
 function raidWeight(m, a, R) {
@@ -968,6 +982,7 @@ export function updateEnemies(m, dt) {
       g.pull = t + R.pullSec; g.pullTo = { x: aoX(m, g.cx + (dx / d) * R.pullDist, 20), y: aoY(m, g.cy + (dy / d) * R.pullDist, 20) };
       g.cavN = 0; g.cav = 'form'; g.cavT = 0; g.raids = (g.raids || 0) + 1;
       m.emit('raid_pull', { x: g.cx, y: g.cy });
+      raidTake(m, g);     // and takes what it came for
       if (!m.raidSeen && m.visLevel(g.cx, g.cy) > 0) { m.raidSeen = true; m.notice(tr('n.raidPull'), 'warn'); }     // the first time: so the pull-back reads as their way, not a rout
       continue;
     }

@@ -315,6 +315,7 @@ export class Renderer {
         fx.push({ k: 'ring', x: ev.x, y: ev.y, r: 90, t0: now, life: 1.6, a: 1, col: '#7dff9b' }); fx.push({ k: 'ring', x: ev.x, y: ev.y, r: 55, t0: now, life: 1.2, a: 1, col: '#ffe600' });
         break;
       case 'acid': if (fx.length < 330) { fx.push({ k: 'smoke', x: ev.x, y: ev.y, r: ev.r * 1.4, t0: now, life: 1.4, drift: 0.4 }); fx.push({ k: 'ring', x: ev.x, y: ev.y, r: ev.r, t0: now, life: 0.5, a: 0.9 * flash, col: '#b6ff4a' }); } break;     // (item 7) a Molt strain bursts in acid
+      case 'raid_take': fx.push({ k: 'ring', x: ev.x, y: ev.y, r: 9, t0: now, life: 0.8, a: 0.9, col: '#b48cff' }); break;     // (item 7) the Talon took something of ours
       case 'leap_land': fx.push({ k: 'ring', x: ev.x, y: ev.y, r: 4, t0: now, life: 0.3, a: 0.5 * flash, col: '#fff3d0' }); break;
       case 'kill': fx.push({ k: 'ring', x: ev.x, y: ev.y, r: SUBTYPES[ev.kind].r * 2.2, t0: now, life: 0.3, a: 0.7, col: this.enemyColor(m) }); break;
       case 'ally_fire': fx.push({ k: 'line', x: ev.x, y: ev.y, x2: ev.tx, y2: ev.ty, t0: now, life: 0.1, col: '#bfe4ff' }); break;

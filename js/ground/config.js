@@ -320,8 +320,9 @@ export const CONFIG = {
                 // (the ground fight's guide, item 7: "the Talon raid ... hit the weak point (troops, civilians, a lone Vanguard), take what
                 // they came for and pull back under shields") a Talon party hunting weighs how far each of ours is by how weak a point it is
                 // (troops, civilians, a Vanguard with nobody of the team within loneR m; the team together counts for more than its distance);
-                // after `charges` charges it pulls back pullDist m for pullSec, not fighting, its shields coming back, then raids again
-                raid:  { troops: 0.45, civ: 0.35, lone: 0.55, team: 2.2, loneR: 30, charges: 2, pullSec: 14, pullDist: 140 },
+                // after `charges` charges it pulls back pullDist m for pullSec, not fighting, its shields coming back, then raids again;
+                // as it goes it takes what it came for, within takeR m: one of our supply crates on the ground, else a civilian
+                raid:  { troops: 0.45, civ: 0.35, lone: 0.55, team: 2.2, loneR: 30, charges: 2, pullSec: 14, pullDist: 140, takeR: 25 },
                 // (0.62.2) An enemy shooting a building of the player's walks into that building's own reach x closeIn, so a gun
                 // it is chipping at can shoot back: standing outside a turret nest's range and plinking it was free damage.
                 closeIn: 0.8,
