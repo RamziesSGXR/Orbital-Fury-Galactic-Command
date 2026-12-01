@@ -48,7 +48,7 @@ with sync_playwright() as pw:
         assert magenta, 'the livery did not reach the hulls'
         # a game opened: the backdrop stops; back at the menu it draws again
         pg.click('#t-tabs [data-tab=play]'); pg.wait_for_timeout(300); pg.click('#t-page .gcard[data-g=base]'); pg.wait_for_timeout(800)
-        for sel in ['#f-go', '#modal [data-x=close]']:
+        for sel in ['#f-go', '.fob-setup [data-g=go]', '#modal [data-x=close]']:
             if pg.evaluate(f"!!document.querySelector('{sel}') && document.querySelector('{sel}').offsetParent !== null"): pg.click(sel); pg.wait_for_timeout(500)
         pg.wait_for_function("gc.state === 'base'", timeout=120000); pg.wait_for_timeout(1000)
         away = pg.evaluate(MOD + ".then(m => m.running())"); print('in the base, still drawing:', away)

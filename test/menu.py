@@ -8,7 +8,7 @@ with sync_playwright() as pw:
     pg = br.new_page(viewport={'width': 1440, 'height': 900})
     pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
     pg.on('console', lambda m: errs.append('console: ' + m.text) if m.type == 'error' and 'fonts.g' not in m.text and 'ERR_' not in m.text else None)
-    pg.goto('http://localhost:8080/'); pg.wait_for_timeout(500); pg.evaluate('localStorage.clear()'); pg.reload(); pg.wait_for_timeout(700)
+    pg.goto(__import__('os').environ.get('BASE', 'http://localhost:8080').rstrip('/') + '/'); pg.wait_for_timeout(500); pg.evaluate('localStorage.clear()'); pg.reload(); pg.wait_for_timeout(700)
     title = lambda: pg.wait_for_function("gc.state === 'title'", timeout=20000)
     tab = lambda t: (pg.click(f'#t-tabs [data-tab={t}]'), pg.wait_for_timeout(250))
     def leave():     # out of a post by its pause menu
@@ -58,10 +58,11 @@ with sync_playwright() as pw:
     tab('livery'); pg.keyboard.press('e'); pg.wait_for_timeout(200); assert pg.evaluate("document.querySelector('#t-tabs .on').dataset.tab") == 'home', 'E from the livery: to the first tab'
     tab('play'); assert pg.evaluate("[document.querySelectorAll('#t-page .gcard[data-act=game]').length, document.querySelectorAll('#t-page .gcard .gart img').length, document.querySelectorAll('#t-page .slot').length]") == [5, 5, 0], 'PLAY: five picture cards (the campaign is the war map), and no saves to choose while there are none'
     game = lambda g: (tab('play'), pg.click(f'#t-page .gcard[data-g={g}]'), pg.wait_for_timeout(300))
+    found_base = lambda: (pg.wait_for_timeout(300), pg.evaluate("!document.getElementById('modal').hidden && !!document.querySelector('.fob-setup [data-g=go]')") and pg.click('.fob-setup [data-g=go]'))     # (a new base alone is set up first: js/base/setup.js)
     pg.screenshot(path=f'{out}/menu-2-play.png')
     # FOB Commander with nothing saved: its card starts a game straight away, and it is in save 1. (0.66) With a livery made
     # there is no command to found first: the livery is the command
-    game('base'); pg.wait_for_function("gc.state !== 'title'", timeout=20000)
+    game('base'); found_base(); pg.wait_for_function("gc.state !== 'title'", timeout=20000)
     assert pg.evaluate("gc.state") != 'found', 'with a livery made, a single post starts without founding a command'
     pg.wait_for_function("gc.state === 'base' && document.getElementById('trans').hidden", timeout=60000); pg.wait_for_timeout(1500)
     assert pg.evaluate("gc.mode.sim.faction.name") == 'Kestrel Group', 'the base wears the livery'
@@ -70,7 +71,7 @@ with sync_playwright() as pw:
     pg.screenshot(path=f'{out}/menu-2b-saves.png')
     # save 2 is a second base of its own; save 1 is set aside whole and comes back when it is loaded
     one = pg.evaluate("localStorage.getItem('ofgc.solo.base')")
-    pg.click('[data-act=slot][data-g=base][data-n="1"]'); pg.wait_for_function("gc.state === 'base' && document.getElementById('trans').hidden", timeout=60000); pg.wait_for_timeout(1500)
+    pg.click('[data-act=slot][data-g=base][data-n="1"]'); found_base(); pg.wait_for_function("gc.state === 'base' && document.getElementById('trans').hidden", timeout=60000); pg.wait_for_timeout(1500)
     assert pg.evaluate("JSON.parse(localStorage.getItem('ofgc.slot.base.0'))['ofgc.solo.base']") == one, 'save 1 was not set aside whole'
     leave(); game('base'); print('base saves:', slot('base', 0), '|', slot('base', 1)); assert 'Empty' not in slot('base', 0) and 'Empty' not in slot('base', 1)
     pg.click('[data-act=slot][data-g=base][data-n="0"]'); pg.wait_for_function("gc.state === 'base' && document.getElementById('trans').hidden", timeout=60000); pg.wait_for_timeout(800)

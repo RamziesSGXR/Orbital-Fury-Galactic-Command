@@ -55,7 +55,7 @@ const inReach = (q) => sim.b.some((b) => b.done && HOLD.types.includes(b.type) &
 const propPace = () => Math.max(0, Math.min(1, (sim.prop || 0) / 100)) * HOLD.prop;     // (propaganda pacifies: banners, loudspeakers, monuments)
 let siteT = null;
 function takeSites() {
-  if (!sim || !sim.campaign || !sim.sites) return;
+  if (!sim || !sim.sites) return;     // (a campaign's sites, or a base alone that was set up)
   const t = sim.t; if (siteT == null) { siteT = t; return; } const d = t - siteT; siteT = t; if (!(d > 0)) return;
   let took = 0; const pr = propPace();
   for (const q of sim.sites) if (q.held) { const r = (inReach(q) ? 1 : 0) + pr; if (!r) { q.take = Math.max(0, (q.take || 0) - d * 0.25); continue; } if ((q.take = (q.take || 0) + d * r) >= HOLD.take) { q.held = null; q.take = 0; took++; } }
@@ -292,11 +292,18 @@ const mode = {
     if (a.warmap) f.planet = W0.name;     // (the war map) the base stands on the map's own world
     let loaded = null; try { if (saved) loaded = new Sim({ state: saved }); } catch (err) { console.error(err); }
     if (saved && !loaded && app.siteBad) app.siteBad('base', sys.id, saved);     // (GC 0.98.2) set aside, not written over
-    sim = loaded || new Sim({ faction: f, diff: 'recruit', seed: 5000 + sys.id * 101 + (((app.camp.war && app.camp.war.seed) || app.camp.soloSeed || 0) % 997), biome: a.warmap ? BIOME_FOR[W0.type] : undefined });
+    sim = loaded || new Sim({ faction: f, diff: 'recruit', seed: 5000 + sys.id * 101 + (((app.camp.war && app.camp.war.seed) || app.camp.soloSeed || 0) % 997), biome: a.warmap ? BIOME_FOR[W0.type] : a.alone ? a.alone.biome : undefined });
     if (!loaded && !app.tutorial && !a.warmap) { const n = upgrade('seed'); sim.credits += n * 200; sim.supplies += n * 600; }     // (GC 0.69) the STORE's seed money (not in a campaign: one purse)
     // (the war map) opened from the new map: its credits are the war's (one purse, hub call 3), and its attacks come from the
     // map (a Foundry landing is its wave), not from its own threat meter
     sim.loans = []; sim.marketInit?.();     // (FOB Commander's guide, publicity out: no loans and no market, campaign or alone; a loan in an old save is written off)
+    // (FOB Commander's guide, items 4 and 5) played alone and set up (js/base/setup.js): the world's sites; its enemy; its
+    // situation, the difficulty (pacified: no raids; not pacified: half its sites held by the enemy's remnants, and raids;
+    // under attack: raids, as before). Kept in the base's save (sim.alone); a base from before has no setup and no sites
+    if (!loaded && !a.warmap && a.alone) { const A = a.alone; sim.alone = { ...A }; sim.sites = makeSites(sim, Math.max(1, Math.min(4, A.size | 0 || 3)));
+      if (A.foe && A.foe !== 'any') sim.foeK = { molt: 'bugs', foundry: 'bots', talon: 'lizards' }[A.foe];
+      if (A.situation === 'unrest') holdSites(Math.ceil(sim.sites.length / 2), A.foe && A.foe !== 'any' ? A.foe : ({ bots: 'foundry', bugs: 'molt', lizards: 'talon' }[sim.foe()] || 'foundry')); }
+    if (!a.warmap && sim.alone) { sim.noRaids = sim.alone.situation === 'pacified'; if (sim.noRaids && sim.raid && !sim.raid.map) sim.raid = null; }
     if (a.warmap) { sim.credits = a.warmap.credits; sim.noRaids = true; if (sim.raid && !sim.raid.map) sim.raid = null;
       // one purse: no Founding Charter loan (one taken before is written off), no market, no rival bases (sim.campaign)
       sim.campaign = true; sim.loans = []; sim.marketInit?.(); if (sim.market) { sim.market.offers = []; sim.market.shocks = []; }
@@ -317,7 +324,7 @@ const mode = {
     await ensureLogo(sim.faction.logo);
     if (!view) { view = new View(canvas); bind(); watchView(); }
     view.setQuality(app.settings.quality || 'auto');     // (GC 0.75) GRAPHICS, in OPTIONS
-    life = new Life(sim); view.attach(sim, life); view.showSites(sim.campaign ? siteMarks() : null);
+    life = new Life(sim); view.attach(sim, life); view.showSites(sim.sites && sim.sites.length ? siteMarks() : null);
     if (delivered) ui.message(`${delivered} BUILDING${delivered > 1 ? 'S' : ''} FROM THE MAP`, 3000);
     const hq = sim.b.find((b) => b.type === 'hq');
     view.lookAt(hq ? hq.x + hq.w / 2 : sim.N / 2, hq ? hq.z + hq.d / 2 : sim.N / 2);
@@ -349,7 +356,7 @@ const mode = {
       for (const ev of sim.drain()) {
         life.event(ev);
         if (ev.t === 'say') ui.feed(`${CH[ev.ch] || String(ev.ch || 'base').toUpperCase()}: ${ev.text}`, 'radio');
-        else if (ev.t === 'built') { if (sim.campaign) view.showSites(siteMarks()); audio.ready(); hud.buildBar(); const b = sim.b.find((o) => o.id === ev.id); if (b && !ev.refit) note(app.tutorial ? {} : { built: 1 }, [['building', b.type]]); }
+        else if (ev.t === 'built') { if (sim.sites && sim.sites.length) view.showSites(siteMarks()); audio.ready(); hud.buildBar(); const b = sim.b.find((o) => o.id === ev.id); if (b && !ev.refit) note(app.tutorial ? {} : { built: 1 }, [['building', b.type]]); }
         else if (ev.t === 'week') { audio.objective(); hud.buildBar(); if (!app.tutorial) note({ baseDays: 1, baseFirst: ev.rank === 0 ? 1 : 0, baseReview: ev.review || 0 }); }
         else if (ev.t === 'desk') audio.chirp();
         else if (ev.t === 'cash') hud.cash(ev);     // (GC 0.85) money made, rising off where it was made

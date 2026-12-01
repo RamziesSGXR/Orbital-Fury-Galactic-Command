@@ -37,6 +37,7 @@ with sync_playwright() as pw:
     pg.screenshot(path=f'{out}/campaign-home.png')
     # a quick game after it: the campaign's save is left alone
     pg.click('#t-tabs [data-tab=play]'); pg.wait_for_timeout(250); pg.click('#t-page .gcard[data-g=base]')
+    pg.wait_for_timeout(400); pg.evaluate("!document.getElementById('modal').hidden && !!document.querySelector('.fob-setup [data-g=go]')") and pg.click('.fob-setup [data-g=go]')     # (a new base alone is set up first)
     pg.wait_for_function("gc.state === 'base' && document.getElementById('trans').hidden", timeout=90000); pg.wait_for_timeout(1200)
     to_title(); w2 = war()
     assert w2 and w2.get('savedAt') == w1.get('savedAt'), 'a quick game wrote the campaign again'
