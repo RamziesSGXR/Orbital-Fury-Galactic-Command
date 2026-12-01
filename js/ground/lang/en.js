@@ -106,6 +106,7 @@ export default {
   'hud.r.carried': 'CARRIED BY {by}', 'hud.r.aboard': 'ABOARD', 'lab.down': 'DOWN',
   'n.medevac': '{who} LIFTED OUT  WOUNDED',     // (item 2) the medevac
   'n.fwdBuild': 'THE FOUNDRY IS PUTTING UP A GUN POST', 'n.fwdDown': 'FOUNDRY GUN POST DOWN',     // (item 7) the Foundry build forward
+  'n.raidPull': 'THE TALON STRIKE AND PULL BACK  THEY WILL COME AGAIN',     // (item 7) the Talon raid
   'n.vgDown': '{who} DOWN  {s}S TO GET THEM UP', 'n.vgUp': '{who} GOT {what} BACK UP', 'n.vgCarried': '{who} CARRYING {what} TO THE DROPSHIP', 'n.vgGone': '{who} GONE  {cause}',
   'cause.bleed': 'NOBODY REACHED THEM', 'cause.left': 'LEFT BEHIND',
   'deb.x.team': 'THE TEAM', 'deb.x.back': 'back', 'deb.x.wounded': 'wounded', 'deb.x.gone': 'gone',
