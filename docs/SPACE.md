@@ -312,6 +312,8 @@ with the processor slowed four times (a weak laptop's processor).
   battle when it changes; the rest applies at once.
 - Large battle, frames a second at 30, 60 and 90 s, software renderer: HIGH 18, 8, 8; LOW 60, 41, 41 (before this, the
   first LOW was 26, 11, 10); AUTO's first battle on a machine 32, 17, 20, its next 59, 41, 39.
+  With the processor slowed four times on the real card, every setting held 35 or more: a weak processor keeps up, a weak
+  graphics chip is what LOW is for.
 
 ## The first version
 
