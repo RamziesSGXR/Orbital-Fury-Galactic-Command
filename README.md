@@ -1,6 +1,6 @@
 # Orbital Fury: Galactic Command
 
-**Prototype 0.99.10.** One war, five games, in one.
+**Prototype 0.99.11.** One war, five games, in one.
 
 You found a command (a name, a livery: emblem and colours) and take worlds back from the enemy. The **Galactic Campaign**
 joins five games into one war, and each of them can also be played on its own from the PLAY tab:
@@ -20,14 +20,48 @@ the Talon, or two or all three of them at once, each with its own way of war on 
 
 Download the game (on GitHub: **Code**, then **Download ZIP**), unzip it, and double-click **INSTALL.bat**: it copies the
 game into your user folder (no admin needed) and puts **Galactic Command** on the desktop and in the Start menu. Or just
-double-click **PLAY.bat** in the unzipped folder to play without installing. Either opens the game full screen in its own
-Microsoft Edge window, served from your own computer only (nothing goes online); closing the window stops it. Touch screens
-work: tap, drag and pinch. `INSTALL.bat -Remove` takes it away again.
+double-click **PLAY.bat** in the unzipped folder to play without installing. Either opens the game **as its own app, in
+its own window**: no browser opens, and it runs on the same engine every time (WebView2, which comes with Windows 11),
+whichever browsers you have and whichever is your default. It is served from your own computer only (nothing goes
+online); closing the window stops it; F11 is full screen and back. The app is built on your computer the first time, in a
+second or two, with the C# compiler that comes with Windows: nothing is downloaded. Saves made in the old Microsoft Edge
+window are brought over. Touch screens work: tap, drag and pinch. `INSTALL.bat -Remove` takes it away again.
 
 **To play the latest version as it is being made**: run `tools\app\latest\build.ps1` once. It builds
 `dist\GalacticCommandLatest.exe` (with the C# compiler that comes with Windows) and puts **Galactic Command (latest)** on
-the desktop. That plays whatever is in this folder when you open it, with nothing cached, so every change is there the
-next time; it keeps its own saves (port 8775), apart from the installed game's.
+the desktop. That plays whatever is in this folder when you open it, in its own window, with nothing cached, so every
+change is there the next time (F5 reads the files again without closing); it keeps its own saves (port 8775), apart from
+the installed game's.
+
+## What's new in 0.99.11: a leaner FOB Commander, and each game played through as a new player
+
+- **FOB Commander on its own is leaner.** No market, no loans and no rival bases ranked against you: Head Office pays a
+  daily allocation by the charter you hold, and supplies are bought at their plain price. The Publicity Office is gone;
+  banners and monuments are the PROPAGANDA tab, and in a campaign propaganda helps pacify the world.
+- **A base alone starts with a setup**: the world, how many sites it has, the enemy, and how settled it is (pacified and
+  quiet, not pacified with enemy-held ground to take back, or under attack).
+- **Its daily life is simpler**: no mess hall, no latrines and no daily review; your people eat from the depots, and one
+  voice, COMMAND, speaks for the Offices. The build bar is six words (BUILD, LIVE, MAKE, POWER, DEFEND, PACIFY) where
+  there were thirteen tabs.
+- **An enemy landing on your base opens with a briefing card**: who is coming, from which side, and how long you have;
+  it waits for READY. Leave before the wave ends and the map settles it from where it stood. The cards name whoever
+  landed (they said the Foundry every time).
+- **The war map, played as a new player**: your fleet's SEND button sits at the top of its card; the guide's box no
+  longer covers worlds; once your first world is claimed the guide points at the enemy and makes their world glow; an
+  enemy claiming a world shows in its own colour and in WHAT'S COMING. A Vanguard team travelling alone shows as its
+  boat on the lane.
+- **The enemies are balanced** against each other: the Talon carry troops on their destroyers, and the Molt spread more
+  slowly, so each is about as hard as the Foundry.
+- **The fleet battle, played as a new player**: callouts no longer scroll past unread (the same news close together
+  is one line); Escape cancels an order or clears the selection before it opens the menu; F frames the whole fight;
+  ship marks pass under the panels; a fleet reduced to drifting hulks has lost. The first set battle's lesson is
+  plainer, and the station raid is against the Foundry.
+- **On Windows the game is its own app.** PLAY.bat, the installed shortcut and the "latest" build open the game in a
+  window of its own, with no browser: it used to open in a Microsoft Edge window, and now and then in Chrome or Opera.
+  One copy at a time (opening it again brings the open game to the front), F11 for full screen.
+- **The ground fight: orders for the team, on keys.** V go here, Z hold here, X fall back, C get the wounded out (the
+  team carries the downed to the landing zone and a dropship lifts them out), N carry on. The troops' orders are the same
+  keys with Shift. The Talon mothership overhead is their real carrier, the Eyrie.
 
 ## What's new in 0.99.10: three enemies on the map, and the armoury
 
@@ -1002,8 +1036,9 @@ With the game served on :8080: `bash test/all.sh` runs every check, one line eac
 
 ## Not in this version
 
-- The Federation's troops in their new look; the Talon mothership over the ground fight as one of their real ships.
-- FOB Commander played alone without its market, loans and rival bases.
+- The Federation's troops and FOB Commander's buildings in their new look.
+- The station's defence as something you build; the rest of the station's guide.
+- Each enemy's own way of fighting on the ground.
 - FOB Commander's own rework: enemy-held sites, the lab as a building, publicity out of the base played alone.
 - Music, a tutorial for the new campaign, controller support, French and Spanish.
 

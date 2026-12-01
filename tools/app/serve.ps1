@@ -1,3 +1,5 @@
+# (GC 0.99.11) THE OLD WAY, kept as the fallback: the game is now its own app (play.ps1, Game.cs) and this runs only where
+# that app cannot be built or WebView2 is missing, or when -Browser is asked for.
 # GALACTIC COMMAND ON WINDOWS (GC 0.91): serves the game from this folder to this computer only (http://localhost:8765, nothing
 # leaves it) and opens it in its own window, full screen, in Microsoft Edge (a separate profile, so your saves stay put and your
 # own browser is left alone). Closing the game's window stops it. Touch screens work (Surface and the like). No admin needed.
@@ -12,7 +14,9 @@ $Types = @{ '.html' = 'text/html; charset=utf-8'; '.js' = 'text/javascript; char
   '.woff' = 'font/woff'; '.woff2' = 'font/woff2'; '.ttf' = 'font/ttf'; '.otf' = 'font/otf'; '.mp3' = 'audio/mpeg'; '.ogg' = 'audio/ogg'; '.wav' = 'audio/wav'; '.mp4' = 'video/mp4'; '.webm' = 'video/webm'; '.txt' = 'text/plain; charset=utf-8' }
 $L = New-Object System.Net.HttpListener
 $L.Prefixes.Add("http://localhost:$Port/")
-try { $L.Start() } catch { Write-Host "Port $Port is busy (is the game already open?). Opening it anyway."; Start-Process "http://localhost:$Port/index.html"; exit }
+# (GC 0.99.11) the port is busy: the game is already open, so it is left as it is (it used to open a second copy in your
+# default browser, which is how the game came up in Chrome or Opera)
+try { $L.Start() } catch { Write-Host "Galactic Command is already open (port $Port is in use)."; exit }
 $url = "http://localhost:$Port/index.html"
 $edge = $null
 if (-not $Browser) {
