@@ -26,7 +26,7 @@ with sync_playwright() as pw:
         pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
         if pg.evaluate("document.getElementById('menu').hidden"): pg.keyboard.press('Escape'); pg.wait_for_timeout(300)     # (a base's landing has the Command Post in hand: Esc puts that down first, then opens the menu)
         pg.click('#menu [data-act=title]'); pg.wait_for_function("gc.state === 'title'", timeout=30000); pg.wait_for_timeout(300)
-    def in_war(): pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden && gc.mode.war", timeout=90000); pg.wait_for_timeout(800)
+    def in_war(): pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden && gc.mode.war", timeout=90000); pg.evaluate("(() => { const b = document.querySelector('#wm-brief:not([hidden]) [data-b=own]'); if (b) b.click(); })()"); pg.wait_for_timeout(800)
     # NEW CAMPAIGN: founding, then the war map's setup
     pg.click('#b-new'); pg.wait_for_function("gc.state === 'found'", timeout=10000); pg.click('#f-go'); pg.wait_for_selector('.wm-setup', timeout=10000)
     pg.screenshot(path=f'{out}/campaign-setup.png')

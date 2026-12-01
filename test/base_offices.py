@@ -17,7 +17,7 @@ with sync_playwright() as pw:
     pg = br.new_page(viewport={'width': 1280, 'height': 720})
     pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
     pg.on('console', lambda m: errs.append('console: ' + m.text) if m.type == 'error' and 'fonts.g' not in m.text and 'ERR_' not in m.text else None)
-    pg.goto(__import__('os').environ.get('BASE', 'http://localhost:8080').rstrip('/') + '/?seed=7'); pg.wait_for_timeout(400); pg.evaluate('localStorage.clear()'); pg.reload(); pg.wait_for_timeout(400)
+    pg.goto(__import__('os').environ.get('BASE', 'http://localhost:8080').rstrip('/') + '/?seed=7'); pg.wait_for_timeout(400); pg.evaluate('localStorage.clear()'); pg.reload(); pg.wait_for_function("!!(window.gc && typeof window.gc.openGame === 'function')", timeout=60000)     # (the hub, 1 December 2026: wait for the game, not a fixed 400 ms; a busy machine took longer. A bare function here would be called by Playwright)
     pid = 1     # (step 6: a test world of its own)
     pg.evaluate(f'gc.openGame("base")')
     pg.wait_for_function("gc.state === 'base' && document.getElementById('trans').hidden", timeout=120000)

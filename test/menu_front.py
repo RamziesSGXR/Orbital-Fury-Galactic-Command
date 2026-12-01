@@ -44,13 +44,13 @@ with sync_playwright() as pw:
     pg.click('#t-tabs [data-tab=home]'); pg.wait_for_timeout(300)
     # a campaign begun, and a world of ours lost in it
     pg.click('#b-new'); pg.wait_for_function("gc.state === 'found'", timeout=10000); pg.click('#f-go'); pg.wait_for_selector('.wm-setup', timeout=10000)
-    pg.click('.wm-setup [data-g=new]'); pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden && gc.mode.war", timeout=120000); pg.wait_for_timeout(1000)
+    pg.click('.wm-setup [data-g=new]'); pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden && gc.mode.war", timeout=120000); pg.evaluate("(() => { const b = document.querySelector('#wm-brief:not([hidden]) [data-b=own]'); if (b) b.click(); })()"); pg.wait_for_timeout(1000)
     pg.evaluate("gc.mode.war.note('Vel has fallen to the Foundry.', { tone: 'bad', kind: 'lost' }); 1")
     pg.keyboard.press('Escape'); pg.wait_for_timeout(500); pg.click('#menu [data-act=title]'); pg.wait_for_function("gc.state === 'title'", timeout=30000); pg.wait_for_timeout(800)
     tag = pg.inner_text('#t-page .hcon > h3'); print('a campaign:', tag)
     assert 'ACTIVE CONTRACT' in tag.upper() and pg.is_visible('#b-continue'), 'HOME with a campaign is not the active contract'
     tick = pg.inner_text('.htick'); print('ticker:', tick[:260].replace('\n', ' '))
-    assert 'Day 1 of the Foundry contract' in tick and 'worlds under Federation management' in tick, 'the ticker does not carry the war'
+    assert 'Day 1 of the Foundry, Molt and Talon contract' in tick and 'worlds under Federation management' in tick, 'the ticker does not carry the war'
     assert 'Vel has fallen to the Foundry. The Board calls it a strategic consolidation' in tick, 'the loss is not on the ticker, spun'
     pg.screenshot(path=f'{out}/front-home-campaign.png')
     br.close()
