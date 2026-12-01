@@ -36,6 +36,7 @@ import { rand } from '../space/util.js';
 import { SHIPS } from '../space/config.js';
 import { resolve as spaceResolve } from '../space/resolve.js';
 import { stationGuard } from '../space/station.js';
+import { defShips } from '../orbit/defence.js';
 import { WM_VERSION, TIME, SIDE, ENEMIES, WORLD, BONUS, STATION, CAP, BUILD_DAYS, GROUND, TROOPS, SPEED, PULLBACK, LEVELS, START, AI, CLEARANCE, MAPS, MOLT, RAID, PACIFY, GUARD } from './config.js';
 import { makeMap } from './map.js';
 import { think } from './ai.js';
@@ -561,13 +562,7 @@ export class War {
     return list.map((c) => `${w.owner}_${c}`).filter((k) => SHIPS[k]);
   }
   // (the station's guide, section 9) a station played in the station game: its own defences (config.js STATION.part), as ships
-  gunsOf(def, hurt = 0) {
-    let v = Object.entries(def || {}).reduce((a, [k, n]) => a + (STATION.part[k] || 0) * n, 0) * Math.max(0.25, 1 - STATION.hurt * hurt);
-    const out = [];
-    for (const c of ['cruiser', 'destroyer', 'frigate', 'corvette']) { const cost = SHIPS[`fed_${c}`].cost; while (v >= (c === 'cruiser' ? STATION.cruiserFrom : cost)) { out.push(c); v -= cost; } }
-    if (v >= SHIPS.fed_corvette.cost / 2) out.push('corvette');
-    return out;
-  }
+  gunsOf(def, hurt = 0) { return defShips(def, hurt); }     // (js/orbit/defence.js: the station game's raids weigh it the same way)
   // what the resolve weighs: each side's ships at the world, then its station's guns
   fighters(b) {
     const S = this.sides(b), w = this.worlds[b.world], V = { fed: [], foe: [] };

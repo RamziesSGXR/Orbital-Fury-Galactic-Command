@@ -1384,3 +1384,6 @@ body:has(#th-stage.sp.paused) .sp-clock { animation: sp-blink 1s steps(2) infini
 .bi-chips { display: flex; gap: 4px; padding: 4px 8px 0; } .bi-chips .btn.on { color: var(--amber); border-color: var(--amber-l); }
 /* (FOB Commander's guide, item 3: a leaner interface) one feed line at a time: the newest */
 #s-theatre.fob #th-feed > div:not(:last-child) { display: none; }
+/* (the station's guide, section 9 item 7) a raid on the station, arrived: the fight waits for you */
+.or-raid { max-width: 580px; } .or-raid .or-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } .or-raid ul { margin: 0; padding-left: 16px; } .or-raid li { margin: 3px 0; }
+@media (max-width: 560px) { .or-raid .or-sides { grid-template-columns: 1fr; } }

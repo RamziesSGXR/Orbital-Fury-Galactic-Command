@@ -225,8 +225,9 @@ export const C = {
   faction: { start: 60, easeSec: 0.9, evalSec: 1.5, low: 35, high: 85, speedMin: 0.75, speedMax: 1.25, requestSec: [70, 120], ttl: 100,
     farUnits: 10, approve: 12, deny: -8, ignore: -4, favorDecay: 0.05, cooldown: 140, praiseCooldown: 400, pending: 3,
     autoCost: 60, autoShare: 0.25, meddle: -6, short: 25, dilemmaSec: [150, 240] },
-  // Raiders test the station now and then, from Garrison on. Defence (turrets, shields, fighters, officers) against their strength.
-  raid: { firstSec: 420, everySec: [380, 560], warnSec: 25, fightSec: 18, base: 3, perTier: 5, perHit: 4, maxHits: 4, win: 15 },
+  // Raiders come now and then, from Garrison on (base and perTier: the advice's yardstick for an under-gunned hull).
+  // (the station's guide, item 7: raids are fleet battles) k: the raid's share of js/space/station.js raidBudget for the station's level, kStep more for each one driven off, up to kMax
+  raid: { firstSec: 420, everySec: [380, 560], warnSec: 25, base: 3, perTier: 5, maxHits: 4, k: 0.8, kStep: 0.05, kMax: 1.3 },
   // The fire support platform. Each SYSTEM is one line of the Orbital Fury armory; `w` is its weight in the readiness figure and
   // `max` is how many parts of it count. Calls come up from the war below: a ready system answers them, and each answer is capability.
   platform: {

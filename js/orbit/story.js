@@ -3,12 +3,16 @@
 //   supplies  - coffee, parts, ammunition and the rest arrive by the crate and are drawn a day at a time from weekly allotments
 //   requests  - what reaches the commander: a faction asking for a room, two factions wanting the same space, an allotment
 //               change, or a choice about named people. Small changes never ask: the faction just makes them.
-//   raids     - raiders test the hull from Garrison on
+//   raids     - raiders come from Garrison on; on arrival the fight waits for the commander: the fleet battle, or resolved
 //   wreck     - the Broken Station start
 //   save      - the whole station to and from plain JSON
 import { C } from './config.js';
 import { RNG } from './rng.js';
 import { v, q } from './math3.js';
+import { resolve as spaceResolve } from '../space/resolve.js';
+import { SHIPS } from '../space/config.js';
+import { stationGuard, stationPlatforms, raidBudget, raidFleet } from '../space/station.js';
+import { defShips, stationDefOf } from './defence.js';
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const SUPPLY_OF = {};      // supply type -> faction
@@ -334,16 +338,40 @@ export function installStory(Station) {
 
     // ------------------------------------------------------------------------------------------------ raids
     // WHO RAIDS. `foe` ({ id, name, color }) is the enemy over this station, set by whoever runs it (in Galactic Command: the
-    // enemy of the system's own front). With none set they are nameless raiders.
-    raidStrength() { return C.raid.base + C.raid.perTier * this.tier; },
+    // enemy of the system's own front). With none set they are nameless raiders (flying the Foundry's hulls).
+    // (the station's guide, section 9 item 7: attacks go to FLEET BATTLE; decided by the direction, the hub, 1 December 2026)
+    // The warning stays. On arrival the raid waits for the commander: FIGHT IT opens the fleet battle with the station as
+    // built, its gun platforms and its guard of small ships against the raiders (js/space/station.js, the same as A RAID ON
+    // YOUR STATION); RESOLVE weighs the same fight (js/orbit/defence.js). What the raiders hit comes back as faults: the
+    // engineers' repair tasks. raid: { state: 'warn' | 'wait', t, seed, faction, level, ships: raider keys, n }
+    raidStrength() { return C.raid.base + C.raid.perTier * this.tier; },     // (the advice's yardstick: is the hull under-gunned)
     callRaid() { if (!this.raid) this._raidStart(); },
+    raidLevel() { return Math.max(1, Math.min(5, this.tier + 1)); },
+    raidFaction() { const id = this.foe && this.foe.id; return id && SHIPS[`${id}_corvette`] ? id : 'foundry'; },
+    // how hard: a share of the raid a station of its level holds half the time, growing with each raid driven off
+    raidK() { const R = C.raid; return Math.min(R.kMax, R.k + R.kStep * (this.stats.raidsWon || 0)); },
     _raidStart() {
-      const R = C.raid, s = Math.round(this.raidStrength() * this.rng.range(0.8, 1.3));
-      this.raid = { state: 'warn', t: 0, strength: s, seed: this.rng.next(), n: 3 + Math.min(5, Math.floor(s / 4)) };
-      this.say('security', `${this.foe ? this.foe.name : 'Raiders'} inbound, Commander: ${this.raid.n} ships, strength about ${s}. Our defence is ${this._defence()}. ${R.warnSec} seconds.`, { warn: true });
+      const R = C.raid, level = this.raidLevel(), faction = this.raidFaction(), seed = this.rng.next();
+      const ships = raidFleet(faction, Math.round(raidBudget(level) * this.raidK()), Math.floor(seed * 1e6));
+      this.raid = { state: 'warn', t: 0, seed, faction, level, ships, n: ships.length };
+      this.say('security', `${this.foe ? this.foe.name : 'Raiders'} inbound, Commander: ${this.raidWords()}. ${R.warnSec} seconds. When they arrive, the fight is yours.`, { warn: true });
       this.events.push({ type: 'raid', state: 'warn' });
     },
+    raidWords(keys = this.raid ? this.raid.ships : []) { const c = {}; for (const k of keys) { const n = SHIPS[k] ? SHIPS[k].name.toLowerCase() : k; c[n] = (c[n] || 0) + 1; } return Object.entries(c).map(([n, k]) => `${k} ${n}${k > 1 ? 's' : ''}`).join(', '); },
     _defence() { return Math.round(this.defence + this.staff.officer * 0.5); },
+    // what the station puts in the fight: its guard of small ships, its gun platforms, the parts that fight (by type)
+    raidOurs() { const L = this.raid ? this.raid.level : this.raidLevel(); return { guard: stationGuard(L), platforms: stationPlatforms(L).length, def: stationDefOf([...this.parts.values()]) }; },
+    // the resolve's two sides: the guard and the platforms as they are, the station's own defences weighed as ships
+    raidSides() {
+      const r = this.raid, O = this.raidOurs(), one = (key) => ({ key, hull: 1 });
+      return { a: { faction: 'fed', ships: [...O.guard, ...Array(O.platforms).fill('fed_platform'), ...defShips(O.def).map((c) => `fed_${c}`)].filter((k) => SHIPS[k]).map(one) }, b: { faction: r.faction, ships: r.ships.map(one) } };
+    },
+    // the chance of driving it off, resolved (n tries)
+    raidOdds(n = 9) {
+      if (!this.raid) return null; const X = this.raidSides(); let w = 0;
+      for (let i = 0; i < n; i++) if (spaceResolve({ seed: 7 + i * 7919 + Math.floor(this.raid.seed * 1e4), a: X.a, b: X.b }).winner === 'a') w++;
+      return w / n;
+    },
     _raids(dt) {
       const R = C.raid;
       if (!this.raid) {
@@ -352,22 +380,53 @@ export function installStory(Station) {
         return;
       }
       const r = this.raid; r.t += dt;
-      if (r.state === 'warn' && r.t >= R.warnSec) { r.state = 'fight'; r.t = 0; this.events.push({ type: 'raid', state: 'fight' }); }
-      else if (r.state === 'fight' && r.t >= R.fightSec) {
-        const def = this._defence(), hits = Math.max(0, Math.min(R.maxHits, Math.ceil((r.strength - def) / R.perHit)));
-        const targets = this.rng.shuffle(this._active().filter((p) => !p.fault && !['command', 'core', 'longcore', 'junction', 'truss', 'node', 'tube'].includes(p.type))).slice(0, hits);
-        for (const p of targets) { p.fault = true; this.stats.faults++; }
-        if (targets.length) {
-          this.stats.raidsLost++; this.unrest += 4 * targets.length; this._favor('security', -6); this._refresh();
-          this.say('security', `${this.foe ? this.foe.name : 'The raiders'} broke off. They hit ${targets.map((p) => this.name(p)).join(', ')}. We needed ${r.strength - def} more defence, Commander.`, { warn: true });
-        } else {
-          this.stats.raidsWon++; this._favor('security', 8);
-          this.say('security', `Raid driven off with no damage. Defence ${def} against ${r.strength}. The gun crews send their regards.`, { gold: true });
-          for (const a of this.agents) if (a.role === 'officer') this.note(a, 'Stood to during a raid that was driven off.');
-        }
-        this.events.push({ type: 'raid', state: 'over', hits: targets.map((p) => p.id) });
-        this.raid = null;
+      if (r.state === 'warn' && r.t >= R.warnSec) { r.state = 'wait'; r.t = 0; this.events.push({ type: 'raid', state: 'arrived' }); }
+      // ('wait': nothing more until the commander fights it or resolves it)
+    },
+    // RESOLVE: the fight weighed; lost, the raiders hit as many parts as their share of what they brought that is left
+    resolveRaid() {
+      const r = this.raid; if (!r || r.state !== 'wait') return null;
+      const X = this.raidSides(), res = spaceResolve({ seed: 1 + Math.floor(r.seed * 999983), a: X.a, b: X.b });
+      const val = (list) => list.reduce((a, s) => a + (SHIPS[s.key] ? SHIPS[s.key].cost : 0) * Math.max(0, s.hull == null ? 1 : s.hull), 0);
+      const won = res.winner === 'a', left = val((res.b && res.b.left) || []), had = Math.max(1, val(X.b.ships));
+      return this.raidOver(won, { hits: won ? 0 : Math.max(1, Math.min(C.raid.maxHits, Math.round(C.raid.maxHits * left / had + 0.5))) }, 'resolved');
+    },
+    // FIGHT IT: the fleet battle's result (its report's result: { winner: 'a' | 'b' | null, station: { parts: [{ id, hp }],
+    // lost, destroyed } }); the parts it shot away or left at under half are the station's faults
+    raidFought(result) {
+      const r = this.raid; if (!r || r.state !== 'wait') return null;
+      const S = result && result.station, lost = new Set((S && S.lost) || []), hit = [];
+      if (S) for (const q of S.parts || []) { const p = this.parts.get(q.id); if (p && (lost.has(q.id) || q.hp < 0.5)) hit.push(p); }
+      return this.raidOver(!!result && result.winner === 'a', { parts: hit, destroyed: !!(S && S.destroyed) }, 'fought');
+    },
+    raidOver(won, dmg, how) {
+      const r = this.raid; if (!r) return null;
+      const can = (p) => !p.fault && !['command', 'core', 'longcore', 'junction', 'truss', 'node', 'tube'].includes(p.type);
+      let targets = (dmg.parts || []).filter(can);
+      if (!won && dmg.destroyed) targets = [...new Set([...targets, ...this.rng.shuffle(this._active().filter(can)).slice(0, C.raid.maxHits * 2)])];     // (the station shot to pieces)
+      else if (!won && !targets.length) targets = this.rng.shuffle(this._active().filter(can)).slice(0, dmg.hits || 1);
+      for (const p of targets) { p.fault = true; this.stats.faults++; }
+      const who = this.foe ? this.foe.name : 'The raiders';
+      if (!won) {
+        this.stats.raidsLost++; this.unrest += 4 * targets.length; this._favor('security', -6); this._refresh();
+        this.say('security', `${who} got through${how === 'fought' ? '' : ' (resolved)'}. They hit ${targets.length ? targets.map((p) => this.name(p)).join(', ') : 'nothing that matters'}. The engineers have the repairs, Commander.`, { warn: true });
+      } else {
+        this.stats.raidsWon++; this._favor('security', 8);
+        if (targets.length) this._refresh();
+        this.say('security', `Raid driven off${how === 'fought' ? '' : ' (resolved)'}.${targets.length ? ` They hit ${targets.map((p) => this.name(p)).join(', ')} on the way: the engineers have the repairs.` : ' The gun crews send their regards.'}`, { gold: true });
+        for (const a of this.agents) if (a.role === 'officer') this.note(a, 'Stood to during a raid that was driven off.');
       }
+      this.events.push({ type: 'raid', state: 'over', won, how, hits: targets.map((p) => p.id) });
+      this.raid = null;
+      return { won, hits: targets.length };
+    },
+    // (the war map) what a fought battle over this station did to it, written into its save there (js/modes/warmap.js
+    // stationBack: part.hp, part.lost): the parts shot away or left at under half are faults now, repair tasks
+    takeDamage() {
+      let n = 0;
+      for (const p of this.parts.values()) { if ((p.lost || (p.hp != null && p.hp < 0.5)) && !p.fault && p.state === 'active') { p.fault = true; this.stats.faults++; n++; } delete p.lost; delete p.hp; }
+      if (n) { this._refresh(); this.say('security', `The battle over the station left ${n} part${n === 1 ? '' : 's'} dark. The engineers have the repairs, Commander.`, { warn: true }); }
+      return n;
     },
 
     // ------------------------------------------------------------------------------------------------ the daily round

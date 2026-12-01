@@ -57,6 +57,43 @@ const stationFaction = (sys) => ({ ...structuredClone(C.founding.def), ...struct
 const soft = (c) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(c.substr(i, 2), 16) * 0.45 + 255 * 0.55).toString(16).padStart(2, '0')).join('');
 const livery = (f) => ({ ...C.livery.def, hull: paintHex(f.livery && f.livery.paint), trim: f.secondary,     /* (GC 0.99.7) a real paint, your colours on the bands */ ...(f.livery ? { accent: f.livery.accent, plating: f.livery.finish, ...(/^#[0-9a-f]{6}$/i.test(f.livery.glow || '') ? { lights: soft(f.livery.glow) } : {}) } : {}) });
 
+// ---------------------------------------------------------------- (the station's guide, section 9 item 7) a raid, arrived
+// The fight waits for you. FIGHT IT opens the fleet battle with the station as built, its gun platforms and its guard of
+// small ships against the raiders, and comes back here with what they hit; RESOLVE weighs the same fight. The station waits
+// (paused) until it is settled; a raid still waiting when the station is opened again asks again.
+const RAID_LINES = [
+  'The insurers ask whether this counts as an act of war. Security says yes. Accounts says not yet.',
+  'Station rules: no shooting in the bar. Outside the bar is another matter.',
+  'The freighter in berth two wants to know about refunds. The guard is scrambling anyway.',
+];
+const canFight = () => !app.tutorial && !!(app.camp && app.camp.solo) && !(args && args.warmap) && !!app.siteKeyOf;
+function raidCard() {
+  const r = st && st.raid; if (!r || r.state !== 'wait' || mode.off) return;
+  if (!ui.paused) $('th-pause').click();
+  const O = st.raidOurs(), p = st.raidOdds(9), say = p >= 0.8 ? 'Likely win' : p >= 0.55 ? 'Leaning our way' : p >= 0.45 ? 'Could go either way' : p >= 0.2 ? 'Likely loss' : 'Almost certain loss';
+  const defs = Object.entries(O.def).map(([k, n]) => `${n} ${(C.parts[k] ? C.parts[k].name : k).toLowerCase()}${n > 1 ? 's' : ''}`).join(', ');
+  const foe = st.foe ? st.foe.name : 'Raiders', fight = canFight(), m = $('modal');
+  m.innerHTML = `<div class="plate mbox wm-setup or-raid"><p class="dim">"${esc(RAID_LINES[Math.floor(r.seed * RAID_LINES.length) % RAID_LINES.length])}" Security</p>
+    <h2>RAID ON ${esc(st.faction.station.toUpperCase())}</h2>
+    <div class="or-sides"><div><h3>YOURS</h3><ul><li>The station, level ${r.level}: ${defs ? esc(defs) : 'no guns built'}</li><li>${O.platforms} gun platform${O.platforms === 1 ? '' : 's'}</li><li>Its guard: ${esc(st.raidWords(O.guard))}</li></ul></div>
+    <div><h3>${esc(foe.toUpperCase())}</h3><ul><li>${esc(st.raidWords())}</li></ul></div></div>
+    <p>Resolved: <b>${esc(say)}</b>.${fight ? ' Fought, it is yours to win: you command the station\'s guns, its power and its squadron, and the guard.' : ''}</p>
+    <div class="row">${fight ? '<button class="plate btn go" data-r="fight">FIGHT IT</button>' : ''}<button class="plate btn${fight ? '' : ' go'}" data-r="resolve">RESOLVE</button></div></div>`;
+  m.hidden = false;
+  m.onclick = (e) => {
+    const b = e.target.closest('[data-r]'); if (!b) return; audio.click(); m.hidden = true; m.onclick = null;
+    if (b.dataset.r === 'fight' && fight) return fightRaid();
+    st.resolveRaid(); if (ui.paused) $('th-pause').click();
+  };
+}
+function fightRaid() {
+  const r = st.raid, O = st.raidOurs(), name = st.faction.station, T = `RAID ON ${name.toUpperCase()}`;
+  mode.store();
+  app.door('space', { system: { id: 9003, name: T }, skirmish: { campaign: true, home: 'STATION', seed: 1 + Math.floor(r.seed * 99991), title: T, level: 'normal', raid: true,
+    station: { side: 'a', faction: 'fed', level: r.level, world: null, name, save: app.siteKeyOf('orbit', args.system.id) },
+    a: { faction: 'fed', ships: O.guard }, b: { faction: r.faction, ships: r.ships } } });
+}
+
 // ---------------------------------------------------------------- the shared frame
 function tabs() {
   $('th-tabs').innerHTML = C.groups.map((g) => `<button data-og="${g.id}" class="${g.id === group ? 'on' : ''}">${SHORT[g.id] || g.name}</button>`).join('') +
@@ -264,7 +301,8 @@ function drain() {
       case 'week': audio.objective(); if (!app.tutorial) note({ stationWeeks: 1 }); break;
       case 'raid':
         if (e.state === 'warn') { audio.siren(); ui.message(`${st.foe ? st.foe.name.toUpperCase() : 'RAIDERS'} INBOUND`, 4000); }
-        else if (e.state === 'over') { if (e.hits.length) { audio.baseDown(); ui.message(`${st.foe ? st.foe.name.toUpperCase() : 'THE RAIDERS'} GOT THROUGH`, 4000); } else { audio.win(); ui.message('RAID DRIVEN OFF', 4000); } }
+        else if (e.state === 'arrived') raidCard();     // (the station's guide, item 7: the fight waits for you)
+        else if (e.state === 'over') { if (!e.won) { audio.baseDown(); ui.message(`${st.foe ? st.foe.name.toUpperCase() : 'THE RAIDERS'} GOT THROUGH`, 4000); } else { audio.win(); ui.message('RAID DRIVEN OFF', 4000); } }
         break;
       case 'fire': try { view.fire(e); } catch { /* a shot not drawn */ } break;
       case 'tier': { audio.win(); if (!app.tutorial) best({ stationTier: e.tier + 1 }); ui.message(`${C.tiers[e.tier].name} STATUS GRANTED`, 5000); thumbs = {}; bar(true);
@@ -430,11 +468,17 @@ const mode = {
     tut0 = st.parts.size; tut = app.tutorial || (!loaded && app.settings.hints && !guideSeen(TUT_KEY)) ? makeGuide(TUT, { key: TUT_KEY, tutorial: app.tutorial, words, audio, exit: () => app.leavePost() }) : null; if (tut) tut.tick(); else { const co = $('th-coach'); if (co) co.hidden = true; }
     if (!loaded) { ui.message('A NEW STATION', 2600); P.radio('office', `Welcome aboard, Commander. ${st.faction.station} is yours, with an Outpost permit and ${Math.round(st.credits).toLocaleString('en-US')} CR. Start with a gun from FIRE SUPPORT, a Docking Port, and somewhere to put the cargo.`); P.radio('office', 'Lay the station out, then let your people at it. They will change it to suit themselves, and only trouble will reach your desk. The accounts are under COMMANDER.', { dim: true }); }
     else P.radio('office', `Welcome back, Commander. Week ${st.week()}, day ${st.dow()}.${st._away >= 0.5 ? ` The station kept working while you were away: ${Math.round(st._away)} day${Math.round(st._away) === 1 ? '' : 's'} of it, at half pace.` : ''}`); st._away = 0;
+    if (loaded) st.takeDamage();     // (the war map: what a fought battle over it shot away is repair work now)
+    // (the station's guide, item 7) back from a raid fought in the fleet battle: what they hit; a raid still waiting asks again
+    if (a.back && st.raid && st.raid.state === 'wait') { if (a.back.space && a.back.result) st.raidFought(a.back.result); else st.resolveRaid(); }
+    else if (st.raid && st.raid.state === 'wait') setTimeout(raidCard, 600);
+    a.back = null;
   },
   store() { if (st && args) app.siteSave('orbit', args.system.id, st.save()); },
   report() { let net = 0; try { net = st.ledger().credits.net; } catch { /* no accounts yet */ } return { ...(args && args.warmap ? { credits: st.credits } : {}), profit: (st.t || 0) >= 60 ? net > 0.05 : null, net, level: Math.min(4, st.tier + 1), tier: C.tiers[st.tier].name, cap: st.capability(), def: stationDefOf([...st.parts.values()]) }; },
   leave() {
-    mode.store(); mode.off = true; if (tut) tut.hide(); tut = null; tool = null; hot = null; hotFit = null; view.showPorts(null); view.setGhost(null, null, 0);
+    mode.store(); mode.off = true; if (tut) tut.hide(); tut = null;
+    { const m = $('modal'); if (m.querySelector('.or-raid')) { m.hidden = true; m.onclick = null; m.innerHTML = ''; } }     // (a raid left waiting asks again next time) tool = null; hot = null; hotFit = null; view.showPorts(null); view.setGhost(null, null, 0);
     if (edit) { view.editPart(null); edit = null; } person = 0; follow = 0; held.clear(); P.show(false); ui.speeds = [1, 2, 4]; $('th-sel').classList.remove('ocard'); $('th-desk').classList.remove('op-comms');
   },
   frame(dt, now, real) {

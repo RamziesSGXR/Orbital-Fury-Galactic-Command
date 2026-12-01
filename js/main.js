@@ -108,11 +108,13 @@ export const app = {
   // (GC 0.98.2) a save that would not load is set aside, not written over by the new post that replaces it
   siteBad: (kind, pid, raw) => { if (tutorial) return; try { localStorage.setItem(siteKey(kind, pid) + '.bad', JSON.stringify(raw)); } catch { /* no room */ } app.toast('This save could not be read. It has been set aside, and a new one begun.', 6000); },
   siteDrop: (kind, pid) => { if (!tutorial) drop(siteKey(kind, pid)); },
+  siteKeyOf: (kind, pid) => siteKey(kind, pid),     // (the station alone: where its save is, for the fleet battle to read it)
   get tutorial() { return tutorial; },
   leavePost() { if (mode) leaveTheatre(mode.report ? mode.report() : {}); },
   // (the war map) a game entered from the war map: it is played as itself, and leaving it comes back to the map with its
   // result (out), the map still paused (docs/vision/README.md, call 5)
-  door(kind, args) { if (!mode || state !== 'warmap') return; door = { from: state }; try { mode.leave(); } catch (err) { console.error(err); } mode = null; enterTheatre(kind, args, true); },
+  // (the station's guide, section 9 item 7) and the station played alone: a raid fought in the fleet battle comes back to it
+  door(kind, args) { if (!mode || !(state === 'warmap' || (state === 'orbit' && solo === 'orbit' && !tutorial))) return; door = { from: state, args: state === 'warmap' ? null : frameUi.args }; try { mode.leave(); } catch (err) { console.error(err); } mode = null; enterTheatre(kind, args, true); },
 };
 window.gc = { app, get state() { return state; }, get mode() { return mode; } };     // for the browser checks
 // (step 6) the browser checks' way into a game on its own (the old war room was theirs): the ground fight as a landing of the
@@ -596,6 +598,7 @@ async function enterTheatre(kind, args, alone = false) {
 function leaveTheatre(out = {}) {
   const kind = state, args = frameUi.args; if (!mode) return;
   if (door) { const d = door; door = null; try { mode.leave(); } catch (err) { console.error(err); } mode = null; frameUi.war(null);
+    if (d.from !== 'warmap') return enterTheatre(d.from, { ...d.args, back: out }, true);     // (the station alone, its raid fought)
     return enterTheatre(d.from, { system: { id: 9004, name: 'THE WAR MAP' }, warmap: { mode: 'back', out } }, true); }
   if (solo) soloNote(out);
   try { mode.leave(); } catch (err) { console.error(err); }
@@ -617,7 +620,7 @@ export const frameUi = {
     $('th-kind').textContent = solo ? SOLO_NAME[kind] : { ground: 'FIRE SUPPORT', orbit: 'STATION COMMAND', base: 'BASE COMMAND' }[kind]; this.war(null); clearInterval(this._wt);
     $('th-where').textContent = args.system.name; $('th-stats').innerHTML = ''; this._sig = ''; $('th-bar').innerHTML = ''; $('th-tabs').innerHTML = '';     // (0.78: the numbers are drawn afresh, or a post reopened just as it was left showed none)
     $('th-feed').innerHTML = ''; $('th-desk').innerHTML = ''; $('th-msg').classList.remove('show'); $('th-side').classList.add('hidden'); $('th-sel').classList.add('hidden'); $('th-tip').classList.add('hidden');
-    $('th-pause').textContent = 'II'; $('th-speed').textContent = '1×'; $('th-leave').textContent = kind === 'ground' ? 'ABORT' : solo && !door ? 'MAIN MENU' : 'TO THE MAP';     // (war map: a post opened from it goes back to it)
+    $('th-pause').textContent = 'II'; $('th-speed').textContent = '1×'; $('th-leave').textContent = kind === 'ground' ? 'ABORT' : solo && !door ? 'MAIN MENU' : door && door.from === 'orbit' ? 'TO THE STATION' : 'TO THE MAP';     // (war map: a post opened from it goes back to it)
     $('th-speed').classList.toggle('hidden', kind === 'ground');
     app.crest($('crest-th'));
   },

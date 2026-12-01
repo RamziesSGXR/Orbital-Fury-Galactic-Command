@@ -8,7 +8,7 @@ import * as THREE from './vendor/three.js';
 import { C } from './config.js';
 import { Crowd3D } from '../model3d.js';
 import { surfScale } from '../surface.js';
-import { loadHulls, loadCraft, modelCraft, CRAFT, buildPart, buildShip, buildRoom, buildSuit, buildFigure, buildRaider, buildStriker, FIGURES, SLOTS, WALK, partPath, wayPoint, onWalk, slotSpot, doorSide, sillY, liftR, FL, LIFT_R } from './parts.js';
+import { loadHulls, loadCraft, modelCraft, CRAFT, buildPart, buildShip, buildRoom, buildSuit, buildFigure, buildStriker, FIGURES, SLOTS, WALK, partPath, wayPoint, onWalk, slotSpot, doorSide, sillY, liftR, FL, LIFT_R } from './parts.js';
 import { paintWorld, WORLDS, WORLD_TYPES } from './planets.js';
 import { RNG } from './rng.js';
 import { drawLogo, ensureLogo } from './logo.js';
@@ -96,7 +96,7 @@ export class View {
     loadCraft(() => { for (const o of this.shipObjs ? this.shipObjs.values() : []) this.scene.remove(o); if (this.shipObjs) this.shipObjs.clear(); });
     this.suits = new THREE.Group(); this.scene.add(this.suits); this.suitPool = []; this.evaPos = []; this.boxes = new Map();
     this.sparks = new THREE.Group(); this.scene.add(this.sparks);
-    this._agentsInit(); this._figuresInit(); this._raidInit();
+    this._agentsInit(); this._figuresInit();
     this.ray = new THREE.Raycaster(); this.ray.params.Line.threshold = 0.2;
     this.setMode('blueprint');
     this.resize();
@@ -149,7 +149,6 @@ export class View {
       bed: S({ color: 0x9fb4c8, roughness: 0.95 }), locker: S({ color: 0x4a5258, roughness: 0.6, metalness: 0.4 }), shell: S({ color: 0xc9a23a, roughness: 0.4, metalness: 0.7 }), carpet: S({ color: 0x7a2a2a, roughness: 1 }),
       model: S({ color: 0xffffff, vertexColors: true, metalness: 0.15, roughness: 0.7 }),
       craft: S({ color: 0x8c9690, metalness: 0.5, roughness: 0.5, flatShading: true }), craftTrim: S({ color: 0xf5d547, metalness: 0.3, roughness: 0.6, flatShading: true }),
-      raider: S({ color: 0x3a2226, metalness: 0.6, roughness: 0.4, flatShading: true }), raiderGlow: B({ color: 0xff5a3a }),
       xHull: B({ color: 0x0c2a1a, transparent: true, opacity: 0.07, depthWrite: false, side: THREE.DoubleSide }),
       xLine: L({ color: 0x3f8f68, transparent: true, opacity: 0.28 }),
       xInnerLine: L({ color: 0x3f8f68, transparent: true, opacity: 0.12 }),
@@ -615,7 +614,6 @@ export class View {
     this._ships(now, dt);
     this._eva(now);
     this._agents(now);
-    this._raid(now, dt);
     this._shots(dt);
     this._lifts(dt);
     this._airlocks();
@@ -1100,50 +1098,8 @@ export class View {
     this._m4 = new THREE.Matrix4(); this._qa = new THREE.Quaternion(); this._qb = new THREE.Quaternion(); this._sc = new THREE.Vector3(); this._v3 = new THREE.Vector3(); this._col = new THREE.Color();
     this.peopleOn = false; this.figOn = false;
   }
-  // ---------------------------------------------------------------- a raid: darts making passes, the station's guns answering
-  _raidInit() {
-    this.raiders = new THREE.Group(); this.scene.add(this.raiders); this.raiders.visible = false;
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(64 * 6), 3)); geo.setDrawRange(0, 0);
-    this.tracers = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xffd98a, transparent: true, opacity: 0.9 })); this.tracers.frustumCulled = false; this.scene.add(this.tracers);
-    const g2 = geo.clone(); this.bolts = new THREE.LineSegments(g2, new THREE.LineBasicMaterial({ color: 0xff5a3a, transparent: true, opacity: 0.9 })); this.bolts.frustumCulled = false; this.scene.add(this.bolts);
-  }
-  // The raiders fly the enemy's colour: their engines and their shots.
-  setFoe(foe) { const c = (foe && foe.color) || 0xff5a3a; this.M.raiderGlow.color.set(c); this.bolts.material.color.set(c); }
-  _raid(now, dt) {
-    const r = this.st.raid, on = !!r && (r.state === 'fight' || r.t > C.raid.warnSec - 8);
-    this.raiders.visible = on; this.tracers.visible = this.bolts.visible = !!r && r.state === 'fight';
-    if (!on) { if (this.raiders.children.length) this.raiders.clear(); return; }
-    while (this.raiders.children.length < r.n) { const o = buildRaider(); o.traverse((x) => { if (x.userData.role) x.material = this.M[x.userData.role]; }); this.raiders.add(o); }
-    // Raiders circle OUTSIDE the station, never through it: six tilted rings at six distances just beyond the envelope, the darts
-    // on each ring evenly spaced and all going the same way, so no two cross. One that meets a ship lifts over it.
-    this._obstacles();
-    const E = this.envC, R0 = this.envR + 4, fight = r.state === 'fight', inn = fight ? 1 : Math.max(0, 1 - (C.raid.warnSec - r.t) / 8), BANDS = 6;
-    const u = new THREE.Vector3(), w = new THREE.Vector3(), nrm = new THREE.Vector3(), tan = new THREE.Vector3();
-    this.raiders.children.forEach((o, i) => {
-      const band = i % BANDS, lap = Math.floor(i / BANDS), inBand = Math.ceil((r.n - band) / BANDS), sgn = band % 2 ? -1 : 1;
-      const rr = R0 + band * 2.4, tilt = (0.3 + band * 0.16) * sgn, az = r.seed * 6.283 + band * 1.1;
-      nrm.set(Math.sin(tilt) * Math.cos(az), Math.cos(tilt), Math.sin(tilt) * Math.sin(az));      // the ring's own axis
-      u.crossVectors(nrm, UP); if (u.lengthSq() < 1e-6) u.set(1, 0, 0); u.normalize(); w.crossVectors(nrm, u);
-      const a = sgn * now * 9 / rr + r.seed * 6.283 + band * 1.3 + lap * 6.283 / Math.max(1, inBand);
-      let lift = 0; for (const so of this.shipObjs.values()) { if (!so.visible) continue; const d = so.position.distanceTo(o.position); if (d < 11) lift = Math.max(lift, (11 - d) * 1.3); }
-      o.userData.lift = (o.userData.lift || 0) + (lift - (o.userData.lift || 0)) * Math.min(1, dt * 6);
-      const dist = rr + o.userData.lift + (1 - inn) * 240;
-      o.position.copy(E).addScaledVector(u, Math.cos(a) * dist).addScaledVector(w, Math.sin(a) * dist);
-      tan.copy(u).multiplyScalar(-Math.sin(a) * sgn).addScaledVector(w, Math.cos(a) * sgn);
-      o.lookAt(tan.add(o.position)); o.rotateY(-Math.PI / 2);
-    });
-    if (!fight) return;
-    const guns = [...this.st.parts.values()].filter((p) => p.state === 'active' && !p.fault && (p.type === 'turret' || p.type === 'shield')), all = [...this.st.parts.values()];
-    const tp = this.tracers.geometry.attributes.position, bp = this.bolts.geometry.attributes.position;
-    let nt = 0, nb = 0;
-    this.raiders.children.forEach((o, i) => {
-      const k = Math.floor(now * 5 + i * 1.3);
-      if (guns.length && (k + i) % 3 === 0 && nt < 60) { const g = this.st.center(guns[(k + i) % guns.length]), f = (now * 5 + i * 1.3) % 1; tp.setXYZ(nt++, g[0] + (o.position.x - g[0]) * f, g[1] + (o.position.y - g[1]) * f, g[2] + (o.position.z - g[2]) * f); const f2 = Math.min(1, f + 0.12); tp.setXYZ(nt++, g[0] + (o.position.x - g[0]) * f2, g[1] + (o.position.y - g[1]) * f2, g[2] + (o.position.z - g[2]) * f2); }
-      if (k % 4 === 1 && nb < 60) { const t = this.st.center(all[(k * 7 + i) % all.length]), f = (now * 5 + i * 1.3) % 1; bp.setXYZ(nb++, o.position.x + (t[0] - o.position.x) * f, o.position.y + (t[1] - o.position.y) * f, o.position.z + (t[2] - o.position.z) * f); const f2 = Math.min(1, f + 0.1); bp.setXYZ(nb++, o.position.x + (t[0] - o.position.x) * f2, o.position.y + (t[1] - o.position.y) * f2, o.position.z + (t[2] - o.position.z) * f2); }
-    });
-    this.tracers.geometry.setDrawRange(0, nt); this.bolts.geometry.setDrawRange(0, nb); tp.needsUpdate = true; bp.needsUpdate = true;
-    void dt;
-  }
+  // (the station's guide, section 9 item 7) a raid is a fleet battle now: no darts making passes here. The enemy's colour is kept
+  setFoe(foe) { this.foeColor = (foe && foe.color) || 0xff5a3a; }
   // ---------------------------------------------------------------- the platform answering a call: fire going down, craft leaving
   fire(e) {
     const p = this.st.parts.get(e.part), o = p && this.partObjs.get(p.id);
