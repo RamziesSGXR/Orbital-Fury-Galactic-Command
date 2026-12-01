@@ -125,7 +125,7 @@ export function worldHtml(g, id, ui) {
   // (the world's situation) not pacified: what is held, what it costs, and what clears it
   const held = mine && w.held > 0;
   if (held) { const r = g.sweepRate(w), e = g.sweepEta(w);
-    h += `<p class="wm-unrest">Not pacified: ${w.held} of its ${w.size} sites held by ${esc(theName(w.heldBy))}'s remnants, and it pays ${Math.round(PACIFY.pays * 100)}% of its income. A site cleared in ${esc(days(e))}${r <= PACIFY.base ? ': faster with a barracks here, a Vanguard team on the ground, or a strongpoint in reach of one in the base (a Lookout Tower will do)' : ''}.</p>`; }
+    h += `<p class="wm-unrest">Not pacified: ${w.held} of its ${w.size} sites held by ${esc(theName(w.heldBy))}'s remnants, and it pays ${Math.round(PACIFY.pays * 100)}% of its income. A site cleared in ${esc(days(e))}${r <= PACIFY.base ? ': faster with a barracks here, a Vanguard team on the ground, or in the base a strongpoint in reach of one (a Lookout Tower will do) or propaganda' : ''}.</p>`; }
   h += `<section class="wm-half"><h4>GROUND</h4><div class="wm-slots">${w.slots.map((k, i) => {
     if (k) return `<span class="wm-slot on" title="${esc(GROUND[k].text)}">${esc(GROUND[k].short)}</span>`;
     if (held && i >= g.freeSlots(w)) return `<span class="wm-slot held ${w.heldBy || ''}" title="Held by ${esc(theName(w.heldBy))}'s remnants">⚑</span>`;
@@ -257,7 +257,8 @@ export function marks(g, view, ui) {
   for (const t of g.teams || []) {
     if (t.fleet != null) continue;
     let x, y;
-    if (t.trip) { const a = view.worldScreen(g, t.trip.from), b = view.worldScreen(g, t.trip.to), k = Math.max(0, Math.min(1, t.trip.t / t.trip.days)); if (!a.in && !b.in) continue; x = a.x + (b.x - a.x) * k; y = a.y + (b.y - a.y) * k; }
+    if (t.trip) { const s = view.boatScreen && view.boatScreen(t.id);     // (above its boat, once the board draws it)
+      if (s && s.in) { x = s.x; y = s.y - 16; } else { const a = view.worldScreen(g, t.trip.from), b = view.worldScreen(g, t.trip.to), k = Math.max(0, Math.min(1, t.trip.t / t.trip.days)); if (!a.in && !b.in) continue; x = a.x + (b.x - a.x) * k; y = a.y + (b.y - a.y) * k; } }
     else { if (t.world == null) continue; const w = g.W(t.world), p = view.worldScreen(g, w.id); if (!p.in) continue; const r = view.ppu * (1.45 + 0.4 * w.size); x = p.x - r - 10; y = p.y - r - 8; }
     const pips = ['A', 'B', 'C', 'D', 'E'].slice(0, VG.size).map((L) => { const m = t.members.find((q) => q.letter === L); return `<i class="${!m ? 'v' : fitToFight(m) ? '' : 'w'}"></i>`; }).join('');
     out.push({ key: 't' + t.id, tag: 'button', cls: `wm-tm${t.trip ? ' boat' : ''}`, inner: `<em>V</em><span class="vg-pips">${pips}</span><b>${esc(t.name)}</b>`, x, y, data: { team: t.id } });

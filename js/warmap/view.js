@@ -13,6 +13,7 @@ import { TYPES, NONE, SIDE } from './config.js';
 
 const EL = 50 * Math.PI / 180, FOV = 38, RIM = 74;
 const SHIP_LEN = { corvette: 1.15, frigate: 1.45, transport: 1.35, destroyer: 1.75, cruiser: 2.25, carrier: 2.35 };
+const BOAT = 'fed_vanguard_boat', BOAT_LEN = 0.9;     // (a Vanguard team's own boat: the fleet session's model, smaller than a corvette)
 export const radiusOf = (w) => 1.45 + 0.4 * w.size;
 const rnd = (a) => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const V = new THREE.Vector3(), V2 = new THREE.Vector3();
@@ -71,7 +72,7 @@ export class WarView {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
       T.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x7fe9e0, transparent: true, opacity: 0.05 }))); }
     this.board = new THREE.Group(); S.add(this.board);
-    this.geos = new Map(); this.wanted = new Set(); this.worlds = []; this.fleets = new Map();
+    this.geos = new Map(); this.wanted = new Set(); this.worlds = []; this.fleets = new Map(); this.boats = new Map();
     this.col = { fed: new THREE.Color(SIDE.fed.colour), foundry: new THREE.Color(SIDE.foundry.colour), molt: new THREE.Color(SIDE.molt.colour), talon: new THREE.Color(SIDE.talon.colour), none: new THREE.Color(NONE.colour) };     // (step 5: each enemy its own)
     this.tx = 0; this.tz = 0; this.az = -Math.PI / 2; this.zoom = 1; this.d0 = 120; this.w = this.h = 1; this.fly = null;
     this.ray = new THREE.Raycaster();
@@ -128,7 +129,7 @@ export class WarView {
     // (step 5) a bigger map: the table, the camera's reach and the fit grow with it (the small map is the measure, k 1)
     this.k = Math.max(1, ...g.worlds.map((w) => Math.max(Math.abs(w.x) / 50, Math.abs(w.y) / 36))); this.table.scale.set(this.k, 1, this.k); this.resize();
     for (const o of this.worlds) this.board.remove(o.g); for (const o of this.fleets.values()) this.board.remove(o.g);
-    this.worlds = []; this.fleets.clear(); if (this.lanes) { this.board.remove(this.lanes); this.board.remove(this.paths); }
+    this.worlds = []; this.fleets.clear(); for (const o of this.boats.values()) this.board.remove(o.g); this.boats.clear(); if (this.lanes) { this.board.remove(this.lanes); this.board.remove(this.paths); }
     for (const w of g.worlds) {
       const r = radiusOf(w), grp = new THREE.Group(); grp.position.set(w.x, 0, w.y);
       const paint = TYPES[w.type].paint, tex = paintWorld(paint, 1000 + w.id * 37 + g.seed % 997, 256);
@@ -221,6 +222,17 @@ export class WarView {
       o.g.visible = true;
     }
     for (const [id, o] of this.fleets) if (!live.has(id)) { this.board.remove(o.g); this.fleets.delete(id); }
+    // (step 4, piece 3) a Vanguard team alone in its own boat: the boat on its lane (the fleet session's model), under its badge
+    const boats = new Set();
+    for (const t of g.teams || []) {
+      if (!t.trip) continue; boats.add(t.id); let o = this.boats.get(t.id);
+      if (!o) { const grp = new THREE.Group(), glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.dot, color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending })); glow.scale.setScalar(1.5); grp.add(glow); o = { g: grp, glow, mesh: null }; this.boats.set(t.id, o); this.board.add(grp); this.want([BOAT]); }
+      const geo = this.geos.get(BOAT);
+      if (!o.mesh && geo) { const len = geo.boundingBox ? geo.boundingBox.max.z - geo.boundingBox.min.z : 1; o.mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.45 })); o.mesh.scale.setScalar(BOAT_LEN / Math.max(1e-3, len)); o.g.add(o.mesh); }
+      const a = g.worlds[t.trip.from], b = g.worlds[t.trip.to], k = Math.max(0, Math.min(1, t.trip.t / t.trip.days)), ra = radiusOf(a) * 1.4, rb = radiusOf(b) * 1.4, L = Math.hypot(b.x - a.x, b.y - a.y) || 1, u = ra / L + Math.max(0, 1 - (ra + rb) / L) * k;
+      o.g.position.set(a.x + (b.x - a.x) * u, 1.2, a.y + (b.y - a.y) * u); o.g.rotation.y = Math.atan2(b.x - a.x, b.y - a.y); o.glow.material.color.copy(this.col.fed);
+    }
+    for (const [id, o] of this.boats) if (!boats.has(id)) { this.board.remove(o.g); this.boats.delete(id); }
     // drawn ahead: the enemies' fleets you can see on their way (to the world they go for), each in its colour; the selected fleet's way
     const P = this.paths.geometry.attributes.position, C = this.paths.geometry.attributes.color; let n = 0;
     const seg = (x0, z0, x1, z1, c, dash) => { const L = Math.hypot(x1 - x0, z1 - z0), steps = dash ? Math.max(1, Math.floor(L / 1.2)) : 1;
@@ -247,4 +259,5 @@ export class WarView {
   render() { this.renderer.render(this.scene, this.camera); }
   worldScreen(g, id) { const w = g.worlds[id], o = this.worlds[id]; return this.proj(w.x, 0, w.y + (o ? 0 : 0)); }
   fleetScreen(id) { const o = this.fleets.get(id); if (!o) return null; V2.copy(o.g.position); return this.proj(V2.x, V2.y + 0.9, V2.z); }
+  boatScreen(id) { const o = this.boats.get(id); if (!o) return null; V2.copy(o.g.position); return this.proj(V2.x, V2.y + 0.9, V2.z); }     // (a team's own boat: its badge rides above it)
 }

@@ -24,7 +24,9 @@ import { Terrain, TERRA } from './terrain.js';
 import { Market, bindMarket } from './market.js';
 import { emptyNet, raster, addLine, addRoad, heal, snap, nearestSeg, removeSeg, segLen, lineTiles, node, KINDS, absorb, isLine, FIELD, WALLS } from './net.js';
 
-export const MKEYS = ['def', 'pro', 'tru'];
+// the Offices whose standing counts: Operations and Growth (FOB Commander's guide, item 1, publicity out: the Publicity Office's
+// standing, its calls and the commitment to it are gone; 'tru' stays in an old save's numbers and is not read)
+export const MKEYS = ['def', 'pro'];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const FAST = [1, ROADS[1].speed, ROADS[2].speed, ROADS[3].speed];
 // wheels belong on roads: off them a vehicle crawls, so routes follow the road network wherever there is one
@@ -69,7 +71,7 @@ export class Sim {
     const biome = opts.biome && BIOMES[opts.biome] ? opts.biome : biomeOf(this.planet), site = opts.flat ? null : opts.site || bestSite(this.seed, biome, this.N);     // (the war map: the world's own ground)
     this.site = site ? { seed: this.seed, biome, u: site.u, v: site.v } : null; this.stage = opts.flat ? C.STAGES.length - 1 : 0; if (opts.flat) this.foundedF = true;
     this.supplies = C.START.supplies; this.credits = C.START.credits; this.mood = 0; this.desk = []; this.flow = { cur: this.newFlow(), last: null, today: this.newDay(), days: [] };
-    this.loans = [{ k: 'charter', bal: this.D.charter }]; this.calls = []; this.supplies = this.D.sup;
+    this.loans = []; this.calls = []; this.supplies = this.D.sup;     // (publicity out, FOB Commander's guide: no Founding Charter loan, no loans at all)
     this.morale = C.START.morale; this.grief = 0; this.pride = 0; this.hunger = 0;
     this.stand = { def: C.STAND.start, pro: C.STAND.start, tru: C.STAND.start };
     this.rivals = RIVALS.map((r, i) => ({ id: i + 1, name: r.name, motto: r.motto, logo: r.logo, w: r.w, stand: { def: 0, pro: 0, tru: 0 } }));
@@ -712,7 +714,7 @@ export class Sim {
       hazard: -Math.min(6, 2 * (this.adj?.hazard || 0)),
       ...this.utilMorale(),
     };
-    if (this.commit) this.mor.commit = 2 * this.commitF('tru');
+    // (publicity out: no commitment to a Publicity Office, so none of its morale; propaganda and beauty buildings lift it)
     this.moraleTarget = clamp(Object.values(this.mor).reduce((a, b) => a + b, 0), 0, 100);
     this.avgCond = done.length ? done.reduce((a, b) => a + b.cond, 0) / done.length : 100;
   }
@@ -1365,15 +1367,18 @@ export class Sim {
     return pay;
   }
 
+  // (FOB Commander's guide, item 1: publicity out of the base) no market, no loans, no rival bases with a rank, campaign or
+  // alone: supplies are bought at their plain price (BUY SUPPLIES) or made; alone the allocation is flat, by charter
+  get lean() { return true; }
+  allocOf(stage = this.stage || 0) { return this.campaign ? 0 : Math.round(C.ALLOC.base * C.ALLOC.flat * (1 + (C.STAGES[stage].alloc || 0))); }
+
   endWeek() {
     this.expansionAudit();
     for (const m of MKEYS) this.stand[m] += (C.STAND.rest - this.stand[m]) * C.STAND.drift;
     // (the war map) in a campaign there are no rival bases and no allocation: the base's credits are the war's, its supplies
     // bought with them or made by its own industry (Ramzies; hub call 3, one purse)
     const camp = !!this.campaign;
-    if (!camp) this.updateRivals();
-    const prev = this.rank, rank = camp ? prev : this.ranking();
-    const amt = camp ? 0 : Math.round(C.ALLOC.base * C.ALLOC.mult[rank] * (1 + (C.STAGES[this.stage || 0].alloc || 0)));
+    const rank = this.rank, amt = this.allocOf();     // (no rival bases: the allocation by charter)
     this.closeFlow(); if (amt) { this.earn('alloc', amt, 0); this.cash(this.hqId(), amt); } this.lastAlloc = amt;
     const gross = Math.round(amt / 0.82), fee = Math.round(gross * 0.11);
     this.ledger = { week: this.week, gross, fee, consult: gross - fee - amt, net: amt };
@@ -1399,11 +1404,10 @@ export class Sim {
     for (const b of built) { if ((b.unpaid || 0) >= 4) { b.cond = Math.max(5, b.cond - C.UNPAID); unpaid++; } else b.cond = Math.max(0, Math.min(100, b.cond + C.MAINT - wear(b))); b.unpaid = 0; }
     this.payLoans();
     const place = ['1st', '2nd', '3rd', '4th'][rank];
-    this.say('base', camp ? `Day ${this.week} closes. Upkeep ${bill}.` : `Day ${this.week} closes. ${this.faction.name} ranks ${place} of 4: allocation ${amt} supplies. Upkeep ${bill}.`);
+    this.say('base', camp ? `Day ${this.week} closes. Upkeep ${bill}.` : `Day ${this.week} closes. Allocation ${amt} supplies, by the ${C.STAGES[this.stage || 0].name} charter. Upkeep ${bill}.`);
     if (unpaid) this.say('base', `Upkeep short: ${unpaid} building${unpaid > 1 ? 's' : ''} went unmaintained and are wearing down.`);
     const review = this.review();
-    if (camp) { /* no standings in a campaign */ } else if (rank < prev) this.say('riv', `Federation bulletin: ${this.faction.name} climbs to ${place}. Glory to the efficient.`);
-    else if (rank > prev) this.say('riv', `Federation bulletin: ${this.table()[prev].name} overtakes ${this.faction.name}. Allocation reduced accordingly.`);
+    void place;     // (no rival bases, no bulletins about them)
     if (this.citizens && this.week % 3 === 0) this.say('bur', this.rng.pick([
       `${this.citizens} colonists are employed on your base. Service guarantees screen time. Would they like to know more? They would.`,
       'Federal Network reminder: the evening broadcast is voluntary. Attendance is recorded for your convenience.',
@@ -1468,7 +1472,7 @@ export class Sim {
 
   // ---------------------------------------------------------------- debt: the Founding Charter, loans, the overdraft
   debt() { return this.loans.reduce((a, l) => a + l.bal, 0) + Math.max(0, -this.credits); }
-  canBorrow(k) { const L = LOANS[k]; return !this.campaign && !!L && k !== 'charter' && !this.loans.some(l => l.k === k) && this.debt() + L.amt <= DEBT_MAX && this.credits > -this.OD / 2; }
+  canBorrow(k) { const L = LOANS[k]; return !this.lean && !this.campaign && !!L && k !== 'charter' && !this.loans.some(l => l.k === k) && this.debt() + L.amt <= DEBT_MAX && this.credits > -this.OD / 2; }
   borrow(k) {
     if (!this.canBorrow(k)) return false;
     this.loans.push({ k, bal: LOANS[k].amt }); this.earn('loans', 0, LOANS[k].amt);
@@ -1554,7 +1558,7 @@ export class Sim {
       }
     }
     if (this.calls.length < 2 && day >= 3 && this.rng.chance(0.3)) {
-      const open = new Set(this.calls.map(c => c.k)), pool = CALLS.map((c, k) => k).filter(k => !open.has(k));
+      const open = new Set(this.calls.map(c => c.k)), pool = CALLS.map((c, k) => k).filter(k => !open.has(k) && MKEYS.includes(CALLS[k].m));     // (no Publicity Office calls)
       const k = this.rng.pick(pool), C0 = CALLS[k], c = { id: this.nid++, k, g: C0.g, n: Math.round(C0.n(this)), due: day + C0.days, acc: false };
       this.calls.push(c); this.events.push({ t: 'call', id: c.id });
       this.say(C0.m, `Call from the Head Office: "${C0.title}". ${c.n} ${c.g} by day ${Math.floor((c.due - 1) * C.DAY / C.WEEK) + 1}. Answer it in the Ledger.`);
@@ -1577,7 +1581,7 @@ export class Sim {
     const out = { off, truth };
     if (off === 0) { this.earn('roster', 8, 3); out.text = `A fair grade. The Operations Office concurs: +8 supplies, +3 credits.`; }
     else if (off === 1) { this.earn('roster', 3, 0); out.text = `Near enough. The Head Office had ${truth} in mind: +3 supplies.`; }
-    else { this.spend('fees', 0, 8); this.gain('tru', -1); out.text = `The Bureau audited the file and had ${truth} in mind. An 8 credit correction fee, and a note to Publicity.`; }
+    else { this.spend('fees', 0, 8); out.text = `The Bureau audited the file and had ${truth} in mind. An 8 credit correction fee, and a note on your own file.`; }     // (publicity out: no Publicity standing to dent)
     if (g === 'D') { t.train = 70; for (const k in t.q) t.q[k] = Math.min(99, t.q[k] + 8); out.text += ' Sent back for remedial training.'; }
     if (g === 'A') out.text += ' Marked for distinction: worth half as much again when shipped.';
     return out;

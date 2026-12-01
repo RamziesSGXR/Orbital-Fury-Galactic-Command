@@ -83,8 +83,8 @@ export function makeOffices(o, h) {
   // ---------------------------------------------------------------- BUDGET, TRADE, LOANS
   function pageBud(s) {
     const r = s.rates(), net = r.supNet + r.crNet;
-    if (s.campaign) sub = 'budget';     // (the war map) in a campaign there is no market and no loan: one purse, the war's
-    let x = `<div class="subtabs">${(s.campaign ? [['budget', 'BUDGET']] : [['budget', 'BUDGET'], ['trade', 'TRADE'], ['loans', 'LOANS']]).map(([k, n]) => `<button class="plate btn sm${sub === k ? ' on' : ''}" data-et="${k}">${n}</button>`).join('')}</div>`;
+    if (s.campaign || s.lean) sub = 'budget';     // (the war map, and publicity out) no market and no loans: BUDGET alone
+    let x = `<div class="subtabs">${(s.campaign || s.lean ? [['budget', 'BUDGET']] : [['budget', 'BUDGET'], ['trade', 'TRADE'], ['loans', 'LOANS']]).map(([k, n]) => `<button class="plate btn sm${sub === k ? ' on' : ''}" data-et="${k}">${n}</button>`).join('')}</div>`;
     if (sub === 'budget') {
       x += big('NET A WATCH', sg(net), 0.5 + Math.max(-0.5, Math.min(0.5, net / 400)), net > 0 ? 'g' : 'r', 'Supplies and credits a watch, together. The map: green buildings earn, red cost.', `<em>${net > 0 ? 'in profit' : 'not in profit'}</em>`);
       // made against lost, one row a currency: the green bar is what came in a watch, the red what went out
@@ -96,9 +96,8 @@ export function makeOffices(o, h) {
       x += sec('BIGGEST IN') + inc.map(([k, v, u]) => meter(esc((h.CAT[k] || k).toUpperCase()), `+${fmt(v)} ${u}`, v / topv, 'g', { vc: 'up' })).join('')
         + sec('BIGGEST OUT') + out.map(([k, v, u]) => meter(esc((h.CAT[k] || k).toUpperCase()), `−${fmt(-v)} ${u}`, -v / topv, 'r', { vc: 'down' })).join('');
       if (s.campaign) { x += sec('THE WAR’S PURSE', 'In a campaign this base spends the war’s credits: supplies are bought with them (BUY SUPPLIES) or made by its own industry. No allocation, no rival outfits, no loans.'); return x; }
-      const rows = s.table(), S = C.STAGES[s.stage || 0], rank = rows.findIndex((q) => q.me), alloc = (i) => Math.round(C.ALLOC.base * C.ALLOC.mult[Math.min(i, C.ALLOC.mult.length - 1)] * (1 + (S.alloc || 0)));
-      x += sec(`ALLOCATION · ${['1ST', '2ND', '3RD', '4TH', '5TH'][rank]} · ${fmt(alloc(rank))} A DAY`, 'Paid each day by rank among the outfits; rank is the three standings added up. Each standing drifts back toward ' + C.STAND.rest + ' every day; a commitment buys it every watch.')
-        + `<div class="oc-ranks">${rows.map((q, i) => `<span class="${q.me ? 'me' : ''}" title="${esc(q.name)}">${i + 1} ${logo(q.logo)} ${s.total(q.stand)}</span>`).join('')}</div>`;
+      const S = C.STAGES[s.stage || 0];     // (publicity out: no rival outfits, no rank; the allocation is the charter's)
+      x += sec(`ALLOCATION · ${esc(S.name.toUpperCase())} CHARTER · ${fmt(s.allocOf())} A DAY`, 'Paid each day by Head Office, by the charter the base holds: a better charter, a bigger allocation. Supplies are bought with credits at their plain price (BUY SUPPLIES). The standings below are what the Offices think of you, and what the next charter asks; each drifts back toward ' + C.STAND.rest + ' every day; a commitment buys it every watch.');
       for (const m of MKEYS) {
         const lvl = s.commit[m] || 0, cost = s.commitCost(m, lvl), paid = s.commitLast?.[m] ?? 1, ct = lvl ? `${Object.entries(cost).map(([g, n]) => `${fmt(n)} ${GSHORT(g)}`).join(' + ')} a watch buys +${s.commitGain(m, lvl).toFixed(1)} standing. ` : '';
         x += `<div class="oc-st"><span title="${esc(MIN[m].name + ': ' + MIN[m].wants)}">${esc(MIN[m].short)}</span><i><u class="${m === 'def' ? 'r' : m === 'pro' ? 'a' : 'c'}" style="width:${clamp01(s.stand[m] / 100) * 100}%"></u></i><b>${Math.round(s.stand[m])}</b>`

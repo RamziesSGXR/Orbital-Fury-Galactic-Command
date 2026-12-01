@@ -49,7 +49,7 @@ export const C = {
   REVIEWS_DAY: 5,          // files the Head Office will accept from you in a day
   REVIEW: 14,              // days before a trooper's file comes round again
   // Head Office splits its allocation by rank: 1st, 2nd, 3rd, 4th.
-  ALLOC: { base: 650, mult: [1.5, 1.15, 0.85, 0.6] },
+  ALLOC: { base: 650, mult: [1.5, 1.15, 0.85, 0.6], flat: 1 },     // (publicity out: no rival bases; alone, a flat allocation by charter, `flat` of base)
   // (0.62) the efficiency review at each day's close: supplies for a base laid out and run well. Each check passed pays `per`,
   // all of them `all` more. From day `from` (the first days are for building).
   TIDY: { per: 12, all: 30, from: 2, perPotty: 10, walk: 80 },   // walk: (GC 0.68) the most metres a trooper should walk on average, bunks to work, mess and latrine
@@ -71,7 +71,7 @@ export const C = {
 // The three Offices a loyal faction answers to.
 // What a base runs on. Everything arrives by dropship and is billed per unit.
 // ---------------------------------------------------------------- the planet's market (js/market.js)
-export const MKEYS_ALL = ['def', 'pro', 'tru'];
+export const MKEYS_ALL = ['def', 'pro'];     // (publicity out: no commitment to a Publicity Office)
 export const MARKET = {
   // price in credits per unit at an index of 100; idx: the Head Office whose index moves it; w: how hard; lot: offer sizes
   goods: {
@@ -169,7 +169,7 @@ export const GROUPS = [
   ['power', 'UTILITIES', 'On a Utilities foundation: power, water, sewage and fuel. They run through the foundations and the paved roads between them (dirt roads carry nothing): a building no power reaches goes dark, and bunks without water or sewage lose morale and fall sick.', ['gen', 'solar', 'substation', 'well', 'tower', 'rowpu', 'lagoon', 'treatment', 'fuelfarm'], 'util'],
   ['defence', 'DEFENCE', 'Close the wall, watch it and light it. Inside a closed wall everything works 5% better and morale is +3; with a Lookout Tower, 10% and +6.', ['lookout', 'flood', 'turret', 'shelter', 'shield']],
   ['beauty', 'BEAUTY', 'How good the base looks lifts morale, where people can see it: within ten tiles of the bunks it counts in full, further off by half, and not at all on an Industry foundation. Trees go anywhere; the rest on any foundation. Gardens, fountains and parks are on air too.', ['tree', 'planter', 'garden', 'fountain', 'park']],     // (GC 0.84)
-  ['truth', 'PUBLICITY', 'Morale and propaganda, for the Publicity Office.', ['flag', 'banner', 'hdbanner', 'speaker', 'billboard', 'pool', 'plaque', 'statue', 'memorial', 'halls', 'partyhq', 'palace', 'monument']],
+  ['truth', 'PROPAGANDA', 'Morale and propaganda: banners, loudspeakers, monuments. In a campaign they help pacify the world.', ['flag', 'banner', 'hdbanner', 'speaker', 'billboard', 'pool', 'plaque', 'statue', 'memorial', 'halls', 'partyhq', 'palace', 'monument']],
 ];
 // (GC 0.87) Foundations (Ramzies: "build a foundation and then build the things on top"). A slab of one kind at one
 // height; what stands on it must be of its kind (js/base/slabs.js). Zones are gone: every building is placed by hand.

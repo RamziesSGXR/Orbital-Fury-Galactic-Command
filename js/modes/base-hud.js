@@ -94,13 +94,12 @@ const ORDERS = [
   ['Ship troopers to the front', 'Ship trained troopers to the front: transports leave the landing pad at 16:00', (s) => s.stats.deployed > 0],
   ['Answer a request', 'Deal with the desk: answer a request', (s) => (s.stats.desk || 0) + (s.stats.graded || 0) > 0],
   ['Answer an Office call', 'Answer an Office call: set aside what they ask for', (s) => (s.stats.calls || 0) > 0],
-  ['Trade: take an offer or use the market', 'Take an offer from another base, or trade on the market', (s) => (s.stats.trades || 0) + (s.stats.mkt || 0) > 0],
+  ['Buy supplies', 'Buy supplies with credits (BUY SUPPLIES, at the top)', (s) => (s.stats.mkt || 0) > 0],     // (publicity out: no market, no offers)
   ['Keep supplies and credits rising', 'Keep supplies and credits rising: the change a watch is under each, at the top', (s) => { const r = s.rates(); return s.week >= 2 && r.supNet >= 0 && r.crNet >= 0; }],
   ['Build a Patrol Office', 'Build a Patrol Office for standing patrols (OPERATIONS)', (s) => s.has('patrol')],
   ['Reach the FOB charter', 'Be granted a Forward Operating Base charter (STANDING, then the charter\'s terms)', (s) => s.stage >= 1],
   ['Reach the Fort charter', 'Be granted a Fort: more land, permanent buildings', (s) => s.stage >= 2],
   ['Reach a Major Base', 'Be granted a Major Base', (s) => s.stage >= 3],
-  ['Reach 1st place', 'Reach 1st place in the standings', (s) => s.rank === 0],
 ];
 
 // a panel under the pointer keeps still: redrawing it would pull the button out from under a click (the numbers catch up a moment later)
@@ -163,7 +162,7 @@ export function makeHud(o) {
     set('fr-cr', fmt(s.credits)); set('fr-cr-d', `${sg(r.crNet)}/watch`); $('fr-cr-d').className = r.crNet < 0 ? 'down' : 'up';
     $('fr-cr').parentElement.classList.toggle('bad', s.credits < 0);
     const debt = s.debt(), pay = s.loans.reduce((a, l) => a + Math.min(l.bal, LOANS[l.k].pay), 0);
-    $('fr-debt').parentElement.style.display = s.campaign ? 'none' : '';     // (the war map: no loans in a campaign)
+    $('fr-debt').parentElement.style.display = s.campaign || s.lean ? 'none' : '';     // (the war map, and publicity out: no loans)
     set('fr-debt', fmt(debt)); set('fr-debt-d', pay ? `−${fmt(pay)}/day` : debt ? 'overdraft' : 'clear'); $('fr-debt').parentElement.classList.toggle('clear', debt <= 0);
     const home = s.troops.filter((t) => t.state !== 'patrol').length, use = s.usage();
     set('fr-trp', `${home}/${s.troops.length}/${s.beds}`); $('fr-trp').parentElement.classList.toggle('bad', s.troops.length > s.beds);
@@ -173,7 +172,7 @@ export function makeHud(o) {
     const ready = s.shippable().length, rec = s.troops.filter((t) => t.train < 100).length;
     set('fr-ready', `${ready}/${rec}`);
     set('fw-title', `DAY ${s.time.cday || 1}`); $('fw-fill').style.width = (s.wt / C.WEEK * 100) + '%';
-    set('fw-rank', s.campaign ? `${C.STAGES[s.stage || 0].name.toUpperCase()} · WAR CREDITS` : `${ORD[s.rank] || ''} OF ${s.rivals.length + 1} · ALLOCATION IN ${dur(C.WEEK - s.wt).toUpperCase()}`);
+    set('fw-rank', s.campaign ? `${C.STAGES[s.stage || 0].name.toUpperCase()} · WAR CREDITS` : `${C.STAGES[s.stage || 0].name.toUpperCase()} · ALLOCATION IN ${dur(C.WEEK - s.wt).toUpperCase()}`);     // (no rank: no rival bases)
     // the clock
     const hh = Math.floor(s.time.hour), mm = Math.floor((s.time.hour - hh) * 60);
     set('fb-day', `DAY ${s.time.cday || 1}`); set('fb-time', `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`); set('fb-phase', PHASE[s.time.phase] || '');
@@ -211,7 +210,7 @@ export function makeHud(o) {
       const ready = s.troops.filter((x) => x.train >= 100 && x.state !== 'patrol').length, rec = s.troops.filter((x) => x.train < 100), od = s.orders[0];
       return t(`READY ${ready} · IN TRAINING ${rec.length}`, row('Training places', s.b.filter((b) => b.done && B[b.type].train).reduce((a, b) => a + s.cap(b, 'slots'), 0), '') + row('Average progress', rec.length ? Math.round(rec.reduce((a, x) => a + x.train, 0) / rec.length) + '%' : '—', '') + (od ? row('Deployment order', `${od.sent} of ${od.n}, by day ${calDay(od.due)}`, od.sent < od.n && od.due - s.time.day <= 1 ? 'down' : '') : ''), 'At 100 points a recruit is a trooper. Transports leave the pad at 16:00.');
     }
-    if (k === 'week') return t(`DAY ${s.time.cday || 1} · ${ORD[s.rank] || ''} OF ${s.rivals.length + 1}`, row('Allocation at this rank', `~${fmt(Math.round(C.ALLOC.base * C.ALLOC.mult[s.rank] * (1 + (C.STAGES[s.stage || 0].alloc || 0))))} SUP`, '') + row('Charter', C.STAGES[s.stage || 0].name, ''), 'Tap for the budget: the allocation by rank, and what the base makes and loses.');
+    if (k === 'week') return t(`DAY ${s.time.cday || 1}`, (s.campaign ? row('Credits', 'the war\'s', '') : row('Allocation, by charter', `${fmt(s.allocOf())} SUP a day`, '')) + row('Charter', C.STAGES[s.stage || 0].name, ''), 'Tap for the budget: the allocation by charter, and what the base makes and loses.');
     return '';
   }
 
@@ -284,7 +283,7 @@ export function makeHud(o) {
     if (d.guns) m.push(`arms ${d.guns} tiles of wall`);
     if (d.squads) m.push('sends standing patrols');
     if (d.look) m.push(`+${d.look} beauty near the bunks`);     // (GC 0.84)
-    if (d.weekly) m.push(Object.entries(d.weekly).map(([st, v]) => `${v > 0 ? '+' : ''}${v} ${{ def: 'Operations', pro: 'Growth', tru: 'Publicity' }[st]} a day`).join(', '));
+    if (d.weekly) { const w = Object.entries(d.weekly).filter(([st]) => st !== 'tru'); if (w.length) m.push(w.map(([st, v]) => `${v > 0 ? '+' : ''}${v} ${{ def: 'Operations', pro: 'Growth' }[st]} a day`).join(', ')); }     // (publicity out: no Publicity standing)
     const sk = s.hasStd(k) ? STD[s.std] : null;
     if (d.prop) m.push(`+${Math.round(d.prop * (sk?.prop ?? 1))} propaganda`);
     if (d.mor) m.push(`+${Math.round(d.mor * (sk?.mor ?? 1))} morale`);
