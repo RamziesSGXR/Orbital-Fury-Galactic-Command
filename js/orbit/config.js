@@ -211,6 +211,11 @@ export const C = {
       text: 'Docks, drydocks, fuel and cargo come cheaper: its trade pays the most, and fleets docked here are mended fastest.' },
   },
   typeOff: 1.4, typeDefault: 'harbour', refit: { cost: 1200, days: 3 },
+  // (the station's guide, section 9 item 4: power, air and heat through the joins, as FOB Commander's utilities) power runs
+  // through any working join from a working source; air only through the sealed parts (`sealed`, and anything with rooms)
+  // from Station Command or a hydroponics bay; a reactor with no radiator joined to it runs hot, at `hot` of its output.
+  // A part cut off is dark: it draws nothing, and its rooms and places do not work until it is joined again.
+  nets: { sealed: ['command', 'core', 'longcore', 'junction', 'node', 'tube'], airFrom: ['hydro'], hot: 0.5 },
   // (the station's guide, section 9 item 9) LEVEL 5 AND THE GREAT WORKS: at CITADEL, each type's own, for credits and station
   // days. Done, the station is level 5; alone, it is the game won, and play carries on. In the war (js/warmap/sim.js): the
   // Shipyard's slip builds fleet ships faster, the bastion's guns are doubled, the jump gate halves the lanes from its world.

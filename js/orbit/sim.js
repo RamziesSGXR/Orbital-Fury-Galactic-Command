@@ -446,7 +446,7 @@ export class Station {
     this._refresh();
   }
 
-  works(p) { return !!p && p.state === 'active' && !p.fault; }
+  works(p) { return !!p && p.state === 'active' && !p.fault && !p.dark; }     // (dark: cut off from power or air)
   has(p, room) { return !!p.rooms && p.rooms.includes(room); }
   list(test) { return [...this.parts.values()].filter((p) => this.works(p) && test(this.def(p), p)); }
 
@@ -480,7 +480,24 @@ export class Station {
   walkDist(fromId, path) { let d = 0, a = this.parts.get(fromId); for (const id of path) { const b = this.parts.get(id); d += this.edge(a, b).len; a = b; } return d; }
 
   // ---------------------------------------------------------------- what the station adds up to
+  // (the station's guide, section 9 item 4) what the joins carry: power from the working sources through any working part,
+  // air from Station Command and the hydroponics bays through the sealed parts; p.dark: 'power', 'air' or null
+  _nets() {
+    const all = [...this.parts.values()], pass = (p) => p.state === 'active' && !p.fault, adj = new Map();
+    for (const p of all) adj.set(p.id, []);
+    for (const p of all) if (p.parent && adj.has(p.parent)) { adj.get(p.id).push(p.parent); adj.get(p.parent).push(p.id); }
+    const sealed = (p) => C.nets.sealed.includes(p.type) || !!(this.def(p).rooms && this.def(p).rooms.length);
+    const reach = (srcs, ok) => { const seen = new Set(), q = srcs.filter((p) => pass(p) && ok(p)).map((p) => p.id); for (const id of q) seen.add(id);
+      while (q.length) { const id = q.pop(); for (const j of adj.get(id)) { if (seen.has(j)) continue; const pj = this.parts.get(j); if (pj && pass(pj) && ok(pj)) { seen.add(j); q.push(j); } } } return seen; };
+    const pw = reach(all.filter((p) => this.def(p).pw < 0), () => true);
+    const air = reach(all.filter((p) => p.type === 'command' || p.rooms.some((r) => C.nets.airFrom.includes(r))), sealed);
+    for (const p of all) p.dark = !pass(p) ? null : !pw.has(p.id) ? 'power' : p.rooms.length && !air.has(p.id) ? 'air' : null;
+    // heat: a reactor needs a radiator on its own network
+    this.hot = new Set();
+    for (const r of all) if (r.type === 'reactor' && pass(r)) { const net = reach([r], () => true); if (![...net].some((id) => this.parts.get(id).type === 'radiator')) this.hot.add(r.id); }
+  }
   _refresh() {
+    this._nets();
     let sup = 0, dem = 0, beds = 0, leisure = 0, income = 0, defence = 0, food = 0, ops = 0;
     const homes = {};
     let spires = 0, fuel = 0, refine = 0;
@@ -489,8 +506,8 @@ export class Station {
     for (const p of this.parts.values()) {
       if (p.state !== 'active') continue;
       const d = this.def(p);
-      if (d.pw < 0) { if (!p.fault) sup -= d.pw; } else dem += d.pw;
-      const ok = !p.fault;
+      if (d.pw < 0) { if (!p.fault && !p.dark) sup -= d.pw * (this.hot && this.hot.has(p.id) ? C.nets.hot : 1); } else if (!p.dark) dem += d.pw;     // (cut off: dark, it draws nothing; a reactor with no radiator runs hot)
+      const ok = !p.fault && !p.dark;
       for (const r of p.rooms) { const R = C.rooms[r]; if (R.beds) beds += R.beds; }
       if (!ok) continue;
       if (d.leisure) leisure += d.leisure;

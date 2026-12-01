@@ -146,6 +146,8 @@ export function installLedger(Station) {
       // -- supplies
       const sh = L.stores.supplies.filter((s) => s.short);
       if (sh.length) add('supply', 'supplies', `The stores are out of ${sh.map((s) => s.label.toLowerCase()).join(', ')}.`, !fb ? noDock || 'Supplies come by freighter: build a Docking Port.' : !this.cargoIds.size ? 'There is nowhere to put crates: fit a Cargo Store into a Cargo Bay.' : !this.staff.hauler ? 'There are no haulers on duty to unload: raise Supply\'s coffee.' : 'Freighters bring more of whatever is short. More berths and haulers bring it faster, or lower the allotments that draw on it.', true);
+      // -- (the station's guide, item 4) parts cut off from power or air through their joins
+      { const dark = [...this.parts.values()].filter((p) => p.dark); if (dark.length) add('maintenance', 'dark', `${dark.length} part${dark.length > 1 ? 's are' : ' is'} cut off: ${dark.slice(0, 3).map((p) => this.name(p)).join(', ')}${dark.length > 3 ? ' and more' : ''}.`, dark.some((p) => p.dark === 'air') ? 'Air runs only through sealed parts (cores, junctions, nodes, tubes and anything with rooms), from Station Command or a hydroponics bay: join it through one, not a truss.' : 'Power runs through the joins: mend the part between, or join it another way.', true); }
       // -- morale
       if ((this.morale < C.ships.shuttleMorale + 10 || L.morale.target < C.ships.shuttleMorale + 5) && L.people.crew) {
         const worst = [...L.morale.lines].filter((x) => x.v < 0).sort((a, b) => a.v - b.v)[0], way = L.morale.ways[0];

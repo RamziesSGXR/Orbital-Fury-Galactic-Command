@@ -196,7 +196,9 @@ function selBar(force) {
 function partCard(p) {
   const d = C.parts[p.type];
   const state = p.state === 'building' ? `<span class="warn">Building ${Math.round(p.prog * 100)}%</span>` : p.state === 'demolish' ? '<span class="bad">Coming down</span>'
-    : p.fault ? `<span class="warn">Fault: ${st.agents.some((a) => a.eva && a.at === p.id) ? 'engineers on EVA' : st.staff.engineer ? 'engineers on the way' : 'no engineers'}</span>` : '<span class="ok">Running</span>';
+    : p.fault ? `<span class="warn">Fault: ${st.agents.some((a) => a.eva && a.at === p.id) ? 'engineers on EVA' : st.staff.engineer ? 'engineers on the way' : 'no engineers'}</span>`
+      : p.dark === 'power' ? '<span class="bad">Dark: no power reaches it through its joins</span>' : p.dark === 'air' ? '<span class="bad">No air: not joined to Station Command or a hydroponics bay through sealed parts (a truss carries power, not air)</span>'
+      : st.hot && st.hot.has(p.id) ? '<span class="warn">Running hot: no radiator on its network, half output</span>' : '<span class="ok">Running</span>';     // (the station's guide, item 4: the joins)
   let extra = '';
   const s = roomSums(p.rooms), housed = st.agents.filter((a) => a.home === p.id);
   const ashore = housed.filter((a) => a.role === 'resident').length; if (ashore) extra += stat('ASHORE', ashore);
