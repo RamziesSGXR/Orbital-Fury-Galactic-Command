@@ -4,7 +4,7 @@
 #     down by a dropship; the clock waits
 #   - nothing else can be built yet, and the bar offers only the Command Post, which is already in hand
 #   - a base left during the landing opens again in the landing
-#   - R turns it; a click sets it down where the pointer is, turned that way; the clock starts
+#   - R turns it; a click sets it down where the pointer is, turned that way, on a patch of dirt it brings; the clock starts
 #   - it is never fixed: MOVE on its card takes it somewhere else, turned again
 # BASE: the served game (default http://localhost:8080). CHROME: the browser.
 import os, sys
@@ -60,11 +60,11 @@ with sync_playwright() as pw:
     pg.keyboard.press('r'); pg.mouse.move(px + 2, py + 1); pg.wait_for_timeout(400); pg.screenshot(path=f'{out}/landing-2-in-hand.png')
     want = pg.evaluate(f"(() => {{ const p = gc.mode.view.pick({px + 2}, {py + 1}); return [Math.round(p.x - 1.5), Math.round(p.z - 1.5)]; }})()")
     pg.mouse.click(px + 2, py + 1); pg.wait_for_timeout(600)
-    c = S("const hq = s.post(); return { callIn: s.callIn, hq: hq && [hq.x, hq.z, hq.rot, hq.done], b: s.b.map((b) => b.type), flag: s.b.some((b) => b.type === 'seflag'), cards: document.querySelectorAll('#fb-items [data-b]').length };")
+    c = S("const hq = s.post(); return { callIn: s.callIn, hq: hq && [hq.x, hq.z, hq.rot, hq.done], b: s.b.map((b) => b.type === 'slab' ? 'slab:' + b.k + (b.done ? '' : '?') : b.type), flag: s.b.some((b) => b.type === 'seflag'), dark: !!(hq && hq.dark), cards: document.querySelectorAll('#fb-items [data-b]').length };")
     print('set down', c, 'wanted', want)
     assert c['callIn'] is False and c['hq'] and c['hq'][3], 'the click did not set the Command Post down'
     assert c['hq'][:2] == want and c['hq'][2] == 1, 'the Command Post is not where the pointer was, turned once'
-    assert c['b'] == ['hq'] and not c['flag'], 'something was placed with the Command Post'
+    assert c['b'] == ['slab:dirt', 'hq'] and not c['flag'] and not c['dark'], 'something was placed with the Command Post (beyond the patch of dirt it brings), or it has no power'
     pg.wait_for_function("gc.mode.sim.t > 0.5", timeout=60000); print('the clock runs:', S("return +s.t.toFixed(1);"))
     pg.wait_for_timeout(800); pg.screenshot(path=f'{out}/landing-3-post.png')
 
@@ -81,6 +81,7 @@ with sync_playwright() as pw:
     d = S("const hq = s.post(); return { hq: [hq.x, hq.z, hq.rot], n: s.b.filter((b) => b.type === 'hq').length };")
     print('moved', d, 'wanted', want2)
     assert d['n'] == 1 and d['hq'][:2] == want2 and d['hq'][2] == 2, 'MOVE did not take the Command Post to the new spot, turned again'
+    assert S("const h = s.post(); return s.groundGrade(h.x, h.z, h.w, h.d) >= 0 && !h.dark;"), 'the moved Command Post has no ground under it'
 
     br.close()
 print('no page errors' if not errs else 'page errors: ' + '; '.join(errs[:3]))

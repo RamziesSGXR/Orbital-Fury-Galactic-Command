@@ -52,17 +52,21 @@ if (which === 'all' || which === 'base') {
   const { C } = await import('../js/base/config.js');
   const sim = new Sim({ seed: 9090, diff: 'recruit', post: 'pad' });     // (the landing done: the Command Post and a pad set down)
   try {
-    const hq = sim.b.find(b => b.type === 'hq'), [dx, dz] = sim.door(hq); let roads = 0;
-    for (const [ox, oz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const a = sim.snapLine({ x: dx + 0.5, z: dz + 0.5 }, 'free', 'dirt'), b = sim.snapLine({ x: dx + 0.5 + ox * 14, z: dz + 0.5 + oz * 14 }, 'free', 'dirt', a);
-      if (sim.checkLine(a, b, 'dirt').ok && sim.drawLine(a, b, 'dirt')) roads++;
-    }
-    // (GC 0.87) foundations beside the roads, laid as a player would, and something built on each once it is down
-    let laid = 0; const want = [['life', 'barracks'], ['logi', 'depot'], ['util', 'gen'], ['train', 'range']], slabs = [];
-    const byRoad = (x, z) => { for (let i = -1; i <= 6; i++) for (const j of [-1, 5]) if (sim.road(x + i, z + j)) return true; for (let j = 0; j < 5; j++) for (const i of [-1, 6]) if (sim.road(x + i, z + j)) return true; return false; };
-    for (const [k] of want) for (let t = 0; t < 900; t++) { const x = dx - 20 + (t % 30) * 1.5 | 0, z = dz - 20 + Math.floor(t / 30) * 1.5 | 0; if (byRoad(x, z) && sim.layCheck(x, z, x + 5, z + 4, k, 0).ok) { const sl = sim.lay(x, z, x + 5, z + 4, k, 0); if (sl) { laid++; slabs.push([sl, k]); break; } } }
+    const hq = sim.b.find(b => b.type === 'hq'), [dx, dz] = sim.door(hq);
+    // (no roads, no zones, no grid) foundations laid as a player would, anywhere on the ground, and something built on each once
+    // it is down: tents on dirt, prefab on gravel (the form follows the ground). A wall with a gate put into it
+    let laid = 0; const want = [['dirt', 'barracks'], ['dirt', 'depot'], ['gravel', 'gen'], ['gravel', 'range']], slabs = [];
+    for (const [k] of want) for (let t = 0; t < 900; t++) { const x = dx - 20 + (t % 30) * 1.5 | 0, z = dz - 20 + Math.floor(t / 30) * 1.5 | 0; if (sim.layCheck(x, z, x + 5, z + 4, k).ok) { const sl = sim.lay(x, z, x + 5, z + 4, k); if (sl) { laid++; slabs.push([sl, k]); break; } } }
     for (let i = 0; i < 3000; i++) { sim.step(0.1); sim.drain(); }
-    let built = 0; for (const [sl, k] of slabs) { const t = want.find((w) => w[0] === k)[1]; for (let r = 0; r < 4 && sl.done; r++) for (let q = 0; q < sl.w * sl.d; q++) { const x = sl.x + q % sl.w, z = sl.z + Math.floor(q / sl.w); if (sim.canPlace(t, x, z, r, { std: 0 }).ok && sim.place(t, x, z, r, false, { std: 0 })) { built++; r = 9; break; } } }
+    let built = 0; const forms = [];
+    for (const [sl, k] of slabs) { const t = want[slabs.findIndex((q) => q[0] === sl)][1]; if (!sl.done) continue; for (let r = 0; r < 4; r++) { const c = sim.canPlace(t, sl.x + 1, sl.z + 1, r); if (c.ok) { const b = sim.place(t, sl.x + 1, sl.z + 1, r); if (b) { built++; if (b.std != null) forms.push(`${t}:${k}:${b.std}`); break; } } } }
+    if (forms.some((f) => !['barracks:dirt:0', 'depot:dirt:0', 'range:gravel:1'].includes(f))) bad.push('base: a building did not take its form from its ground: ' + forms.join(' '));
+    if (sim.canPlace('barracks', dx + 40, dz + 40, 0).ok) bad.push('base: a building may stand on bare ground');
+    if (sim.canPlace('range', slabs[0][0].x + 1, slabs[0][0].z + 1, 0).ok && sim.has('barracks')) bad.push('base: a Firing Range may stand on dirt (it needs gravel)');
+    if (!sim.slabLock('concrete')) bad.push('base: concrete can be poured with no Concrete Batch Plant');
+    let gates = 0; { const z = dz + 30.5, a0 = sim.snapLine({ x: dx - 12.5, z }, 'grid', 'wall'), b0 = sim.snapLine({ x: dx + 12.5, z }, 'grid', 'wall', a0);
+      if (sim.checkLine(a0, b0, 'wall').ok && sim.drawLine(a0, b0, 'wall')) { if (sim.gates.length) bad.push('base: a wall has a gate nobody put in it'); if (sim.checkGate(dx, dz + 12).ok) bad.push('base: a gate may be opened where there is no wall'); if (sim.openGate(dx + 0.5, z)) gates = sim.gates.length; if (gates !== 1) bad.push('base: no gate opened in the wall'); } else bad.push('base: no wall could be drawn'); }
+    if (sim.b.some((b) => b.done && b.dark)) bad.push('base: a building on a foundation is without power');
     let lo = Infinity;
     for (let i = 0; i < 30000; i++) {
       sim.step(0.1); sim.drain();
@@ -134,8 +138,9 @@ if (which === 'all' || which === 'base') {
         console.log('RUINS', JSON.stringify({ breached: wall.length, after, openNext: open, afterTwoWatches: left })); } }
     const data = JSON.parse(JSON.stringify(sim.save())), s2 = new Sim({ state: data });
     if (s2.b.length !== sim.b.length || Math.abs(s2.supplies - sim.supplies) > 1e-6 || s2.troops.length !== sim.troops.length) bad.push('base: a loaded save is not the same base');
-    if (!laid) bad.push('base: no foundation could be laid by the roads');
-    console.log('BASE', JSON.stringify({ roads, laid, built, day: Math.floor(sim.time.day), charter: C.STAGES[sim.stage || 0].name, buildings: sim.b.length, troops: sim.troops.length, supplies: Math.round(sim.supplies), lowest: Math.round(lo), credits: Math.round(sim.credits), morale: Math.round(sim.morale), save: JSON.stringify(data).length }));
+    if (laid < 4) bad.push(`base: only ${laid} of 4 foundations could be laid`);
+    if (built < 3) bad.push(`base: only ${built} buildings went up on the foundations`);
+    console.log('BASE', JSON.stringify({ gates, laid, built, day: Math.floor(sim.time.day), charter: C.STAGES[sim.stage || 0].name, buildings: sim.b.length, troops: sim.troops.length, supplies: Math.round(sim.supplies), lowest: Math.round(lo), credits: Math.round(sim.credits), morale: Math.round(sim.morale), save: JSON.stringify(data).length }));
   } catch (err) { bad.push('base threw: ' + err.message + ' ' + String(err.stack).split('\n')[1]); }
 }
 console.log(bad.length ? 'FAULTS:\n  ' + bad.join('\n  ') : 'no faults found');

@@ -1,15 +1,13 @@
-// Roads and walls share one network of nodes and straight segments, drawn freely like a city builder.
-// Segments are turned into tiles for walking, driving and building: roads mark their tiles with a surface, walls block
-// theirs, and where a road crosses a wall the tile becomes a gate. Whatever the walls fully enclose is the base.
+// Walls, gates and field works are one network of nodes and straight segments, drawn freely.
+// Segments are turned into tiles: walls block theirs, a gate opens the wall tiles it lies along, field works slow whoever
+// crosses. Whatever the walls fully enclose is the base. (There are no roads: Ramzies, 1 December 2026. An old save's
+// roads are dropped on loading, and a gate is left wherever one of them went through a wall: gatesFromRoads.)
 //
-// A segment: { id, a, b, k: 'dirt' | 'paved' | 'path' | 'bridge' | 'wall' | 'wire' | 'bags' | 'trench', w } where a and b are node ids and w is its width in tiles.
+// A segment: { id, a, b, k: 'wall' | 'fence' | 'cwall' | 'rampart' | 'gate' | 'wire' | 'bags' | 'trench', w } where a and b are node ids and w is its width in tiles.
 // Coordinates are in tiles, so the centre of tile (i, j) is (i + 0.5, j + 0.5).
 
 export const KINDS = {
-  dirt:  { name: 'Dirt Road', w: 1, surf: 1 },
-  paved: { name: 'Paved Road', w: 2, surf: 2 },
-  bridge: { name: 'Bridge', w: 2, surf: 2 },
-  path: { name: 'Footpath', w: 1, surf: 3 },   // a paved walk, one cell: people move as on a paved road, vehicles ignore it   // a paved deck on piers: spans water, ravines and rough ground
+  gate:  { name: 'Gate', w: 1, surf: 1 },   // laid along a wall: the wall tiles under it are a gate, open to your people and shut to a raid until it is broken
   wall:  { name: 'Barrier Wall', w: 1, surf: 0 },
   fence: { name: 'Timber Barricade', w: 1, surf: 0 },     // (GC 0.89) more than one kind of wall (Ramzies)
   cwall: { name: 'Concrete Wall', w: 1, surf: 0 },
@@ -34,7 +32,8 @@ export const wallKindAt = (sim, i) => { const st = sim.wallStr?.get(i); return s
 export const wallTop = (sim, x, z) => { const k = wallKindAt(sim, z * sim.N + x); return k ? WALLS[k].h * (sim.wallOnSlab?.(x, z) ? WALL_TALL : 1) : 0; };
 export const isWall = k => !!WALLS[k];
 export const isLine = k => isWall(k) || FIELD.has(k);   // drawn along a line and not a road
-const RANK = [0, 2, 3, 1];   // where two cross, the better surface shows: paved, then dirt, then a footpath
+const RANK = [0, 1, 2, 3];
+export const OLD_ROADS = new Set(['dirt', 'paved', 'bridge', 'path']);   // an old save's roads
 const REACH = 0.22;   // tiles within half the width plus this of the centreline belong to a segment (keeps diagonals 4-connected)
 
 export function emptyNet() { return { nodes: [], segs: [], nid: 1 }; }
@@ -117,13 +116,13 @@ export function addLine(net, p, q, k, w = KINDS[k].w) {
   if (a === b) return null;
   const s = { id: net.nid++, a, b, k, w }; net.segs.push(s); return s;
 }
-const isRoad = s => !isLine(s.k) && s.k !== 'bridge';
+const isRoad = s => !isLine(s.k);
 // where the stretch from a to b properly crosses road s (inside both, not at their ends): how far along a-b, and where
-function crossAt(net, a, b, s) {
+function crossAt(net, a, b, s, end = 0.06) {
   const c = node(net, s.a), d = node(net, s.b), rx = b.x - a.x, rz = b.z - a.z, ex = d.x - c.x, ez = d.z - c.z, den = rx * ez - rz * ex;
   if (Math.abs(den) < 1e-9) return null;
   const t = ((c.x - a.x) * ez - (c.z - a.z) * ex) / den, u = ((c.x - a.x) * rz - (c.z - a.z) * rx) / den, L = Math.hypot(rx, rz), M = Math.hypot(ex, ez);
-  if (t * L < 0.06 || (1 - t) * L < 0.06 || u * M < 0.06 || (1 - u) * M < 0.06) return null;
+  if (t * L < end || (1 - t) * L < end || u * M < end || (1 - u) * M < end) return null;
   return { t, x: a.x + rx * t, z: a.z + rz * t };
 }
 // a road laid across other roads: wherever it crosses one, or runs over the end of one, both get a node there, so the
@@ -193,6 +192,18 @@ function relink(net, from, to) {
   for (const x of net.segs) { if (x.a === from) x.a = to; if (x.b === from) x.b = to; }
   net.segs = net.segs.filter(x => x.a !== x.b);
 }
+// an old save's roads: each is taken out, and where one went through a wall a gate is left, two tiles of the wall's line
+// round the crossing. Returns how many gates were left
+export function gatesFromRoads(net) {
+  const roads = net.segs.filter(s => OLD_ROADS.has(s.k)), walls = net.segs.filter(s => WALLS[s.k]); let n = 0; const made = [];
+  for (const r of roads) { const a = node(net, r.a), b = node(net, r.b); if (!a || !b) continue;
+    for (const w of walls) { const c = node(net, w.a), d = node(net, w.b); if (!c || !d) continue; const x = crossAt(net, a, b, w, 0.001); if (!x) continue;
+      const L = Math.hypot(d.x - c.x, d.z - c.z) || 1, ux = (d.x - c.x) / L, uz = (d.z - c.z) / L; made.push([x.x - ux, x.z - uz, x.x + ux, x.z + uz]); } }
+  net.segs = net.segs.filter(s => !OLD_ROADS.has(s.k));
+  for (const [x0, z0, x1, z1] of made) { const ia = addNode(net, x0, z0), ib = addNode(net, x1, z1); if (ia !== ib) { net.segs.push({ id: net.nid++, a: ia, b: ib, k: 'gate', w: 1 }); n++; } }
+  const used = new Set(net.segs.flatMap(s => [s.a, s.b])); net.nodes = net.nodes.filter(q => used.has(q.id));
+  return n;
+}
 export function nearestSeg(net, x, z, max = 0.9) {
   let best = null;
   for (const s of net.segs) { const a = node(net, s.a), b = node(net, s.b), r = distSeg(x, z, a.x, a.z, b.x, b.z); if (r.d < Math.max(max, s.w / 2 + 0.3) && (!best || r.d < best.d)) best = { d: r.d, s }; }
@@ -212,13 +223,13 @@ export function raster(net, N, block = null, win = null) {
     const a = node(net, s.a), b = node(net, s.b);
     for (const [x, z] of lineTiles(N, a.x, a.z, b.x, b.z, s.w)) {
       const i = z * N + x;
-      if (WALLS[s.k]) { walls[i] = 1; strs.set(i, Math.max(strs.get(i) || 0, WALLS[s.k].str)); } else if (FIELD.has(s.k)) { if (!walls[i]) walls[i] = 3; } else if (RANK[KINDS[s.k].surf] > RANK[roads[i]]) roads[i] = KINDS[s.k].surf;     // (3: field works)
+      if (WALLS[s.k]) { walls[i] = 1; strs.set(i, Math.max(strs.get(i) || 0, WALLS[s.k].str)); } else if (FIELD.has(s.k)) { if (!walls[i]) walls[i] = 3; } else if (KINDS[s.k] && RANK[KINDS[s.k].surf] > RANK[roads[i]]) roads[i] = KINDS[s.k].surf;     // (3: field works; a gate marks its tiles as a road did)
     }
   }
-  each(i => { if (walls[i] && roads[i]) walls[i] = walls[i] === 3 ? 0 : 2; });   // a road through a wall is a gate (and through wire, a gap in it)
+  each(i => { if (roads[i]) { if (walls[i] === 1) walls[i] = 2; else { if (walls[i] === 3) walls[i] = 0; roads[i] = 0; } } });   // a gate opens the wall under it (and wire across it); a gate with no wall under it is nothing
   // flood in from the map edge; what it can't reach, walls and gates aside, is inside
   const out = new Uint8Array(N * N), stack = [];
-  const shut = i => (walls[i] && walls[i] !== 3) || (block && block[i] && !roads[i]);   // water and rock shut the base in like a wall, unless a road bridges them
+  const shut = i => (walls[i] && walls[i] !== 3) || (block && block[i]);   // water and rock shut the base in like a wall
   const seed = i => { if (!out[i] && !shut(i)) { out[i] = 1; stack.push(i); } };
   for (let x = X0; x < X1; x++) { seed(Z0 * N + x); seed((Z1 - 1) * N + x); }
   for (let z = Z0; z < Z1; z++) { seed(z * N + X0); seed(z * N + X1 - 1); }

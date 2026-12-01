@@ -29,7 +29,7 @@ with sync_playwright() as pw:
     pg.click('#wm-world [data-act=post][data-kind=base]')
     pg.wait_for_function("gc.state === 'base' && document.getElementById('trans').hidden && gc.mode.sim", timeout=90000); pg.wait_for_timeout(2500)
     # (the landing) a base founded from the map begins as every base does: nothing placed, the Command Post in hand
-    ld = pg.evaluate("(() => { const s = gc.mode.sim; return { callIn: s.callIn, placed: s.b.filter(b => b.done).map(b => b.type) }; })()"); print('the landing, from the map:', ld)
+    ld = pg.evaluate("(() => { const s = gc.mode.sim; return { callIn: s.callIn, placed: s.b.filter(b => b.done && b.type !== 'slab').map(b => b.type), ground: s.slabs().map(x => x.k) }; })()"); print('the landing, from the map:', ld)     # (the map's blueprints bring their own foundations)
     assert ld['callIn'] == 'post' and not ld['placed'], 'a base founded from the map does not begin as a landing'
     pg.evaluate('gc.mode.settle()')     # (the landing: the Command Post and a pad set down, as a player would on a first visit)
     b = pg.evaluate("(() => { const s = gc.mode.sim; return { credits: Math.floor(s.credits), noRaids: !!s.noRaids, raid: !!s.raid, leave: document.getElementById('th-leave').innerText, where: document.getElementById('th-where').innerText }; })()")

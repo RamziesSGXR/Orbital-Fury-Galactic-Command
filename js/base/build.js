@@ -1,11 +1,13 @@
 // Construction (0.13): who builds, to what standard, and the ground they clear first.
-//   - Standards: tent, prefab and permanent (doctrine's initial, temporary and semi-permanent). Built at one, upgraded in place.
+//   - Forms: tent, prefab and permanent. A building of three forms takes its form from the ground it is put on (a tent on
+//     dirt, a prefab on gravel, permanent on concrete), and is upgraded in place once its foundation has been relaid.
 //   - Engineers: crews of three do every building job, one job per crew. Two crews land with you; each Engineer Yard trains
 //     another from three of your recruits.
 //   - Clearing: the Infantry security detachment sweeps the landing zone before work starts, and the ground is covered in scrub
 //     and debris that engineers clear (for a little salvage) before anything goes up on it.
 // Mixed into Sim (see the end of sim.js), so `this` is the simulation.
-import { B, C, DESIGNS, STD, STANDARDS, ENG, SCRUB, SWEEP, RANKS, LAND } from './config.js';
+import { B, C, DESIGNS, STD, STANDARDS, ENG, SCRUB, SWEEP, RANKS, LAND, SLABS } from './config.js';
+import { kindOf } from './slabs.js';
 import { Noise } from './noise.js';
 import { GROUND } from './site.js';
 
@@ -25,10 +27,9 @@ export const Build = {
   // ---------------------------------------------------------------- standards
   hasStd(type) { return STANDARDS.has(type); },
   stdOf(b) { return b && this.hasStd(b.type) ? (b.std ?? 2) : 2; },
-  // the standard a new building of this type goes up at: the one asked for, else the one picked in the build menu
-  stdFor(type, spec) { return this.hasStd(type) ? (spec?.std ?? this.std ?? 2) : 2; },
-  stdLock(k) { const s = STD[k], q = this.equipLock('std' + k); return s.stage && (this.stage ?? 0) < s.stage ? `${s.name} needs a ${C.STAGES[s.stage].name} charter` : q ? `${s.name}: ${q.toLowerCase()}` : null; },
-  setStd(k) { if (STD[k] && !this.stdLock(k)) this.std = k; return this.std; },
+  // the form a new building of this type goes up in: the one its ground gives it (sim.js canPlace and place pass it);
+  // with nothing said, a tent
+  stdFor(type, spec) { return this.hasStd(type) ? (spec?.std ?? 0) : 2; },
   // a capacity number (beds, eat, slots, ward, sales...) at the building's standard. Upgrades work at the old one until done
   capF(b) { return STD[this.stdOf(b)].cap * (this.wallBonus().out); },
   cap(b, k) {
@@ -47,7 +48,8 @@ export const Build = {
     const cost = Math.round(base * d + base * C.REFIT), time = (3 + base * d / 25) * STD[to].time, info = { to, cost, time };
     if (!b.done) return { ...info, ok: false, why: 'Finish building it first' };
     if (b.upg) return { ...info, ok: false, why: `Being upgraded to ${STD[b.upg.to].name}` };
-    const lk = this.stdLock(to); if (lk) return { ...info, ok: false, why: lk };
+    // the form follows the ground: a prefab wants gravel under it, a permanent building concrete
+    if (this.formOn(this.groundGrade(b.x, b.z, b.w, b.d)) < to) return { ...info, ok: false, why: `Needs ${SLABS[kindOf(to)].name.toLowerCase()} under it: RELAY its foundation first (tap the ground beside it)` };
     if (this.supplies < cost) return { ...info, ok: false, why: 'Not enough supplies' };
     return { ...info, ok: true };
   },
@@ -55,7 +57,7 @@ export const Build = {
     const b = this.byId(id), u = this.upgradeInfo(b); if (!u.ok) return u;
     this.spend('build', u.cost); b.cost = (b.cost ?? this.stdBase(b.type)) + u.cost;
     b.upg = { to: u.to, prog: 0, time: u.time };
-    this.say('base', `${B[b.type].name}: upgrade to ${STD[u.to].name} ordered. It runs at half pace while the engineers are in.`);
+    this.say('base', `${B[b.type].name}: upgrade to a ${STD[u.to].name.toLowerCase()} ordered. It runs at half pace while the engineers are in.`);
     this.events.push({ t: 'placed', id: b.id });
     return u;
   },
@@ -128,15 +130,19 @@ export const Build = {
         if (b.prog >= 1) {
           b.prog = 1; b.done = true; this.events.push({ t: 'built', id: b.id, refit: !!b.refit }); this.roadsV++;
           if (b.type === 'slab') this.slabsChanged();     // (GC 0.87) a foundation down: walk and build on it
-          this.say('base', b.refit ? `${B[b.type].name} refitted: ${DESIGNS[b.design || 0].name}.` : `${B[b.type].name} complete${this.hasStd(b.type) ? ` (${STD[this.stdOf(b)].name.toLowerCase()})` : ''}. ${c.name} moves on.`);
+          this.say('base', b.type === 'slab' ? `${SLABS[b.k]?.name || 'Foundation'} laid, ${b.w} by ${b.d}. ${c.name} moves on.` : b.refit ? `${B[b.type].name} refitted: ${DESIGNS[b.design || 0].name}.` : `${B[b.type].name} complete${this.hasStd(b.type) ? ` (${STD[this.stdOf(b)].name.toLowerCase()})` : ''}. ${c.name} moves on.`);
           b.refit = false; c.job = null;
         }
       } else if (b.upg) {
         b.upg.prog += dt / (b.upg.time * C.BUILD) * pace;
-        if (b.upg.prog >= 1) {
+        if (b.upg.prog >= 1 && b.type === 'slab') {     // a foundation relaid as the next kind up, where it lies
+          b.k = b.upg.to; delete b.upg; b.cond = 100; c.job = null; this.slabsChanged();
+          this.events.push({ t: 'built', id: b.id });
+          this.say('base', `Foundation relaid as ${SLABS[b.k].name.toLowerCase()}. ${c.name} moves on.`);
+        } else if (b.upg.prog >= 1) {
           b.std = b.upg.to; delete b.upg; b.cond = 100; c.job = null;
           this.events.push({ t: 'built', id: b.id }); this.roadsV++;
-          this.say('base', `${B[b.type].name} upgraded to ${STD[b.std].name.toLowerCase()} standard. ${c.name} moves on.`);
+          this.say('base', `${B[b.type].name} upgraded to a ${STD[b.std].name.toLowerCase()}. ${c.name} moves on.`);
         }
       }
     }

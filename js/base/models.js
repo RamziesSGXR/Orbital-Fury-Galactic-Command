@@ -5,7 +5,7 @@ import * as THREE from './vendor/three.js';
 import { staticGeo, fetchJSON } from '../model3d.js';
 import { pbr } from '../surface.js';
 import { logoCanvas, lookOf } from './logo.js';
-import { SLABS, SLAB_LV } from './config.js';
+import { SLABS, SLAB_H } from './config.js';
 
 const shade = (hex, k) => { const c = new THREE.Color(hex); c.multiplyScalar(k); return c; };
 
@@ -1160,9 +1160,9 @@ const KINDM = {};
 // (GC 0.90) the foundation from its Blender pieces (tools/blender/works.py): a top tile on every tile (now and then one with a
 // drain grate, a tie-down ring or lifting anchors, by where it is), an edge piece along every side stretched to its height, a
 // steel guard at each corner. Merged into one mesh, so a foundation batches like any building. Null till the pieces have come
-function slabPieces(w, d, lv, m) {
+function slabPieces(w, d, m) {
   const P = SLABP.map((f) => (BLD.shared[f] ? sharedGeo(m, f) : null)); if (P.some((g) => !g)) return null;
-  const H = SLAB_LV[lv || 0].h + 0.3, list = [], R = (a) => new THREE.Matrix4().makeRotationY(a), T = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z), S = (y) => new THREE.Matrix4().makeScale(1, y, 1);
+  const H = SLAB_H + 0.3, list = [], R = (a) => new THREE.Matrix4().makeRotationY(a), T = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z), S = (y) => new THREE.Matrix4().makeScale(1, y, 1);
   for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) {
     const h = (Math.imul(i + 7, 73856093) ^ Math.imul(j + 3, 19349663)) >>> 0, v = h % 19 === 0 ? 1 : h % 23 === 0 ? 2 : h % 13 === 0 ? 3 : 0;
     list.push([P[v], T(i - w / 2 + 0.5, 0, j - d / 2 + 0.5).multiply(R((h >>> 3) % 4 * Math.PI / 2))]);
@@ -1193,38 +1193,66 @@ function mergeAt(list) {
   for (const a of names) out.setAttribute(a, new THREE.BufferAttribute(arr[a], list[0][0].attributes[a].itemSize));
   return out;
 }
-export function slabModel(w, d, lv, k, m) {
-  const pc = slabPieces(w, d, lv, m);
-  if (pc) {
-    const g = new THREE.Group(); m.model ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.04, side: THREE.DoubleSide });
-    const me = new THREE.Mesh(pc, m.model); me.castShadow = lv > 0; me.receiveShadow = true; me.userData.model3 = true; g.add(me);
-    const col = KINDM[k] ||= new THREE.MeshStandardMaterial({ color: new THREE.Color(SLABS[k]?.col || '#888').lerp(new THREE.Color('#77786f'), 0.45), roughness: 0.85 });
-    const ins = lv ? 0.3 : 0.2, lw = 0.07;
-    if (w > 1.2 && d > 1.2) for (const [sx, sz, lx, lz] of [[0, -(d / 2 - ins), w - 2 * ins, lw], [0, d / 2 - ins, w - 2 * ins, lw], [-(w / 2 - ins), 0, lw, d - 2 * ins], [w / 2 - ins, 0, lw, d - 2 * ins]]) box(g, lx, 0.006, lz, col, sx, 0.003, sz, { cast: false });
-    mergeStatic(g); return g;
+// THE FOUR FOUNDATIONS, told apart at a glance (docs/vision/fob-commander.md section 4): dirt is the land's own colour,
+// scraped and tracked; gravel pale and speckled in a timber edge; concrete poured bays with joints (the ground fight's
+// own slab pieces); reinforced concrete the same pour, darker, edged in steel with hazard paint at its corners.
+let GTEX = null;
+function groundTex(kind) {
+  GTEX ||= {}; if (GTEX[kind]) return GTEX[kind];
+  const S = 128, c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d');
+  let seed = kind === 'dirt' ? 23 : 41; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  if (kind === 'dirt') {
+    x.fillStyle = '#7d6145'; x.fillRect(0, 0, S, S);
+    for (let i = 0; i < 14; i++) { const px = rnd() * S, pz = rnd() * S, r = 14 + rnd() * 34, gr = x.createRadialGradient(px, pz, 0, px, pz, r); gr.addColorStop(0, `rgba(${rnd() < 0.5 ? '52,38,26' : '150,120,88'},${0.1 + rnd() * 0.14})`); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, S, S); }
+    for (let i = 0; i < 1600; i++) { const v = 70 + rnd() * 60 | 0; x.fillStyle = `rgba(${v + 30},${v + 8},${v - 18},0.35)`; x.fillRect(rnd() * S, rnd() * S, 1 + rnd() * 1.6, 1 + rnd() * 1.6); }
+    // the roller's passes and a pair of wheel tracks
+    for (let y = 6; y < S; y += 16) { x.strokeStyle = 'rgba(48,36,24,0.22)'; x.lineWidth = 1.2; x.beginPath(); x.moveTo(0, y + rnd() * 2); x.lineTo(S, y + rnd() * 2); x.stroke(); }
+    for (const tx of [44, 58]) { x.strokeStyle = 'rgba(40,30,20,0.3)'; x.lineWidth = 3; x.setLineDash([5, 3]); x.beginPath(); x.moveTo(tx, 0); x.lineTo(tx + 6, S); x.stroke(); x.setLineDash([]); }
+  } else {
+    x.fillStyle = '#a39d8f'; x.fillRect(0, 0, S, S);
+    for (let i = 0; i < 4200; i++) { const v = 105 + rnd() * 110 | 0, r = 0.6 + rnd() * 1.5; x.fillStyle = `rgba(${v},${v - 3},${v - 12},0.85)`; x.beginPath(); x.arc(rnd() * S, rnd() * S, r, 0, 6.3); x.fill(); }
+    for (let i = 0; i < 500; i++) { x.fillStyle = 'rgba(52,50,46,0.5)'; x.fillRect(rnd() * S, rnd() * S, 1, 1); }
   }
-  return slabDrawn(w, d, lv, k, m);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return (GTEX[kind] = t);
 }
-function slabDrawn(w, d, lv, k, m) {
-  const g = new THREE.Group(), h = SLAB_LV[lv || 0].h, skirt = 0.3, H = h + skirt;
+// a foundation of loose ground (dirt, gravel): a low pad with its own texture, tile for tile; gravel in a timber edge
+function slabLoose(w, d, k, m) {
+  const g = new THREE.Group(), H = SLAB_H + 0.3;
+  const mat = m['_gnd_' + k] ||= new THREE.MeshStandardMaterial({ map: groundTex(k), roughness: 1, metalness: 0 });
+  const geo = new THREE.BoxGeometry(w, H, d); geo.translate(0, -H / 2, 0);
+  const uv = geo.attributes.uv, sc = [[d, H], [d, H], [w, d], [w, d], [w, H], [w, H]];
+  for (let f = 0; f < 6; f++) for (let v = 0; v < 4; v++) { const i = f * 4 + v; uv.setXY(i, uv.getX(i) * sc[f][0] * 0.5, uv.getY(i) * sc[f][1] * 0.5); }
+  const body = new THREE.Mesh(geo, mat); body.receiveShadow = true; g.add(body);
+  if (k === 'gravel') { const tim = m._timber ||= new THREE.MeshStandardMaterial({ color: '#5a4630', roughness: 0.95 });
+    for (const [sx, sz, lx, lz] of [[0, -d / 2 + 0.04, w, 0.08], [0, d / 2 - 0.04, w, 0.08], [-w / 2 + 0.04, 0, 0.08, d], [w / 2 - 0.04, 0, 0.08, d]]) box(g, lx, 0.05, lz, tim, sx, 0.004, sz, { cast: false }); }
+  mergeStatic(g); return g;
+}
+export function slabModel(w, d, k, m) {
+  if (k === 'dirt' || k === 'gravel') return slabLoose(w, d, k, m);
+  const rc = k === 'rcon', pc = slabPieces(w, d, m);
+  const g = pc ? new THREE.Group() : slabDrawn(w, d, m);
+  if (pc) { m.model ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.04, side: THREE.DoubleSide });
+    const mat = rc ? (m._rcon ||= new THREE.MeshStandardMaterial({ vertexColors: true, color: '#8d9399', roughness: 0.78, metalness: 0.1, side: THREE.DoubleSide })) : m.model;
+    const me = new THREE.Mesh(pc, mat); me.receiveShadow = true; me.userData.model3 = true; g.add(me); }
+  if (rc) {     // the steel edge, and hazard paint at the corners
+    for (const [sx, sz, lx, lz] of [[0, -d / 2 + 0.035, w, 0.07], [0, d / 2 - 0.035, w, 0.07], [-w / 2 + 0.035, 0, 0.07, d], [w / 2 - 0.035, 0, 0.07, d]]) box(g, lx, 0.03, lz, m.steel, sx, 0.0, sz, { cast: false });
+    if (w > 1.2 && d > 1.2) for (const cx of [-1, 1]) for (const cz of [-1, 1]) { box(g, 0.5, 0.008, 0.09, m.hazard, cx * (w / 2 - 0.36), 0.004, cz * (d / 2 - 0.14), { cast: false }); box(g, 0.09, 0.008, 0.5, m.hazard, cx * (w / 2 - 0.14), 0.004, cz * (d / 2 - 0.36), { cast: false }); }
+  }
+  mergeStatic(g); return g;
+}
+function slabDrawn(w, d, m) {
+  const g = new THREE.Group(), H = SLAB_H + 0.3;
   m._slab ||= new THREE.MeshStandardMaterial({ map: slabTex(), roughness: 0.96, metalness: 0.02 });
   const geo = new THREE.BoxGeometry(w, H, d); geo.translate(0, -H / 2, 0);
   const uv = geo.attributes.uv, sc = [[d, H], [d, H], [w, d], [w, d], [w, H], [w, H]];
   for (let f = 0; f < 6; f++) for (let v = 0; v < 4; v++) { const i = f * 4 + v; uv.setXY(i, uv.getX(i) * sc[f][0], uv.getY(i) * sc[f][1]); }
-  const body = new THREE.Mesh(geo, m._slab); body.castShadow = lv > 0; body.receiveShadow = true; g.add(body);
-  const col = KINDM[k] ||= new THREE.MeshStandardMaterial({ color: new THREE.Color(SLABS[k]?.col || '#888').lerp(new THREE.Color('#77786f'), 0.45), roughness: 0.85 });
-  const ins = lv ? 0.28 : 0.18, lw = 0.07;   // the painted line, set in from the edge
-  if (w > 1.2 && d > 1.2) for (const [sx, sz, lx, lz] of [[0, -(d / 2 - ins), w - 2 * ins, lw], [0, d / 2 - ins, w - 2 * ins, lw], [-(w / 2 - ins), 0, lw, d - 2 * ins], [w / 2 - ins, 0, lw, d - 2 * ins]]) box(g, lx, 0.006, lz, col, sx, 0.003, sz, { cast: false });
-  if (lv) for (const [sx, sz, lx, lz] of [[0, -d / 2 + 0.03, w, 0.07], [0, d / 2 - 0.03, w, 0.07], [-w / 2 + 0.03, 0, 0.07, d], [w / 2 - 0.03, 0, 0.07, d]]) box(g, lx, 0.03, lz, m.steel, sx, 0.0, sz, { cast: false });   // the steel edge
-  mergeStatic(g); return g;
+  const body = new THREE.Mesh(geo, m._slab); body.receiveShadow = true; g.add(body);
+  return g;
 }
-const SPIC = { life: 'barracks', logi: 'depot', civic: 'club', train: 'range', ops: 'patrol', ind: 'factory', util: 'gen' };
-for (const [k, type] of Object.entries(SPIC)) MAKE['t_slab_' + k] = (g, m) => {
-  const sub = new THREE.Group(); (MAKE[type] || MAKE.hab)(sub, m);
-  const b = new THREE.Box3().setFromObject(sub), sz = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3()), W = Math.ceil(Math.max(sz.x, sz.z) + 1.2);
-  sub.position.set(-c.x, 0, -c.z); const top = new THREE.Group(); top.add(sub); top.position.y = SLAB_LV[1].h; g.add(top);
-  const s = slabModel(W, W, 1, k, m); s.position.y = SLAB_LV[1].h; g.add(s);
-  box(g, W + 1.2, 0.1, W + 1.2, tm('#6f6a55'), 0, -0.05, 0, { cast: false });
+for (const k of Object.keys(SLABS)) MAKE['t_slab_' + k] = (g, m) => {
+  const W = 3, sl = slabModel(W, W, k, m); sl.position.y = SLAB_H + 0.02; g.add(sl);
+  box(g, W + 1.4, 0.1, W + 1.4, tm('#6f6a55'), 0, -0.05, 0, { cast: false });
 };
 for (const [k, [type, col]] of Object.entries(ZPIC)) MAKE['t_zone_' + k] = (g, m) => { const sub = new THREE.Group(); (MAKE[type] || MAKE.hab)(sub, m); g.add(sub);
   const b = new THREE.Box3().setFromObject(sub), sz = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3()), W = Math.max(sz.x, sz.z) + 1.1;

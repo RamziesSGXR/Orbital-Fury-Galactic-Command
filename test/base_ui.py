@@ -1,6 +1,6 @@
 # Browser check of the base's controls (0.53): python3 test/base_ui.py [out]  (needs `npm start` running)
 #   - dragging the ground moves it with the pointer, up and down as well as left and right
-#   - roads drawn with the mouse keep to the tiles, and a road drawn across another makes a junction
+#   - a wall drawn with the mouse, sloppily, keeps to the tiles (there are no roads: Ramzies, 1 December 2026)
 #   - (GC 0.81, the standalone game's interface) the task board's orders; the build bar's cards; the building card on the
 #     right; a request answered from the task board; the readouts with a breakdown on hover; the clock
 import sys
@@ -18,9 +18,9 @@ with sync_playwright() as pw:
     pg.evaluate('gc.mode.settle()')     # (the landing: the Command Post and a pad set down for the check)
     pg.wait_for_timeout(3000)
     # the task board's orders on a first base, and the readouts at the top
-    assert pg.evaluate("document.querySelector('#fb-body .tb-next').textContent.includes('Draw a road from the command post')"), 'no first order on the task board'
+    assert pg.evaluate("document.querySelector('#fb-body .tb-next').textContent.includes('Lay a patch of dirt')"), 'no first order on the task board'
     assert pg.evaluate("document.getElementById('fr-sup').textContent.replace(',', '') === String(Math.round(gc.mode.sim.supplies))"), 'the supplies readout is wrong'
-    assert pg.evaluate("document.querySelectorAll('#fb-groups .bg').length") == 6 and pg.evaluate("document.querySelectorAll('#fb-items .bi').length") >= 5, 'the build bar has no tabs or cards'
+    assert pg.evaluate("document.querySelectorAll('#fb-groups .bg').length") == 6 and pg.evaluate("document.querySelectorAll('#fb-items .bi').length") >= 4, 'the build bar has no tabs or cards'
     pg.hover('.fbig.sup'); pg.wait_for_timeout(300)
     assert pg.evaluate("!document.getElementById('fb-tip').hidden && document.getElementById('fb-tip').textContent.includes('A WATCH')"), 'hovering SUPPLIES shows no breakdown'
     pg.mouse.move(700, 400); pg.screenshot(path=f'{out}/ui-1-board.png')
@@ -37,30 +37,25 @@ with sync_playwright() as pw:
         assert err < 1.5, f'dragging {name} does not carry the ground with the pointer ({err:.1f} tiles off)'
     pg.evaluate("(() => { const s = gc.mode.sim, v = gc.mode.view, hq = s.b.find(b => b.type === 'hq'); v.lookAt(hq.x + 1.5, hq.z + 1.5); v.zoom = v.zoomT = 14; })()"); pg.wait_for_timeout(500)
 
-    # --- roads with the mouse, drawn sloppily: they land on the tiles
+    # --- a wall with the mouse, drawn sloppily: it lands on the tiles
     scr = lambda x, z: pg.evaluate(f"gc.mode.view.toScreen({x}, {z})")
-    def drag_road(a, b):
+    def drag_line(a, b):
         p, q = scr(*a), scr(*b)
         pg.mouse.move(*p); pg.mouse.down(); pg.mouse.move((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, steps=5); pg.mouse.move(*q, steps=5); pg.mouse.up(); pg.wait_for_timeout(300)
-    door = pg.evaluate("(() => { const s = gc.mode.sim, hq = s.b.find(b => b.type === 'hq'); return s.door(hq); })()")
-    way = pg.evaluate("""(() => { const s = gc.mode.sim, hq = s.b.find(b => b.type === 'hq'), [dx, dz] = s.door(hq);
-      for (const [ox, oz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = s.snapLine({ x: dx + 0.5, z: dz + 0.5 }, '45', 'dirt'), b = s.snapLine({ x: dx + 0.5 + ox * 12, z: dz + 0.5 + oz * 12 }, '45', 'dirt', a);
-        const m = { x: dx + 0.5 + ox * 6 - oz * 5, z: dz + 0.5 + oz * 6 - ox * 5 }, n = { x: dx + 0.5 + ox * 6 + oz * 5, z: dz + 0.5 + oz * 6 + ox * 5 };
-        if (s.checkLine(a, b, 'dirt').ok && s.checkLine(s.snapLine(m, '45', 'dirt'), s.snapLine(n, '45', 'dirt', s.snapLine(m, '45', 'dirt')), 'dirt').ok) return [ox, oz]; } return null; })()""")
-    assert way, 'no clear ground for the test roads'
-    ox, oz = way; dx, dz = door
-    pg.click('#fb-items [data-b=road1]'); pg.wait_for_timeout(200)
-    assert pg.evaluate("document.querySelector('#fb-items .bi.on[data-b=road1]') && gc.mode.sim && true"), 'the tool in hand is not marked'
-    drag_road((dx + 0.3, dz + 0.8), (dx + 0.2 + ox * 12 + oz * 0.3, dz + 0.7 + oz * 12 + ox * 0.3))
-    drag_road((dx + 0.6 + ox * 6 - oz * 5.2, dz + 0.3 + oz * 6 - ox * 5.2), (dx + 0.4 + ox * 6 + oz * 5.3, dz + 0.6 + oz * 6 + ox * 5.3))
-    net = pg.evaluate("(() => { const n = gc.mode.sim.net; const deg = {}; for (const s of n.segs) for (const id of [s.a, s.b]) deg[id] = (deg[id] || 0) + 1; return { segs: n.segs.length, nodes: n.nodes.map(o => [o.x, o.z]), most: Math.max(0, ...Object.values(deg)) }; })()")
-    print('roads drawn by hand:', net)
-    assert net['segs'] == 4 and net['most'] == 4, 'two roads drawn across each other did not make one junction'
-    assert all(x % 1 == 0.5 and z % 1 == 0.5 for x, z in net['nodes']), 'a road end is not on a tile centre'
-    pg.click('#fb-items [data-b=road1]'); pg.wait_for_timeout(1500)
-    pg.evaluate(f"(() => {{ const v = gc.mode.view; v.lookAt({dx + ox * 6 + 0.5}, {dz + oz * 6 + 0.5}); v.zoom = v.zoomT = 6; }})()"); pg.wait_for_timeout(1200)
-    pg.screenshot(path=f'{out}/ui-2-crossing.png')
-    assert pg.evaluate("document.querySelector('#fb-body .tb-next').textContent.includes('groundwork')"), 'the orders did not move on after the first road'
+    hq = pg.evaluate("(() => { const h = gc.mode.sim.post(); return [h.x, h.z]; })()"); dx, dz = hq[0] - 4, hq[1] - 6
+    pg.evaluate("document.querySelector('#fb-groups [data-w=defend]').click()"); pg.wait_for_timeout(200)
+    pg.evaluate("document.querySelector('#fb-items .bi-chips [data-g=walls]').click()"); pg.wait_for_timeout(300)
+    pg.click('#fb-items [data-b=wall]'); pg.wait_for_timeout(200)
+    assert pg.evaluate("document.querySelector('#fb-items .bi.on[data-b=wall]') && gc.mode.sim && true"), 'the tool in hand is not marked'
+    drag_line((dx + 0.3, dz + 0.8), (dx + 11.7, dz + 0.4))
+    net = pg.evaluate("(() => { const n = gc.mode.sim.net; return { segs: n.segs.map(q => q.k), nodes: n.nodes.map(o => [o.x, o.z]) }; })()")
+    print('a wall drawn by hand:', net)
+    assert net['segs'] == ['wall'] and len(net['nodes']) == 2, 'the wall was not drawn'
+    assert all(x % 1 == 0.5 and z % 1 == 0.5 for x, z in net['nodes']) and net['nodes'][0][1] == net['nodes'][1][1], 'a wall end is not on a tile centre, or the wall is not straight along the tiles'
+    pg.click('#fb-items [data-b=wall]'); pg.wait_for_timeout(600)
+    pg.evaluate("(() => { const s = gc.mode.sim, h = s.post(); s.lay(h.x + 5, h.z - 9, h.x + 9, h.z - 6, 'dirt', true); })()"); pg.wait_for_timeout(1500)
+    pg.screenshot(path=f'{out}/ui-2-wall.png')
+    assert pg.evaluate("document.querySelector('#fb-body .tb-next').textContent.includes('groundwork')"), 'the orders did not move on after the first foundation'
 
     # --- a building's card
     pg.evaluate("(() => { const s = gc.mode.sim, v = gc.mode.view, hq = s.b.find(b => b.type === 'hq'); v.lookAt(hq.x + 1.5, hq.z + 1.5); v.zoom = v.zoomT = 10; })()"); pg.wait_for_timeout(800)
