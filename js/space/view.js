@@ -12,7 +12,7 @@ import { RNG } from '../orbit/rng.js';
 import { SHIPS, CRAFT, WEAPONS, SMOKE } from './config.js';
 import { buildPart, loadHulls } from '../orbit/parts.js';
 import { UNIT as ST_UNIT } from './station.js';
-import { hullMaterial, shieldMaterial, Ribbons, Glows, Puffs, glowTex, puffTex, ringTex, shardGeo, MAXH, MAXD } from './fx.js';
+import { hullMaterial, hullTwin, shieldMaterial, Ribbons, Glows, Puffs, glowTex, puffTex, ringTex, shardGeo, MAXH, MAXD } from './fx.js';
 
 export const K = 0.1;
 const SIDE_COL = { a: new THREE.Color('#59e6d8'), b: new THREE.Color('#ff7a3d') };
@@ -68,10 +68,14 @@ function standIn(L, W, H) {
   const c = new Float32Array(g.attributes.position.count * 3).fill(0.42); g.setAttribute('color', new THREE.BufferAttribute(c, 3));
   return g;
 }
+// (GC 0.99.12) GRAPHICS AUTO's level on this machine: read, or (given one) kept
+function autoLevel(q) { try { if (q == null) return Math.min(3, Math.max(0, +localStorage.getItem('ofgc.space.autoq') || 0)); localStorage.setItem('ofgc.space.autoq', String(q)); } catch { /* (no storage: AUTO starts at full each battle) */ } return q ?? 0; }
+
 export class SpaceView {
-  constructor(canvas) {
-    this.canvas = canvas;
-    const R = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
+  // (GC 0.99.12) opts.aa false: the edges not smoothed (GRAPHICS LOW; see wantsAA below)
+  constructor(canvas, opts = {}) {
+    this.canvas = canvas; this.aa = opts.aa !== false;
+    const R = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: this.aa, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
     R.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); R.outputColorSpace = THREE.SRGBColorSpace; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.05;
     const s = this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(48, 1, 0.5, 30000);
@@ -228,7 +232,7 @@ export class SpaceView {
   _shipObj(s) {
     let v = this.ships.get(s.id); if (v) return v;
     if (SHIPS[s.key] && SHIPS[s.key].station && SHIPS[s.key].layout) return this._stationObj(s);     // (ours: from the station game's parts; the Foundry's has a model)
-    const D = SHIPS[s.key], g = new THREE.Group(), mat = hullMaterial(this.env), tmat = hullMaterial(this.env, mat);     // its own: its damage is drawn on it (the turrets share it)
+    const D = SHIPS[s.key], g = new THREE.Group(), mat = hullMaterial(this.q >= 2 ? null : this.env), tmat = hullMaterial(this.q >= 2 ? null : this.env, mat);     // (GC 0.99.12: no reflections from GRAPHICS level 2)     // its own: its damage is drawn on it (the turrets share it)
     const hull = new THREE.Mesh(this.geos.get(s.key) || standIn(D.L, D.W, D.H), mat); hull.scale.setScalar(K); g.add(hull);
     // turrets on the parts that carry them, turned to aim each frame
     // (sp_parts.json, from tools/blender/space.py: each part's place in the model's frame, and for a gun its mount model and
@@ -259,7 +263,7 @@ export class SpaceView {
       // (GC 0.99.9) a Talon spire with its ward pylons: one great bubble round them all (they are inside it; sim.js rings them close)
       if (D.station && this.b && this.b.ships.some((x) => x.side === s.side && SHIPS[x.key] && SHIPS[x.key].underShield)) shield.scale.setScalar((Math.max(D.L, D.W, D.H) * 0.42 + 290) * K); }
     v = { g, hull, mat, tmat, turrets, engines, shield, key: s.key, holes: [], darks: [], vents: [], drop: 0, shWas: s.shield, kick: 0, flick: 1, flickT: 0, death: null, broken: false, spin: null };
-    this.world.add(g); this.ships.set(s.id, v); return v;
+    this.world.add(g); if (this.q >= 3) this._liteHulls(true, g); this.ships.set(s.id, v); return v;
   }
 
   // (GC 0.99.5) the station: the station game's own parts (js/orbit/parts.js), placed as its save has them, in plain realistic
@@ -289,7 +293,7 @@ export class SpaceView {
     const mat = hullMaterial(this.env);     // (not drawn: it keeps the damage bookkeeping the same as a ship's)
     const v = { g, hull: null, mat, tmat: mat, turrets: [], engines: [], shield, key: s.key, holes: [], darks: [], vents: [], drop: 0, shWas: s.shield, kick: 0, flick: 1, flickT: 0, death: null, broken: false, spin: new THREE.Vector3(), station: true, parts, spins };
     for (const i of D.faults || []) this._stationDark(v, D.partIds[i]);
-    this.world.add(g); this.ships.set(s.id, v); return v;
+    this.world.add(g); if (this.q >= 3) this._liteHulls(true, g); this.ships.set(s.id, v); return v;
   }
   _stationDark(v, id) {
     const pg = v.parts.get(id); if (!pg || pg.userData.dark) return; pg.userData.dark = true; const M = this._stMats();
@@ -329,7 +333,7 @@ export class SpaceView {
   _craftMesh(key) {
     let m = this.craftMesh.get(key); if (m) return m;
     const D = CRAFT[key], g = this.geos.get(key) || standIn(D.L, D.L * 0.8, D.L * 0.25);
-    m = new THREE.InstancedMesh(g, this._mat(D.faction), 500); m.frustumCulled = false; m.count = 0; this.fx.add(m); this.craftMesh.set(key, m); return m;
+    m = new THREE.InstancedMesh(g, this._mat(D.faction), 500); m.frustumCulled = false; m.count = 0; this.fx.add(m); if (this.q >= 3) this._liteHulls(true, m); this.craftMesh.set(key, m); return m;
   }
   _flash(pos, size, col = 0xffffff, life = 0.25, ring = false, grow = 0.8) {
     const pool = ring ? this.ringPool : this.flashPool;
@@ -376,6 +380,45 @@ export class SpaceView {
   }
 
   // ---------------------------------------------------------------- screen and world
+  // (GC 0.99.12) GRAPHICS, in OPTIONS (the hub: hold 30 frames a second on a weaker laptop), as the base's: 0 full; 1 lower
+  // resolution, fewer effects; 2 lower still, half the effects, no reflections on the hulls; 3 the least: 0.6
+  // resolution, a third of the effects (sparks, vapour and the wrecks' vents), the marks every other frame (js/modes/space.js),
+  // the hulls lit plainly (no shine) and no light from the blasts: measured on
+  // Windows' software renderer (a weak laptop's floor), a large battle's busiest picture went from 19 to 32 frames a second
+  // 'auto' steps down when frames run slow (an average over 30 ms for two and a half seconds)
+  // AUTO starts each battle at the level it last settled at on this machine (kept in localStorage), and lets it back up a level
+  // for the next battle after twenty seconds of fast frames. The edges' smoothing (antialiasing: on Windows' software renderer, a
+  // weak laptop's floor, it was over half the busiest frame's cost) is set when the drawing context is made: off for LOW, and for
+  // AUTO once it has settled at the lowest level; js/modes/space.js makes the view anew between battles when that changes
+  static wantsAA(mode) { return mode === 'low' ? false : mode === 'auto' ? autoLevel() < 3 : true; }
+  setQuality(mode) { this.qMode = mode; this.qT = 0; this.qN = 0; this.qFast = 0; this.applyQ(mode === 'auto' ? autoLevel() : mode === 'high' ? 0 : mode === 'low' ? 3 : 1); }
+  applyQ(q) {
+    const was = this.q, dpr = window.devicePixelRatio || 1; this.q = q;
+    this.renderer.setPixelRatio([Math.min(2, dpr), Math.min(1.5, dpr), Math.min(1, dpr), Math.min(1, dpr) * 0.6][q]);
+    this.fxK = [1, 0.75, 0.5, 0.35][q];
+    const refl = q < 2; if (was == null || refl !== was < 2) for (const v of this.ships.values()) for (const m of [v.mat, v.tmat]) if (m) { m.envMap = refl ? this.env : null; m.needsUpdate = true; }
+    const lite = q >= 3; if (lite !== (was >= 3)) this._liteHulls(lite);
+    this.blast.visible = !lite;     // (the light a big blast throws on the hulls: a cost on every hull's every pixel)
+    this.resize();
+  }
+  // the hulls lit plainly (GRAPHICS level 3) or as they were: every hull in the battle, or the one object just made
+  _liteHulls(on, root) {
+    const tw = this._twins || (this._twins = new WeakMap()), env = this.q >= 2 ? null : this.env;
+    const swap = (o) => { const m = o.material; if (!o.isMesh || !m || !m.userData || !m.userData.holes || !!m.isMeshLambertMaterial === on) return; let t = tw.get(m); if (!t) { t = hullTwin(m, env); tw.set(m, t); tw.set(t, m); } o.material = t; };
+    for (const r of root ? [root] : [this.world, this.fx]) r.traverse(swap);
+  }
+  autoQuality() {
+    const now = performance.now(), d = now - (this.qLast || now); this.qLast = now;
+    if (this.qMode !== 'auto' || d > 500 || document.hidden) return;     // (a long gap is a pause or a tab switch, not a slow frame)
+    this.qT += d; this.qN++;
+    if (this.qT < 2500) return;
+    const avg = this.qT / this.qN; this.qT = 0; this.qN = 0;
+    if (avg > 30 && this.q < 3) { this.applyQ(this.q + 1); autoLevel(this.q); }
+    this.qFast = avg < 12 && this.q > 0 ? this.qFast + 1 : 0;
+    if (this.qFast === 8 && autoLevel() === this.q) autoLevel(this.q - 1);     // (the next battle tries a level up)
+  }
+  // a view made anew (the edges' smoothing changed): this one's drawing context let go
+  dispose() { this.controls.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss(); }
   resize() {
     const w = this.canvas.clientWidth || this.canvas.parentElement?.clientWidth || 800, h = this.canvas.clientHeight || this.canvas.parentElement?.clientHeight || 600;
     this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.bgCam.aspect = w / h; this.bgCam.updateProjectionMatrix(); this.w = w; this.h = h;
@@ -540,7 +583,7 @@ export class SpaceView {
   _emit(list, g, off, vel, ft) {
     for (let i = list.length - 1; i >= 0; i--) {
       const e = list[i]; e.t += ft; if (e.t >= e.life) { list.splice(i, 1); continue; }
-      e.acc += e.rate * (1 - e.t / e.life) * ft;
+      e.acc += e.rate * (this.fxK ?? 1) * (1 - e.t / e.life) * ft;
       while (e.acc >= 1) {
         e.acc -= 1; TMP.copy(e.l); if (off) TMP.sub(off); TMP.applyQuaternion(g.quaternion).add(g.position);
         TMP2.copy(e.n).applyQuaternion(g.quaternion); const sp = (1.2 + Math.random() * 1.8) * e.s, j = 0.35 * sp;
@@ -555,6 +598,7 @@ export class SpaceView {
     for (let i = 0; i < MAXD; i++) { const d = darks[i]; if (!d) { Dk[i].w = 0; continue; } TMP.copy(d.l); if (off) TMP.sub(off); TMP.applyQuaternion(g.quaternion).add(g.position); Dk[i].set(TMP.x, TMP.y, TMP.z, d.r); }
   }
   _spray(p, vel, n, k = 1) {
+    n = Math.max(1, Math.round(n * (this.fxK ?? 1)));     // (GC 0.99.12: fewer at the lower GRAPHICS levels)
     const vx = vel ? vel[0] * K : 0, vy = vel ? vel[1] * K : 0, vz = vel ? vel[2] * K : 0;
     for (let i = 0; i < n; i++) {
       const u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, r = Math.sqrt(1 - u * u), sp = (1.5 + Math.random() * 5) * k;
@@ -563,6 +607,7 @@ export class SpaceView {
   }
   // small dark shards of plating, spreading slowly and fading (not boxes)
   _shards(s, p, n) {
+    n = Math.max(1, Math.round(n * (this.fxK ?? 1)));
     const D = SHIPS[s.key], vx = s.vel[0] * K, vy = s.vel[1] * K, vz = s.vel[2] * K;
     for (let i = 0; i < n; i++) {
       const d = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
@@ -588,8 +633,8 @@ export class SpaceView {
     const vel = new THREE.Vector3(s.vel[0], s.vel[1], s.vel[2]).multiplyScalar(K);
     for (let i = 0; i < n; i++) {
       const z0 = cuts[i], z1 = cuts[i + 1], zc = (Math.max(z0, -L / 2) + Math.min(z1, L / 2)) / 2, off = new THREE.Vector3(0, 0, zc * K);
-      const mat = hullMaterial(this.env); mat.side = THREE.DoubleSide; mat.userData.clip.value.set(z0, z1, L * 0.025, 1); mat.userData.seam.value = 1; mat.userData.burn.value = 0.6;
-      const tmat = hullMaterial(this.env, mat), g = new THREE.Group();
+      const mat = hullMaterial(this.q >= 2 ? null : this.env); mat.side = THREE.DoubleSide; mat.userData.clip.value.set(z0, z1, L * 0.025, 1); mat.userData.seam.value = 1; mat.userData.burn.value = 0.6;
+      const tmat = hullMaterial(this.q >= 2 ? null : this.env, mat), g = new THREE.Group();
       g.quaternion.copy(v.g.quaternion); g.position.copy(off).applyQuaternion(v.g.quaternion).add(v.g.position);
       const hull = new THREE.Mesh(v.hull.geometry, mat); hull.scale.setScalar(K); hull.position.copy(off).negate(); g.add(hull);
       for (const m of [...v.turrets]) { const mz = m.userData.p0.z / K; if (mz >= z0 && mz < z1) { g.add(m); m.position.copy(m.userData.p0).sub(off); m.userData.p0 = m.position.clone(); m.material = tmat; } }
@@ -598,7 +643,7 @@ export class SpaceView {
       const w = new THREE.Vector3(r.range(-1, 1), r.range(-1, 1), r.range(-1, 1)).normalize().multiplyScalar(big ? r.range(0.03, 0.11) : r.range(0.2, 0.5));
       const pc = { g, mat, tmat, off, vel: pv, w, t: 0, vents: [], holes: v.holes, darks: v.darks, s: WP ? s : null, si: i };
       for (const zz of [z0, z1]) if (Math.abs(zz) < L) for (let k = 0; k < (big ? 2 : 1); k++) this._vent(pc.vents, new THREE.Vector3(r.range(-0.3, 0.3) * D.W * K, r.range(-0.3, 0.3) * D.H * K, zz * K), new THREE.Vector3(r.range(-0.3, 0.3), r.range(-0.3, 0.3), zz > zc ? 1 : -1), big ? r.range(8, 16) : 4, big ? 18 : 10, L);
-      this.world.add(g); this.pieces.push(pc);
+      this.world.add(g); if (this.q >= 3) this._liteHulls(true, g); this.pieces.push(pc);
     }
     this._shards(s, v.g.position, big ? 18 : 8); this._spray(v.g.position, s.vel, big ? 30 : 16, 1.4);
     if (v.shield) v.shield.visible = false; for (const e of v.engines) e.visible = false;
@@ -863,14 +908,15 @@ export class SpaceView {
   // in a 45-ship battle); the material is kept, so its program is too
   _warm() {
     this._warmed = true; if (!this.renderer || !this.renderer.compile) return;
-    if (!this._warmMat) { this._warmMat = hullMaterial(this.env); this._warmMat.side = THREE.DoubleSide; this._warmMat.userData.seam.value = 1; }
+    if (!this._warmMat || this._warmK !== (this.q >= 2)) { this._warmK = this.q >= 2; this._warmMat = hullMaterial(this._warmK ? null : this.env); this._warmMat.side = THREE.DoubleSide; this._warmMat.userData.seam.value = 1; }
     const g = this.geos && [...this.geos.values()][0], m = new THREE.Mesh(g || new THREE.BoxGeometry(1, 1, 1), this._warmMat);
-    m.position.copy(this.controls.target); this.world.add(m);
+    m.position.copy(this.controls.target); this.world.add(m); if (this.q >= 3) this._liteHulls(true, m);
     try { this.renderer.compile(this.scene, this.camera); } catch { /* a renderer that cannot: the first break-up compiles it, as before */ }
     this.world.remove(m);
   }
   render() {
     const R = this.renderer; this.bgCam.quaternion.copy(this.camera.quaternion);
     R.clear(); R.render(this.bg, this.bgCam); R.clearDepth(); R.render(this.scene, this.camera);
+    this.autoQuality();
   }
 }

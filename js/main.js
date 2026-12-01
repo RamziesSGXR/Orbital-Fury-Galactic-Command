@@ -307,7 +307,7 @@ const optPlay = () => `<div class="oset">${orow('HINTS', onoff('hints'), "The co
   + orow('BLAST RINGS', onoff('showBlasts'), 'On the ground: a ring where each enemy rocket, shell and grenade will land. Your own strikes always show theirs.')
   + orow('SPEECH BUBBLES', onoff('bubbles'), 'On the ground: what your Vanguards and Infantry say before they act.')}</div>`;
 const optDisplay = () => `<div class="oset">${orow('SCREEN', `<div class="seg"><button class="plate btn${document.fullscreenElement ? '' : ' on'}" data-act="o-fs" data-v="0">WINDOW</button><button class="plate btn${document.fullscreenElement ? ' on' : ''}" data-act="o-fs" data-v="1">FULL SCREEN</button></div>`, 'The game on the whole screen. Esc or F11 leaves it too.')
-  + orow('GRAPHICS', seg('quality', [['auto', 'AUTO'], ['high', 'HIGH'], ['low', 'LOW']]), 'The ground, the base and the station. AUTO lowers the detail when the frames slow down.')
+  + orow('GRAPHICS', seg('quality', [['auto', 'AUTO'], ['high', 'HIGH'], ['low', 'LOW']]), 'The ground, the base, the station and the fleet battle. AUTO lowers the detail when the frames slow down.')
   + orow('FRAME RATE', seg('fps', [['auto', 'AUTO'], ['30', '30'], ['60', '60'], ['144', '144'], ['max', 'NO CAP']]), 'Frames a second at most. AUTO is 30 on a phone and as many as your screen shows elsewhere.')
   + orow('SCREEN SHAKE', seg('shake', [[1, 'FULL'], [0.5, 'HALF'], [0, 'OFF']]), 'The view shaking on the ground under big blasts and landings.')
   + orow('FLASHING', seg('reduceFlash', [[false, 'FULL'], [true, 'REDUCED']]), 'Reduced: slower strobes and softer explosions on the ground.')

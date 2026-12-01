@@ -40,6 +40,11 @@ const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || 'null'
 const write = (v) => { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* no storage: it is only a convenience */ } };
 
 export function openSetup({ app, audio, modal }, go) {
+  // (GC 0.99.9, played by touch at 1366 x 768: the setup is taller than the screen and FIGHT was below it) FIGHT and BACK stay at
+  // the bottom of the setup as it scrolls; on a touch screen its choices are a finger's size
+  if (!document.getElementById('sp-setup-style')) { const st = document.createElement('style'); st.id = 'sp-setup-style';
+    st.textContent = '.sp-setup .sp-gorow { position: sticky; bottom: -10px; z-index: 2; background: var(--plate); padding: 8px 0 6px; margin-top: 8px; } @media (any-pointer: coarse) { .sp-setup .btn.sm { min-height: 44px; } .sp-setup .btn { min-height: 44px; } }';
+    document.head.appendChild(st); }
   const was = read() || {};
   const S = { enemy: ENEMIES[was.enemy] && ENEMIES[was.enemy].ok ? was.enemy : 'foundry', size: SIZES[was.size] ? was.size : 'medium', level: LEVELS[was.level] ? was.level : 'normal', mix: MIXES[was.mix] || was.mix === 'custom' ? was.mix : 'balanced', world: was.world || 'random', orbit: ORBIT_NAME[was.orbit] ? was.orbit : 'random', station: STATION_NAME[was.station] ? was.station : 'none', counts: was.counts || null,
     kind: KIND_NAME[was.kind] ? was.kind : 'ladder', step: null, rstation: RAID_STATION[was.rstation] ? was.rstation : 'small' };
@@ -78,7 +83,7 @@ export function openSetup({ app, audio, modal }, go) {
       <h2>FLEET BATTLE</h2><p class="dim">A battle in orbit, in full 3D. Pick your fleet and fight it, or watch it fight on its own.</p>
       <h3>THE BATTLE</h3><div class="row wrap">${Object.entries(KIND_NAME).map(([k, n]) => chip('kind', k, n, S.kind === k)).join('')}</div>
       ${ladderPart}
-      <div class="row"><button class="plate btn go" data-g="go">FIGHT</button><button class="plate btn" data-g="back">BACK</button></div></div>`;
+      <div class="row sp-gorow"><button class="plate btn go" data-g="go">FIGHT</button><button class="plate btn" data-g="back">BACK</button></div></div>`;
       modal.hidden = false; return;
     }
     modal.innerHTML = `<div class="plate mbox sp-setup">
@@ -90,7 +95,7 @@ export function openSetup({ app, audio, modal }, go) {
       <h3>THE WORLD BELOW</h3><div class="row wrap">${chip('world', 'random', 'ANY', S.world === 'random')}${WORLD_TYPES.map((w) => chip('world', w, WORLD_NAME[w] || w.toUpperCase(), S.world === w)).join('')}</div>
       ${raid ? '' : `<h3>A STATION OVER IT</h3><div class="row wrap">${Object.entries(STATION_NAME).map(([k, n]) => chip('station', k, n + (k === 'yours' && !mine ? ' · NONE SAVED' : ''), S.station === k, k !== 'yours' || !!mine)).join('')}</div>`}
       <h3>WHERE IN THE ORBIT</h3><div class="row wrap">${Object.entries(ORBIT_NAME).map(([k, n]) => chip('orbit', k, n, S.orbit === k)).join('')}</div>
-      <div class="row"><button class="plate btn go" data-g="go" ${!raid && (over || !f.length) ? 'disabled' : ''}>FIGHT</button><button class="plate btn" data-g="back">BACK</button></div></div>`;
+      <div class="row sp-gorow"><button class="plate btn go" data-g="go" ${!raid && (over || !f.length) ? 'disabled' : ''}>FIGHT</button><button class="plate btn" data-g="back">BACK</button></div></div>`;
     modal.hidden = false;
   }
   modal.onclick = (e) => {

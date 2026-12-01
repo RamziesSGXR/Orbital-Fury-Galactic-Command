@@ -63,6 +63,11 @@ function ownColour() {
 }
 
 function buildHud() {
+  // (GC 0.99.9, played by touch at 1366 x 768 and 1920 x 1080) on a touch screen every control is a finger's size: buttons, the
+  // fleet's lines, the height slider, the top bar's buttons, the target panel's close (they were 34 to 36 px)
+  if (!document.getElementById('sp-touch-style')) { const st = document.createElement('style'); st.id = 'sp-touch-style';
+    st.textContent = '@media (any-pointer: coarse) { #sp-hud .btn.sm, #sp-brief .btn, #sp-hud .btn { min-height: 44px; } #sp-hud .sp-row { min-height: 44px; } #sp-hval { width: 44px; } #sp-hud .sp-x { min-width: 44px; min-height: 44px; } body:has(#th-stage.sp) .thb .btn { min-height: 44px; min-width: 44px; } }';
+    document.head.appendChild(st); }
   hud = document.createElement('div'); hud.id = 'sp-hud'; hud.className = 'hidden';
   hud.innerHTML = `<div id="sp-marks"></div><div id="sp-left"><div id="sp-fleet" class="plate"></div><div id="sp-calls"></div></div><div id="sp-box" class="hidden"></div>
     <div id="sp-target" class="plate hidden"></div>
@@ -109,7 +114,7 @@ function drawCalls() { const el = $('sp-calls'); if (!el) return; const now = pe
 
 // ---------------------------------------------------------------- pointer: mouse and touch
 let down = null;
-function bindInput() {
+function bindCanvas() {      // (the canvas's own: bound again when the view is made anew, GC 0.99.12)
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('pointerdown', (e) => {
     if (mode.off) return;
@@ -137,6 +142,9 @@ function bindInput() {
     if (dd.b === 0) return leftClick(x, y, e.shiftKey, dd.touch);
   };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', () => { if (down) clearTimeout(down.hold); down = null; view.controls.enabled = true; $('sp-box').classList.add('hidden'); });
+}
+function bindInput() {
+  bindCanvas();
   window.addEventListener('keydown', onKey); window.addEventListener('keyup', (e) => held.delete(e.key.toLowerCase()));
   // (GC 0.99.9, found playing it through) Escape first cancels an order being given, then clears the selection, and only with
   // nothing to cancel opens the menu (it opened the menu, pausing the battle, every time a player cleared a selection)
@@ -250,6 +258,8 @@ function drawHud(force = false) {
   // the callouts keep above the orders as they are now: the fleet list gives up the room (it scrolls)
   const L = $('sp-left'), O = $('sp-orders');
   if (L && O && !O.classList.contains('hidden')) { const mh = Math.max(160, Math.floor(O.getBoundingClientRect().top - L.getBoundingClientRect().top - 8)) + 'px'; if (L.style.maxHeight !== mh) L.style.maxHeight = mh; }
+  // (GC 0.99.9, played by touch at 1366 x 768) the move tool's height and GO stand above the orders too: they sat under them there
+  const Hh = $('sp-height'); if (Hh && O && hud) { const bt = Math.ceil(hud.getBoundingClientRect().bottom - O.getBoundingClientRect().top + 10) + 'px'; if (Hh.style.bottom !== bt) Hh.style.bottom = bt; const T = $('sp-target'), rt = T && !T.classList.contains('hidden') ? Math.ceil(T.getBoundingClientRect().width + 20) + 'px' : '10px'; if (Hh.style.right !== rt) Hh.style.right = rt; }     // (and beside the target panel when it is open)
 }
 // (GC 0.99.5) the station's card: you command its guns (a target, or a part of one, as any ship's), its power between guns
 // and shields, its squadron (out to its target, or home), and you see what is left of its parts
@@ -439,6 +449,7 @@ async function start(a) {
   { let L = null; try { L = livery().colours; } catch { /* no livery yet */ } view.setLivery({ sp_fed_livery: (L && L.secondary) || '#7fe9e0', sp_fed_livery_accent: (L && L.accent) || '#e8eef0', sp_fed_glow: own }); }
   await view.loadModels([...sideA.ships, ...sideB.ships].map((k) => (typeof k === 'string' ? k : k.key)).concat(Object.keys(CRAFT)));
   view.setBattle(b, { own: 'a', seed: a.seed || 1, world: a.world || null, orbit: a.orbit || null }); view.sel = sel;
+  view.setQuality((app.settings && app.settings.quality) || 'auto');     // (GC 0.99.12) GRAPHICS, in OPTIONS
   for (const m of marks.values()) m.remove(); marks.clear();
   $('th-where').textContent = a.title;
   // it opens paused, on a one-line briefing
@@ -458,13 +469,16 @@ const mode = {
   off: true,
   init(a, frame) {
     app = a; ui = frame; audio = a.audio; canvas = $('v-space');
-    buildHud(); view = new SpaceView(canvas); bindInput(); sound = new FleetSound(audio);
+    buildHud(); view = new SpaceView(canvas, { aa: SpaceView.wantsAA((a.settings && a.settings.quality) || 'auto') }); bindInput(); sound = new FleetSound(audio);
   },
-  settings() {},
+  settings(s) { if (view && b && s && (s.quality || 'auto') !== view.qMode) view.setQuality(s.quality || 'auto'); },     // (GC 0.99.12: GRAPHICS changed in a battle, at once; its edges' smoothing from the next)
   async enter(a) {
     mode.off = false; hud.classList.remove('hidden'); $('th-stage').classList.add('sp'); ui.speeds = [1, 2, 4];
     $('th-kind').textContent = 'FLEET BATTLE';
     if ((a.skirmish || a).campaign) { const home = (a.skirmish || a).home; $('th-kind').textContent = `FLEET BATTLE · THE ${home || 'WAR MAP'}`; $('th-leave').textContent = `TO THE ${home || 'MAP'}`; }
+    // (GC 0.99.12) GRAPHICS LOW draws the edges unsmoothed, which only a new drawing context can do: the view made anew
+    const aa = SpaceView.wantsAA((app.settings && app.settings.quality) || 'auto');
+    if (view.aa !== aa) { view.dispose(); const c = canvas.cloneNode(false); canvas.replaceWith(c); canvas = c; view = new SpaceView(canvas, { aa }); bindCanvas(); }
     view.resize(); await start(a.skirmish || a);
   },
   askLeave() {
@@ -482,7 +496,7 @@ const mode = {
     hear(b.events); sound.update(b, b.events, view, real, { paused: !!ui.paused, tactical }); view.drain(b.events); b.events.length = 0;
     if (held.size) { const h = (k) => (held.has(k) ? 1 : 0); view.pan(h('arrowright') - h('arrowleft'), h('arrowup') - h('arrowdown'), real); }
     view.sync(real, dt); view.render();
-    drawMarks();
+    if (!(view.q >= 3) || (mode._mk = !mode._mk)) drawMarks();     // (GC 0.99.12: at the lowest GRAPHICS level the marks every other frame)
     // paused: the frame says so (tinted, the clock blinking); the briefing goes once the battle begins
     $('th-stage').classList.toggle('paused', !!ui.paused);
     if (view.arriving && !ui.paused) view.arriving = null;      // (begun before the fleets were in: the arrival ends)
