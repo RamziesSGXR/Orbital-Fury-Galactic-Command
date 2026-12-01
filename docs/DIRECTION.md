@@ -222,6 +222,26 @@ Ramzies, 30 November 2026: "we're changing much so we'll have to do plenty more 
 assets that aren't shared, and also doing so much that we've lost track of the new direction". So: one short list, the
 vision guides for the look, docs/ASSETS.md for the models.
 
+**First, before anything below: player feedback on 0.99.12** (Ramzies, 1 December 2026; every item in his words, with its
+owner, in docs/FEEDBACK.md). Feedback outranks the guides where they differ.
+- **FOB Commander changes its focus.** "The goal is to build a defensive fortification, that can be expanded when not
+  under threat. It should go from a foothold to a type of planetary defense." "You land with nothing but a few guys and
+  some supplies and you make a base. Very StarCraft, Age of Empires like ... but it's a wave as enemies try to push in."
+  No roads, no zones, no power grid: four foundations (dirt, gravel, concrete, reinforced concrete) that carry power to
+  what stands on them; free placement with rotation; far fewer buildings, unlocked in an order, the locked ones greyed;
+  morale, propaganda and happiness as one thing; nothing placed for you at the start, the flag included. Its own
+  session (branch `fob-fortress`). docs/vision/fob-commander.md is rewritten to this.
+- **One menu and one set of controls in every game**: the menu in the middle of the screen, the same everywhere; W A S D
+  moves the view everywhere (the standard is in FEEDBACK.md).
+- **The campaign**: all three enemies as the war to play; clear from the first minute; fleets on the same lane meet;
+  more ways across the map; marks you can see and pick, not true scale.
+- **The fleet battle**: the view easy to move, no hum, an order to go and attack a place.
+- **The ground fight**: medpacks, not stims; explosions that look real; effects in 3D, not flat; everyone walks round
+  buildings and walls; the helmet camera steady.
+- **The livery** back where it can be found.
+- **"There is so much in the new direction as well that seems to have been missed"**: the direction is being checked
+  against the build, line by line, and what is missing is added to FEEDBACK.md.
+
 **Now**
 1. **The fleet battle to its guide** (docs/vision/space-battle.md section 9). *Done:* 0.99 (the battle, built); the HUD as
    drawn, the marks in the sides' shapes and colours, the paused briefing (0.99.1); the Foundry remodelled
