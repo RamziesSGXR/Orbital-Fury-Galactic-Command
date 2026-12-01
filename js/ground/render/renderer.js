@@ -1056,7 +1056,7 @@ export class Renderer {
         const tc = performance.now(); ctx.drawImage(g3.cv, 0, 0); ctx.filter = 'none'; this._g3on = true; const t1 = performance.now(); this.t3 = (this.t3 || 0) + (t1 - t0 - (this.t3 || 0)) * 0.08; this.t3c = (this.t3c || 0) + (t1 - tc - (this.t3c || 0)) * 0.08; }     // (GC 0.80.1) t3c: the finished 3D picture copied onto the screen's canvas     // (the sight: infrared white-hot, black-hot, or plain colour)
       else { ctx.translate(v.px, v.py); ctx.rotate(cam.yaw); ctx.drawImage(wc, -S / 2, -S / 2); }
     }
-    try { this.cut.frame(this._g3on ? g3 : null, m, cam.livery); } catch (err) { this.cut.stop(); console.warn('cut-in', err); }     // (item 5) after the copy: the helmet camera's picture goes into its own frame
+    try { this.cut.frame(this._g3on ? g3 : null, m, cam.livery, !!this.settings.reduceFlash); } catch (err) { this.cut.stop(); console.warn('cut-in', err); }     // (item 5) after the copy: the helmet camera's picture goes into its own frame
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     this._drawLabels(ctx, w2sx, w2sy);
     // a selection box being dragged round Infantry troopers

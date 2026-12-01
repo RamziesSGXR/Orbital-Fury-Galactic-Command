@@ -2833,7 +2833,7 @@ body.rts.hud2.console #hud::before { content: ''; position: absolute; inset: 3px
 #brandmark b { font-weight: 600; text-shadow: 0 0 6px rgba(var(--own-rgb, 127, 233, 224), 0.45); }
 /* (the ground fight's guide, item 5) THE CUT-INS (js/ground/render/cutin.js): a few seconds in a frame over the top left corner,
    under the command's mark, taking no clicks: a downed Vanguard's helmet camera, washed out and lined like a feed, with their
-   call sign, how long they have, and static when the signal goes */
+   call sign, how long they have, and static when the signal goes; the charge's last seconds and its flash; the dropship's door */
 #cutin { position: absolute; z-index: 5; left: calc(var(--L) + 4px); top: calc(var(--T) + 28px); width: clamp(220px, 23vw, 330px); aspect-ratio: 16 / 9;
   pointer-events: none; overflow: hidden; background: #030806; border: 1px solid rgba(var(--own-rgb, 127, 233, 224), 0.6); border-radius: 2px;
   box-shadow: 0 0 10px rgba(var(--own-rgb, 127, 233, 224), 0.2), 0 6px 18px rgba(0, 0, 0, 0.6); animation: ci-in 0.2s ease-out; font-size: 10px; letter-spacing: 2px; text-transform: uppercase; }
@@ -2843,6 +2843,8 @@ body:not(.console) #cutin { top: calc(var(--T) + 64px); }     /* (the older layo
 #cutin .ci-face { display: none; position: absolute; left: 50%; top: 52%; height: 82%; transform: translate(-50%, -50%); filter: grayscale(0.7) contrast(1.1); opacity: 0.9; }
 #cutin.flat .ci-cv { display: none; }
 #cutin.flat .ci-face { display: block; }
+#cutin.noface .ci-face { display: none; }
+#cutin.boom::after { content: ''; position: absolute; inset: 0; background: #fff; animation: ci-boom 0.7s ease-out forwards; }     /* (the charge's blast) */
 #cutin .ci-scan { position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.22) 0 1px, transparent 1px 3px),
   radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.55) 100%), linear-gradient(rgba(90, 160, 120, 0.12), rgba(90, 160, 120, 0.12)); }
 #cutin .ci-snow { position: absolute; inset: -20%; opacity: 0.1; animation: ci-snow 0.3s steps(3) infinite;
@@ -2856,6 +2858,7 @@ body:not(.console) #cutin { top: calc(var(--T) + 64px); }     /* (the older layo
 #cutin .ci-lost { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center; color: #fff; font-size: 13px; letter-spacing: 4px; text-shadow: 0 0 8px #000; }
 @keyframes ci-in { from { opacity: 0; transform: scaleY(0.06); } to { opacity: 1; transform: none; } }
 @keyframes ci-snow { 0% { transform: translate(0, 0); } 33% { transform: translate(-7%, 5%); } 66% { transform: translate(6%, -4%); } 100% { transform: translate(-3%, 8%); } }
+@keyframes ci-boom { from { opacity: 0.95; } to { opacity: 0; } }
 @keyframes ci-blink { 0% { opacity: 1; } 100% { opacity: 0.15; } }
 @media (prefers-reduced-motion: reduce) { #cutin, #cutin .ci-snow, #cutin .ci-rec::before { animation: none; } }
 /* (item 5) the drop from orbit, over everything while the mission is built, and the one line over the area after it */
