@@ -366,6 +366,8 @@ function showOver() {
   if (dbf.partsOut) well.push(`${dbf.partsOut} of their parts knocked out.`);
   if (won && !r.a.lost.length) well.push('Not a ship lost.');
   const line = raid ? (won ? (fled ? (b.sides.b.late ? 'The raiders ran out of time and jumped out before our patrols could reach them. The station is still yours.' : 'The raiders broke off and jumped out. The station is still yours.') : 'The raid is broken and the station still stands. The news will not mention it, which is how the station likes it.') : r.winner === 'b' ? 'The station is lost. The news will call it a regrettable incident in orbit.' : 'The raiders are still out there, and so is the station.')
+    : won && b.over.why === 'crippled' ? 'What is left of them drifts dead in space, no engines and no guns. The news will call it decisive, which for once it was.'
+    : !won && r.winner === 'b' && b.over.why === 'crippled' ? 'What is left of the fleet drifts dead in space. The news will call it a sacrifice, which is a word for it.'
     : won ? 'The enemy fleet is gone. The news will call it decisive, which for once it was.' : r.winner === 'b' ? (fled ? 'The fleet jumped out. The news will call it a repositioning.' : 'The fleet is lost. The news will call it a sacrifice, which is a word for it.') : 'Neither side could finish it.';
   // (GC 0.99.9) a set battle: won, it is marked and the next opens; lost, its lesson again; NEXT or TRY AGAIN
   const lad = args.ladder, nx = lad && won ? LADDER[lad.i + 1] : null, ENAME = { foundry: 'the Foundry', talon: 'the Talon', molt: 'the Molt' };

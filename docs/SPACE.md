@@ -181,6 +181,11 @@ They are platforms like our station's: fixed, they cannot jump, and they alone d
 **A fight gone quiet (0.99.9):** an AI side that has hurt no hull for `BATTLE.quiet` seconds (90) after it first did, and has
 no station there, pulls back, unless it never runs (the Foundry and the Molt) (a station it cannot hurt, an enemy that will not come out; a shield that soaks it all is no
 progress). Attacking a Talon spire no longer ends in a draw at the safety limit.
+**Hulks are out of the fight (0.99.9**, found playing it through: the last of a Foundry fleet hunted down for minutes,
+crippled ships drifting kilometres apart): a ship with its engines out, no working gun and no hangar still making craft can
+neither move nor fight, and does not hold a battle open. A side left with only hulks has lost ("crippled": the debrief says
+what is left of them drifts dead in space); its hulks drift on in the field and count as lost. One that can still fire, or
+still move, is still in it.
 
 ## The enemies
 

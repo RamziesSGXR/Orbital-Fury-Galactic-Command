@@ -331,6 +331,22 @@ try {
   say({ check: 'attacking a Talon spire ends', t: ts });
 } catch (e) { fault('enemy defences check threw: ' + e.message + ' ' + String(e.stack).split(String.fromCharCode(10))[1]); }
 
+// ---------------------------------------------------------------- (GC 0.99.9) hulks are out of the fight
+// a ship with its engines out and no working gun (and no hangar making craft) does not hold a battle open: a side left with only
+// hulks has lost ('crippled'), its hulks drift on and count as lost; one still able to fire keeps it going
+try {
+  const h = new Battle({ seed: 3, a: { faction: 'fed', ships: ['fed_cruiser'] }, b: { faction: 'foundry', ships: ['foundry_frigate', 'foundry_corvette'] }, ai: { a: false, b: true } });
+  const ff = h.ships.find((s) => s.key === 'foundry_frigate'), fc = h.ships.find((s) => s.key === 'foundry_corvette');
+  const strip = (s, guns) => s.parts.forEach((p, i) => { const k = SHIPS[s.key].parts[i].kind; if (k === 'engine' || (guns && k !== 'pd')) { p.alive = false; p.hp = 0; } });
+  strip(ff, true); fc.hull = 0; fc.dead = true; run(h, 1);
+  const r = h.result();
+  say({ check: 'hulks out of the fight', over: h.over, lost: r.b.lost, left: r.b.left.map((x) => x.key) });
+  if (!h.over || h.over.winner !== 'a' || h.over.why !== 'crippled' || !r.b.lost.includes('foundry_frigate') || r.b.left.length) fault(`hulks: a side left with a hulk ${JSON.stringify(h.over)}, lost ${r.b.lost}`);
+  const g = new Battle({ seed: 3, a: { faction: 'fed', ships: ['fed_cruiser'] }, b: { faction: 'foundry', ships: ['foundry_frigate', 'foundry_corvette'] }, ai: { a: false, b: true } });
+  const gf = g.ships.find((s) => s.key === 'foundry_frigate'), gc = g.ships.find((s) => s.key === 'foundry_corvette'); strip(gf, false); gc.hull = 0; gc.dead = true; run(g, 1);
+  if (g.over) fault(`hulks: a ship with its engines out but its gun working ended the battle: ${JSON.stringify(g.over)}`);
+} catch (e) { fault('hulks check threw: ' + e.message + ' ' + String(e.stack).split(String.fromCharCode(10))[1]); }
+
 // ---------------------------------------------------------------- (GC 0.99.9) enemy ships use wrecks as cover
 // a Talon breaking off with a big wreck near goes behind it (the wreck between it and our fleet), and says so; a Foundry ship,
 // badly hurt, does not (they never run)
