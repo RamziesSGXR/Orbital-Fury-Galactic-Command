@@ -673,6 +673,16 @@ say({ check: 'wars', ...tally, medianDay: days.length ? Math.round(days.sort((a,
   const kc = k.capitalOf('fed'), kf = k.fleetsAt('fed', kc.id).find((f) => f.guard == null), s0 = kf.ships[0]; s0.hull = 0.4; k.tick(1);
   const slow = s0.hull - 0.4; kc.stype = 'harbour'; s0.hull = 0.4; k.tick(1); const fast = s0.hull - 0.4;
   if (!(slow > 0.01) || !(fast > slow * 2)) fault(`mending a day: ${slow.toFixed(3)} at a Shipyard, ${fast.toFixed(3)} at a Harbour`);
+  // (item 9) a station of ours at level 5 is its type's great work: the slip faster, the bastion's guns twice over, the gate's lanes short
+  const z = new War({ seed: 21 }), zc = z.capitalOf('fed'); z.credits.fed = 1e5; z.clear.fed = 5; for (const s of z.foes) z.ai[s].t = 1e9;
+  zc.station = 4; z.queueShip(zc.id, 'fed_destroyer'); const d4 = zc.yard[zc.yard.length - 1].left; zc.yard = [];
+  zc.station = 5; z.queueShip(zc.id, 'fed_destroyer'); const d5 = zc.yard[zc.yard.length - 1].left; zc.yard = [];
+  const g4 = (zc.stype = 'fortress', zc.station = 4, z.stationGuns(zc).length), g5 = (zc.station = 5, z.stationGuns(zc).length);
+  const zf = z.fleetsAt('fed', zc.id).find((f) => f.guard == null), nb = z.neighbours(zc.id)[0];
+  zc.stype = 'shipyard'; z.move(zf.id, nb); const lslow = zf.lane.days; z.move(zf.id, zc.id); for (let i = 0; i < 80 && zf.at !== zc.id; i++) z.tick(0.1);
+  zc.stype = 'harbour'; z.move(zf.id, nb); const lquick = zf.lane ? zf.lane.days : 0;
+  if (!(d5 < d4) || !(g5 >= 2 * 3) || !(lquick < lslow * 0.6)) fault(`the great works: a destroyer ${d4} → ${d5} days, the bastion's guns ${g4} → ${g5}, a lane ${lslow.toFixed(2)} → ${lquick.toFixed(2)}`);
+  say({ check: 'great works', slipDays: [d4, +d5.toFixed(1)], bastionGuns: [g4, g5], laneDays: [+lslow.toFixed(2), +lquick.toFixed(2)] });
   say({ check: 'station types', capital: cap.stype, colony: col.stype, fortressGuard: [f3, h3], harbourPays: +(inc / inc2).toFixed(2), mendADay: [+slow.toFixed(3), +fast.toFixed(3)], refit: empty.stype });
 }
 

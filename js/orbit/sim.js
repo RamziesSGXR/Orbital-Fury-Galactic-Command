@@ -79,7 +79,7 @@ export class Station {
     this.sandbox = mode === 'sandbox';
     this.t = 0;
     this.credits = this.sandbox ? C.sandbox.credits : C.start.credits;
-    this.tax = C.start.tax; this.type = C.typeDefault; this.refit = null;     // (the station's guide: its type, set by whoever founds it)
+    this.tax = C.start.tax; this.type = C.typeDefault; this.refit = null; this.work = null; this.great = null;     // (the station's guide: its type, set by whoever founds it)
     this.tier = this.sandbox ? C.tiers.length - 1 : 0;
     this.radius = C.tiers[this.tier].radius;
     this.div = {};
@@ -290,6 +290,34 @@ export class Station {
     this.say('office', `Refit ordered: the station becomes a ${C.types[to].name} in ${C.refit.days} days. The Head Office has noted the cost.`);
     return q;
   }
+  // (the station's guide, section 9 item 9) the great work: its type's, at CITADEL; under way it finishes by itself (greatTick)
+  canGreat() {
+    if (this.great) return { ok: false, why: 'Done' };
+    if (this.work) return { ok: false, why: 'Under way' };
+    if (this.refit) return { ok: false, why: 'Not while the station is refitting' };
+    if (this.tier < C.tiers.length - 1) return { ok: false, why: `At ${C.tiers[C.tiers.length - 1].name} status` };
+    const G = C.great[this.typeOf()];
+    if (!this.sandbox && this.credits < G.cost) return { ok: false, why: `It costs ${G.cost.toLocaleString('en-US')} CR`, cost: G.cost };
+    return { ok: true, why: '', cost: G.cost, days: G.days };
+  }
+  startGreat() {
+    const q = this.canGreat(); if (!q.ok) return q;
+    const G = C.great[this.typeOf()];
+    if (!this.sandbox) this._money(-q.cost, 'build');
+    this.work = { type: this.typeOf(), left: G.days * C.time.daySec, days: G.days };
+    this.say('office', `${G.name} is under way: ${G.days} days. The Head Office has asked to be told the moment it is done.`, { gold: true });
+    return q;
+  }
+  greatTick(dt) {
+    if (!this.work) return;
+    if (this.work.type !== this.typeOf()) { this.work = null; return; }     // (a refit stops it)
+    if ((this.work.left -= dt * (0.5 + 0.5 * this.eff)) > 0) return;     // (short of power, it goes slower)
+    this.great = this.work.type; this.work = null;
+    const G = C.great[this.great];
+    this.say('office', `${G.done} High Command sends its compliments, and the Head Office its invoice.`, { gold: true });
+    this.events.push({ type: 'great', what: this.great });
+  }
+  level() { return this.great ? 5 : Math.min(4, this.tier + 1); }
   refitTick(dt) {
     if (!this.refit || (this.refit.left -= dt) > 0) return;
     this.type = this.refit.to; this.refit = null; this._refresh();
@@ -670,7 +698,7 @@ export class Station {
     const K = C.capability, sat = FACTIONS.reduce((s, k) => s + this.sat[k], 0) / FACTIONS.length;
     const staff = Object.values(this.staff).reduce((s, x) => s + x, 0);
     const raw = this.stats.crates * K.crate + this.stats.ships * K.ship + this.defence * K.defence + (this.stats.repairs || 0) * K.repair + staff * K.staff
-      + this.stats.research * K.research + this.stats.raidsWon * K.raid + (this.stats.calls || 0) * K.call + this.platform().score * K.platform;
+      + this.stats.research * K.research + this.stats.raidsWon * K.raid + (this.stats.calls || 0) * K.call + this.platform().score * K.platform + (this.great ? C.great[this.great].cap : 0);
     return Math.round(raw * (0.7 + 0.6 * sat / 100));
   }
   crew(k) { return this.agents.filter((a) => a.role === C.div[k].staff); }
@@ -708,7 +736,7 @@ export class Station {
     if (changed) this._refresh();
     this._staff();
     this._ships(dt);
-    this._residents(dt); this.refitTick(dt);
+    this._residents(dt); this.refitTick(dt); this.greatTick(dt);
     for (const a of [...this.agents]) this._agent(a, dt);
     const k = dt / 60;
     const inc = this.incomePerMin(); if (inc) this._money(inc * k, 'income');

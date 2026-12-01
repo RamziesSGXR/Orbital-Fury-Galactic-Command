@@ -391,6 +391,8 @@ export class War {
   }
   // (the station's guide, section 9 item 6) a station's guard: its own small ships, in its orbit for good (config.js GUARD)
   guardOf(w) { return this.fleets.find((f) => f.guard === w.id) || null; }
+  // (the station's guide, section 9 item 9) a station of ours at level 5 is its type's great work
+  greatOf(w) { return w && w.owner === 'fed' && w.station >= 5 && w.stype ? w.stype : null; }
   guardWant(w) { return w.owner === 'fed' && w.station > 0 ? stationGuard(Math.min(5, w.station + (w.stype === 'fortress' ? 1 : 0))) : []; }     // (a Fortress's guard is a level up)
   // the next ship the guard is short of (its level's list, against what it has), or null
   guardNext(w) {
@@ -430,8 +432,8 @@ export class War {
   routeDaysOf(a, r) { let n = 0, p = a; for (const q of r) { n += this.laneDays(p, q); p = q; } return n; }
   hop(f) {
     if (!f.path.length || f.at == null) return;
-    const to = f.path.shift(), d = this.laneDays(f.at, to);
-    f.from = f.at; f.lane = { from: f.at, to, t: 0, days: d / this.speedOf(f) }; f.at = null;
+    const to = f.path.shift(), d = this.laneDays(f.at, to), gate = f.side === 'fed' && (this.greatOf(this.worlds[f.at]) === 'harbour' || this.greatOf(this.worlds[to]) === 'harbour') ? STYPE.great.gate : 1;     // (a jump gate of ours at either end)
+    f.from = f.at; f.lane = { from: f.at, to, t: 0, days: d * gate / this.speedOf(f) }; f.at = null;
   }
   arrive(f) {
     const w = f.lane.to; f.from = f.lane.from; f.at = w; f.lane = null;
@@ -470,7 +472,8 @@ export class War {
   }
   queueShip(wid, key, side = 'fed') {
     const q = this.canQueue(wid, key, side); if (!q.ok) return false;
-    this.credits[side] -= q.cost; this.worlds[wid].yard.push({ key, left: BUILD_DAYS[clsOf(key)], paid: q.cost }); return true;
+    const w = this.worlds[wid], c = clsOf(key), slip = this.greatOf(w) === 'shipyard' && STYPE.fleet.includes(c) ? STYPE.great.slip : 1;     // (the great slip)
+    this.credits[side] -= q.cost; w.yard.push({ key, left: BUILD_DAYS[c] * slip, paid: q.cost }); return true;
   }
   cancelShip(wid, i, side = 'fed') { const w = this.worlds[wid]; if (!w || w.owner !== side || !w.yard[i]) return false; this.credits[side] += w.yard[i].paid || 0; w.yard.splice(i, 1); return true; }
   shipDone(w, q) {
@@ -582,7 +585,8 @@ export class War {
   stationGuns(w) {
     if (!(w.owner && w.station > 0)) return [];
     const O = w.owner === 'fed' && w.post && w.post.orbit, up = w.owner === 'fed' && w.stype === 'fortress' ? 1 : 0;     // (a Fortress: a level up)
-    const list = O && O.def ? this.gunsOf(O.def, O.hurt || 0) : STATION.guns[Math.min(5, w.station + up)] || [];
+    let list = O && O.def ? this.gunsOf(O.def, O.hurt || 0) : STATION.guns[Math.min(5, w.station + up)] || [];
+    if (this.greatOf(w) === 'fortress') list = [...list, ...list];     // (the bastion: its guns twice over)
     return list.map((c) => `${w.owner}_${c}`).filter((k) => SHIPS[k]);
   }
   // (the station's guide, section 9) a station played in the station game: its own defences (config.js STATION.part), as ships

@@ -109,7 +109,7 @@ export function worldHtml(g, id, ui) {
   const land = mine ? null : g.canLand(id);
   if (land && land.ok && g.shipsAt('fed', id).length) h += `<button class="plate btn go wm-landb" data-act="land">LAND AT ${esc(w.name.toUpperCase())} <kbd>L</kbd><small>${land.troops.toFixed(1)} companies aboard against a garrison of ${Math.round(g.garrison(w))}</small></button>`;
   // ORBIT
-  h += `<section class="wm-half"><h4>ORBIT</h4><p>${w.station ? `Station level ${w.station}${w.owner === 'fed' && w.stype ? `, a ${STYPE.names[w.stype]}` : ''}` : 'No station'}${w.sBuild ? ` · rising to ${w.sBuild.to}: ${days(w.sBuild.left)}` : ''}${mine ? ` · <span class="dim">${w.station * CAP.perStation} fleet cap</span>` : ''}</p>`;
+  h += `<section class="wm-half"><h4>ORBIT</h4><p>${w.station ? `Station level ${w.station}${w.owner === 'fed' && w.stype ? `, a ${STYPE.names[w.stype]}${w.station >= 5 ? ` with ${STYPE.great.names[w.stype]}` : ''}` : ''}` : 'No station'}${w.sBuild ? ` · rising to ${w.sBuild.to}: ${days(w.sBuild.left)}` : ''}${mine ? ` · <span class="dim">${w.station * CAP.perStation} fleet cap</span>` : ''}</p>`;
   if (mine) {
     const q = g.canRaise(id), blk = g.hostileAt('fed', id).length, O = w.post && w.post.orbit;
     // a station you have played is grown in the station game (Ramzies, step 3); until then the map raises it with credits

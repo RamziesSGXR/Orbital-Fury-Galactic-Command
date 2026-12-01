@@ -209,6 +209,14 @@ export const C = {
       text: 'Docks, drydocks, fuel and cargo come cheaper: its trade pays the most, and fleets docked here are mended fastest.' },
   },
   typeOff: 1.4, typeDefault: 'harbour', refit: { cost: 1200, days: 3 },
+  // (the station's guide, section 9 item 9) LEVEL 5 AND THE GREAT WORKS: at CITADEL, each type's own, for credits and station
+  // days. Done, the station is level 5; alone, it is the game won, and play carries on. In the war (js/warmap/sim.js): the
+  // Shipyard's slip builds fleet ships faster, the bastion's guns are doubled, the jump gate halves the lanes from its world.
+  great: {
+    shipyard: { name: 'The capital ship', cost: 24000, days: 12, cap: 400, text: 'Lay down the battleship on the slip and launch it: the largest hull the Federation has, built here.', done: 'The capital ship is launched. The station has done what it was built for.' },
+    fortress: { name: 'The bastion', cost: 22000, days: 10, cap: 400, text: 'Arm the station to hold its world\'s sky alone: no fleet need stand over it.', done: 'The bastion stands. No fleet needs to stand over this world again.' },
+    harbour: { name: 'The jump gate', cost: 26000, days: 12, cap: 400, text: 'Build the gate: the lanes from this world become short ones.', done: 'The jump gate is open. The lanes from this world are short ones now.' },
+  },
   // Supplies come in on freighters, one unit a crate. (the station's guide, section 9 item 1: a few supplies as bars, no weekly
   // allotments) Three: rations, spare parts and ammunition. Everyone in a place is on duty, and each draws `per` of its
   // division's supply a week, a day at a time; the crew eat rations besides. `fold`: an old save's supplies, into these.
@@ -352,7 +360,7 @@ export const C = {
 
   // The upgrade path: each tier grows the build zone and unlocks parts and rooms of its tier. Nothing is forced.
   tiers: [
-    { id: 'outpost', name: 'OUTPOST', radius: 16, about: 'A command module, a ship gun and a permit to grow. Trade, house colonists and keep the gun ready.' },
+    { id: 'outpost', name: 'OUTPOST', radius: 16, about: 'A command module, a ship gun and a permit to grow. Trade, keep the crew fed and the gun ready.' },
     { id: 'garrison', name: 'GARRISON', radius: 40, needs: { crew: 8, cap: 80, power: 20, ready: 30 },
       about: 'Recognised by the Head Office. Rings, drums, pylons and the promenade; drone bays and Infantry barracks; with markets, bars, medbays and security offices inside.' },
     { id: 'fortress', name: 'FORTRESS', radius: 70, needs: { crew: 24, cap: 300, power: 60, ready: 50, rooms: ['secoffice', 'medbay'] },

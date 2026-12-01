@@ -305,6 +305,9 @@ function drain() {
         else if (e.state === 'over') { if (!e.won) { audio.baseDown(); ui.message(`${st.foe ? st.foe.name.toUpperCase() : 'THE RAIDERS'} GOT THROUGH`, 4000); } else { audio.win(); ui.message('RAID DRIVEN OFF', 4000); } }
         break;
       case 'fire': try { view.fire(e); } catch { /* a shot not drawn */ } break;
+      case 'great': { audio.win(); if (!app.tutorial) best({ stationTier: 5 }); const G = C.great[e.what]; ui.message(`${G.name.toUpperCase()}: DONE`, 5000);
+        if (!args.warmap) { const m = $('modal'); m.innerHTML = `<div class="plate mbox wm-setup or-great"><h2>${esc(G.name.toUpperCase())}</h2><p>${esc(G.done)}</p><p class="dim">The station is level 5, and the game is won. It is still yours: carry on as long as you like.</p><div class="row"><button class="plate btn go" data-g="ok">CARRY ON</button></div></div>`; m.hidden = false; m.onclick = (ev) => { if (ev.target.closest('[data-g=ok]')) { audio.click(); m.hidden = true; m.onclick = null; } }; }
+        break; }
       case 'refit': audio.win(); ui.message(`A ${C.types[e.to].name.toUpperCase()} NOW`, 4000); $('th-where').textContent = `${st.faction.station} · ${C.types[e.to].name.toUpperCase()}`; thumbs = {}; bar(true); break;
       case 'tier': { audio.win(); if (!app.tutorial) best({ stationTier: e.tier + 1 }); ui.message(`${C.tiers[e.tier].name} STATUS GRANTED`, 5000); thumbs = {}; bar(true);
         const T = C.tiers[e.tier], u = st.unlocksOf(e.tier), nw = [...u.parts, ...u.rooms]; P.radio('office', `${T.name} status granted. The build zone grows to ${T.radius}.${nw.length ? ` New: ${nw.join(', ')}.` : ''}`, { gold: true }); break; }
@@ -478,7 +481,7 @@ const mode = {
     a.back = null;
   },
   store() { if (st && args) app.siteSave('orbit', args.system.id, st.save()); },
-  report() { let net = 0; try { net = st.ledger().credits.net; } catch { /* no accounts yet */ } return { ...(args && args.warmap ? { credits: st.credits } : {}), profit: (st.t || 0) >= 60 ? net > 0.05 : null, net, level: Math.min(4, st.tier + 1), tier: C.tiers[st.tier].name, cap: st.capability(), def: stationDefOf([...st.parts.values()]), stype: st.typeOf() }; },
+  report() { let net = 0; try { net = st.ledger().credits.net; } catch { /* no accounts yet */ } return { ...(args && args.warmap ? { credits: st.credits } : {}), profit: (st.t || 0) >= 60 ? net > 0.05 : null, net, level: st.level(), tier: C.tiers[st.tier].name, cap: st.capability(), def: stationDefOf([...st.parts.values()]), stype: st.typeOf() }; },
   leave() {
     mode.store(); mode.off = true; if (tut) tut.hide(); tut = null;
     { const m = $('modal'); if (m.querySelector('.or-raid')) { m.hidden = true; m.onclick = null; m.innerHTML = ''; } }     // (a raid left waiting asks again next time) tool = null; hot = null; hotFit = null; view.showPorts(null); view.setGhost(null, null, 0);

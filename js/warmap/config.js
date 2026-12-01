@@ -81,6 +81,10 @@ export const STYPE = {
   names: { shipyard: 'Shipyard', fortress: 'Fortress', harbour: 'Harbour' },
   text: { shipyard: 'The slip: the only yard that builds fleet ships, destroyers and up.', fortress: 'Its guns and guard are a level up: strongest in the fight over its world.', harbour: 'Its world pays a quarter more, and fleets in its orbit mend fastest.' },
   fleet: ['destroyer', 'cruiser', 'carrier'], income: 1.25, mend: { station: 0.03, harbour: 0.15 }, refit: { cost: 300, days: 6 },
+  // (the station's guide, section 9 item 9) a station of ours at level 5 is its type's great work: the Shipyard's great slip
+  // builds fleet ships in `slip` of the days (the capital ship itself waits for the fleet battle's battleship); the
+  // Fortress's bastion fights with its guns twice over; the Harbour's jump gate makes the lanes from its world `gate` as long
+  great: { names: { shipyard: 'the great slip', fortress: 'the bastion', harbour: 'the jump gate' }, slip: 0.6, gate: 0.5 },
 };
 // the fleet cap: command points
 export const CAP = { capital: 10, perStation: 2, cls: { corvette: 1, frigate: 2, transport: 1, destroyer: 3, cruiser: 5, carrier: 6 } };

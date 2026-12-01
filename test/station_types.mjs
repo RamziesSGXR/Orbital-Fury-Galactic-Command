@@ -4,6 +4,7 @@
 //   - built, a part keeps what was paid for it: cancelled it is all given back, taken down a share of it
 //   - a Harbour's crates pay more
 //   - a refit to another type: paid by the level, done in its days, refused while one is under way
+//   - the great work (section 9, item 9): its type's, at CITADEL; done, the station is level 5
 import { Station } from '../js/orbit/sim.js';
 import { C } from '../js/orbit/config.js';
 const faults = []; const fault = (m) => { faults.push(m); console.log('FAULT ' + m); };
@@ -32,6 +33,16 @@ if (new Set(Object.values(prices).map((p) => p.hab)).size !== 1) fault('a Hab Mo
   if (st.type !== 'fortress' || st.refit || !st.events.some((e) => e.type === 'refit') && st.typeOf() !== 'fortress') fault(`after the refit: ${st.type}`);
   const back = Station.load(JSON.parse(JSON.stringify(st.save()))); if (back.typeOf() !== 'fortress') fault('the type is not in the save');
 }
-say({ check: 'station types', prices, harbourCrate: of('harbour').crateFee(), refit: C.refit });
+// the great work: only at CITADEL; paid, done in its days; level 5, the game won, play carrying on
+const great = {};
+for (const t of Object.keys(C.types)) {
+  const st = of(t); if (st.canGreat().ok) fault(`a ${t} at OUTPOST can begin its great work`);
+  st.tier = C.tiers.length - 1; const c0 = st.credits, q = st.startGreat();
+  if (!q.ok || c0 - st.credits !== C.great[t].cost || st.level() !== 4) fault(`the ${t}'s great work begun: ${JSON.stringify(q)}`);
+  for (let s = 0; s < C.great[t].days * C.time.daySec * 2.2 && !st.great; s += 1) st.step(1);
+  if (st.great !== t || st.level() !== 5 || !st.events.some((e) => e.type === 'great') && st.great !== t) fault(`the ${t}'s great work: ${st.great}, level ${st.level()}`);
+  great[t] = st.great ? Math.round(st.t / C.time.daySec) : null;
+}
+say({ check: 'station types', prices, harbourCrate: of('harbour').crateFee(), refit: C.refit, greatDays: great });
 console.log(faults.length ? `${faults.length} fault(s)` : 'no faults found');
 process.exit(faults.length ? 1 : 0);
