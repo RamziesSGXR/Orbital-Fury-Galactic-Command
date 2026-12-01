@@ -151,16 +151,16 @@ falls, whatever of the guard is left (`new Battle({ ..., raid: true })`); pulled
 and then the raiders that are left jump out and the raid is held. Nor is a raid held open by raiders that can no longer
 fight: with none of theirs able to (a working gun and either its engines or one of ours in its reach, a hangar with a wing,
 or craft out) for `BATTLE.raidStall` seconds (20), they jump out. AI against AI, the station holds 45 of 75 raids at NORMAL,
-half over in under four minutes, none past six and a quarter (0.99.9: with the gun platforms, below, 39 of 75).
+half over in under four minutes, none past six and a quarter (0.99.9: with the gun platforms, below, 41 of 75).
 **Gun platforms (0.99.9)**, the station's satellites (the hub for Ramzies, 30 November 2026: gun platforms round the station,
 commanded with its guns, each one the raiders can shoot down, more by its level). One for each level of the station
 (`stationPlatforms`), in every battle our station is in (the raid, and a fleet battle with the station over it). Each is
 a small armoured frame with a heavy mass-driver turret, point defence over and under it and its reactor aft; no drive,
-only thrusters to turn it (`SHIPS.fed_platform`). They ring the station across the way the enemy comes, a little ahead
+only thrusters to turn it (`SHIPS.fed_platform`, 44 by 22 by 14 m; its model `sp_fed_platform`, space_fed.py). They ring the station across the way the enemy comes, a little ahead
 of it. They fire with the station's guns: on the station's target (and the part aimed at) while it is in their reach,
 otherwise at will; you do not order them yourself (clicking one picks the station; its card and its line in the fleet
 list count them). They cannot jump, and they alone do not hold a battle open. The raids are refit with them (the
-station holds 39 of 75, AI against AI at NORMAL).
+station holds 41 of 75, AI against AI at NORMAL, half over in three and a half minutes).
 
 ## The enemies
 

@@ -371,3 +371,29 @@ def fed_transport():
     tw_drive(sh, 70.6, 7.0, (4.0, 6.6, 8.1))
     tw_finish(sh, LIFT)
     return sh.done()
+
+def fed_platform():
+    # (GC 0.99.9) the gun platform, a satellite of the station (the hub for Ramzies, 30 November 2026: gun platforms round the station).
+    # No drive and no crew drum: an armoured face toward the threat; the gun block, plated and ringed, the heavy turret on top and point
+    # defence under it, a watch's few lit windows; the girder aft to the reactor's housing with two radiator panels out to the flanks and
+    # point defence on top; thruster blocks at the corners to turn it; a sensor block and dish astern; the livery's marks on the flanks.
+    sh = Ship('fed_platform'); H_ = 0.1; LIFT = H_ * 1.3 + 0.05
+    hw, hh, ch = 8.0, 5.6, 2.2
+    tw_bow(sh, -21.2, -15, hw, hh, ch, tip=0.72, ph=0.32, seed=81)
+    tur = sh.p(0); keep = lambda c: (c - tur).length < 8.4
+    st_f = kf_fore(sh, -15, 6.5, hw, hh, ch, H_, LIFT, 82, ((-12.5, 1.0), (3.8, 1.0)), skip=keep, deck=2.8, every=2.4, w=0.5, ht=0.35)
+    kf_mount(sh, 0); kf_mount(sh, 2)
+    kf_frame(sh, 6.5, 19.5, 2.2, 0.45)
+    st_r = reactor_ring(sh, 3, 4.4, 4.2, 1.4, 3.4, LIFT)
+    kf_mount(sh, 1)
+    for sx in (-1, 1):
+        d = V(sx, 0, 0); tw_radiator(sh, d * (4.6 + 3.1) + V(0, sh.p(3).y, 0), V(d.z, 0, -d.x), (0, 1, 0), 3.0, 3.1, 0.25)
+    rcs_on(sh, st_f, -13.6, 1.0, True); rcs_on(sh, st_r, 16.0, 0.9, False)
+    kf_box(sh, sh.sb, (0, 19.6, 0), (3.4, 2.6, 3.4), F['armor_d'], mtop=F['armor'])
+    ocyl(sh.sb, (0, 20.9, 0), (0, 21.5, 0), 2.0, F['steel'], sides=12, r2=1.3, mcap=F['armor_d']); disc(sh.dt, (0, 21.55, 0), (0, 1, 0), 1.1, 12, F['black'], 0.02)
+    kf_marks(sh, st_f, LIFT, -9.5, 1.5, 2.8, 2.0, -3.6, 1.4)
+    for sx in (-1, 1): stencil(sh.dt, (sx * (hw + 0.05), -12.5, -2.6), (sx, 0, 0), 3.0, 1.0, 3, LIFT + 0.04)
+    stripes(sh.dt, (0, -21.25, -hh * 0.55), (0, -1, 0), (1, 0, 0), hw * 0.6, 0.45, 12, [F['hazard'], F['black']], 0.03)
+    nav(sh, 0.0, hw + 0.05); octa(sh.lt, (0, -20.0, hh * 0.7), 0.25, F['lamp']); octa(sh.lt, (0, 18.2, 4.3), 0.25, F['lamp'])
+    tw_finish(sh, LIFT)
+    return sh.done()
