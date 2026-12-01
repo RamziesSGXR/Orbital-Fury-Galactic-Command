@@ -283,7 +283,7 @@ export function makeHud(o) {
     if (d.guns) m.push(`arms ${d.guns} tiles of wall`);
     if (d.squads) m.push('sends standing patrols');
     if (d.look) m.push(`+${d.look} beauty near the bunks`);     // (GC 0.84)
-    if (d.weekly) m.push(Object.entries(d.weekly).map(([st, v]) => `${v > 0 ? '+' : ''}${v} ${{ def: 'Operations', pro: 'Growth', tru: 'Publicity' }[st]} a day`).join(', '));
+    if (d.weekly) { const w = Object.entries(d.weekly).filter(([st]) => st !== 'tru'); if (w.length) m.push(w.map(([st, v]) => `${v > 0 ? '+' : ''}${v} ${{ def: 'Operations', pro: 'Growth' }[st]} a day`).join(', ')); }     // (publicity out: no Publicity standing)
     const sk = s.hasStd(k) ? STD[s.std] : null;
     if (d.prop) m.push(`+${Math.round(d.prop * (sk?.prop ?? 1))} propaganda`);
     if (d.mor) m.push(`+${Math.round(d.mor * (sk?.mor ?? 1))} morale`);
