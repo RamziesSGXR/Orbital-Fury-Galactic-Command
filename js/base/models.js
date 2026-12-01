@@ -1458,7 +1458,7 @@ function makeTruck0(m) {
   box(g, 0.34, 0.06, 0.82, m.dark, 0, 0.12, 0);
   box(g, 0.34, 0.13, 0.24, m.prim, 0, 0.195, 0.28); box(g, 0.34, 0.03, 0.24, m.prim, 0, 0.385, 0.28); box(g, 0.34, 0.12, 0.03, m.prim, 0, 0.31, 0.175);
   for (const x of [-0.16, 0.16]) for (const z of [0.39, 0.17]) box(g, 0.02, 0.12, 0.02, m.prim, x, 0.31, z);
-  box(g, 0.3, 0.11, 0.012, m.glass, 0, 0.315, 0.397); box(g, 0.1, 0.1, 0.07, m.civ1, -0.07, 0.3, 0.27); ball(g, 0.038, m.skin || m.civ0, -0.07, 0.345, 0.28, { seg: 8 });   // a citizen at the wheel box(g, 0.08, 0.04, 0.01, m.glowY, -0.1, 0.2, 0.405); box(g, 0.08, 0.04, 0.01, m.glowY, 0.1, 0.2, 0.405);
+  box(g, 0.3, 0.11, 0.012, m.glass, 0, 0.315, 0.397); box(g, 0.1, 0.1, 0.07, m.civ1, -0.07, 0.3, 0.27); ball(g, 0.038, m.skin || m.civ0, -0.07, 0.345, 0.28, { seg: 8 }); box(g, 0.08, 0.04, 0.01, m.glowY, -0.1, 0.2, 0.405); box(g, 0.08, 0.04, 0.01, m.glowY, 0.1, 0.2, 0.405);   // a citizen at the wheel; the headlights (hidden behind this comment since 0.1.0)
   box(g, 0.36, 0.06, 0.5, m.primDark, 0, 0.18, -0.12);
   const cargo = new THREE.Group(); g.add(cargo); for (let i = 0; i < 4; i++) box(cargo, 0.15, 0.13, 0.2, m.crate, -0.08 + (i % 2) * 0.16, 0.28, -0.24 + Math.floor(i / 2) * 0.22);
   g.userData.cargo = cargo;
