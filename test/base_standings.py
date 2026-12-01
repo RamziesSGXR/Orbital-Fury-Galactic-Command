@@ -65,6 +65,12 @@ with sync_playwright() as pw:
     # --- the supply flight: an Outpost's, on the pad (the tests' start puts one down); none once the pad is gone
     fp = S("const n = s.log.length; const f = s.flightOf(); s.endWeek(); const said = s.log.slice(n).map(l => l.text || l).join(' | '); const pad = s.b.find(b => b.type === 'pad'); s.b = s.b.filter(b => b !== pad); return { f, said, none: s.flightOf() };")
     print('the flight', fp); assert fp['f'] > 0 and 'supply flight' in fp['said'] and fp['none'] == 0, 'the supply flight does not come in on a pad'
+    # --- (piece 6) one mood: no propaganda, beauty or comfort apart from morale; a flag lifts it
+    md = S("""const k0 = Object.keys(s.mor), m0 = s.mor.spirit, hq = s.post(); let f = null;
+      for (let k = 0; k < 900 && !f; k++) { const x = hq.x - 15 + (k % 30), z = hq.z - 15 + Math.floor(k / 30); if (s.canPlace('flag', x, z, 0).ok) f = s.place('flag', x, z, 0, true); }
+      if (f) { f.done = true; f.prog = 1; } s.recalc(); return { keys: k0, m0, m1: s.mor.spirit, tip: document.querySelector('[data-info=morale]') ? 1 : 0 };""")
+    print('one mood', md)
+    assert 'spirit' in md['keys'] and not [k for k in ('prop', 'beauty', 'comfort', 'food') if k in md['keys']] and md['m1'] > md['m0'], 'morale is not one mood, or a flag does not lift it'
     br.close()
 assert not errs, errs
 print('no page errors · the standings ok')

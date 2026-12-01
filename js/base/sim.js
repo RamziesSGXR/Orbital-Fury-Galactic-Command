@@ -595,16 +595,18 @@ export class Sim {
         look += L * Math.pow(0.8, n - 1) * this.condF(b) * (b.seen ? 1 : 0.5); }
       this.look = Math.round(100 * (1 - Math.exp(-look / 40))); }
     this.milestones();
-    // propaganda and morale, each kind worth less the more of it you already have, so variety pays
-    const seen = {}; let prop = 0, comfort = 0;
+    // (piece 6; Ramzies: "Moral and Propaganda and happiness should be all one thing") ONE MOOD: what a building does for
+    // spirits (its comfort, its banners and anthem, how it looks from the bunks) is one lift to morale. Each kind is worth
+    // less the more of it there is, so variety pays. this.prop is the same lift as an index (0 to 100): in a campaign it
+    // is what wins a world's people over (js/modes/base.js propPace)
+    const seen = {}; let lift = 0;
     for (const b of done) {
       const d = B[b.type], n = (seen[b.type] = (seen[b.type] || 0) + 1), dim = Math.pow(0.7, n - 1), cf = this.condF(b);
-      const run = d.crew ? this.crewFrac(b) * (b.off ? 0 : 1) : 1;
-      const dp = this.stat(b, 'prop'), dm = this.stat(b, 'mor');
-      if (dp) prop += dp * dim * cf * (d.crew ? 0.4 + 0.6 * run : 1) * (d.pw < 0 ? 0.5 + 0.5 * (b.dark ? 0 : this.pwRatio(b)) : 1);
-      if (dm) comfort += dm * dim * cf * run * (d.potty ? (b.clean ?? 100) / 100 : 1) * (d.eat && b.stock.rations <= 0 ? 0.3 : 1);
+      const run = d.crew ? this.crewFrac(b) * (b.off ? 0 : 1) : 1, pw = d.pw < 0 ? 0.5 + 0.5 * (b.dark ? 0 : this.pwRatio(b)) : 1;
+      const v = (this.stat(b, 'mor') || 0) + (this.stat(b, 'prop') || 0) * 0.5 + (this.stat(b, 'look') || 0) * (b.seen ? 0.6 : 0.3);
+      if (v) lift += v * dim * cf * (d.crew ? 0.4 + 0.6 * run : 1) * pw;
     }
-    this.prop = Math.round(100 * (1 - Math.exp(-prop / 55)));
+    this.prop = Math.round(100 * (1 - Math.exp(-lift / 30)));
     const worn = done.length ? done.filter(b => b.cond < 40).length / done.length : 0;
     const over = Math.max(0, this.troops.length - beds);
     const pots = done.filter(b => B[b.type].potty), users = home.length;
@@ -613,19 +615,13 @@ export class Sim {
     this.seats = done.filter(b => B[b.type].eat && !b.off).reduce((a, b) => a + this.cap(b, 'eat'), 0);
     this.mor = {
       base: 45,
-      comfort: Math.round(30 * (1 - Math.exp(-comfort / 22))),
-      prop: Math.round(this.prop * 0.12),
-      beauty: Math.round((this.look || 0) * 0.15),     // (GC 0.84) up to +15
+      spirit: Math.round(this.prop * 0.4),     // (piece 6) up to +40: comfort, the flag and the anthem, how the base looks, as one
       pride: Math.round(this.pride),
-      food: -Math.round(25 * this.hunger),
       crowd: -Math.min(25, over * 4),
       power: -Math.round(15 * (1 - this.power.ratio)),
       grief: -Math.round(this.grief),
-      mood: Math.round(this.mood || 0),
-      unpaid: this.unpaidDays ? -Math.min(10, 4 + this.unpaidDays) : 0,
       wall: this.wallBonus().mor,
       worn: -Math.round(12 * worn),
-      latrine: 0,     // (item 2: no latrines)
     };
     // (publicity out: no commitment to a Publicity Office, so none of its morale; propaganda and beauty buildings lift it)
     this.moraleTarget = clamp(Object.values(this.mor).reduce((a, b) => a + b, 0), 0, 100);

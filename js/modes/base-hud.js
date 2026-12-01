@@ -51,7 +51,7 @@ export const ICON = {
 export const icon = (k) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k] || ''}"/></svg>`;
 
 // what the base's troops feel, by cause (the morale breakdown)
-const MOR = { base: 'baseline', comfort: 'comfort (habs, vending, domes)', prop: 'propaganda', pride: 'medals and pride', food: 'hunger', noise: 'noise near the bunks', hazard: 'fuel or generators by the bunks', crowd: 'troops without bunks', latrine: 'latrine queues and filth', power: 'power cuts', grief: 'grief', worn: 'worn buildings', mood: 'desk decisions', beauty: 'how the base looks: trees, gardens, fountains, parks', wall: 'a closed, watched wall', unpaid: 'unpaid wages', water: 'water for the bunks', sewer: 'sewage from the bunks', smell: 'the lagoon smell', sick: 'sickness', commit: 'Publicity commitment' };
+const MOR = { spirit: 'spirit: bunks and comforts, the flag and the anthem, how the base looks', base: 'baseline', comfort: 'comfort (habs, vending, domes)', prop: 'propaganda', pride: 'medals and pride', food: 'hunger', noise: 'noise near the bunks', hazard: 'fuel or generators by the bunks', crowd: 'troops without bunks', latrine: 'latrine queues and filth', power: 'power cuts', grief: 'grief', worn: 'worn buildings', mood: 'desk decisions', beauty: 'how the base looks: trees, gardens, fountains, parks', wall: 'a closed, watched wall', unpaid: 'unpaid wages', water: 'water for the bunks', sewer: 'sewage from the bunks', smell: 'the lagoon smell', sick: 'sickness', commit: 'Publicity commitment' };
 // where supplies and credits come from and go
 export const CAT = { industry: 'Industry', calls: 'Calls answered', alloc: 'Daily allocation', deploy: 'Troopers shipped', ops: 'Operations and patrols', roster: 'Roster review', sales: 'Franchise sales', ledger: 'Desk decisions',
   deliveries: 'Morning deliveries', upkeep: 'Upkeep', build: 'Building and roads', refund: 'Demolition refunds', repair: 'Repairs', raid: 'Perimeter repairs', research: 'Research', wages: 'Colonist wages', loans: 'Loans and repayments', interest: 'Overdraft fees',
@@ -203,7 +203,7 @@ export function makeHud(o) {
       for (const b of s.b) if (b.done && B[b.type].beds) by[B[b.type].name] = (by[B[b.type].name] || 0) + s.cap(b, 'beds');
       return t(`TROOPS ${home} HOME · ${s.troops.length} IN ALL · ${s.beds} BUNKS`, Object.entries(by).map(([n, v]) => row(n, v + ' bunks', '')).join('') + row('Out on patrol', out, '') + row('Engineers (at their yard)', s.engineers(), ''), 'Recruits fill empty bunks each morning: more bunks, more recruits.');
     }
-    if (k === 'morale') return t(`MORALE ${Math.round(s.morale)} → ${Math.round(s.moraleTarget)}`, Object.entries(s.mor).filter(([, v]) => v).sort((a, b) => b[1] - a[1]).map(([n, v]) => row(MOR[n] || n, v)).join(''), 'Morale moves slowly toward the target.');
+    if (k === 'morale') return t(`MORALE ${Math.round(s.morale)} → ${Math.round(s.moraleTarget)}`, Object.entries(s.mor).filter(([, v]) => v).sort((a, b) => b[1] - a[1]).map(([n, v]) => row(MOR[n] || n, v)).join(''), 'One mood: what the base does for spirits, the wall, losses and crowding. It moves slowly toward the target; under 40 everyone works and fights worse.');
     if (k === 'power') {
       const src = {}; for (const b of s.b) if (b.done && !b.off && B[b.type].pw > 0) src[B[b.type].name] = (src[B[b.type].name] || 0) + 1;
       return t(`POWER ${s.power.made} MADE · ${s.power.used} USED`, Object.entries(src).map(([n, c]) => row(n, '×' + c, '')).join('') + (s.power.dark ? row('On bare ground, without power', s.power.dark, 'down') : ''), 'No wiring: whatever stands on a foundation, or on the wall, draws on the base\'s power.');
@@ -270,11 +270,9 @@ export function makeHud(o) {
     if (d.watch) m.push(`watches ${d.watch} tiles of wall`);
     if (d.guns) m.push(`arms ${d.guns} tiles of wall`);
     if (d.squads) m.push('sends standing patrols');
-    if (d.look) m.push(`+${d.look} beauty near the bunks`);     // (GC 0.84)
     if (d.weekly) { const w = Object.entries(d.weekly).filter(([st]) => st !== 'tru'); if (w.length) m.push(w.map(([st, v]) => `${v > 0 ? '+' : ''}${v} ${{ def: 'Operations', pro: 'Growth' }[st]} a day`).join(', ')); }     // (publicity out: no Publicity standing)
     const sk = s.hasStd(k) ? STD[formMin(k)] : null;
-    if (d.prop) m.push(`+${Math.round(d.prop * (sk?.prop ?? 1))} propaganda`);
-    if (d.mor) m.push(`+${Math.round(d.mor * (sk?.mor ?? 1))} morale`);
+    { const lift = (d.mor || 0) * (sk?.mor ?? 1) + (d.prop || 0) * (sk?.prop ?? 1) * 0.5 + (d.look || 0) * 0.6; if (lift >= 0.5) m.push(`+${Math.round(lift)} morale`); }     // (piece 6: one mood)
     return m.slice(0, 2).join(' · ') || String(d.desc || '').split('. ')[0];
   }
   const TABS = GROUPS;
@@ -442,7 +440,7 @@ export function makeHud(o) {
       if (d.trucks || d.lifts) { const vs = s.veh.filter((v) => v.home === b.id); bits.push(kv(d.trucks ? 'TRUCKS' : 'FORKLIFT', `${vs.filter((v) => v.job).length} of ${vs.length} on a run`)); }
       if (d.ward) { const w = s.troops.filter((t) => t.hurt > 0); bits.push(kv('PATIENTS', `${Math.min(w.length, d.ward)} of ${d.ward} beds`) + w.slice(0, 5).map((t) => kv(esc(t.name), days(t.hurt))).join('')); }
       if (d.watch) bits.push(kv('WATCHES', b.crew > 0 ? d.watch + ' tiles of wall' : 'nothing: no crew'));
-      if (d.look) bits.push(kv('BEAUTY', b.seen ? `+${d.look} · seen from the bunks` : `+${Math.round(d.look / 2)} · <span class="warn">half: over ten tiles from the bunks</span>`));     // (GC 0.84)
+      if (d.look && false) bits.push(kv('BEAUTY', b.seen ? `+${d.look} · seen from the bunks` : `+${Math.round(d.look / 2)} · <span class="warn">half: over ten tiles from the bunks</span>`));     // (GC 0.84)
       if (d.armour) for (const k of ['lrv', 'tank']) { const v = s.veh.find((x) => x.home === b.id && x.kind === k), w = b.wreck?.[k]; if (v || w) bits.push(kv(VEHICLES[k].name.toUpperCase(), v ? (v.mission ? 'on an operation' : 'ready') : `replacement in ${days(w)}`)); }
       if (d.squads) { const out = s.patrols.filter((q) => q.office === b.id).length; bits.push(`<div class="kv"><span>SQUADS KEPT OUT</span><b><button class="plate btn sm ic" data-fb="sq:-1">−</button> ${b.squads} <button class="plate btn sm ic" data-fb="sq:1">+</button></b></div>` + kv('IN THE FIELD NOW', out)); }
       if (d.beds) bits.push(kv('TROOPS HOUSED', s.cap(b, 'beds')));
@@ -628,7 +626,7 @@ export function makeHud(o) {
     const up = d.up ? ` · −${perWatch(d.up * (s.hasStd(k) ? STD[c && c.std != null ? c.std : formMin(k)].up : 1))}/watch` : '', pw = d.pw < 0 ? ` · ${d.pw}⚡` : '';
     let reach = '';
     if (s.hasStd(k) && c && c.std != null) reach += `<span class="pc-r">${icon('found')}as a ${STD[c.std].name.toLowerCase()} here</span>`;
-    if (d.look) reach += `<span class="pc-r">${icon('beauty')}Looks +${d.look}</span>`;
+    { const lift = (d.mor || 0) + (d.prop || 0) * 0.5 + (d.look || 0) * 0.6; if (lift >= 0.5) reach += `<span class="pc-r">${icon('star')}Morale +${Math.round(lift)}</span>`; }     // (piece 6: one mood)
     const ok = c.ok ? `<span class="pc-ok">✓ ${k === 'hq' ? (s.post() ? 'MOVE IT HERE' : 'THE BASE BEGINS HERE') + ' · R TURNS IT' : 'CAN BUILD HERE'}</span>` : `<span class="pc-no">✕ ${esc(words(c.why || 'Not here'))}</span>`;
     tip(`<div class="pc"><b>${esc(d.name.toUpperCase())}</b><span class="pc-c${s.supplies < sup ? ' poor' : ''}">${k === 'hq' && !sup ? 'FREE' : sup + ' SUP'}${up}${pw}</span>${reach}${ok}</div>`, x + 130, y + 4, false);
     $('fb-tip').classList.add('pcard'); curTip = true;
