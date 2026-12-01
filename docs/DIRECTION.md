@@ -286,14 +286,19 @@ map's guide to the first fight, the fleet battle's callouts, Escape, F and hulks
 alone on the lean economy with a setup, the Publicity Office out, daily life simpler, six build words, a wave's
 briefing card); the enemies balanced; the Talon mothership as the Eyrie; the team's orders on keys in the ground fight.
 
-**Next** (decided by the direction, after 0.99.11):
-- *The war map session:* the station's guide (docs/vision/station.md section 9), with the station's defence as
-  something you build; then what is left of FOB Commander's guide (the rest of the leaner interface, the waves' list,
-  the buildings remade).
-- *The fleet battle:* the first two set battles won reliably by a player who follows their line; then bigger battles
-  and station attacks played through as a player.
-- *The ground fight:* the troops' orders cut to three; each enemy's own way of fighting (the Molt's hive heart first);
-  the downed Vanguard's helmet camera; the Federation's troops against call 14.
+**In 0.99.12** (decided by the direction): High Orbit to its guide (a station built for a job, the joins carrying power,
+air and heat, zero g, three watches, four departments, its leaner screen, publicity and the market out); stations that
+defend themselves with what is built; FOB Commander's Mortar Pit, waves' list and twelve buildings remade; each enemy's
+own way on the ground, the helmet camera, the troops' three orders; the Federation's troops in call 14; the fleet battle
+by touch, GRAPHICS LOW, set battles won at a learning pace. On Windows the game is its own app, with no browser.
+
+**Next** (decided by the direction, after 0.99.12):
+- *The war map session:* the rest of FOB Commander's buildings; people floating in the station's still parts; dressing
+  the station's new surfaces (its materials, sky, earthshine and the orbital night).
+- *The fleet battle:* the station's parts in the Federation's hardware (built, to be checked and merged), their UV
+  layouts, the Shipyard's slip and the Fortress's gun deck.
+- *The ground fight:* lit parts that hold their light at night in every game; the other two cut-ins; a repeatable
+  Blender build; what is left of its guide.
 
 **Later:** bug rounds across every game, as many as it takes; then the passes (fun, smoothness, graphics and style).
 
