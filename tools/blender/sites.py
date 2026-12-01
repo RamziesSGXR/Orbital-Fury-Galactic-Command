@@ -170,16 +170,56 @@ def howitzer(): # an abandoned field gun in its pit: take it and it fires for yo
     cyl('barrel', (0, 0.3, 0.6), (0, -1.2, 1.36), 0.065, m=steel_d, sides=8); cyl('brake', (0, -1.14, 1.33), (0, -1.32, 1.42), 0.095, m=black, sides=8); cyl('recup', (0, 0.1, 0.56), (0, -0.5, 0.86), 0.045, m=steel, sides=6)
     for i in range(4): cyl('shell%d' % i, (0.52 + (i % 2) * 0.1, 0.3 + (i // 2) * 0.1, 0.03), (0.52 + (i % 2) * 0.1, 0.3 + (i // 2) * 0.1, 0.25), 0.04, m=hazard, sides=6, r2=0.02)
     box('box', (0.3, 0.2, 0.14), (-0.52, 0.36, 0.1), m=wood, bevel=0.015, rot=(0, 0, R(15)))
-def jam_bugs(): # the Molt's jammer: a howler, a living horn that screams over your radio
+# (the Molt in direction E, "the thorn", as its ships, troops and buildings: wet dark chitin twisted like a spindle, spiral grooves lit
+# sickly green, thorns raked up, sacs on one side only lit through their veins, bone at the business end, roots of flesh)
+mc = mat('s_molt_chitin', '#2f3321', rough=0.35); mc_l = mat('s_molt_chitin_pale', '#4a4a2c', rough=0.32); mc_d = mat('s_molt_chitin_dark', '#1b1d13', rough=0.35)
+mbn = mat('s_molt_bone', '#837862', rough=0.7); mbn_d = mat('s_molt_bone_dark', '#5a5140', rough=0.72); mfl = mat('s_molt_flesh', '#432a1f', rough=0.3); mfl_d = mat('s_molt_flesh_dark', '#22140e', rough=0.35)
+msc = mat('s_molt_sac', '#3e4a1e', rough=0.2); msc_d = mat('s_molt_sac_dark', '#2a3214', rough=0.2); mgl = mat('s_molt_seam_glow', '#86b03a', emit=1.3); mbi = mat('s_molt_bio_glow', '#b8e84e', emit=3.0)
+def m_sec(secs, u):
+    n = len(secs) - 1; f = min(n - 1e-6, max(0.0, u * n)); i = int(f); t = f - i; a, b = secs[i], secs[i + 1]
+    return tuple(a[0][k] + (b[0][k] - a[0][k]) * t for k in range(3)), a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t
+def m_surf(secs, u, th, lift=0.0):
+    """A point on a loft built up Z: u up it, th round it (0 the +X side, the left), lift out from its skin."""
+    c, rx, ry = m_sec(secs, u); return (c[0] + math.cos(th) * (rx + lift), c[1] + math.sin(th) * (ry + lift), c[2])
+def m_spiral(name, secs, u0, u1, th0, turns, n=20, r=0.012, lift=-0.004):
+    """A spiral ridge twisting up it, the sickly light down the groove beside it."""
+    loft(name, [(m_surf(secs, u0 + (u1 - u0) * k / n, th0 + turns * TAU * k / n, lift), r, r) for k in range(n + 1)], sides=4, m=mgl)
+    loft(name + 'r', [(m_surf(secs, u0 + (u1 - u0) * k / n, th0 + 0.24 + turns * TAU * k / n, lift), r * 2.6, r * 2.6) for k in range(n + 1)], sides=5, m=mc_l)
+def m_thorn(name, base, out, L, r, m=None):
+    """A thorn raked upward, thinning to a point."""
+    o = Vector(out).normalized(); up = Vector((0, 0, 1)); p0 = Vector(base)
+    loft(name, [(tuple(p0 - o * r), r, r), (tuple(p0 + o * L * 0.45 + up * L * 0.15), r * 0.55, r * 0.55), (tuple(p0 + o * L * 0.8 + up * L * 0.5), 0.003, 0.003)], sides=5, m=m or mc_d)
+def m_sac(name, c, rr, nrm, m=None):
+    """A sac grown on one side, its flesh root under it, the light inside showing through two veins."""
+    c = Vector(c); n = Vector(nrm).normalized(); up = Vector((0, 0, 1)); side = up.cross(n).normalized()
+    blob(name, r=rr, scale=(1, 1, 1.15), loc=tuple(c), sub=2, m=m or msc); blob(name + 'root', r=rr * 0.7, scale=(1, 1, 0.7), loc=tuple(c - n * rr * 0.5), sub=1, m=mfl)
+    for j, v in enumerate((-0.35, 0.3)):
+        loft('%sv%d' % (name, j), [(tuple(c + (n * math.cos(f) + up * math.sin(f) * 1.12 + side * v * 0.6) * rr * 0.97), rr * 0.07, rr * 0.07) for f in (-1.1, -0.55, 0.0, 0.55, 1.1)], sides=4, m=mgl)
+def m_roots(name, n, r0, r1, z0, a0=0.0):
+    """Frayed roots of flesh and chitin from its foot, curling down into the ground."""
+    for i in range(n):
+        a = a0 + i / n * TAU; c, s = math.cos(a), math.sin(a); mid = r0 + (r1 - r0) * 0.5
+        loft('%s%d' % (name, i), [((c * r0, s * r0, z0), 0.08, 0.08), ((c * mid - s * 0.07, s * mid + c * 0.07, z0 * 0.55 + 0.03), 0.055, 0.055), ((c * r1, s * r1, 0.0), 0.012, 0.012)], sides=5, m=mfl if i % 2 else mc_d)
+def m_mark(name, at, nrm, r=0.07):
+    """The side's mark: a small blot of its colour (`accent`, laid on by the game)."""
+    o = blob(name, r=r, scale=(1, 1, 0.32), loc=(0, 0, 0), sub=1, m=accent); o.rotation_euler = Vector(nrm).normalized().to_track_quat('Z', 'Y').to_euler(); o.location = at
+def jam_bugs(): # the Molt's jammer (direction E, "the thorn"): a howler, a living horn of twisted chitin that screams over your
+    # radio: lit grooves winding up it, its flared throat ringed with bone fangs and lit deep inside, sacs grown up its left side,
+    # thorns raked up its right, roots of flesh gripping the ground
     start('side_jam_bugs')
-    blob('mound', r=0.92, scale=(1, 1, 0.34), loc=(0, 0, 0.02), sub=2, m=m_mound, rough=0.22, seed=3)
-    loft('stalk', [((0, 0, 0.1), 0.34, 0.34), ((0.06, 0, 0.9), 0.22, 0.22), ((-0.05, 0.03, 1.6), 0.19, 0.19), ((0, 0, 2.1), 0.3, 0.3), ((0, 0, 2.46), 0.47, 0.47)], sides=8, m=m_light, rough=0.1, seed=2)
-    disc('throat', 0.36, 0.02, 2.45, m_dark, 8); blob('glow', r=0.17, loc=(0, 0, 2.4), sub=1, m=m_hot)
+    blob('mound', r=0.92, scale=(1, 1, 0.34), loc=(0, 0, 0.02), sub=2, m=mc_d, rough=0.22, seed=3)
+    ST = [((0, 0, 0.1), 0.34, 0.34, 0.0), ((0.06, 0, 0.9), 0.22, 0.22, 0.8), ((-0.05, 0.03, 1.6), 0.19, 0.19, 1.6), ((0, 0, 2.1), 0.3, 0.3, 2.3), ((0, 0, 2.46), 0.47, 0.47, 2.8)]
+    loft('stalk', ST, sides=12, m=mc)
+    for k in range(3): m_spiral('stalkg%d' % k, ST, 0.03, 0.9, k * TAU / 3, 1.1, n=30, r=0.013)
+    disc('throat', 0.4, 0.02, 2.455, mfl_d, 12); blob('glow', r=0.15, loc=(0, 0, 2.44), sub=1, m=mbi)
     for i in range(7):
-        a = i / 7 * TAU; spike('fang%d' % i, (math.cos(a) * 0.44, math.sin(a) * 0.44, 2.44), (math.cos(a) * 0.3, math.sin(a) * 0.3, 2.9), 0.055, m=bone)
-    for i, (z, a, r) in enumerate([(0.55, 0.4, 0.15), (0.95, 2.6, 0.13), (1.35, 4.4, 0.12), (1.8, 1.2, 0.11), (0.3, 5.3, 0.17)]): blob('sac%d' % i, r=r, loc=(math.cos(a) * 0.2, math.sin(a) * 0.2, z), sub=1, m=m_hot)
-    for i in range(5):
-        a = i / 5 * TAU + 0.3; spike('root%d' % i, (math.cos(a) * 0.3, math.sin(a) * 0.3, 0.14), (math.cos(a) * 1.02, math.sin(a) * 1.02, 0.02), 0.09, m=m_dark)
+        a = i / 7 * TAU; spike('fang%d' % i, (math.cos(a) * 0.44, math.sin(a) * 0.44, 2.44), (math.cos(a) * 0.3, math.sin(a) * 0.3, 2.9), 0.055, m=mbn)
+    for i, (u, th, r) in enumerate([(0.2, -0.2, 0.15), (0.38, 0.35, 0.13), (0.55, -0.1, 0.12), (0.72, 0.3, 0.11)]):     # up its left side
+        m_sac('sac%d' % i, m_surf(ST, u, th, r * 0.3), r, (math.cos(th), math.sin(th), 0.3), m=msc if i % 2 else msc_d)
+    for i, (u, th) in enumerate([(0.25, 3.0), (0.45, 3.5), (0.62, 2.7), (0.8, 3.3)]):     # thorns up its right
+        m_thorn('thorn%d' % i, m_surf(ST, u, th, -0.01), (math.cos(th), math.sin(th), 0.25), 0.32 - u * 0.12, 0.05, m=mbn_d if i % 2 else mc_d)
+    m_mark('mark', m_surf(ST, 0.1, -math.pi / 2, -0.004), (0, -1, 0.15))
+    m_roots('root', 5, 0.3, 1.02, 0.14, a0=0.3)
 def jam_bots(): # the Foundry's jammer (direction E, as its ships and troops): a tracked crawler of black slab with a red plate at
     # the front, a radiator bank on its back, and a girder lattice mast hung with three emitter panels glowing behind their
     # slats, a crossbar with amber lamps and a sensor head on top; that drowns your call-ins
@@ -261,16 +301,23 @@ def cache():    # a supply dump under a net: crates, drums, a canopy on poles
         box('crate%d' % i, s, (x, y, z), m=m_, bevel=0.015, rot=(0, 0, R(a)))
     box('mark', (0.2, 0.2, 0.012), (-0.3, 0.2, 0.256), m=accent, rot=(0, 0, R(12)))
     for i, (x, y) in enumerate(((0.44, 0.24), (0.56, 0.06), (0.4, 0.04))): disc('drum%d' % i, 0.09, 0.26, 0.03, rust, 8, at=(x, y)); disc('db%d' % i, 0.093, 0.04, 0.16, accent, 8, at=(x, y))
-def sporeTower():   # the Molt's spore towers: three chimneys of chitin breathing spores
+def sporeTower():   # the Molt's spore towers (direction E, "the thorn"): three twisted chimneys of chitin breathing spores from
+    # glowing throats under lips of bone, lit grooves winding up them, sacs grown up the tallest's left side, thorns raked up the
+    # others, roots of flesh gripping the ground
     start('poi_spore')
-    blob('mound', r=0.95, scale=(1, 1, 0.3), loc=(0, 0, 0.02), sub=2, m=m_mound, rough=0.22, seed=5)
+    blob('mound', r=0.95, scale=(1, 1, 0.3), loc=(0, 0, 0.02), sub=2, m=mc_d, rough=0.22, seed=5)
     for i, (x, y, h, r) in enumerate([(0, 0.05, 2.5, 0.3), (0.5, -0.3, 1.6, 0.22), (-0.48, -0.26, 1.25, 0.2)]):
-        loft('ch%d' % i, [((x, y, 0.08), r * 1.25, r * 1.25), ((x + 0.04, y, h * 0.45), r * 0.8, r * 0.8), ((x - 0.03, y + 0.02, h * 0.82), r * 0.62, r * 0.62), ((x, y, h), r * 0.95, r * 0.95)], sides=7, m=m_light if i else m_mound, rough=0.1, seed=i)
-        disc('mouth%d' % i, r * 0.72, 0.02, h - 0.01, m_dark, 7, at=(x, y)); blob('puff%d' % i, r=r * 0.5, loc=(x, y, h - 0.04), sub=1, m=m_hot)
-        for k in range(3):
-            a = k / 3 * TAU + i; blob('sac%d%d' % (i, k), r=r * 0.36, loc=(x + math.cos(a) * r * 0.8, y + math.sin(a) * r * 0.8, h * (0.25 + 0.2 * k)), sub=1, m=m_hot if k % 2 == 0 else m_dark)
-    for i in range(5):
-        a = i / 5 * TAU + 0.8; spike('root%d' % i, (math.cos(a) * 0.4, math.sin(a) * 0.4, 0.14), (math.cos(a) * 1.02, math.sin(a) * 1.02, 0.02), 0.08, m=m_dark)
+        C = [((x, y, 0.08), r * 1.25, r * 1.25, 0.0), ((x + 0.04, y, h * 0.45), r * 0.8, r * 0.8, 0.9), ((x - 0.03, y + 0.02, h * 0.82), r * 0.62, r * 0.62, 1.8), ((x, y, h), r * 0.95, r * 0.95, 2.6)]
+        loft('ch%d' % i, C, sides=10, m=mc_l if i == 1 else mc)
+        for k in range(2): m_spiral('chg%d_%d' % (i, k), C, 0.05, 0.9, k * math.pi + i, 1.0, n=22, r=0.011 if i == 0 else 0.009)
+        loft('lip%d' % i, [((x, y, h - 0.04), r * 0.97, r * 0.97), ((x, y, h + 0.025), r * 1.05, r * 1.05)], sides=10, m=mbn, cap=False)
+        disc('mouth%d' % i, r * 0.8, 0.02, h - 0.01, mfl_d, 10, at=(x, y)); blob('puff%d' % i, r=r * 0.45, loc=(x, y, h - 0.02), sub=1, m=mbi)
+        if i == 0:
+            for k, (u, th, rr) in enumerate([(0.18, -0.3, 0.13), (0.34, 0.25, 0.11), (0.5, -0.15, 0.1)]): m_sac('sac%d' % k, m_surf(C, u, th, rr * 0.3), rr, (math.cos(th), math.sin(th), 0.3), m=msc if k % 2 else msc_d)
+            m_mark('mark', m_surf(C, 0.1, -math.pi / 2, -0.004), (0, -1, 0.15))
+        else:
+            for k, (u, th) in enumerate([(0.3, 2.6 + i), (0.55, 3.4 + i)]): m_thorn('thorn%d_%d' % (i, k), m_surf(C, u, th, -0.01), (math.cos(th), math.sin(th), 0.25), 0.22, 0.04, m=mbn_d if k else mc_d)
+    m_roots('root', 5, 0.42, 1.02, 0.14, a0=0.8)
 
 OUT = {}
 # (GC 0.64) the landing pad is made by fleet.py now, shared with FOB Commander; the field gun is gone (the ground fight draws the

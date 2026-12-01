@@ -90,7 +90,9 @@ def pillar():
 # X from -1 to 1 (the game stretches it to each segment's length and height), one high at its tallest.
 sh_stalk = mat('w_m_stalk', '#d9cfb0', rough=0.9); sh_cap = mat('w_m_cap', '#a0623a', rough=0.8); sh_gill = mat('w_m_gill', '#5a3a22'); sh_spot = mat('w_m_spot', '#c98a58', rough=0.8)
 sh_glow = mat('w_m_hot_cap', '#ff9a3a', emit=1.6); sh_glow2 = mat('w_m_hot_spot', '#ffe0a0', emit=1.2)
-r_bug = mat('w_m_ruin', '#8a7656', rough=1.0); r_bug_d = mat('w_m_ruin_d', '#4d3f2a', rough=1.0); r_resin = mat('w_m_resin', '#d29628', rough=0.4)
+# (the Molt in direction E, "the thorn": what is left of a grown wall is old chitin gone grey-green, resin lit sickly green, thorns)
+r_bug = mat('w_m_ruin', '#3b3e2a', rough=0.8); r_bug_d = mat('w_m_ruin_d', '#23261a', rough=0.85); r_resin = mat('w_m_resin_glow', '#86b03a', emit=1.0); r_thorn = mat('w_m_chitin', '#1b1d13', rough=0.35)
+b_earth = mat('w_m_earth', '#3e3122', rough=1.0); b_earth_l = mat('w_m_earth_l', '#54432f', rough=1.0); b_bone = mat('w_m_bone_dark', '#5a5140', rough=0.72); b_flesh = mat('w_m_flesh', '#432a1f', rough=0.3); b_glow = mat('w_m_deep_glow', '#86b03a', emit=1.2)
 r_liz = mat('w_t_ruin', '#7d7392', rough=1.0); r_liz_d = mat('w_t_ruin_d', '#463f58', rough=1.0); r_glyph = mat('w_t_glyph', '#78f0ff', emit=1.8)
 def _shroom(name, cap, spot):
     start(name)
@@ -115,7 +117,14 @@ def _ruin(name, top, side, extra):
     for i in range(5):
         a = rnd.uniform(-1, 1); o = blob('rubble%d' % i, r=rnd.uniform(0.08, 0.16), scale=(1.2, 1, 0.6), loc=(a, rnd.choice((-1, 1)) * rnd.uniform(0.24, 0.42), 0.04), sub=1, m=side, rough=0.3, seed=i)
     extra(rnd)
-def ruin_bugs(): _ruin('prop_ruin_bugs', r_bug, r_bug_d, lambda rnd: [blob('resin%d' % i, r=0.14, scale=(1, 0.7, 1.3), loc=(rnd.uniform(-0.7, 0.7), -0.19, rnd.uniform(0.2, 0.55)), sub=1, m=r_resin, rough=0.2, seed=i) for i in range(4)])
+def _thorn_up(name, p0, out, L, r, m):
+    o = Vector(out).normalized(); up = Vector((0, 0, 1)); p0 = Vector(p0)
+    loft(name, [(tuple(p0 - o * r), r, r), (tuple(p0 + o * L * 0.45 + up * L * 0.15), r * 0.55, r * 0.55), (tuple(p0 + o * L * 0.8 + up * L * 0.5), 0.003, 0.003)], sides=5, m=m)
+def _ruin_bugs_extra(rnd):     # resin in its cracks, faintly lit; thorns raked up out of its foot on both faces
+    for i in range(4): blob('resin%d' % i, r=0.09, scale=(1, 0.6, 1.3), loc=(rnd.uniform(-0.7, 0.7), -0.18, rnd.uniform(0.2, 0.5)), sub=1, m=r_resin, rough=0.2, seed=i)
+    for i, x in enumerate((-0.8, -0.32, 0.22, 0.72)):
+        s = 1 if i % 2 else -1; _thorn_up('thorn%d' % i, (x, s * 0.12, 0.06), (0.15 * s, s, 0.3), 0.5, 0.055, r_thorn if i % 3 else b_bone)
+def ruin_bugs(): _ruin('prop_ruin_bugs', r_bug, r_bug_d, _ruin_bugs_extra)
 def ruin_lizards(): _ruin('prop_ruin_lizards', r_liz, r_liz_d, lambda rnd: [box('glyph%d' % i, (0.1, 0.03, 0.18), (-0.45 + i * 0.45, -0.18, 0.45 - 0.1 * abs(i - 1)), m=r_glyph) for i in range(3)])
 
 # (GC 0.72, Ramzies: "breaches look like 2d holes", "some craters after blowing things up look 2d") a burrow and a
@@ -126,14 +135,21 @@ def _rim(name, r, tube, h, m, n=22, seed=1, rough=0.18):
     import random; rnd = random.Random(seed); v = [(1 + rough * rnd.uniform(-0.9, 0.9), 1 + rough * rnd.uniform(-1.3, 1.3), 1 + rough * rnd.uniform(-0.25, 0.25)) for i in range(n)]; v.append(v[0])
     pts = [((math.cos(i / n * TAU) * r * v[i % n][2], math.sin(i / n * TAU) * r * v[i % n][2], h * 0.3 * v[i % n][1]), tube * v[i % n][0], h * v[i % n][1]) for i in range(n + 2)]     # (one section past the start: the ends overlap, no crack)
     return loft(name, pts, sides=7, m=m, cap=False)
-def bughole():
+def bughole():     # (the Molt in direction E, "the thorn") heaved dark earth round a pit, its lip lined with wet chitin, thorns raked out of
+    # it, roots of flesh hanging over into the dark, a sickly light far down, clods and shards of bone thrown out
     start('prop_bughole')
-    _rim('rim', 0.8, 0.26, 0.22, m_mound, seed=3); _rim('rim2', 0.96, 0.18, 0.1, m_light, seed=5, rough=0.25)
-    disc('pit', 0.62, 0.02, 0.0, m_dark, 16); disc('deep', 0.4, 0.02, 0.012, mat('w_m_pit', '#050201'), 14)
-    for i in range(6): a = i / 6 * TAU + 0.4; spike('spk%d' % i, (math.cos(a) * 0.72, math.sin(a) * 0.72, 0.12), (math.cos(a) * 0.98, math.sin(a) * 0.98, 0.55), 0.06, m=m_dark)
+    _rim('rim', 0.8, 0.26, 0.22, b_earth, seed=3); _rim('rim2', 0.96, 0.18, 0.1, b_earth_l, seed=5, rough=0.25); _rim('lining', 0.6, 0.075, 0.11, r_thorn, seed=6, rough=0.2)
+    disc('pit', 0.62, 0.02, 0.0, m_dark, 16); disc('deep', 0.4, 0.02, 0.012, mat('w_m_pit', '#050201'), 14); disc('deepglow', 0.16, 0.012, 0.02, b_glow, 10, at=(0.06, -0.04))
+    for i in range(6):
+        a = i / 6 * TAU + 0.4; _thorn_up('spk%d' % i, (math.cos(a) * 0.72, math.sin(a) * 0.72, 0.14), (math.cos(a), math.sin(a), 0.5), 0.5, 0.06, b_bone if i % 3 == 1 else r_thorn)
+    for i in range(4):     # roots of flesh hanging over the lip into the pit
+        a = i / 4 * TAU + 1.1; c, sn = math.cos(a), math.sin(a)
+        loft('root%d' % i, [((c * 0.74, sn * 0.74, 0.2), 0.05, 0.05), ((c * 0.6 - sn * 0.05, sn * 0.6 + c * 0.05, 0.2), 0.04, 0.04), ((c * 0.48, sn * 0.48, 0.06), 0.025, 0.025), ((c * 0.42, sn * 0.42, 0.01), 0.008, 0.008)], sides=5, m=b_flesh)
     for i in range(9):
         a = i * 2.3 + 0.2; d = 1.08 + 0.2 * ((i * 0.37) % 1)
-        blob('clod%d' % i, r=0.1 + 0.05 * (i % 3), scale=(1.2, 1, 0.6), loc=(math.cos(a) * d, math.sin(a) * d, 0.04), sub=1, m=m_mound if i % 2 else m_light, rough=0.3, seed=i)
+        if i in (2, 6): spike('shard%d' % i, (math.cos(a) * d - 0.08, math.sin(a) * d, 0.02), (math.cos(a) * d + 0.1, math.sin(a) * d + 0.04, 0.07), 0.035, m=b_bone, flat=0.6)
+        else: blob('clod%d' % i, r=0.1 + 0.05 * (i % 3), scale=(1.2, 1, 0.6), loc=(math.cos(a) * d, math.sin(a) * d, 0.04), sub=1, m=b_earth if i % 2 else b_earth_l, rough=0.3, seed=i)
+    o = blob('mark', r=0.07, scale=(1, 1, 0.32), loc=(0, 0, 0), sub=1, m=accent); o.location = (0.12, -0.83, 0.27); o.rotation_euler = (math.radians(-35), 0, 0)
 def crater():
     start('prop_crater')
     _rim('rim', 0.84, 0.28, 0.11, white, seed=8, rough=0.28); _rim('rim2', 1.02, 0.16, 0.05, white_d, seed=9, rough=0.35)

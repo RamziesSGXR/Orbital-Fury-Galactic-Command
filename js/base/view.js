@@ -11,7 +11,7 @@ import { Wave3D } from './wave3d.js';     // (GC 0.97) a defensive wave, drawn
 import { Crowd3D } from '../model3d.js';
 import { surfScale, surf, water, pbr, KIND, LAND as SOIL } from '../surface.js';
 import { groundSet, scanModel, fitScan, HEX } from '../scans.js';
-import { skyLight } from '../sky.js';
+import { skyLight, skyAgain } from '../sky.js';
 import { WL } from './site.js';
 import { HOLO, BP, holoFill, holoEdge, tintHolo, holoize, unholoize, Sparks, domeMat, domeGeo, beamGeo, beamMat, Bloom } from './fx.js';
 
@@ -53,7 +53,8 @@ export class View {
     // a graphics driver can drop the 3D context (a black view under a working HUD): ask for it back and say so
     this.lost = false;
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; this.onLost?.(true); });
-    canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.bloom?.reset(); this.onLost?.(false); });
+    canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.bloom?.reset(); this.onLost?.(false);
+      skyAgain(this.r).then((env) => { if (env) { this.skyEnv = env; this.setTime(this.hourNow ?? 12); } }); });     // (GC 0.99.9) the sky's light went with the context: without it the view came back a third darker
     this.r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     this.r.shadowMap.enabled = true; this.r.shadowMap.type = THREE.PCFShadowMap; this.q = 0; this.qMode = 'auto'; this.qT = 0; this.qN = 0;
     this.r.toneMapping = THREE.ACESFilmicToneMapping; this.r.toneMappingExposure = 1.05;
