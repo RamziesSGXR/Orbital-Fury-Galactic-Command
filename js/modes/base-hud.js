@@ -50,7 +50,7 @@ export const ICON = {
 export const icon = (k) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k] || ''}"/></svg>`;
 
 // what the base's troops feel, by cause (the morale breakdown)
-const MOR = { base: 'baseline', comfort: 'comfort (mess, habs, vending, domes)', prop: 'propaganda', pride: 'medals and pride', food: 'hunger', noise: 'noise near the bunks', hazard: 'fuel or generators by the bunks', crowd: 'troops without bunks', latrine: 'latrine queues and filth', power: 'power cuts', grief: 'grief', worn: 'worn buildings', mood: 'desk decisions', beauty: 'how the base looks: trees, gardens, fountains, parks', wall: 'a closed, watched wall', unpaid: 'unpaid wages', water: 'water for the bunks', sewer: 'sewage from the bunks', smell: 'the lagoon smell', sick: 'sickness', commit: 'Publicity commitment' };
+const MOR = { base: 'baseline', comfort: 'comfort (habs, vending, domes)', prop: 'propaganda', pride: 'medals and pride', food: 'hunger', noise: 'noise near the bunks', hazard: 'fuel or generators by the bunks', crowd: 'troops without bunks', latrine: 'latrine queues and filth', power: 'power cuts', grief: 'grief', worn: 'worn buildings', mood: 'desk decisions', beauty: 'how the base looks: trees, gardens, fountains, parks', wall: 'a closed, watched wall', unpaid: 'unpaid wages', water: 'water for the bunks', sewer: 'sewage from the bunks', smell: 'the lagoon smell', sick: 'sickness', commit: 'Publicity commitment' };
 // where supplies and credits come from and go
 export const CAT = { industry: 'Industry', calls: 'Calls answered', alloc: 'Daily allocation', deploy: 'Troopers shipped', ops: 'Operations and patrols', roster: 'Roster review', sales: 'Franchise sales', ledger: 'Desk decisions',
   deliveries: 'Morning deliveries', upkeep: 'Upkeep', build: 'Building and roads', refund: 'Demolition refunds', repair: 'Repairs', raid: 'Perimeter repairs', research: 'Research', wages: 'Colonist wages', loans: 'Loans and repayments', interest: 'Overdraft fees',
@@ -58,7 +58,7 @@ export const CAT = { industry: 'Industry', calls: 'Calls answered', alloc: 'Dail
 // the roster review's grades: what each one means. A fair grade pays 8 supplies and 3 credits; a wild one is audited
 const GTIP = { A: 'A: outstanding on the range, the course and in conduct. Missions and medals count for a lot. A fair grade pays 8 supplies and 3 credits.', B: 'B: solid.', C: 'C: gets by.', D: 'D: back to training.' };
 const PHASE = { night: 'LIGHTS OUT', firstcall: 'FIRST CALL', reveille: 'REVEILLE', pt: 'PT', chow: 'CHOW', mess: 'MESS', work: 'DUTY', retreat: 'RETREAT', evening: 'FREE TIME' };
-const DEMAND = [['bunks', 'BUNKS'], ['seats', 'MESS SEATS'], ['latrines', 'LATRINES'], ['storage', 'STORAGE'], ['shops', 'SHOPS']];
+const DEMAND = [['bunks', 'BUNKS'], ['storage', 'STORAGE'], ['shops', 'SHOPS']];     // (item 2: no mess seats, no latrines)
 const SNAPS = ['grid', '45', 'free'], SNAPNAME = { grid: 'GRID', 45: '45°', free: 'FREE' };
 // the line tools on the ROADS tab: the standalone game's, and this game's field works. pic: a picture the 3D view can draw
 export const LINES = {
@@ -80,7 +80,7 @@ export const CONDITION = 'Condition: every building wears a little each day, and
 // (GC 0.85) [a short line for the board, the whole of it for its tip, the test]
 const ORDERS = [
   ['Draw a road from the command post', 'Draw a road from the command post (ROADS, drag)', (s) => s.net.segs.some((q) => !isLine(q.k))],
-  ['The groundwork: depot, barracks, mess, range', 'Put up the groundwork: a Supply Depot, Barracks, a Mess Hall and a Firing Range. As tents they go on bare ground with their door on the road', (s) => s.founded()],
+  ['The groundwork: depot, barracks, range', 'Put up the groundwork: a Supply Depot, Barracks and a Firing Range. As tents they go on bare ground with their door on the road', (s) => s.founded()],
   ['Lay a foundation by the road', 'Lay a foundation beside a road (FOUNDATIONS: pick a kind and drag on the ground). Anything better than a tent stands on one of its kind', (s) => s.slabs().some((x) => x.done)],
   ['Power the base: a generator', 'Power the base: a Biofuel Generator on a Utilities foundation (FOUNDATIONS, then UTILITIES). It powers its foundation and every foundation a paved road joins to it; dirt roads carry nothing', (s) => s.b.some((b) => b.done && B[b.type].pw > 0 && b.type !== 'hq')],
   ['Wall the base in, with a Lookout', 'Wall the base in and put up a Lookout Tower (DEFENCE): inside a closed wall everything produces 5% more and morale is +3; with a tower, 10% and +6', (s) => s.wallBonus().tower],
@@ -248,7 +248,7 @@ export function makeHud(o) {
     for (const m of MKEYS) if ((s.commit?.[m] || 0) && (s.commitLast?.[m] ?? 1) < 0.6) warn(`${MIN[m].short} commitment short`, `Only ${Math.round(s.commitLast[m] * 100)}% paid last watch: the stores ran short.`, 'coin', 'bud');
     { const u = s.util; if (u && !s.graceOn()) { if (u.dark) warn(`${u.dark} dark`, `${u.dark} building${u.dark > 1 ? 's are' : ' is'} outside power coverage. A Substation near ${u.dark > 1 ? 'them' : 'it'} (UTILITIES).`, 'power'); if (s.waterEff() < 0.75) warn('Water short', 'Bunks without water lose morale and fall sick. Wells, a purification unit, or a tower (UTILITIES).', 'drop'); if (s.sewerEff() < 0.75) warn('Sewage short', 'Bunks with nowhere for their waste lose morale and fall sick. A lagoon or a treatment plant (UTILITIES).', 'potty'); } }
     if (s.power.ratio < 1) warn('Power short', `${s.power.made} made, ${s.power.used} wanted: buildings run slow. A Generator or a Solar Array (UTILITIES).`, 'power');
-    if (s.hunger > 0.15) warn('Hungry', 'Not enough seats at meals, or not enough rations. A Mess Hall feeds 24.', 'living', 'pop');
+    if (s.hunger > 0.15) warn('Hungry', 'Not enough rations in the depots: buy supplies, or bring more in.', 'living', 'pop');
     if (s.troops.length > s.beds) warn('Bunks short', `${s.troops.length} troops, ${s.beds} bunks. Put up more barracks.`, 'living', 'pop');
     if (s.credits < -s.OD) warn('Overdrawn', 'Wages go unpaid and franchises stop. Take an offer that pays, or sell supplies.', 'coin', 'bud');
     if (s.nextStage() && s.stageCheck().every((c) => c.ok)) warn('Charter coming', 'Every term is met: it is granted within the hour.', 'star', 'pop');

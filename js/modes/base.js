@@ -21,7 +21,7 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
 const ROADS = LINES;     // (GC 0.81) the line tools: roads, walls and field works, with the standalone game's cards (base-hud.js)
 // (GC 0.88) who is talking on the feed, by our own names (the codes are the Offices': operations, growth, publicity)
-const CH = { def: 'OPERATIONS', pro: 'GROWTH', tru: 'PUBLICITY', bur: 'BUREAU', log: 'LOGISTICS', riv: 'RIVALS', base: 'BASE' };
+const CH = { def: 'COMMAND', pro: 'COMMAND', tru: 'COMMAND', bur: 'COMMAND', log: 'LOGISTICS', riv: 'COMMAND', base: 'BASE' };     // (FOB Commander's guide, item 2: one voice, the base's command, in place of the Offices)
 const isSlabT = (t) => !!t && t.startsWith('slab:'), isRoad = (t) => !!ROADS[t];     // (GC 0.87) laying a foundation (the zones were here)
 
 let app, ui, audio, canvas, view = null, sim = null, life = null, args = null;

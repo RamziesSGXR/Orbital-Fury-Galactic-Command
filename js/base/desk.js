@@ -17,7 +17,7 @@ export const REQUESTS = [
   { from: 'Colonist', title: 'Request for leave', text: 'NAME of the canteen asks for two days of leave to visit a sister on Head Office. Form L-2 is attached, in triplicate, one copy slightly damp.',
     opts: [{ label: 'APPROVE', fx: { mood: 4, cr: -10 }, say: 'Leave approved. NAME was seen smiling, which has been noted.' },
            { label: 'DENY', fx: { mood: -3, pro: 1 }, say: 'Leave denied. Productivity is its own holiday.' }] },
-  { from: 'Colonist', title: 'A sign for the canteen', text: 'The mess staff would like a sign reading "EAT FOR BRAND". They have a design. It has a lot of exclamation marks.',
+  { from: 'Colonist', when: s => s.has('mess'), title: 'A sign for the canteen', text: 'The mess staff would like a sign reading "EAT FOR BRAND". They have a design. It has a lot of exclamation marks.',
     opts: [{ label: 'FUND IT (25 CR)', fx: { cr: -25, mood: 3, tru: 1 }, say: 'The sign is up. Consumption of the grey stew is unchanged.' },
            { label: 'USE CARDBOARD', fx: { mood: 1 }, say: 'A cardboard sign is up. It is already curling.' },
            { label: 'DENY', fx: { mood: -1 }, say: 'No sign. The stew speaks for itself.' }] },
