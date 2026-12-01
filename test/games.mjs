@@ -50,7 +50,7 @@ if (which === 'all' || which === 'station') {
 if (which === 'all' || which === 'base') {
   const { Sim } = await import('../js/base/sim.js');
   const { C } = await import('../js/base/config.js');
-  const sim = new Sim({ seed: 9090, diff: 'recruit' });
+  const sim = new Sim({ seed: 9090, diff: 'recruit', post: 'pad' });     // (the landing done: the Command Post and a pad set down)
   try {
     const hq = sim.b.find(b => b.type === 'hq'), [dx, dz] = sim.door(hq); let roads = 0;
     for (const [ox, oz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {

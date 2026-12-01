@@ -92,11 +92,11 @@ export class Sim {
     this.net = emptyNet();
     for (let i = 0; i < C.START.troops; i++) this.addTroop(i < 3 ? 100 : 30);
     this.flat = !!opts.flat; if (opts.flat) this.equipFree = true;
-    // a new game opens on the empty section: the Commander calls the HQ in. Everyone else (tests, the bot, the title demo)
-    // gets it set down on open ground near the middle
-    if (opts.callIn) { this.callIn = 'flag'; this.rebuildNet(); this.ranking(); this.tick(); this.marketInit(); this.recalc(); return; }
-    if (opts.flat) { const m = this.N / 2; this.found(m - 3, m - 3, { force: true }); const c = (GRID - 1) / 2; for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) this.own[(c + j) * GRID + c + i] = 1; this.rebuildNet(); }
-    else { const at = opts.at || this.autoSpot(); this.found(at[0], at[1], { force: !!opts.at }); }
+    // a new base is a landing (land.js; docs/vision/fob-commander.md section 3a): the party and its stock on open ground,
+    // nothing built, and the clock waiting for the Commander to set the Command Post down. opts.at: the landing zone.
+    // opts.post: tests, the bot and the title demo get the post set down for them ('pad': and a Landing Pad beside it)
+    if (opts.flat) { const m = this.N / 2 | 0; this.land(m, m); const c = (GRID - 1) / 2; for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) this.own[(c + j) * GRID + c + i] = 1; this.ownV++; this.rebuildNet(); this.autoPost(true); }
+    else { const at = opts.at || this.autoSpot(); this.land(at[0], at[1]); if (opts.post) this.autoPost(opts.post === 'pad'); }
     this.begin();
   }
   // the first day, once the HQ is down: the first offers, the Offices' first words, the sweep
@@ -104,8 +104,7 @@ export class Sim {
     const opts = { flat: this.flat };
     this.newOffers(); this.newOrder();
     this.ranking(); this.tick(); this.marketInit();
-    this.say('base', `${this.faction.name} has landed on ${this.planet}. ${this.faction.base} is yours to build, Commander. ${C.START.troops} recruits have been delivered to your base. You have open ground, a command post and ${C.START.supplies} supplies: draw a road, then build along it.`);
-    this.say('def', 'The Operations Office expects trained troopers. Train your recruits; transports leave from the landing pad every afternoon.');
+    this.say('base', `${this.faction.name} has landed on ${this.planet}: ${this.heads()} of you, ${Math.round(this.supplies)} supplies in crates, and nothing else. Choose where ${this.faction.base} begins, Commander: set down the Command Post.`);
     this.recalc();
   }
 
@@ -160,7 +159,7 @@ export class Sim {
   gate() {
     const N = this.N, gs = this.gates || [];
     if (!gs.length) {   // no wall yet: the way in is the road south from the HQ, off the bottom of your ground
-      const hq = this.b.find(b => b.type === 'hq'), cx = hq ? hq.x + hq.w / 2 : N / 2, z1 = this.ownBounds()[3] || N / 2;
+      const cx = this.heart()[0], z1 = this.ownBounds()[3] || N / 2;
       return { x: cx, z: z1 - 2, ox: cx, oz: Math.min(N + 5, z1 + 30), gx: cx, gz: z1 };
     }
     const g = gs.reduce((p, q) => q.z > p.z ? q : p);
@@ -358,6 +357,7 @@ export class Sim {
   byId(id) { return this.b.find(b => b.id === id); }
   // what still stands between you and a building, as names: buildings, research, or another Comms Tower for a pad
   locked(type) {
+    if (type === 'hq') return null;     // (the landing) the Command Post is the first thing set down
     const d = B[type], n = (d.needs || []).filter(t => !this.has(t)).map(t => B[t].name);
     if (d.tech && !this.hasTech(d.tech)) n.push(this.milestoneText(d.tech));     // (GC 0.84) a milestone, not research
     if (d.stage && (this.stage || 0) < d.stage) n.push(`a ${C.STAGES[d.stage].name} charter`);
@@ -411,6 +411,8 @@ export class Sim {
 
   canPlace(type, x, z, rot = 0, spec = null) {
     const d = B[type]; if (!d) return { ok: false, why: 'Unknown building' };
+    if (type === 'hq') return this.canPost(x, z, rot);     // (the landing) the Command Post: set down once, moved after that
+    if (this.callIn) return { ok: false, why: 'Set down the Command Post first: the base begins there' };
     if (d.fixed) return { ok: false, why: 'Cannot be built' };
     if (d.unique && this.count(type)) return { ok: false, why: 'Only one allowed' };
     if (d.chain) { const other = this.b.find(b => B[b.type].chain && b.type !== type); if (other) return { ok: false, why: `Exclusive franchise agreement with ${B[other.type].name}` }; }
@@ -485,6 +487,7 @@ export class Sim {
     return { ok: true };
   }
   place(type, x, z, rot = 0, free = false, spec = null) {
+    if (type === 'hq' && !free) return this.setPost(x, z, rot);     // (the landing)
     const d = B[type], cost = this.costOf(type, spec);
     if (!free) { const c = this.canPlace(type, x, z, rot, spec); if (!c.ok) return null; this.spend('build', cost); }
     const [w, dd] = dims(type, rot, spec?.design);
@@ -499,14 +502,6 @@ export class Sim {
     if (!free) this.events.push({ t: 'placed', id: b.id });
     this.roadsV = (this.roadsV || 0) + 1;   // roadside lamps step around new buildings
     return b;
-  }
-  raiseFlag() {   // the nearest clear spot to the middle of the base
-    const m = this.N / 2; let best = null;
-    for (let z = 1; z < this.N - 2; z++) for (let x = 1; x < this.N - 2; x++) {
-      if (!this.fits('seflag', x, z, 0).ok) continue;
-      const d = Math.hypot(x + 1 - m, z + 1 - m - 2); if (!best || d < best.d) best = { x, z, d };
-    }
-    if (best) this.place('seflag', best.x, best.z, 0, true);
   }
   demolish(id) {
     const b = this.byId(id); if (!b || B[b.type].fixed) return false;
@@ -729,6 +724,7 @@ export class Sim {
 
   // ---------------------------------------------------------------- the clock
   step(dt) {
+    if (this.callIn) return;     // (the landing) the clock waits until the Command Post is down
     this.t += dt; this.wt += dt;
     const k = dt / C.T, day = dt / C.DAY;   // economy time (the old 150 s week's scale), and the fraction of a day
     this.recalc();
@@ -1060,64 +1056,6 @@ export class Sim {
     const tiles = this.plazaAt(f.x, f.z), need = this.troops.length - this.troops.filter(t => t.state === 'patrol').length;
     return { flag: f, tiles, cap: tiles.length * 2, need };
   }
-  canMoveFlag(x, z) {
-    const f = this.b.find(b => b.type === 'seflag'); if (!f) return { ok: false, why: 'No flag' };
-    if (this.supplies < C.FLAGMOVE) return { ok: false, why: `Moving the flag costs ${C.FLAGMOVE} supplies` };
-    for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
-      const tx = x + i, tz = z + j, o = this.inside(tx, tz) ? this.occ[tz * this.N + tx] : -1;
-      if (o === -1) return { ok: false, why: 'Outside the wire' };
-      if (this.roads[tz * this.N + tx]) return { ok: false, why: 'There is a road here' };
-      if (o && o !== f.id) return { ok: false, why: 'Something is in the way' };
-    }
-    const cap = this.plazaAt(x, z, f.id).length * 2, need = this.troops.length;
-    if (cap < Math.min(need, 120)) return { ok: false, why: `Not enough open ground: the plaza holds ${cap}, you have ${need} recruits` };
-    return { ok: true };
-  }
-  // until the first road goes down (and nothing else is built), the HQ and its flag can be set down anywhere inside the charter
-  unsettled() { return !this.net.segs.length && this.b.every(b => b.type === 'hq' || b.type === 'seflag'); }
-  hqFlagSpot(x, z, hq) {
-    const [w, d] = dims('hq', 0), f = this.b.find(b => b.type === 'seflag');
-    for (const [dx, dz] of [[-2, d + 1], [w + 1, d + 1], [-3, 0], [w + 1, 0], [0, -3], [w - 2, -3], [-3, d - 2], [w + 1, d - 2]]) {
-      const fx = x + dx, fz = z + dz; let ok = true;
-      for (let j = 0; j < 2 && ok; j++) for (let i = 0; i < 2 && ok; i++) {
-        const tx = fx + i, tz = fz + j, o = this.inside(tx, tz) ? this.occ[tz * this.N + tx] : -1;
-        if (o === -1 || (o && o !== f?.id && o !== hq.id) || this.blocked?.(tx, tz) || (tx >= x && tx < x + w && tz >= z && tz < z + d)) ok = false;
-      }
-      if (ok) return [fx, fz];
-    }
-    return null;
-  }
-  canMoveHQ(x, z) {
-    if (!this.unsettled()) return { ok: false, why: 'The HQ is dug in: it can only move before the first road' };
-    const hq = this.b.find(b => b.type === 'hq'), f = this.fits('hq', x, z, 0, 0, hq.id);
-    if (!f.ok && f.why !== 'Something is in the way') return f;
-    const [w, d] = dims('hq', 0), fl = this.b.find(b => b.type === 'seflag');
-    for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) { const o = this.occ[(z + j) * this.N + x + i]; if (o && o !== hq.id && o !== fl?.id) return { ok: false, why: 'Something is in the way' }; }
-    if (!this.hqFlagSpot(x, z, hq)) return { ok: false, why: 'No room beside it for the flag' };
-    return { ok: true };
-  }
-  moveHQ(x, z) {
-    const c = this.canMoveHQ(x, z); if (!c.ok) return c;
-    const hq = this.b.find(b => b.type === 'hq'), fl = this.b.find(b => b.type === 'seflag'), [fx, fz] = this.hqFlagSpot(x, z, hq);
-    for (let i = 0; i < this.occ.length; i++) if (this.occ[i] === hq.id || this.occ[i] === fl.id) this.occ[i] = 0;
-    hq.x = x; hq.z = z; fl.x = fx; fl.z = fz;
-    for (const o of [hq, fl]) for (const i of this.scrubUnder(o.x, o.z, o.w, o.d)) this.clearTile(i, false);
-    for (const b of [hq, fl]) for (let j = 0; j < b.d; j++) for (let i = 0; i < b.w; i++) this.occ[(b.z + j) * this.N + b.x + i] = b.id;
-    this.hqSet = true; this.rebuildNet();
-    this.events.push({ t: 'moved', id: hq.id }, { t: 'moved', id: fl.id });
-    return { ok: true };
-  }
-  moveFlag(x, z) {
-    const c = this.canMoveFlag(x, z); if (!c.ok) return c;
-    const f = this.b.find(b => b.type === 'seflag');
-    for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) this.occ[(f.z + j) * this.N + f.x + i] = 0;
-    f.x = x; f.z = z;
-    for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) this.occ[(z + j) * this.N + x + i] = f.id;
-    this.spend('build', C.FLAGMOVE); this.events.push({ t: 'moved', id: f.id });
-    this.say('base', 'The Head Office flag has been moved, with ceremony. The base centre moves with it.');
-    return { ok: true };
-  }
-
   // ---------------------------------------------------------------- patrols: standing patrols from the office, special operations by hand
   standingPatrols() {
     for (const b of this.b.filter(b => b.type === 'patrol' && b.done && !b.off && b.crew > 0)) {
@@ -1198,7 +1136,7 @@ export class Sim {
     if (p.wants && p.veh.includes(p.wants)) p.sup = Math.round(p.sup * 1.25);
     for (const v of vs) { v.mission = p.id; v.parked = false; const h = this.byId(v.home); h.stock.fuel -= VEHICLES[v.kind].fuel; }
     this.offers = this.offers.filter(x => x !== o);
-    this.startPatrol(p, squad, this.b.find(b => b.type === 'patrol' && b.done)?.id ?? this.b.find(b => b.type === 'hq').id);
+    this.startPatrol(p, squad, this.b.find(b => b.type === 'patrol' && b.done)?.id ?? this.hqId());
     const with_ = vs.length ? ` with ${vs.map(v => 'a ' + VEHICLES[v.kind].name).join(' and ')}` : '';
     this.say('def', `${p.op}: ${squad[0].name} is briefing ${p.size} troopers${with_}. Odds ${Math.round(p.chance * 100)}%.`);
     return true;

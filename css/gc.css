@@ -1001,6 +1001,7 @@ button.twho:hover .twn small, button.twho.on .twn small { color: var(--amber); }
 #fb-build { position: absolute; left: 0; right: 0; bottom: 34px; display: flex; flex-direction: column; pointer-events: none; }
 #fb-build > * { pointer-events: auto; }
 #fb-groups { display: flex; justify-content: center; gap: 2px; padding: 3px 8px; height: 48px; background: rgba(8, 11, 10, 0.93); border-top: 1px solid var(--amber-l); overflow-x: auto; scrollbar-width: none; }
+#fb-groups.landing .bg { opacity: 0.32; }     /* (the landing: nothing is offered until the Command Post stands) */
 .bg { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 74px; padding: 2px 6px; border: 1px solid transparent; background: none; color: var(--dim); font: 600 9.5px var(--head); letter-spacing: 1.2px; cursor: pointer; }
 .bg:hover { color: var(--text); border-color: var(--cyan-l); } .bg.on { color: var(--amber); border-color: var(--amber-l); } .bg.open { background: rgba(40, 36, 10, 0.9); }
 #fb-items { margin: 0 8px 6px; padding: 6px 8px 8px; background: rgba(10, 13, 12, 0.82); border-top: 1px solid var(--amber-l); border-left: 2px solid var(--amber); display: flex; flex-direction: column; gap: 6px; align-self: flex-start; max-width: calc(100% - 16px); }

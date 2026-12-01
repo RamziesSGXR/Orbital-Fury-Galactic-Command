@@ -44,7 +44,7 @@ const siteHolds = (q) => (q.held ? null : sim.b.find((b) => SLOT_OF[b.type] && M
 // the base's propaganda takes them too, slower (at most half a strongpoint's pace, with the propaganda index full). What is still held goes back to the map, which is pacified when none is.
 const HOLD = { reach: 14, take: C.WEEK / 2, prop: 0.5, types: ['lookout', 'patrol', 'shelter', 'turret', 'shield'] }, HELD_BY = { foundry: 'FOUNDRY', molt: 'MOLT', talon: 'TALON' };
 const HELD_COL = { foundry: '#ff6a4d', molt: '#ff9a3d', talon: '#b58cff' };
-const hqAt = () => { const hq = sim.b.find((b) => b.type === 'hq'); return hq ? [hq.x + hq.w / 2, hq.z + hq.d / 2] : [sim.N / 2, sim.N / 2]; };
+const hqAt = () => sim.heart();     // (the Command Post, or the landing zone before it stands)
 function holdSites(n, side) {
   const S = sim.sites || [], [cx, cz] = hqAt(), far = (q) => Math.hypot(q.x - cx, q.z - cz); let have = S.filter((q) => q.held);
   for (const q of have.sort((a, b) => far(a) - far(b)).slice(0, Math.max(0, have.length - n))) { q.held = null; q.take = 0; }
@@ -121,6 +121,7 @@ function waveBar() {
 }
 // ---------------------------------------------------------------- the guide: how a base is played (js/modes/guide.js)
 const TUT = [
+  { t: 'THE LANDING', x: 'Nothing is built. The <b>Command Post</b> is in your hand: move the pointer over open ground and click to set it down. <b>R</b> turns it. It can be moved later from its card.', done: () => !sim.callIn },
   { t: 'ROADS FIRST', x: 'Everything is built along a road. Pick <b>DIRT ROAD</b> below and drag from the command post across open ground.', done: () => sim.net.segs.some((g) => !isLine(g.k)) },
   { t: 'LAY A FOUNDATION', x: 'Open <b>BUILD</b>, then <b>FOUNDATIONS</b>, pick a kind and drag on the ground beside your road. Anything better than a tent stands on a foundation of its kind; tents go on bare ground with their door on a road.', done: () => sim.slabs().length > 0 },
   { t: 'POWER, WATER, SEWAGE', x: 'Lay a <b>Utilities</b> foundation, then open <b>POWER</b> and put a <b>Biofuel Generator</b> on it. It powers its foundation and every foundation a <b>paved road</b> joins to it (dirt roads carry nothing). Keep wells away from a sewage lagoon.', done: () => sim.b.some((b) => B[b.type].group === 'power') },
@@ -134,6 +135,7 @@ function setTool(t) {
 }
 // (GC 0.87) where a building could go: free tiles on foundations of its kind, and for a tent the roadsides too
 function plotsFor(t) {
+  if (t === 'hq') return null;     // (the Command Post goes anywhere: nothing is marked out for it)
   const need = sim.slabNeed(t, specOf(t)), want = KIND[t], out = [], N = sim.N;
   if (!need && LOOSE.has(t)) return null;
   for (const sl of sim.slabs()) {
@@ -151,8 +153,8 @@ const tileOf = (e) => { const p = view.pick(e.clientX, e.clientY); return [Math.
 function tileAt(e) {
   const p = view.pick(e.clientX, e.clientY);
   if (!tool) return p;
-  { const sp = specOf(tool), pl = sim.slabPlot(tool, p.x, p.z, rot, sp?.design || 0, sp); if (pl) return { ...p, tx: pl.tx, tz: pl.tz, rot: pl.rot }; }     // (GC 0.87) on a foundation: where the pointer is
-  if (!LOOSE.has(tool)) { const pl = sim.plotFor(tool, p.x, p.z, 0); if (pl) return { ...p, tx: pl.tx, tz: pl.tz, rot: pl.rot }; }
+  if (tool !== 'hq') { const sp = specOf(tool), pl = sim.slabPlot(tool, p.x, p.z, rot, sp?.design || 0, sp); if (pl) return { ...p, tx: pl.tx, tz: pl.tz, rot: pl.rot }; }     // (GC 0.87) on a foundation: where the pointer is
+  if (tool !== 'hq' && !LOOSE.has(tool)) { const pl = sim.plotFor(tool, p.x, p.z, 0); if (pl) return { ...p, tx: pl.tx, tz: pl.tz, rot: pl.rot }; }
   const d = B[tool], w = rot % 2 ? d.d : d.w, dd = rot % 2 ? d.w : d.d;
   return { ...p, tx: Math.round(p.x - w / 2), tz: Math.round(p.z - dd / 2), rot };
 }
@@ -315,7 +317,8 @@ const mode = {
     let delivered = 0; if (a.warmap && Array.isArray(a.warmap.slots)) delivered = deliverSlots(a.warmap.slots);
     // (the war map) a base you have played kept working while you were away, at its slower pace: those days run now
     siteT = sim.t;     // (the held sites are taken in the base's own time, the days it ran away too)
-    let away = 0; if (a.warmap && loaded && a.warmap.catchUp > 0) { const T = a.warmap.catchUp * C.WEEK; for (let t = 0; t < T; t += 1) { sim.step(1); sim.drain(); } away = a.warmap.catchUp; }
+    // (a base still in its landing has not begun: nothing ran while away)
+    let away = 0; if (a.warmap && loaded && a.warmap.catchUp > 0 && !sim.callIn) { const T = a.warmap.catchUp * C.WEEK; for (let t = 0; t < T; t += 1) { sim.step(1); sim.drain(); } away = a.warmap.catchUp; }
     if (a.warmap) takeSites();
     // (the war map) an enemy is landing here (the Foundry, the Molt or the Talon, W.faction): its wave, from the side the map names, after a short countdown
     mapWave = null;
@@ -327,9 +330,8 @@ const mode = {
     view.setQuality(app.settings.quality || 'auto');     // (GC 0.75) GRAPHICS, in OPTIONS
     life = new Life(sim); view.attach(sim, life); view.showSites(sim.sites && sim.sites.length ? siteMarks() : null);
     if (delivered) ui.message(`${delivered} BUILDING${delivered > 1 ? 'S' : ''} FROM THE MAP`, 3000);
-    const hq = sim.b.find((b) => b.type === 'hq');
-    view.lookAt(hq ? hq.x + hq.w / 2 : sim.N / 2, hq ? hq.z + hq.d / 2 : sim.N / 2);
-    view.zoomT = view.zoom = 16;
+    view.lookAt(...sim.heart());
+    view.zoomT = view.zoom = sim.callIn ? 11 : 16;
     view.resize();
     acc = 0; tool = null; sel = 0; zsel = null; hover = null; saveT = 25; ui.speeds = [1, 2, 4];
     if (!hud) { hud = makeHud({ app, ui, audio, sim: () => sim, view: () => view, tool: () => tool, setTool, sel: () => sel, zsel: () => zsel, clearSel, demolish, specOf, supplyRow, siloRow, slabLv: () => slabLv, setSlabLv: (k) => { slabLv = k; }, select: (id) => { sel = id; zsel = null; view.select(sim.byId(id)); audio.click(); hud.selPanel(); }, toast: (t) => app.toast(t) }); hud.mount(); }
@@ -338,7 +340,10 @@ const mode = {
     tut = app.tutorial ? makeGuide(TUT, { key: TUT_KEY, tutorial: app.tutorial, words, audio, exit: () => app.leavePost() }) : null;     // (GC 0.81) outside the tutorial, the task board's ORDERS teach the base
     $('th-where').textContent = sim.faction.base;
     hud.reset(); if (tut) tut.tick(); else { const co = $('th-coach'); if (co) co.hidden = true; }
-    if (!loaded) { ui.message('A NEW BASE', 2600); ui.feed('BASE: The command post is down. Draw a road from it, put the groundwork up along it as tents, then lay foundations (BUILD, then FOUNDATIONS) for anything better.', 'radio'); }
+    // (the landing) nothing stands: the Command Post is in hand from the first moment, to be set down where the Commander chooses
+    if (sim.callIn) { tool = 'hq'; view.showPlots(null); hud.buildBar(true); }
+    if (!loaded) ui.message('THE LANDING', 2600);
+    if (sim.callIn) ui.feed('BASE: You are down, Commander. Choose where the base begins: set down the Command Post (R turns it). Nothing else is placed for you.', 'radio');
     else ui.feed(`BASE: Welcome back, Commander. Day ${(sim.time && sim.time.cday) || 1}.${away >= 0.5 ? ` The base kept working while you were away: ${Math.round(away)} day${Math.round(away) === 1 ? '' : 's'} of it, at half pace.` : ''}`, 'radio');     // (GC 0.79: the day the top bar shows)
   },
   store() { if (sim && args) { try { app.siteSave('base', args.system.id, sim.save()); } catch (err) { console.error(err); } } },
@@ -384,7 +389,11 @@ const mode = {
     if ((saveT -= real) <= 0) { saveT = 25; mode.store(); }
   },
   // for the browser checks: put down the start of a base and run a few days
+  // for the browser checks: the landing done for them (the Command Post, and a Landing Pad on the landing zone, as a
+  // base had them before the landing), with nothing in hand
+  settle() { if (!sim || !sim.callIn) return false; sim.autoPost(true); if (tool === 'hq') setTool('hq'); hud.buildBar(true); view.lookAt(...sim.heart()); return true; },
   fast() {
+    mode.settle();
     const hq = sim.b.find((b) => b.type === 'hq'), [dx, dz] = sim.door(hq); let drew = false, zoned = null;
     for (const [ox, oz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const a = sim.snapLine({ x: dx + 0.5, z: dz + 0.5 }, 'free', 'dirt'), b = sim.snapLine({ x: dx + 0.5 + ox * 12, z: dz + 0.5 + oz * 12 }, 'free', 'dirt', a);
