@@ -96,8 +96,7 @@ export const Zones = {
     const shopsHave = this.b.reduce((a, b) => a + (b.type === 'vend' ? 1 : b.type === 'club' ? 2 : B[b.type].chain ? 3 : 0), 0);
     const d = {
       bunks: Math.max(0, Math.max(jobs + head, Math.min(12 + this.week * 8, votes + head)) - this.beds - bunksComing), jobs,   // and the Head Office's growth target, which the audit checks
-      seats: Math.max(0, home + 2 - (this.seats || 0) - seatsComing),
-      latrines: Math.max(0, Math.ceil(home / 10) - pots),
+      seats: 0, latrines: 0,     // (FOB Commander's guide, item 2: no mess hall and no latrines; the rations are eaten from the depots)
       storage: Object.values(store).reduce((a, b) => a + b, 0), store,
       shops: Math.max(0, Math.floor(votes / GROW.shop) - shopsHave),
     };
@@ -108,8 +107,6 @@ export const Zones = {
   // which building each growing zone wants next, or null
   wantFor(zk, d) {
     if (zk === 'life') {
-      if (d.seats > 0) return ['mess'];
-      if (d.latrines > 0) return ['potty'];
       if (d.bunks > 0) return d.bunks >= 12 && !this.locked('block') ? ['block', 'barracks', 'hab'] : ['barracks', 'hab'];
       return null;
     }

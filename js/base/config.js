@@ -23,7 +23,7 @@ export const C = {
   STAGES: [
     // needs: buildings the Bureau wants standing before it grants the charter; store: total storage (rations, fuel, ammo)
     { name: 'Outpost', parcels: 12 },
-    { name: 'Forward Operating Base', short: 'FOB', parcels: 20, needs: ['depot', 'barracks', 'mess', 'range', 'yard'], store: 400, troops: 30, pro: 50, cr: 600, sup: 600, alloc: 0.15 },
+    { name: 'Forward Operating Base', short: 'FOB', parcels: 20, needs: ['depot', 'barracks', 'range', 'yard'], store: 400, troops: 30, pro: 50, cr: 600, sup: 600, alloc: 0.15 },
     { name: 'Fort', parcels: 36, needs: ['batch', 'motorpool', 'medbay', 'comms'], store: 900, troops: 60, pro: 60, cr: 1200, sup: 1500, alloc: 0.3 },
     { name: 'Major Base', parcels: 441, needs: ['treatment', 'command', 'fuelfarm'], store: 1300, troops: 110, pro: 70, cr: 2000, sup: 3000, alloc: 0.5 },
   ],                  // supplies per tile of wall
@@ -160,7 +160,7 @@ export const GROUPS = [
   ['found', 'FOUNDATIONS', 'Lay a concrete foundation first, then build on it. Its kind says what can stand on it; raise it for height. Tents, the landing pad, field works, flags and trees can go on bare ground.', []],     // (GC 0.87: the zones were here)
   ['landscape', 'LANDSCAPE', 'Shape the ground and paint its surface, for supplies. Buildings level their own footprint as they go down; roads need a gentle grade; dig below the waterline and it floods.', []],
   // buildings, by the foundation they stand on (the tab carries its colour); then what goes anywhere
-  ['living', 'LIFE SUPPORT', 'On a Living foundation: house, feed and look after your people. Empty bunks are what bring recruits in. Tents can go on bare ground by a road.', ['barracks', 'hab', 'block', 'mess', 'potty', 'dome'], 'life'],
+  ['living', 'LIFE SUPPORT', 'On a Living foundation: house and look after your people (they eat from the depots). Empty bunks are what bring recruits in. Tents can go on bare ground by a road.', ['barracks', 'hab', 'block', 'dome'], 'life'],
   ['logistics', 'LOGISTICS', 'On a Logistics foundation: bring supplies and recruits in and store them. The landing pad goes anywhere; tents by a road.', ['pad', 'depot', 'fueldepot', 'shed'], 'logi'],
   ['income', 'CIVIC', 'On a Civic foundation: shops and clubs that earn credits and keep people content.', ['vend', 'club', 'burger', 'chicken', 'cola', 'mart', 'casino'], 'civic'],
   ['training', 'TRAINING', 'On a Training foundation: turn recruits into troopers. The front pays supplies and credits for every one you ship.', ['range', 'course', 'parade', 'lecture'], 'train'],
@@ -191,7 +191,7 @@ export const SLAB_LV = [
 ];
 export const SLAB_MAX = 24;   // tiles on a side, for one slab: lay more beside it to grow the foundation
 // what a new base builds before anything else: these are what bring money in. Everything else waits for them
-export const FOUNDATION = ['pad', 'depot', 'barracks', 'mess', 'range'];
+export const FOUNDATION = ['pad', 'depot', 'barracks', 'range'];     // (FOB Commander's guide, item 2: no mess hall)
 export const EARLY = new Set([...FOUNDATION, 'gen', 'solar', 'potty', 'hab', 'yard', 'substation', 'well', 'tower', 'lagoon', 'rowpu']);
 
 // w x d is the footprint before rotation. pw: power made (+) or used (-). up: upkeep each week. crew: troops it needs to run.

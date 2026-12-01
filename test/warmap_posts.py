@@ -74,7 +74,7 @@ with sync_playwright() as pw:
     assert wk1 - wk0 >= 9, 'the base did not keep working while away'
     tur = pg.evaluate("gc.mode.sim.b.filter(b => b.type === 'lab').map(b => b.done ? 'built' : 'blueprint')"); print('labs in the base:', tur)
     assert len(tur) >= 1, "a slot built from the map (a lab) did not come into the base (as a blueprint, built by its crews in the days it ran)"
-    ind = pg.evaluate("(() => { document.querySelector('#fb-groups [data-g=industry]').click(); return [...document.querySelectorAll('#fb-items [data-b]')].map((b) => b.dataset.b); })()"); print('industry:', ind)
+    ind = pg.evaluate("(() => { document.querySelector('#fb-groups [data-w=make]').click(); document.querySelector('#fb-items [data-g=industry]').click(); return [...document.querySelectorAll('#fb-items [data-b]')].map((b) => b.dataset.b); })()"); print('industry:', ind)
     assert 'lab' in ind, 'the Science Lab is not offered in a campaign'
     pg.screenshot(path=f'{out}/warmap-blueprint.png')
     pg.click('#th-leave'); pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden", timeout=60000); pg.wait_for_timeout(800)
@@ -135,6 +135,10 @@ with sync_playwright() as pw:
     r = pg.evaluate("(() => { const s = gc.mode.sim; return { raid: s.raid && { map: s.raid.map, size: s.raid.size, k: s.raid.k }, foe: s.foe() }; })()")
     print('the wave:', r)
     assert r['raid'] and r['raid']['map'] and r['foe'] == 'bots', 'the base did not get the map\'s wave'
+    # (FOB Commander's guide, section 6) the landing's briefing, one card: who, how many, which side; READY and the base runs
+    pg.wait_for_selector('#modal [data-x=ready]', timeout=15000); brief = pg.inner_text('#modal').replace('\n', ' '); print('briefing:', brief[:200])
+    assert 'LANDING AT' in brief and 'The Foundry is coming down' in brief and 'from the' in brief, 'no briefing card for the landing'
+    pg.screenshot(path=f'{out}/warmap-brief.png'); pg.click('#modal [data-x=ready]'); pg.wait_for_timeout(300)
     # the countdown, then the wave (stepped here at speed), then it is beaten off at once (no one through): HELD
     pg.evaluate("(() => { const s = gc.mode.sim; for (let i = 0; i < 4000 && !s.wave; i++) s.step(0.1); })()"); pg.wait_for_timeout(2500)
     pg.screenshot(path=f'{out}/warmap-wave.png')

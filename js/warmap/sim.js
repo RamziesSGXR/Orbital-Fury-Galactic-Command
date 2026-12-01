@@ -570,9 +570,10 @@ export class War {
     }
     return { win: win / n, lostFed: lostA / n, lostFoe: lostB / n, n };
   }
-  resolveBattle(id) {
+  // (left: a landing fought part-way in another game and left, the share of the attack still standing; FOB Commander's wave)
+  resolveBattle(id, left = 1) {
     const b = this.B(id); if (!b) return null;
-    if (b.kind === 'land') { const L = this.landing(b); return this.applyLand(id, rand(this) < L.p); }
+    if (b.kind === 'land') { const L = this.landing(b), A = L.A * Math.max(0, Math.min(1, left)), p = left >= 1 ? L.p : A > 0 ? 1 / (1 + Math.pow(L.D / A, TROOPS.odds)) : 0; return this.applyLand(id, rand(this) < p); }
     const X = this.fighters(b), r = spaceResolve({ seed: b.seed, a: X.a, b: X.b });
     return this.applySpace(id, r, 'resolved', null, X.V);
   }

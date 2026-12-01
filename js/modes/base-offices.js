@@ -25,7 +25,7 @@ const GSHORT = (g) => (g === 'cr' ? 'CR' : g === 'sup' ? 'SUP' : MARKET.goods[g]
 const clamp01 = (v) => Math.max(0, Math.min(1, v || 0));
 const HAPPY = { defence: ['wall', 'pride', 'grief'], housing: ['crowd', 'comfort', 'food', 'latrine', 'noise', 'hazard', 'power', 'water', 'sewer', 'smell', 'sick'], looks: ['beauty', 'prop', 'worn', 'commit'] };
 const CAUSE = { beauty: 'BEAUTY', wall: 'CLOSED WALL', pride: 'PRIDE', grief: 'GRIEF', crowd: 'NO BUNK', comfort: 'COMFORT', food: 'HUNGER', latrine: 'LATRINES', noise: 'NOISE', hazard: 'FUEL NEARBY', power: 'POWER CUTS', water: 'WATER', sewer: 'SEWAGE', smell: 'LAGOON SMELL', sick: 'SICKNESS', prop: 'PROPAGANDA', worn: 'WORN BUILDINGS', commit: 'COMMITMENT', mood: 'DESK', unpaid: 'UNPAID WAGES', base: 'BASELINE' };
-const CHECKS = { latrines: ['potty', 'Clean latrines, no queues'], mess: ['living', 'A mess seat for everyone'], bunks: ['living', 'A bunk for everyone'], crews: ['people', 'Every crewed building fully crewed'], power: ['power', 'Power for everything'], walks: ['roads', 'Short walks from the bunks'] };
+const CHECKS = { food: ['living', 'Rations for everyone, from the depots'], bunks: ['living', 'A bunk for everyone'], crews: ['people', 'Every crewed building fully crewed'], power: ['power', 'Power for everything'], walks: ['roads', 'Short walks from the bunks'] };
 
 // h: the interface's helpers (base-hud.js): fmt, esc, dur, calDay, OFFICE, CAT, MOR, CONDITION, warns(), flash(text),
 // refresh(), icon(k), thumb(type), lens(k), floatAt(el, text, cls)
@@ -76,7 +76,7 @@ export function makeOffices(o, h) {
     x += sec('WHO IS HERE', 'The map: where they live (blue), train (amber) and work (green crewed, amber short, red empty).') + `<div class="stack">${parts.map(([n, v, c]) => (v ? `<u style="width:${v / all * 100}%;background:${c}" title="${n}: ${v}"></u>` : '')).join('')}</div><div class="legend">${parts.filter(([, v]) => v).map(([n, v, c]) => `<span><i style="background:${c}"></i>${n} ${v}</span>`).join('')}</div>`;
     const home = T.length - patrol, empty = Math.max(0, s.beds - T.length);
     x += meter('BUNKS', `${T.length}/${s.beds}`, T.length / Math.max(1, s.beds), T.length > s.beds ? 'r' : empty ? 'g' : 'a', { ic: 'living', tip: empty ? `${empty} empty: recruits fill them each morning.` : 'Full: no recruits will come until there are empty bunks. Zone Life Support.' })
-      + meter('MESS SEATS', `${s.seats}/${home}`, s.seats / Math.max(1, home), s.seats >= home ? 'g' : 'r', { ic: 'living' });
+      + meter('FED', `${Math.round((1 - (s.hunger || 0)) * 100)}%`, 1 - (s.hunger || 0), (s.hunger || 0) < 0.15 ? 'g' : 'r', { ic: 'living' });     // (item 2: eaten from the depots)
     return x;
   }
 
@@ -129,11 +129,11 @@ export function makeOffices(o, h) {
 
   // ---------------------------------------------------------------- EFFICIENCY
   function pageEff(s) {
-    const ch = s.reviewChecks(), ok = ch.filter((c) => c[1]).length, R = C.TIDY, pay = ok * R.per + (ok === ch.length ? R.all : 0);
-    let x = `<div class="ln-big" title="The daily efficiency review pays supplies for each check in order, and a bonus for all six."><span>DAILY REVIEW</span><b>${ok}/${ch.length}</b><em>+${pay} supplies</em></div>`
+    const ch = s.reviewChecks(), ok = ch.filter((c) => c[1]).length, R = C.TIDY;     // (item 2: no daily review and no pay for it; the checks are the base's state)
+    let x = `<div class="ln-big" title="What a base laid out and run well has: rations for everyone, a bunk for everyone, every crew full, the power, short walks to work."><span>IN ORDER</span><b>${ok}/${ch.length}</b><em>${ok === ch.length ? 'all of it' : 'not yet'}</em></div>`
       + `<div class="segs">${ch.map(([k, good, why]) => `<span class="${good ? 'ok' : 'no'}" title="${esc(good ? CHECKS[k][1] : why)}">${icon(CHECKS[k][0])}</span>`).join('')}</div>`;
     const W = s.walks(), wm = (label, m, tip) => meter(label, m == null ? '—' : `${m} m`, m == null ? 0 : m / (R.walk * 2), m == null ? 'c' : m <= R.walk ? 'g' : m <= R.walk * 1.4 ? 'a' : 'r', { tick: 0.5, tip });
-    x += sec(`WALKS FROM THE BUNKS · ${W.all == null ? '—' : W.all + ' M'}`, `The mark is ${R.walk} m on average.${W.far ? ` Longest: ${W.far.name}, ${W.far.m} m.` : ''}`) + wm('TO WORK', W.work) + wm('TO THE MESS', W.mess) + wm('TO A LATRINE', W.latrine);
+    x += sec(`WALKS FROM THE BUNKS · ${W.all == null ? '—' : W.all + ' M'}`, `The mark is ${R.walk} m on average.${W.far ? ` Longest: ${W.far.name}, ${W.far.m} m.` : ''}`) + wm('TO WORK', W.work);
     const len = { dirt: 0, paved: 0 }; for (const g of s.net.segs) if (g.k in len) len[g.k] += segLen(s.net, g);
     const road = len.dirt + len.paved;
     x += meter('PAVED ROAD', road ? `${Math.round(len.paved / road * 100)}%` : '—', road ? len.paved / road : 0, 'c', { ic: 'roads', tip: 'Trucks go 1.6 times as fast on dirt road and 2.4 times on paved.' });
@@ -160,7 +160,7 @@ export function makeOffices(o, h) {
     const causes = Object.entries(mor).filter(([k, v]) => v && k !== 'base').sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 7), scale = Math.max(8, ...causes.map(([, v]) => Math.abs(v)));
     x += sec('WHAT MOVES IT MOST', `A baseline of ${mor.base ?? 45}, then these.`) + causes.map(([k, v]) => dmeter(CAUSE[k] || esc(k.toUpperCase()), v, scale, h.MOR[k])).join('');
     x += sec('HOW THE BASE LOOKS', 'The map: bunks blue when happy where they stand, red beside noise, fuel or a lagoon; beauty bright where the bunks can see it. The green rings are where beauty counts in full.')
-      + meter('BEAUTY', s.look || 0, (s.look || 0) / 100, 'g', { ic: 'beauty', tip: 'Trees, planters, gardens, fountains and parks (BEAUTY).' })
+      + meter('BEAUTY', s.look || 0, (s.look || 0) / 100, 'g', { ic: 'beauty', tip: 'Trees, planters, gardens, fountains and parks (LIVE, then BEAUTY).' })
       + meter('PROPAGANDA', s.prop, s.prop / 100, 'c', { ic: 'truth', tip: 'Each kind counts for less the more of it there is.' })
       + meter('CONDITION', `${Math.round(s.avgCond)}%`, s.avgCond / 100, s.avgCond >= 70 ? 'g' : 'a', { ic: 'wrench', tip: h.CONDITION });
     return x;

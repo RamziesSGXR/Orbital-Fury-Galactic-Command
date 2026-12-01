@@ -19,7 +19,7 @@ with sync_playwright() as pw:
     # the task board's orders on a first base, and the readouts at the top
     assert pg.evaluate("document.querySelector('#fb-body .tb-next').textContent.includes('Draw a road from the command post')"), 'no first order on the task board'
     assert pg.evaluate("document.getElementById('fr-sup').textContent.replace(',', '') === String(Math.round(gc.mode.sim.supplies))"), 'the supplies readout is wrong'
-    assert pg.evaluate("document.querySelectorAll('#fb-groups .bg').length") >= 10 and pg.evaluate("document.querySelectorAll('#fb-items .bi').length") >= 5, 'the build bar has no tabs or cards'
+    assert pg.evaluate("document.querySelectorAll('#fb-groups .bg').length") == 6 and pg.evaluate("document.querySelectorAll('#fb-items .bi').length") >= 5, 'the build bar has no tabs or cards'
     pg.hover('.fbig.sup'); pg.wait_for_timeout(300)
     assert pg.evaluate("!document.getElementById('fb-tip').hidden && document.getElementById('fb-tip').textContent.includes('A WATCH')"), 'hovering SUPPLIES shows no breakdown'
     pg.mouse.move(700, 400); pg.screenshot(path=f'{out}/ui-1-board.png')

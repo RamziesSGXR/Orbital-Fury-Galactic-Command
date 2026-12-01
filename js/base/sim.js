@@ -367,7 +367,7 @@ export class Sim {
   }
   // the foundation: once a base has placed these it can build anything; until then, only what brings money in
   foundMissing() { return FOUNDATION.filter(t => !this.b.some(b => b.type === t)); }
-  founded() { if (this.foundedF) return true; if (!this.foundMissing().length) { this.foundedF = true; this.say('base', 'The groundwork is done: pad, depot, barracks, mess and range. Every other building is open to you now.'); return true; } return false; }
+  founded() { if (this.foundedF) return true; if (!this.foundMissing().length) { this.foundedF = true; this.say('base', 'The groundwork is done: pad, depot, barracks and range. Every other building is open to you now.'); return true; } return false; }
   padCap() { return 1 + this.count('comms') * (this.hasTech('radio') ? 3 : 2) + this.count('mast') * B.mast.pads; }
   padLoad() { return C.PADLOAD + (this.hasTech('cargo') ? 60 : 0); }
   padSeats() { return C.PADSEATS + (this.hasTech('cargo') ? 4 : 0); }
@@ -709,7 +709,7 @@ export class Sim {
       unpaid: this.unpaidDays ? -Math.min(10, 4 + this.unpaidDays) : 0,
       wall: this.wallBonus().mor,
       worn: -Math.round(12 * worn),
-      latrine: -Math.min(12, Math.round(filthy * 4 + queue * 0.8)),
+      latrine: 0,     // (item 2: no latrines)
       noise: -Math.round(8 * (this.adj?.noise || 0)),
       hazard: -Math.min(6, 2 * (this.adj?.hazard || 0)),
       ...this.utilMorale(),
@@ -795,17 +795,13 @@ export class Sim {
 
   // ---------------------------------------------------------------- eating, burning, shooting: goods get used up
   consume(day) {
-    // food: every vote at home eats a ration a day, at a mess, a franchise or the HQ, as far as their seats go
+    // food: every soul at home eats a ration a day, from the depots (FOB Commander's guide, item 2: the mess hall is gone; the
+    // rations are eaten where they are stored)
     const eaters = this.troops.length - this.troops.filter(t => t.state === 'patrol').length;
-    const places = this.b.filter(b => b.done && !b.off && B[b.type].eat);
     let fed = 0;
     if (eaters > 0) {
-      const seats = places.reduce((a, b) => a + this.cap(b, 'eat'), 0) || 1;
-      for (const b of places) {
-        const want = Math.min(this.cap(b, 'eat'), eaters * this.cap(b, 'eat') / seats) * day, cell = b.type === 'hq' ? 'rations' : 'rations';
-        const got = Math.min(want, b.stock[cell]); b.stock[cell] -= got; fed += got;
-      }
-      const frac = clamp(fed / (eaters * day), 0, 1);
+      const want = eaters * day; fed = Math.min(want, Math.max(0, this.holding('rations'))); if (fed > 0) this.takeStore('rations', fed);
+      const frac = clamp(fed / want, 0, 1);
       this.hunger += ((1 - frac) - this.hunger) * Math.min(1, day * 2);
       this.week_.fed += frac * day; this.week_.eat += day;
     }
@@ -1337,7 +1333,7 @@ export class Sim {
     if (homes.length) for (const w of work) { const m = route(near(w, homes), w); toWork.push([m, 1]); if (!far || m > far.m) far = { m: Math.round(m), name: B[w.type].name }; }
     const toEat = eat.length ? homes.map(h => [route(h, near(h, eat)), this.cap(h, 'beds') || 1]) : [];
     const toPot = pots.length ? homes.map(h => [route(h, near(h, pots)), this.cap(h, 'beds') || 1]) : [];
-    const parts = [avg(toWork), avg(toEat), avg(toPot)].filter(x => x != null);
+    const parts = [avg(toWork)].filter(x => x != null);     // (item 2: the walk to work; no mess, no latrines)
     return (this._walks = { v, work: avg(toWork), mess: avg(toEat), latrine: avg(toPot), far, all: parts.length ? Math.round(parts.reduce((a, b) => a + b, 0) / parts.length) : null });
   }
   // (0.62) the efficiency review: a skill bonus for a base laid out and run well. Enough clean latrines, a seat at the mess and a
@@ -1347,8 +1343,7 @@ export class Sim {
     const R = C.TIDY, done = this.b.filter(b => b.done && !b.off), home = this.troops.filter(t => t.state !== 'patrol').length, P = this.potties || { n: 0 };
     const short = done.filter(b => B[b.type].crew && this.crewFrac(b) < 1), W = this.walks();
     const checks = [
-      ['latrines', P.n > 0 && P.perPotty <= R.perPotty && !P.filthy, P.n ? (P.filthy ? 'a filthy latrine' : 'queues at the latrines') : 'no latrines'],
-      ['mess', (this.seats || 0) >= home, 'not enough seats at the mess'],
+      ['food', (this.hunger || 0) < 0.15, 'rations short in the depots'],     // (item 2: no latrines, no mess: the rations are eaten from the depots)
       ['bunks', this.troops.length <= (this.beds || 0), 'troopers sleeping rough'],
       ['crews', !short.length, short.length ? `${B[short[0].type].name} short of crew` : ''],
       ['power', !this.power || (this.power.worst ?? this.power.ratio) >= 1, 'not enough power'],
@@ -1356,8 +1351,10 @@ export class Sim {
     ];
     return checks;
   }
+  // (FOB Commander's guide, item 2) the daily efficiency review is gone: nothing is paid for it; its checks stay, for EFFICIENCY
   review() {
-    const R = C.TIDY; if (this.week < R.from) return 0;
+    return 0;
+    const R = C.TIDY; if (this.week < R.from) return 0;     // (the old review, kept for reference)
     const checks = this.reviewChecks();
     const ok = checks.filter(c => c[1]).length, pay = ok * R.per + (ok === checks.length ? R.all : 0);
     if (pay) { this.earn('review', pay); this.cash(this.hqId(), pay); }

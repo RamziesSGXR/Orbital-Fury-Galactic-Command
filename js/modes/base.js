@@ -21,7 +21,7 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
 const ROADS = LINES;     // (GC 0.81) the line tools: roads, walls and field works, with the standalone game's cards (base-hud.js)
 // (GC 0.88) who is talking on the feed, by our own names (the codes are the Offices': operations, growth, publicity)
-const CH = { def: 'OPERATIONS', pro: 'GROWTH', tru: 'PUBLICITY', bur: 'BUREAU', log: 'LOGISTICS', riv: 'RIVALS', base: 'BASE' };
+const CH = { def: 'COMMAND', pro: 'COMMAND', tru: 'COMMAND', bur: 'COMMAND', log: 'LOGISTICS', riv: 'COMMAND', base: 'BASE' };     // (FOB Commander's guide, item 2: one voice, the base's command, in place of the Offices)
 const isSlabT = (t) => !!t && t.startsWith('slab:'), isRoad = (t) => !!ROADS[t];     // (GC 0.87) laying a foundation (the zones were here)
 
 let app, ui, audio, canvas, view = null, sim = null, life = null, args = null;
@@ -122,8 +122,8 @@ function waveBar() {
 // ---------------------------------------------------------------- the guide: how a base is played (js/modes/guide.js)
 const TUT = [
   { t: 'ROADS FIRST', x: 'Everything is built along a road. Pick <b>DIRT ROAD</b> below and drag from the command post across open ground.', done: () => sim.net.segs.some((g) => !isLine(g.k)) },
-  { t: 'LAY A FOUNDATION', x: 'Open <b>FOUNDATIONS</b>, pick a kind and drag on the ground beside your road. Anything better than a tent stands on a foundation of its kind; tents go on bare ground with their door on a road.', done: () => sim.slabs().length > 0 },
-  { t: 'POWER, WATER, SEWAGE', x: 'Lay a <b>Utilities</b> foundation, then open <b>UTILITIES</b> and put a <b>Biofuel Generator</b> on it. It powers its foundation and every foundation a <b>paved road</b> joins to it (dirt roads carry nothing). Keep wells away from a sewage lagoon.', done: () => sim.b.some((b) => B[b.type].group === 'power') },
+  { t: 'LAY A FOUNDATION', x: 'Open <b>BUILD</b>, then <b>FOUNDATIONS</b>, pick a kind and drag on the ground beside your road. Anything better than a tent stands on a foundation of its kind; tents go on bare ground with their door on a road.', done: () => sim.slabs().length > 0 },
+  { t: 'POWER, WATER, SEWAGE', x: 'Lay a <b>Utilities</b> foundation, then open <b>POWER</b> and put a <b>Biofuel Generator</b> on it. It powers its foundation and every foundation a <b>paved road</b> joins to it (dirt roads carry nothing). Keep wells away from a sewage lagoon.', done: () => sim.b.some((b) => B[b.type].group === 'power') },
   { t: 'CHECK ON A BUILDING', x: 'With no tool in hand, tap any building: its card shows its crew, whether it has power, water and sewage, its condition and what is wrong with it. <b>CREW FIRST</b> staffs it before the rest; <b>REPAIR</b> puts a worn one back to 100%.', done: () => !!sel },
   { t: 'WHAT MATTERS', x: 'Keep morale up and the books in profit: troops need beds, food, water and power, and every charter you earn makes the base worth more. Drag to move, right-drag or Q and E to turn, wheel or pinch to zoom. <b>II</b> pauses and <b>1×</b> speeds time up. Requests land on your desk at the side: answer them or they are filed without you. A supply dropship lands every watch, six times a day, and bills you for what it brings: tap the command post to choose what it buys and how much it may spend.', last: true },
 ];
@@ -259,13 +259,27 @@ function bind(canvasOnly = false) {     // (GC 0.78: canvasOnly, for a view buil
 }
 
 // (the war map) the landing's wave is over: one card, HELD or LOST, then TO THE MAP (docs/vision/fob-commander.md section 6)
+const WHO = { foundry: 'The Foundry', molt: 'The Molt', talon: 'The Talon' };
 function mapResult() {
   if (mode.off || !mapWave || !mapWave.out) return;
-  const held = mapWave.out !== 'overrun', w = args.system.name;
-  $('modal').innerHTML = `<div class="plate mbox"><h2>${held ? 'HELD' : 'LOST'}</h2><p>${held ? `The Foundry's landing at ${w} is thrown back.` : `The Foundry has taken the ground at ${w}, and the base with it.`}</p><p class="dim">${String(mapWave.text || '').replace(/[&<>"]/g, '')}</p><button class="plate btn go" data-x="map">TO THE MAP</button></div>`;
+  const held = mapWave.out !== 'overrun', w = args.system.name, who = WHO[mapWave.faction] || 'The enemy';
+  $('modal').innerHTML = `<div class="plate mbox"><h2>${held ? 'HELD' : 'LOST'}</h2><p>${held ? `${who}'s landing at ${w} is thrown back.` : `${who} has taken the ground at ${w}, and the base with it.`}</p><p class="dim">${String(mapWave.text || '').replace(/[&<>"]/g, '')}</p><button class="plate btn go" data-x="map">TO THE MAP</button></div>`;
   $('modal').hidden = false; audio[held ? 'win' : 'lose']();
   $('modal').querySelector('[data-x=map]').onclick = () => { $('modal').hidden = true; audio.click(); app.leavePost(); };
 }
+
+// (the war map; FOB Commander's guide, section 6) the landing's briefing, one card over the base when it opens: who, how many,
+// from which side, and how long to make ready; the base waits under it until READY
+function mapBrief(W) {
+  const who = WHO[W.faction] || 'The enemy', k = W.size <= 2 ? 'a raiding party' : W.size <= 4 ? 'a swarm' : 'a full assault', side = ['north', 'east', 'south', 'west'][W.dir % 4];
+  const mins = Math.round(W.countdown / (C.WEEK / 24) * 60);
+  if (!ui.paused) $('th-pause')?.click();
+  $('modal').innerHTML = `<div class="plate mbox"><h2>LANDING AT ${String(args.system.name).toUpperCase()}</h2><p>${who} is coming down on ${args.system.name}: ${k}, from the ${side}. About ${mins >= 90 ? `${Math.round(mins / 60)} hours` : `${mins} minutes`} of the base's time to make ready: close the wall, man the turrets, switch the power.</p><p class="dim">Hold the base and the landing is thrown back. Lose the command post and the ground falls with it. Leave before it ends and the map settles it from where the wave stands.</p><button class="plate btn go" data-x="ready">READY</button></div>`;
+  $('modal').hidden = false;
+  $('modal').querySelector('[data-x=ready]').onclick = () => { $('modal').hidden = true; audio.click(); if (ui.paused) $('th-pause')?.click(); };
+}
+// how much of the wave still stands (1 before it comes, 0 when it is broken): the map settles a wave left part-way from it
+const waveLeft = () => { const w = sim && sim.wave; if (!w || !w.foes.length) return mapWave && mapWave.out ? 0 : 1; return w.foes.filter((f) => f.st !== 'dead' && f.st !== 'gone').length / w.foes.length; };
 
 // ---------------------------------------------------------------- the mode
 const mode = {
@@ -298,7 +312,7 @@ const mode = {
     // (the war map) an enemy is landing here (the Foundry, the Molt or the Talon, W.faction): its wave, from the side the map names, after a short countdown
     mapWave = null;
     if (a.warmap && a.warmap.wave) { const W = a.warmap.wave, k = W.size <= 2 ? 'raiders' : W.size <= 4 ? 'swarm' : 'assault';
-      sim.foeK = { molt: 'bugs', foundry: 'bots', talon: 'lizards' }[W.faction] || 'bots'; sim.lastRaid = null; sim.raid = { k, size: W.size, week: sim.week, wt: sim.wt + W.countdown, dir: W.dir % 4, map: true }; mapWave = { out: null }; }
+      sim.foeK = { molt: 'bugs', foundry: 'bots', talon: 'lizards' }[W.faction] || 'bots'; sim.lastRaid = null; sim.raid = { k, size: W.size, week: sim.week, wt: sim.wt + W.countdown, dir: W.dir % 4, map: true }; mapWave = { out: null, faction: W.faction }; }
     sim.faction = { ...sim.faction, ...f };
     await ensureLogo(sim.faction.logo);
     if (!view) { view = new View(canvas); bind(); watchView(); }
@@ -312,14 +326,15 @@ const mode = {
     acc = 0; tool = null; sel = 0; zsel = null; hover = null; saveT = 25; ui.speeds = [1, 2, 4];
     if (!hud) { hud = makeHud({ app, ui, audio, sim: () => sim, view: () => view, tool: () => tool, setTool, sel: () => sel, zsel: () => zsel, clearSel, demolish, specOf, supplyRow, siloRow, slabLv: () => slabLv, setSlabLv: (k) => { slabLv = k; }, select: (id) => { sel = id; zsel = null; view.select(sim.byId(id)); audio.click(); hud.selPanel(); }, toast: (t) => app.toast(t) }); hud.mount(); }
     hud.show(true);
+    if (a.warmap && a.warmap.wave && mapWave && !mapWave.out) setTimeout(() => { if (!mode.off && mapWave && !mapWave.out) mapBrief(a.warmap.wave); }, 700);     // (the landing's briefing card)
     tut = app.tutorial ? makeGuide(TUT, { key: TUT_KEY, tutorial: app.tutorial, words, audio, exit: () => app.leavePost() }) : null;     // (GC 0.81) outside the tutorial, the task board's ORDERS teach the base
     $('th-where').textContent = sim.faction.base;
     hud.reset(); if (tut) tut.tick(); else { const co = $('th-coach'); if (co) co.hidden = true; }
-    if (!loaded) { ui.message('A NEW BASE', 2600); ui.feed('BASE: The command post is down. Draw a road from it, put the groundwork up along it as tents, then lay foundations (FOUNDATIONS) for anything better.', 'radio'); }
+    if (!loaded) { ui.message('A NEW BASE', 2600); ui.feed('BASE: The command post is down. Draw a road from it, put the groundwork up along it as tents, then lay foundations (BUILD, then FOUNDATIONS) for anything better.', 'radio'); }
     else ui.feed(`BASE: Welcome back, Commander. Day ${(sim.time && sim.time.cday) || 1}.${away >= 0.5 ? ` The base kept working while you were away: ${Math.round(away)} day${Math.round(away) === 1 ? '' : 's'} of it, at half pace.` : ''}`, 'radio');     // (GC 0.79: the day the top bar shows)
   },
   store() { if (sim && args) { try { app.siteSave('base', args.system.id, sim.save()); } catch (err) { console.error(err); } } },
-  report() { const s = sim.stage || 0, r = sim.rates(), net = r.crNet + r.supNet; return { ...(args && args.warmap ? { credits: sim.credits, def: sim.raidStrength(), troops: sim.troops.length, wave: mapWave ? mapWave.out || 'unfinished' : null, slots: siteSlots(), held: (sim.sites || []).filter((q) => q.held).length } : {}), profit: sim.flow.days.length > 0 ? net > 0 : null, net,     /* (GC 0.98.1) null: no day closed yet, too soon to say */ level: Math.min(4, s + 1), charter: C.STAGES[s].name, troops: sim.troops.length }; },
+  report() { const s = sim.stage || 0, r = sim.rates(), net = r.crNet + r.supNet; return { ...(args && args.warmap ? { credits: sim.credits, def: sim.raidStrength(), troops: sim.troops.length, wave: mapWave ? mapWave.out || 'unfinished' : null, waveLeft: mapWave && !mapWave.out ? waveLeft() : null, slots: siteSlots(), held: (sim.sites || []).filter((q) => q.held).length } : {}), profit: sim.flow.days.length > 0 ? net > 0 : null, net,     /* (GC 0.98.1) null: no day closed yet, too soon to say */ level: Math.min(4, s + 1), charter: C.STAGES[s].name, troops: sim.troops.length }; },
   leave() { mode.store(); mode.off = true; held.clear(); if ($('wavebar')) $('wavebar').hidden = true; if (hud) hud.show(false); if (tut) tut.hide(); tut = null; if (view) { view.setGhost(null); view.showLine(null); view.showPlots(null); view.setSlabGhost(null); } },
   frame(dt, now, real) {
     if (!sim) return;
