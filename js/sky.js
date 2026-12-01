@@ -3,6 +3,7 @@
 // round, and what shiny ones reflect: the game's own sun still gives the direction and the shadows. For the materials that
 // can take it (the photoscans, the base's buildings and ground); the modes set how strong it is by the time of day.
 //   skyLight(renderer) -> Promise of the light (an environment texture), or null (?sky=0, or it could not load)
+//   skyAgain(renderer) -> the same, made afresh (after the 3D context was dropped and given back)
 import * as THREE from './vendor/three.js';
 import { HDRLoader } from './vendor/addons/loaders/HDRLoader.js';
 
@@ -17,3 +18,5 @@ export function skyLight(renderer) {
   }).catch((err) => { console.warn('sky light unavailable', err); return null; });
   MADE.set(renderer, p); return p;
 }
+// (GC 0.99.9) the light is made on the graphics card, so a 3D context the browser drops and gives back has lost it: make it again
+export function skyAgain(renderer) { MADE.delete(renderer); return skyLight(renderer); }

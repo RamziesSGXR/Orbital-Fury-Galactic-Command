@@ -183,13 +183,15 @@ Each step is a version, played by players before the next is started.
    the battle panel. The old campaign stays until this one is better. Steps 1 and 2 can be built side by side.
 3. **Bases and stations on the map**: an enemy landing on a base is its wave; a station is in the battle over its world;
    posts run while you are away.
-4. **The Vanguard teams**, the STORE as their armoury, their lives.
+4. **The Vanguard teams**, the STORE as their armoury, their lives. **(0.99.9: the teams, their screen, landings,
+   repair, scars, the memorial wall, recruits and teams on the map are built; the armoury is next.)**
 5. **Clearance levels, all three enemies' ways of war, medium and large maps.**
 6. **The old campaign retired**, and publicity with it; the menu's new look.
 
 ## Open questions (for later steps)
 
-- Do the three enemies also fight each other, or only you?
+- ~~Do the three enemies also fight each other, or only you?~~ Decided by the direction (30 November 2026): they fight
+  each other where their fleets meet, always resolved and never played, with less appetite than they have for you.
 - ~~How many Vanguard teams at most, and how long a repair takes.~~ Answered (30 November 2026): teams by the size of
   the fleet; a repair 5 days and 100 CR at least.
 - What exactly a world's ground slots are, and how they match the buildings in FOB Commander.
