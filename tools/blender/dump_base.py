@@ -39,7 +39,7 @@ with sync_playwright() as pw:
     pg.evaluate('gc.openGame("base")')     # (step 6: the old campaign's way in, sgs.g, is gone)
     pg.wait_for_function("gc.state === 'base' && document.getElementById('trans').hidden && gc.mode.view && gc.mode.view.m", timeout=120000); pg.wait_for_timeout(1500)
     r = pg.evaluate(JS); br.close()
-if ONLY: r['res'] = {k: v for k, v in r['res'].items() if k.split('-s')[0] in ONLY}
+if ONLY: r['res'] = {k: v for k, v in r['res'].items() if k in ONLY}
 json.dump(r['res'], open(out, 'w'), separators=(',', ':'))
 import os
 print('buildings', len(r['res']), 'bytes', os.path.getsize(out)); print('failed:', {k: v for k, v in r['stats'].items() if isinstance(v, str)})
