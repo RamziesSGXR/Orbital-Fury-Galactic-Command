@@ -257,7 +257,8 @@ export function marks(g, view, ui) {
   for (const t of g.teams || []) {
     if (t.fleet != null) continue;
     let x, y;
-    if (t.trip) { const a = view.worldScreen(g, t.trip.from), b = view.worldScreen(g, t.trip.to), k = Math.max(0, Math.min(1, t.trip.t / t.trip.days)); if (!a.in && !b.in) continue; x = a.x + (b.x - a.x) * k; y = a.y + (b.y - a.y) * k; }
+    if (t.trip) { const s = view.boatScreen && view.boatScreen(t.id);     // (above its boat, once the board draws it)
+      if (s && s.in) { x = s.x; y = s.y - 16; } else { const a = view.worldScreen(g, t.trip.from), b = view.worldScreen(g, t.trip.to), k = Math.max(0, Math.min(1, t.trip.t / t.trip.days)); if (!a.in && !b.in) continue; x = a.x + (b.x - a.x) * k; y = a.y + (b.y - a.y) * k; } }
     else { if (t.world == null) continue; const w = g.W(t.world), p = view.worldScreen(g, w.id); if (!p.in) continue; const r = view.ppu * (1.45 + 0.4 * w.size); x = p.x - r - 10; y = p.y - r - 8; }
     const pips = ['A', 'B', 'C', 'D', 'E'].slice(0, VG.size).map((L) => { const m = t.members.find((q) => q.letter === L); return `<i class="${!m ? 'v' : fitToFight(m) ? '' : 'w'}"></i>`; }).join('');
     out.push({ key: 't' + t.id, tag: 'button', cls: `wm-tm${t.trip ? ' boat' : ''}`, inner: `<em>V</em><span class="vg-pips">${pips}</span><b>${esc(t.name)}</b>`, x, y, data: { team: t.id } });
