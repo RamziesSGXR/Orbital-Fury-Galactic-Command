@@ -13,6 +13,11 @@ const listWords = (l) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', 
 const shipsOf = (g) => g.fleets.filter((f) => f.side === 'fed').reduce((a, f) => a + f.ships.length, 0);
 const landable = (g) => g.worlds.find((w) => w.owner && w.owner !== 'fed' && g.shipsAt('fed', w.id).length && g.canLand(w.id).ok);
 const mainFleet = (g) => g.fleets.filter((f) => f.side === 'fed').sort((a, b) => g.value(b.ships) - g.value(a.ships))[0];
+// where to meet the enemy first: a world it is claiming that we can see, else its nearest world to our capital
+function target(g) {
+  const cap = g.capitalOf('fed'), seen = g.worlds.filter((w) => g.visible(w.id) || w.seen), d = (w) => g.routeDays(cap.id, w.id);
+  return seen.filter((w) => w.claim && w.claim.side !== 'fed').sort((a, b) => d(a) - d(b))[0] || g.worlds.filter((w) => w.owner && w.owner !== 'fed').sort((a, b) => d(a) - d(b))[0] || null;
+}
 
 // in order; urgent ones come first whenever they apply (when), the rest one after another
 export const STEPS = [
@@ -24,6 +29,11 @@ export const STEPS = [
     hl: (c) => { const f = mainFleet(c.g); return f ? { fleet: f.id, sel: '#wm-world [data-act="send"]' } : null; }, done: (c) => c.g.fleets.some((f) => f.side === 'fed' && (f.lane || f.path.length)) },
   { id: 'claim', text: () => 'Grey worlds are nobody\'s. Troops in orbit claim one in a day: your transport carries a company. More worlds, more credits a day.',
     done: (c) => c.g.holds('fed').length > c.G.held || c.g.worlds.some((w) => w.claim && w.claim.side === 'fed') },
+  // (the play-through: after the opening there was nothing that pointed at the enemy) the first fight: meet them where they
+  // are claiming, or at one of their worlds; done once a battle has come (or a fleet of ours is on its way to them)
+  { id: 'attack', text: (c) => { const t = target(c.g); return t ? `Now the enemy. ${t.claim && t.claim.side !== 'fed' ? `${SIDE[t.claim.side].name} is claiming ${t.name}: send your fleet there, and they must fight for it.` : `${t.name} is theirs: send your fleet at it.`} Where fleets meet, the map stops for a battle.` : 'Now the enemy: send your fleet at one of their worlds. Where fleets meet, the map stops for a battle.'; },
+    hl: (c) => { const t = target(c.g), f = mainFleet(c.g); return t ? { world: t.id, ...(f ? { fleet: f.id } : {}) } : null; },
+    done: (c) => c.g.battles.length > 0 || c.g.fleets.some((f) => f.side === 'fed' && (f.lane || f.path.length) && (c.g.W(c.g.goal(f)).owner && c.g.W(c.g.goal(f)).owner !== 'fed' || (c.g.W(c.g.goal(f)).claim && c.g.W(c.g.goal(f)).claim.side !== 'fed'))) },
   { id: 'clearance', when: (c) => c.g.day >= 6, text: () => 'CLEARANCE, on the top strip (C): research it at a lab for bigger ships, new buildings and the Vanguards\' gear. Taking an enemy\'s key world (◆) raises it at once.',
     hl: () => ({ sel: '#th-stats [data-act="clearance"]' }), done: (c) => c.ui.clear || !!c.g.research || c.g.clear.fed > 1 },
   // urgent: they come when they come
@@ -38,7 +48,7 @@ export const STEPS = [
       return `Orbit is ours over ${landable(c.g).name} and troops are aboard: LAND (L), from the list or its panel. Your Vanguard team goes down with them; V opens their screen.`; },
     hl: (c) => { const b = c.ui.battle != null && c.g.B(c.ui.battle); if (b) return { sel: '#wm-battle [data-act="fight"]' }; const w = landable(c.g); return w ? { world: w.id, sel: '#wm-list [data-land]' } : null; },
     seen: (c) => { const b = c.ui.battle != null && c.g.B(c.ui.battle); if (b && b.kind === 'land') c.G.lb = b.id; }, done: (c) => c.G.lb != null && !c.g.B(c.G.lb) },
-  { id: 'end', last: true, when: (c) => ['panel', 'ship', 'send', 'claim', 'clearance'].every((k) => c.G.done.includes(k)),
+  { id: 'end', last: true, when: (c) => ['panel', 'ship', 'send', 'claim', 'attack', 'clearance'].every((k) => c.G.done.includes(k)),
     text: (c) => { const caps = c.g.foes.map((s) => c.g.capitalOf(s).name); return `That is the war: hold ${c.cap.name}, take ${caps.length > 1 ? `their capitals, ${listWords(caps)}` : caps[0]}. The guide is done.`; } },
 ];
 const ORDER = STEPS.filter((s) => !s.urgent && !s.last);
