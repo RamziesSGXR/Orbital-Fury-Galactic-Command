@@ -225,7 +225,7 @@ const MAKE = {
     slab(g, m, 2, 2);
     box(g, 1.3, 0.85, 1.1, m.metal, -0.1, 0.5, -0.15); box(g, 1.35, 0.06, 1.15, m.prim, -0.1, 0.95, -0.15);
     for (const x of [-0.4, 0.05]) { cyl(g, 0.09, 0.11, 0.8, m.steel, x, 1.3, -0.4); box(g, 0.2, 0.06, 0.2, m.dark, x, 1.72, -0.4); }
-    const glow = box(g, 0.9, 0.12, 0.03, m.glowY, -0.1, 0.55, 0.42); g.userData.glow = glow;
+    const glow = box(g, 0.9, 0.12, 0.03, m.glowY.clone(), -0.1, 0.55, 0.42); g.userData.glow = glow;     // (its own: the view sets a generator's light by whether it runs, which on the shared sodium material dimmed every lamp and sign in the base)
     cyl(g, 0.22, 0.22, 0.9, m.prim, 0.72, 0.3, 0.25, { rz: Math.PI / 2 }); box(g, 0.05, 0.05, 0.6, m.steel, 0.55, 0.5, -0.1);
   },
   barracks(g, m) {   // two stacked accommodation modules with an outside stair and walkway, plant and a sign mast on the roof
@@ -614,6 +614,16 @@ const MAKE = {
     cyl(g, 0.85, 0.95, 0.3, m.concrete, 0, 0.15, 0, { seg: 12 }); cyl(g, 0.45, 0.55, 0.55, m.metal, 0, 0.57, 0, { seg: 10 });
     for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; box(g, 0.09, 0.8, 0.09, m.steel, Math.cos(a) * 0.66, 0.7, Math.sin(a) * 0.66); box(g, 0.12, 0.06, 0.12, m.glowB, Math.cos(a) * 0.66, 1.12, Math.sin(a) * 0.66); }
     const core = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 12), m.glowB); core.position.y = 1.05; g.add(core);
+  },
+  mortar(g, m) {   // (FOB Commander's guide, item 8) a pit walled with barrier baskets, two tubes on their baseplates, ammunition and a spotter's screen
+    slab(g, m, 2, 2, m.asphalt);
+    for (let i = 0; i < 16; i++) { if (i === 12) continue; const a = i / 16 * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), x = c * 0.8, z = s * 0.8, ry = -a - Math.PI / 2;     // (a ring of barrier baskets, sand to their brims, open at the back for the crew)
+      box(g, 0.32, 0.3, 0.24, m.hesco, x, 0.23, z, { ry }); box(g, 0.3, 0.012, 0.22, m.sandDark, x, 0.384, z, { ry, cast: false });
+      for (const t of [-0.155, 0.155]) box(g, 0.01, 0.3, 0.01, m.steel, x - s * t + c * 0.122, 0.23, z + c * t + s * 0.122); }
+    for (const x of [-0.28, 0.28]) { box(g, 0.24, 0.03, 0.24, m.steel, x, 0.1, 0.05); cyl(g, 0.05, 0.05, 0.62, m.oliveDark, x, 0.38, 0.12, { rx: 0.62, seg: 10 }); for (const s of [-1, 1]) cyl(g, 0.012, 0.012, 0.3, m.steel, x + s * 0.07, 0.24, 0.2, { rx: -0.5, rz: s * 0.3, seg: 5 }); }
+    for (let i = 0; i < 3; i++) box(g, 0.2, 0.12, 0.13, m.olive, -0.15 + i * 0.16, 0.14, -0.45); box(g, 0.5, 0.012, 0.13, m.hazard, 0.01, 0.205, -0.45);
+    box(g, 0.24, 0.16, 0.03, m.dark, 0.44, 0.42, -0.34, { ry: -0.6 }); plane(g, 0.2, 0.12, m.logoLit, 0.451, 0.42, -0.327, { ry: -0.6 }); cyl(g, 0.012, 0.012, 0.3, m.steel, 0.44, 0.2, -0.34, { seg: 5 });
+    box(g, 0.2, 0.01, 0.01, m.glowC, 0.44, 0.51, -0.34, { ry: -0.6 });     // (a lit strip along the screen's top)
   },
   turret(g, m) {   // a rotary gun on a concrete ring, turning to watch the approaches
     cyl(g, 0.45, 0.5, 0.35, m.concrete, 0, 0.18, 0, { seg: 10 }); cyl(g, 0.36, 0.36, 0.06, m.dark, 0, 0.38, 0, { seg: 10 });
