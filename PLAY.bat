@@ -1,3 +1,3 @@
 @echo off
-rem Play Galactic Command: serves the game on this computer and opens it full screen (Esc for the menu). See tools\app\serve.ps1
-start "Galactic Command" /min powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Minimized -File "%~dp0tools\app\serve.ps1" %*
+rem Play Galactic Command in its own window (no browser opens; Esc for the menu, F11 full screen). See tools\app\play.ps1
+start "Galactic Command" /min powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%~dp0tools\app\play.ps1" %*

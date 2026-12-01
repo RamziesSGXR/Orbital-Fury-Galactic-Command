@@ -3,3 +3,4 @@ node_modules
 dist/
 tools/app/setup/game.zip
 __pycache__/
+/tools/app/bin/
