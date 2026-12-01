@@ -65,6 +65,18 @@ async function built(level, foe = 'talon') {
   say({ check: 'fought', won: res && res.won, hit: res && res.hits, destroyedDark: dark });
 }
 
+// (item 5) the crew in the way: a raid that gets through wounds one for each part hit; shot to pieces, some killed and named;
+// the wounded mend, faster in a Medbay with a medic on duty
+{
+  const st = await built(3); for (let i = 0; i < 200; i++) st.step(0.25);     // (its crew aboard)
+  const crew0 = st.agents.filter((a) => a.role !== 'resident').length;
+  st.callRaid(); st.raid.state = 'wait'; st.raidFought({ winner: 'b', station: { side: 'a', hull: 0, parts: [], lost: [], destroyed: true } });
+  const hurt = st.wounded(), dead = (st.fallen || []).length;
+  if (!(hurt >= 1) || dead !== Math.min(C.wounds.killed, crew0) || !st.fallen.every((f) => f.name && f.how)) fault(`casualties: ${hurt} wounded, ${dead} dead of ${crew0}`);
+  for (let t = 0; t < C.wounds.days * C.time.daySec + 5; t += 0.5) st.step(0.5);
+  if (st.wounded()) fault(`the wounded did not mend in ${C.wounds.days} days: ${st.wounded()} still hurt`);
+  say({ check: 'casualties', crew: crew0, wounded: hurt, dead, fallen: st.fallen.map((f) => f.name).join(', ') });
+}
 // the war map's fought battle over a station: its marks are faults when it is opened
 {
   const st = await built(3), ps = [...st.parts.values()].filter((p) => p.type === 'gunmount'), save = JSON.parse(JSON.stringify(st.save()));

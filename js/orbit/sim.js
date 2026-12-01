@@ -446,6 +446,22 @@ export class Station {
     this._refresh();
   }
 
+  // (the station's guide, item 5) the wounded mend: faster in a Medbay with a medic on duty
+  _mend(dt) {
+    const bay = new Set(this._withRoom('medbay')), W = C.wounds;
+    for (const a of this.agents) if (a.hurt > 0) { const k = bay.has(a.at) && this.staff.medic ? 1 / W.medbay : 1; if ((a.hurt -= dt * k) <= 0) { a.hurt = 0; a.task = null; this.note(a, 'Back on duty, mended.'); } }
+  }
+  wounded() { return this.agents.filter((a) => a.hurt > 0).length; }
+  // a raid that got through: one of the crew wounded for each part hit; shot to pieces, some killed, and named
+  casualties(hits, destroyed) {
+    const crew = this.rng.shuffle(this.agents.filter((a) => a.role !== 'resident' && !(a.hurt > 0))), W = C.wounds, out = { wounded: [], dead: [] };
+    const dead = destroyed ? Math.min(W.killed, crew.length) : 0;
+    for (const a of crew.slice(0, dead)) { out.dead.push(a.name); (this.fallen ||= []).push({ name: a.name, role: a.role, day: this.day, how: 'killed in a raid' }); this._drop(a); }
+    for (const a of crew.slice(dead, dead + hits)) { a.hurt = W.days * C.time.daySec; a.task = null; a.path = []; this._release(a); out.wounded.push(a.name); this.note(a, 'Wounded in a raid.'); }
+    if (out.dead.length) this.say('security', `${out.dead.join(' and ')} ${out.dead.length > 1 ? 'were' : 'was'} killed in the raid. Their names go on the station's roll.`, { warn: true });
+    if (out.wounded.length) this.say('medical', `${out.wounded.length} of the crew wounded in the raid${this._withRoom('medbay').length ? ', on their way to the Medbay' : ': there is no Medbay, they mend where they lie'}.`, { warn: true });
+    return out;
+  }
   works(p) { return !!p && p.state === 'active' && !p.fault && !p.dark; }     // (dark: cut off from power or air)
   has(p, room) { return !!p.rooms && p.rooms.includes(room); }
   list(test) { return [...this.parts.values()].filter((p) => this.works(p) && test(this.def(p), p)); }
@@ -759,6 +775,7 @@ export class Station {
   }
   crew(k) { return this.agents.filter((a) => a.role === C.div[k].staff); }
   doing(a) {
+    if (a.hurt > 0) return this._withRoom('medbay').includes(a.at) ? 'wounded, in the Medbay' : 'wounded, off duty';     // (item 5)
     if (a.eva) return a.task === 'drydock' ? 'on EVA, repairing a warship' : 'on EVA, repairing the hull';
     if (a.carry) return 'carrying a crate to a store';
     switch (a.task) {
@@ -794,6 +811,7 @@ export class Station {
     this._ships(dt);
     this._residents(dt); this.refitTick(dt); this.greatTick(dt); this.yardTick(dt);
     for (const a of [...this.agents]) this._agent(a, dt);
+    this._mend(dt);
     const k = dt / 60;
     const inc = this.incomePerMin(); if (inc) this._money(inc * k, 'income');
     const u = this.upkeep(); if (u) this._money(-u * k, 'upkeep');
@@ -904,6 +922,8 @@ export class Station {
     if (!this._go(a, (x) => x.id === a.home, 'home')) { a.task = null; a.wait = 1.5; }
   }
   _think(a) {
+    // (the station's guide, item 5) wounded: to a Medbay if there is one, and off work until mended
+    if (a.hurt > 0) { const bay = this._withRoom('medbay'); if (bay.length && !bay.includes(a.at)) { if (this._go(a, (p) => bay.includes(p.id), 'medbay')) return; } a.task = 'hurt'; a.wait = 2; return; }
     if (a.role === 'hauler') return this._hauler(a);
     if (a.role === 'engineer') return this._engineer(a);
     if (a.role === 'medic') {
