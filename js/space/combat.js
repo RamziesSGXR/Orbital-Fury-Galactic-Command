@@ -2,7 +2,7 @@
 // missiles and torpedoes, point defence, and what a hit does (shields, armour by facing, parts, the hull).
 import { WEAPONS, SHIPS, FACING, BATTLE, SMOKE } from './config.js';
 import { rand, gauss, sub, madd, dot, len, norm, perp, cross, turnToward, intercept, dist2, copy } from './util.js';
-import { K, info, rightOf, partWorld, gunWorld, gunLive, shieldDef, shieldUp, COSARC, isBomber, powerOf, crewK } from './ships.js';
+import { K, info, rightOf, partWorld, gunWorld, gunLive, shieldDef, shieldUp, COSARC, isBomber, powerOf, crewK, shielded } from './ships.js';
 import { breakUp, coverAt, coverOn, clearShot } from './wrecks.js';
 const sees = (b, W, gp, T) => (W.kind !== 'shell' && W.kind !== 'beam') || clearShot(b, gp, T);     // (GC 0.99.9) a gun's fire control does not fire through a wreck
 
@@ -56,7 +56,7 @@ function shipGuns(b, s, dt0) {
     T = null;
     const pref = s.tgt != null ? b.get(s.tgt) : null;
     if (pref && !pref.dead && !pref.gone && pref.side !== s.side && canBear(s, g, W, pref, gp) && sees(b, W, gp, pref)) T = pref;
-    else for (const id of s.cand) { const c = b.get(id); if (c && !c.dead && !c.gone && canBear(s, g, W, c, gp) && sees(b, W, gp, c)) { T = c; break; } }
+    else for (const id of s.cand) { const c = b.get(id); if (c && !c.dead && !c.gone && canBear(s, g, W, c, gp) && sees(b, W, gp, c) && !shielded(b, c)) { T = c; break; } }     // (GC 0.99.9: not a pylon its shield covers, unless ordered)
     if (!T) { g.target = null; g.aim = null; g.cd = 0; continue; }
     g.target = T.id;
     fireGun(b, s, gi, T, gp, 1);
@@ -230,6 +230,9 @@ export function faceOf(S, dir) {
 // part, BATTLE.partShare of the time) takes the same as the hull
 export function damage(b, S, w, dir, at, o = {}) {
   if (S.dead || S.gone) return 0;
+  // (GC 0.99.9) a Talon pylon is inside its station's shield: while that can take the hit, the hit falls on it
+  if (SHIPS[S.key].underShield) { const st = b.ships.find((x) => x.side === S.side && x.cls === 'station' && !x.dead && !x.gone), sd = st && shieldDef(st);
+    if (sd && shieldUp(st) && WEAPONS[w].pen < sd.stops && st.shield >= WEAPONS[w].dmg * (o.dmul || 1)) return damage(b, st, w, dir, at, { ...o, part: null }); }
   const W = WEAPONS[w], D = SHIPS[S.key], face = faceOf(S, dir);
   let dmg = W.dmg * (o.dmul || 1);
   const sh = shieldDef(S);
@@ -245,6 +248,7 @@ export function damage(b, S, w, dir, at, o = {}) {
   const pi = pickPart(b, S, at, face, o.part);
   b.events.push({ t: 'hit', ship: S.id, at: copy(at), face, dmg: hd, shield: false, part: pi, by: o.by ?? null, w });
   b.stats.dealt[S.side === 'a' ? 'b' : 'a'] += hd;
+  if (hd > 0) b.sides[S.side === 'a' ? 'b' : 'a'].hitT = b.t;     // (GC 0.99.9) when each side last hurt a hull (ai.js: a fight gone quiet; a shield that soaks it all is no progress)
   S.hull -= hd; S.hurt += hd;
   if (pi >= 0) { const P = S.parts[pi]; P.hp -= hd; if (P.hp <= 0 && P.alive) partDown(b, S, pi); }
   if (S.hull <= 0 && !S.dead) killShip(b, S);

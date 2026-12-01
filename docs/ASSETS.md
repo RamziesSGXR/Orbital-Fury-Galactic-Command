@@ -175,6 +175,9 @@ stand-ins) is not a model: it shows only until the model's file has loaded, or w
 | `sp_fed_fighter` | space.py | space battle, ground fight (strikes), station (Fighter Bay) |
 | `sp_fed_frigate` | space.py (space_fed.py) | space battle, station (drydock), menu (the war's line art), war map (small, the fleet's biggest ship) |
 | `sp_fed_platform` | space.py (space_fed.py) | space battle (the station's gun platforms, 0.99.9) |
+| `sp_foundry_gunblock` | space.py | space battle (the Foundry station's gun blocks, 0.99.9) |
+| `sp_talon_pylon` | space.py (space_enemies.py) | space battle (the Talon spire's ward pylons, 0.99.9) |
+| `sp_molt_pod` | space.py (space_enemies.py) | space battle (the Molt hive's brood pods, 0.99.9) |
 | `sp_fed_transport` | space.py (space_fed.py) | space battle, war map (small, the fleet's biggest ship) |
 | `sp_fed_turret` | space.py | space battle |
 | `sp_fed_turret_light` | space.py | space battle |

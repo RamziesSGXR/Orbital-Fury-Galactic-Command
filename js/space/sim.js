@@ -54,7 +54,7 @@
 // field whose name starts with '_'; save() leaves those out. Anything else it puts on them is saved with the battle.
 import { SPACE_VERSION, SHIPS, FACTIONS, CRAFT, BATTLE, ABILITIES, WEAPONS, SMOKE } from './config.js';
 import { rand, sub, madd, dot, len, norm, dist, dist2, copy, turnToward, cross, perp, Grid, DEG } from './util.js';
-import { K, info, rightOf, gunWorld, engineOK, hangars, shieldDef, shieldUp, gunLive, longestLive, stanceDist, bestStance, powerOf, crewOf } from './ships.js';
+import { K, info, rightOf, gunWorld, engineOK, hangars, shieldDef, shieldUp, gunLive, longestLive, stanceDist, bestStance, powerOf, crewOf, shielded } from './ships.js';
 import { smokeStep, boardStep, burst } from './enemies.js';
 import { gunsStep, shotsStep, fireGun, canBear } from './combat.js';
 import { craftStep, mkCraft, strikeTarget } from './craft.js';
@@ -108,7 +108,7 @@ export class Battle {
     // (GC 0.99.9) the gun platforms: a ring round the side's station, across the way the enemy comes, a little ahead of it
     if (groups.platform) {
       const st = made.find((s) => s && s.cls === 'station'), C = st ? st.pos : [0, 0, z0 + sg * ROW.station], n = groups.platform.length;
-      const r = (st ? info(st.key).R : 100) + 520;
+      const r = (st ? info(st.key).R : 100) + (SHIPS[keys[groups.platform[0]]].underShield ? 200 : 520);     // (GC 0.99.9: the Talon's pylons close, inside its shield)
       groups.platform.forEach((ki, j) => { const a = Math.PI / 2 + (j + 0.5) / n * 2 * Math.PI; made[ki].pos = clampBox([C[0] + Math.cos(a) * r, C[1] + Math.sin(a) * r * 0.6, C[2] + sg * 220]); });
     }
     for (const s of made) {
@@ -268,7 +268,7 @@ export class Battle {
     for (const T of this.ships) {
       if (T.dead || T.gone || T.side === s.side) continue;
       const d = Math.sqrt(dist2(T.pos, s.pos)); if (d > reach) continue;
-      const sc = d - (T.id === s.tgt ? 600 : 0) - (d < longestLive(s) ? 1500 : 0) + (T.smoke && d > SMOKE.see ? 2500 : 0);     // (hidden in smoke: what can be seen first)
+      const sc = d - (T.id === s.tgt ? 600 : 0) - (d < longestLive(s) ? 1500 : 0) + (T.smoke && d > SMOKE.see ? 2500 : 0) + (shielded(this, T) ? 9000 : 0);     // (hidden in smoke: what can be seen first; GC 0.99.9: a pylon inside a shield that holds, last)
       if (sc < bs) { bs = sc; best = T; }
     }
     s.tgt = best ? best.id : null;

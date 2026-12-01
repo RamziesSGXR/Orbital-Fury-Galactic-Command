@@ -122,6 +122,11 @@ export const SHIPS = {
                        guns: [['mdHeavy', 1], ['pd', 4], ['pd', 5], ['pd', 6]],
                        parts: [P('engine', 840, -0.93, 0, 0), P('turret', 480, 0.6, 0, 0.95), P('hangar', 640, 0, 0.95, 0), P('hangar', 640, 0, -0.95, 0), P('pd', 160, 0.7, 0.8, 0.3), P('pd', 160, -0.6, 0.85, 0.3), P('pd', 160, -0.6, -0.85, 0.3), P('reactor', 1120, -0.3, 0, 0)],
                        wings: [['foundry_drone', 4]], cost: 2000, ability: 'swarm', role: 'Puts out drone swarms that hunt fighters, missiles and anything soft.' },
+  // (GC 0.99.9, the hub: the enemy stations' defences, each side its own way; StarCraft's rule, enemies that play nothing alike)
+  // The Foundry's: gun blocks, slabs of armour round a siege driver, fixed in orbit before its station (few and heavy).
+  foundry_gunblock:  { faction: 'foundry', cls: 'platform', name: 'Gun Block', L: 64, W: 40, H: 32, speed: 0, accel: 0, turn: 4, hull: 3200, armour: { rating: 0.72, wear: 1100 }, shield: 0,
+                       guns: [['artillery', 1], ['pd', 2]], parts: [P('power', 420, -0.55, 0, 0), P('artillery', 600, 0.15, 0, 0.95), P('pd', 140, -0.3, 0, -0.95)],
+                       cost: 650, ability: null, platform: true, role: 'A slab of armour round a siege driver, fixed before its station.' },
   // ---- (GC 0.99.7) the Talon: relic raiders in the crescent (Ramzies' pick from the design board, direction C). Fast, strong
   // shields over thin armour, a beam lance forward; they hit and run (GC 0.99.8: in the fight; their shield generator is a part
   // to aim at, and a ship whose shield runs low breaks off until it is back).
@@ -145,6 +150,11 @@ export const SHIPS = {
                      parts: [P('engine', 640, -0.94, -0.25, -0.01), P('shieldgen', 480, -0.21, 0, 0.54), P('reactor', 700, -0.31, 0, 0.29), P('hangar', 520, -0.11, -0.35, -0.01), P('hangar', 520, -0.11, 0.35, -0.01), P('turret', 380, 0.07, 0, 0.54),
                              P('pd', 140, 0.55, 0.87, 0), P('pd', 140, 0.55, -0.87, 0), P('pd', 140, -0.39, 0, -0.62)],
                      wings: [['talon_raider', 3]], cost: 1900, ability: null, role: 'Twin hulls on a crescent, raider wings from their hangars.' },
+  // (GC 0.99.9) the Talon's station defence: ward pylons, beam emplacements inside the spire's shield. While its shield holds,
+  // what hits a pylon falls on the shield (combat.js): break the shield first.
+  talon_pylon:     { faction: 'talon', cls: 'platform', name: 'Ward Pylon', L: 47, W: 48, H: 10, speed: 0, accel: 0, turn: 10, hull: 900, armour: { rating: 0.2, wear: 300 }, shield: 0,
+                     guns: [['beam', 1], ['pd', 2]], parts: [P('power', 220, 0.3, 0, -0.02), P('turret', 260, -0.14, 0, 0.89), P('pd', 100, -0.14, 0, -0.93)],
+                     cost: 420, ability: null, platform: true, underShield: true, role: "A beam pylon inside the spire's shield: untouchable while that holds." },
   // ---- (GC 0.99.7) the Molt: grown, not built, in the thorn (Ramzies' pick, direction E). No armour, no shields: they hide in
   // spore smoke and board. Their guns grow from the hull (spine launchers, no turrets); they move by jet, a siphon astern.
   // (GC 0.99.8: in the fight: SMOKE and BOARD below; their ability, a burst of spores.)
@@ -163,6 +173,11 @@ export const SHIPS = {
                      parts: [P('engine', 820, -1, -0.04, -0.09), P('reactor', 1000, -0.11, -0.04, -0.09), P('launcher', 360, 0.2, -0.07, 0.81), P('launcher', 360, 0.21, -0.08, -0.66), P('launcher', 360, 0.01, 0.91, -0.04), P('launcher', 360, 0.19, -0.77, 0.02),
                              P('pd', 140, 0.36, 0.26, 0.42), P('pd', 140, -0.48, 0.49, -0.75), P('pd', 140, -0.47, -0.59, 0.37), P('hangar', 520, -0.21, -0.86, -0.1)],
                      wings: [['molt_tick', 2]], cost: 1450, ability: 'spores', role: 'The great thorn: launchers all round, boarders from the growth on its flank.' },
+  // (GC 0.99.9) the Molt's station defence: brood pods grown round the hive, each breeding boarders and spitting spines, wrapped
+  // in their own smoke (no drive, but they breathe it)
+  molt_pod:        { faction: 'molt', cls: 'platform', name: 'Brood Pod', L: 49, W: 41, H: 36, speed: 0, accel: 0, turn: 0, hull: 2400, armour: { rating: 0, wear: 1 }, shield: 0,
+                     guns: [['spines', 1], ['pd', 2]], parts: [P('hangar', 500, -0.34, 0.05, 0.92), P('launcher', 260, 0.19, 0.98, 0.04), P('pd', 90, 0.11, -0.01, -1.01)],
+                     wings: [['molt_tick', 1]], cost: 380, ability: null, platform: true, role: 'A brood pod grown round the hive: it breeds boarders and spits spines.' },
   molt_carrier:    { faction: 'molt', cls: 'carrier', name: 'Brood Mother', L: 319, W: 111, H: 92, speed: 52, accel: 10, turn: 9, hull: 9800, armour: { rating: 0, wear: 1 }, shield: 0,
                      guns: [['spines', 4], ['pd', 5], ['pd', 6], ['pd', 7]],
                      parts: [P('engine', 820, -1, -0.01, -0.08), P('hangar', 560, 0.16, -0.01, -0.77), P('hangar', 560, -0.25, -0.72, -0.49), P('hangar', 560, -0.25, 0.7, -0.49), P('launcher', 360, 0.43, -0.01, 0.6),
@@ -201,6 +216,7 @@ export const BATTLE = {
   field: 14000,           // the field's width; the fight is fought in a box this wide, half as tall
   start: 9000,            // how far apart the fleets jump in (a little outside missile range: the approach is quick at 2x or 4x)
   jump: 15,               // seconds to spin up the jump drives and pull back
+  quiet: 90,              // (GC 0.99.9) s: an AI side that has hurt no hull this long (after it first did) and has no station there pulls back
   raidStall: 20,          // (GC 0.99.9) s: a raid where nothing of the raiders' can still reach or hurt us this long, and they jump out
   raidTime: 360,          // (GC 0.99.9) s: a raid is a quick strike; by this the system's patrols are coming, and they jump out
   hitR: 0.42,             // a shell hits inside an ellipsoid this fraction of the ship's size

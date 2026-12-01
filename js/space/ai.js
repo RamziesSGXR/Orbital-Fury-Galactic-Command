@@ -7,9 +7,9 @@
 // perfect one. (GC 0.99.8) Each enemy its own way: the Talon break off when a ship's shield runs low and come back when it
 // is up again (hit and run), and leave when they are losing; the Molt close to fight inside their smoke, breathe a burst of
 // spores going in, and send their boarders at the ships best to take. Anything hidden in smoke is shot at last.
-import { SHIPS, CRAFT, WEAPONS, FACTIONS, SMOKE } from './config.js';
+import { SHIPS, CRAFT, WEAPONS, FACTIONS, SMOKE, BATTLE } from './config.js';
 import { rand, sub, norm, dist, dist2 } from './util.js';
-import { info, partWorld, gunLive, bestStance, worth, wdps, isBomber, engineOK, hangars, shieldDef, shieldUp } from './ships.js';
+import { info, partWorld, gunLive, bestStance, worth, wdps, isBomber, engineOK, hangars, shieldDef, shieldUp, shielded } from './ships.js';
 import { strikeTarget, softest, pdNear } from './craft.js';
 import { boardTarget } from './enemies.js';
 
@@ -33,6 +33,10 @@ export function aiStep(b, side) {
   // (and only when it is losing: what the enemy has left is worth more)
   const value = mine.reduce((a, s) => a + worth(s), 0), theirs = foes.reduce((a, s) => a + worth(s), 0);
   if (S.retreatAt > 0 && S.jump == null && value < S.retreatAt * S.value0 && theirs > value) b.pullBack(side);
+  // (GC 0.99.9) and when the fight has gone quiet: nothing of ours has landed a hit for BATTLE.quiet seconds since we first did
+  // (a station we cannot hurt, an enemy that will not come out), we go; a side with a station of its own stays, and those who
+  // never run (the Foundry, the Molt: retreatAt 0) do not
+  if (S.retreatAt > 0 && S.jump == null && S.hitT != null && b.t - S.hitT > BATTLE.quiet && !mine.some((s) => s.cls === 'station')) b.pullBack(side);
   const jumping = S.jump != null;
   // the line: armed ships other than carriers, transports and the corvettes that screen them; the rest keep behind it.
   // With no line left, the corvettes and carriers fight it out themselves.
@@ -103,6 +107,7 @@ export function aiStep(b, side) {
       sc *= 1 + 0.22 * Math.min(3, focus.get(F.id) || 0);
       if (F.smoke && d > SMOKE.see) sc *= 0.35;                       // (hidden in smoke: what can be seen first)
       if (F.run) sc *= 1.15;                                          // (a Talon breaking off: pin it, keep its shield down)
+      if (shielded(b, F)) sc *= 0.05;                                 // (GC 0.99.9) a pylon inside a shield that holds: last
       if (missiles > 0.5 * I.dps) sc /= 1 + 0.12 * pdOf(F);              // missiles: where the point defence is thin
       if (F.id === cur) sc *= 1.3;
       sc *= 0.88 + 0.24 * rand(b);

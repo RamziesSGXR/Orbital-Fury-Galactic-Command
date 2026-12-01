@@ -20,7 +20,7 @@ import { SHIPS, CRAFT, WEAPONS, ABILITIES, BATTLE, FACTIONS } from '../space/con
 import { livery } from '../core/livery.js';
 import { FleetSound } from '../space/sound.js';
 import { LADDER, ladderArgs, markWon } from '../space/ladder.js';
-import { STATION_KEY, stationParts, standIn, stationDef, registerStation, enemyStationDef, enemyStationKey, PART_NAME, stationPlatforms } from '../space/station.js';
+import { STATION_KEY, stationParts, standIn, stationDef, registerStation, enemyStationDef, enemyStationKey, PART_NAME, stationPlatforms, enemyDefences } from '../space/station.js';
 
 let app, ui, audio, canvas, view = null, b = null, args = null, hud = null, sound = null;
 let sel = new Set(), focusEnemy = null, tool = null, disc = null, groups = {}, held = new Set(), hudT = 0, tactical = false, overShown = false, overT = null, lastTap = { id: null, t: 0 };
@@ -390,12 +390,12 @@ async function start(a) {
   // (GC 0.99.6) over an enemy's station (we attack it): its own model, its hull by its level, behind their line (GC 0.99.8: the
   // Foundry's, the Talon's or the Molt's, by the station's faction, or the enemy's)
   let sideB = a.b;
-  if (a.station && a.station.side === 'b') { const fac = a.station.faction || a.b.faction, key = enemyStationKey(fac); registerStation(enemyStationDef(fac, a.station.level || 3, a.station.name || null), key); sideB = { ...a.b, ships: [...a.b.ships, key] }; }
+  if (a.station && a.station.side === 'b') { const fac = a.station.faction || a.b.faction, key = enemyStationKey(fac); registerStation(enemyStationDef(fac, a.station.level || 3, a.station.name || null), key); sideB = { ...a.b, ships: [...a.b.ships, key, ...enemyDefences(fac, a.station.level || 3)] }; }     // (GC 0.99.9: and its defences, its side's own way)
   b = new Sim.Battle({ seed: a.seed || 1, a: sideA, b: sideB, ai: { a: false, b: true }, raid: !!(a.raid && stDef) });     // (GC 0.99.8: a raid is lost with the station)
   if (stDef) { const st = b.ships.find((s) => s.cls === 'station'); if (st) for (const i of stDef.faults) { st.parts[i].alive = false; st.parts[i].hp = 0; } }     // (its dark parts do not work)
   // names: ours from the list, theirs a designation; the battle is named for the world
   names = new Map(); let ni = (a.seed || 1) % FED_NAMES.length;
-  let pn = 0; for (const s of b.ships) if (s.cls === 'platform') names.set(s.id, `Platform ${'ABCDEFGH'[pn++ % 8]}`);
+  const pn = { a: 0, b: 0 }; for (const s of b.ships) if (s.cls === 'platform') names.set(s.id, `${s.side === 'a' ? 'Platform' : SHIPS[s.key].name} ${'ABCDEFGH'[pn[s.side]++ % 8]}`);     // (GC 0.99.9: theirs by what they are)
   for (const s of b.ships) if (s.cls !== 'station' && s.cls !== 'platform') names.set(s.id, s.side === 'a' ? FED_NAMES[ni++ % FED_NAMES.length] : `${SHIPS[s.key].name} ${1 + ((s.id * 7 + (a.seed || 1)) % 9)}-${10 + ((s.id * 37 + (a.seed || 1) * 3) % 89)}`);
   for (const s of b.ships) if (s.cls === 'station') names.set(s.id, (a.station && a.station.name) || (s.side === 'a' ? 'Station' : SHIPS[s.key].name));
   a.title = a.title && a.title !== 'FLEET BATTLE' ? a.title : `${a.raid ? 'RAID' : 'BATTLE'} AT ${WORLD_NAMES[(a.seed || 1) % WORLD_NAMES.length].toUpperCase()}`;     // (GC 0.99.8: a raid on our station)
