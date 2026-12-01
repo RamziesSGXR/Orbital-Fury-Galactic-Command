@@ -19,6 +19,7 @@ import { SpaceView, K } from '../space/view.js';
 import { SHIPS, CRAFT, WEAPONS, ABILITIES, BATTLE, FACTIONS } from '../space/config.js';
 import { livery } from '../core/livery.js';
 import { FleetSound } from '../space/sound.js';
+import { LADDER, ladderArgs, markWon } from '../space/ladder.js';
 import { STATION_KEY, stationParts, standIn, stationDef, registerStation, enemyStationDef, enemyStationKey, PART_NAME, stationPlatforms } from '../space/station.js';
 
 let app, ui, audio, canvas, view = null, b = null, args = null, hud = null, sound = null;
@@ -309,7 +310,7 @@ function hear(events) {
     else if (e.t === 'hit' && e.shield && !told.has('strong')) { const s = ship(e.ship); if (s && s.side === 'b' && s.faction === 'talon') { told.add('strong'); call('Their shields take everything until they are down: aim at the shield generators', '', 'Their shields are holding', null, 1); } }
   }
   if (!told.has('smoke') && b.clouds && b.clouds.some((c) => c.side === 'b')) { told.add('smoke'); call('Spore smoke: our guns fire into it only close up, and missiles lose their lock in it', 'warn', 'Spore smoke ahead', null, 2); }
-  if (!told.has('run')) { const r = b.ships.find((s) => s.side === 'b' && s.run && !s.dead); if (r) { told.add('run'); call(`The ${nameOf(r)} is breaking off to bring its shield back: run it down`, '', 'One of them is running', null, 1); } }
+  if (!told.has('run')) { const r = b.ships.find((s) => s.side === 'b' && s.run && !s.dead); if (r) { told.add('run'); call(`The ${nameOf(r)} is breaking off to bring its shield back: let it go, and keep at the ones still fighting`, '', 'One of them is running', null, 1); } }
   for (const s of mine()) { const was = shieldWas.get(s.id); if (s.shieldMax && was > 0 && s.shield <= 0) call(`Shields down on the ${nameOf(s)}`, 'bad', `${nameOf(s)}, shields down`, s.id); shieldWas.set(s.id, s.shield); }
 }
 
@@ -350,14 +351,24 @@ function showOver() {
   if (won && !r.a.lost.length) well.push('Not a ship lost.');
   const line = raid ? (won ? (fled ? (b.sides.b.late ? 'The raiders ran out of time and jumped out before our patrols could reach them. The station is still yours.' : 'The raiders broke off and jumped out. The station is still yours.') : 'The raid is broken and the station still stands. The news will not mention it, which is how the station likes it.') : r.winner === 'b' ? 'The station is lost. The news will call it a regrettable incident in orbit.' : 'The raiders are still out there, and so is the station.')
     : won ? 'The enemy fleet is gone. The news will call it decisive, which for once it was.' : r.winner === 'b' ? (fled ? 'The fleet jumped out. The news will call it a repositioning.' : 'The fleet is lost. The news will call it a sacrifice, which is a word for it.') : 'Neither side could finish it.';
-  $('modal').innerHTML = `<div class="plate mbox sp-end"><h2>${title}</h2><p>${esc(line)}</p><p class="dim">${esc(args.title || 'The battle')} · ${Math.floor(r.t / 60)} min ${Math.floor(r.t % 60)} s.</p>
+  // (GC 0.99.9) a set battle: won, it is marked and the next opens; lost, its lesson again; NEXT or TRY AGAIN
+  const lad = args.ladder, nx = lad && won ? LADDER[lad.i + 1] : null, ENAME = { foundry: 'the Foundry', talon: 'the Talon', molt: 'the Molt' };
+  if (lad && won) markWon(lad.id);
+  const ladLine = !lad ? '' : won ? `Set battle ${lad.i + 1} of ${LADDER.length} won.${nx ? ` Next: ${nx.name}, against ${ENAME[nx.enemy]}${nx.raid ? ', a raid on your station' : ''}.` : ' All the set battles are won: FLEET AGAINST FLEET and A RAID ON YOUR STATION are yours to play as you like.'}` : `Not this time. ${lad.lesson}`;
+  const btns = args.campaign ? '<button class="plate btn go" data-x="map">BACK TO THE MAP</button>'
+    : lad && !won ? '<button class="plate btn go" data-x="retry">TRY AGAIN</button><button class="plate btn" data-x="menu">MAIN MENU</button>'
+    : nx ? `<button class="plate btn go" data-x="next">NEXT: ${esc(nx.name)}</button><button class="plate btn" data-x="menu">MAIN MENU</button>`
+    : '<button class="plate btn go" data-x="again">FIGHT AGAIN</button><button class="plate btn" data-x="menu">MAIN MENU</button>';
+  $('modal').innerHTML = `<div class="plate mbox sp-end"><h2>${title}</h2>${ladLine ? `<p class="sp-lesson">${esc(ladLine)}</p>` : ''}<p>${esc(line)}</p><p class="dim">${esc(args.title || 'The battle')} · ${Math.floor(r.t / 60)} min ${Math.floor(r.t % 60)} s.</p>
     <table class="sp-res"><tr><td>YOU LOST</td><td>${esc(lost('a'))}</td></tr><tr><td>THEY LOST</td><td>${esc(lost('b'))}</td></tr>${hurt ? `<tr><td>HURT</td><td>${esc(hurt)}</td></tr>` : ''}${stLine ? `<tr><td>${stS.side === 'a' ? 'THE STATION' : 'THEIR STATION'}</td><td>${esc(stLine)}</td></tr>` : ''}</table>
     ${well.length ? `<p class="sp-well">${well.map(esc).join(' ')}</p>` : ''}
-    <div class="row">${args.campaign ? '<button class="plate btn go" data-x="map">BACK TO THE MAP</button>' : '<button class="plate btn go" data-x="again">FIGHT AGAIN</button><button class="plate btn" data-x="menu">MAIN MENU</button>'}</div></div>`;
+    <div class="row">${btns}</div></div>`;
   $('modal').hidden = false;
   // (the war map) a battle fought from the map goes back to it, still paused, with what is left of each fleet
   if (args.campaign) { $('modal').querySelector('[data-x=map]').onclick = () => { $('modal').hidden = true; audio.click(); app.leavePost(); }; audio[won ? 'win' : 'lose'] ? audio[won ? 'win' : 'lose']() : audio.click(); return; }
-  $('modal').querySelector('[data-x=again]').onclick = () => { $('modal').hidden = true; audio.click(); start({ ...args, seed: (args.seed || 1) + 1 }); };
+  const on = (x, f) => { const el = $('modal').querySelector(`[data-x=${x}]`); if (el) el.onclick = () => { $('modal').hidden = true; audio.click(); f(); }; };
+  on('again', () => start(lad ? ladderArgs(lad.i) : { ...args, seed: (args.seed || 1) + 1 }));     // (a set battle is the same battle every time)
+  on('retry', () => start(ladderArgs(lad.i))); on('next', () => start(ladderArgs(lad.i + 1)));
   $('modal').querySelector('[data-x=menu]').onclick = () => { $('modal').hidden = true; audio.click(); app.leavePost(); };
   audio[won ? 'win' : 'lose'] ? audio[won ? 'win' : 'lose']() : audio.click();
 }
@@ -399,7 +410,7 @@ async function start(a) {
   // it opens paused, on a one-line briefing
   const theirs = {}; for (const s of b.ships.filter((x) => x.side === 'b')) theirs[SHIPS[s.key].name] = (theirs[SHIPS[s.key].name] || 0) + 1;
   const foeName = FACTIONS[a.b.faction] ? FACTIONS[a.b.faction].name : 'The enemy';
-  $('sp-brief').innerHTML = `<b>${esc(a.title)}</b><span>${esc(foeName)}${a.raid ? ' raiders' : ''}: ${esc(Object.entries(theirs).map(([n, k]) => `${k} ${n}${k > 1 ? 's' : ''}`).join(', '))}. ${a.raid ? `Hold the station till they break, or till our patrols come in ${Math.round(BATTLE.raidTime / 60)} minutes. ` : ''}Give your orders, then begin.</span><button class="plate btn sm go2" data-sp="begin">BEGIN <kbd>SPACE</kbd></button>`;
+  $('sp-brief').innerHTML = `<b>${esc(a.title)}</b><span>${esc(foeName)}${a.raid ? ' raiders' : ''}: ${esc(Object.entries(theirs).map(([n, k]) => `${k} ${n}${k > 1 ? 's' : ''}`).join(', '))}. ${a.ladder ? `${esc(a.ladder.lesson)} ` : a.raid ? `Hold the station till they break, or till our patrols come in ${Math.round(BATTLE.raidTime / 60)} minutes. ` : ''}Give your orders, then begin.</span><button class="plate btn sm go2" data-sp="begin">BEGIN <kbd>SPACE</kbd></button>`;
   briefed = false; briefPending = true; dbf = { crippled: new Set(), crippledKills: 0, partsOut: 0 };
   if (!ui.paused) $('th-pause').click();
   // (GC 0.99.4) the fleets arrive on a hard burn (five seconds; a click or space ends it), then the paused briefing
@@ -441,8 +452,9 @@ const mode = {
     // paused: the frame says so (tinted, the clock blinking); the briefing goes once the battle begins
     $('th-stage').classList.toggle('paused', !!ui.paused);
     if (view.arriving && !ui.paused) view.arriving = null;      // (begun before the fleets were in: the arrival ends)
-    if (!view.arriving && briefPending) { briefPending = false; if (ui.paused && !briefed) $('sp-brief').classList.remove('hidden'); }
+    if (!view.arriving && briefPending) { briefPending = false; if (ui.paused && !briefed) { $('sp-brief').classList.remove('hidden'); b._briefed = true; } }
     if (!ui.paused && !briefed) { briefed = true; $('sp-brief').classList.add('hidden'); }
+    if (!ui.paused && b._briefed && args && args.ladder) { b._briefed = false; call(args.ladder.lesson, 'cmd'); }     // (GC 0.99.9: a set battle's lesson, said again as it begins, once)
     if ((hudT -= real) <= 0) { hudT = 0.2; drawHud(); }
     if (b.over && !overShown && !overT) overT = setTimeout(() => { overT = null; if (b && !overShown) showOver(); }, 4200);     // (the camera holds on the field a few seconds first)
   },

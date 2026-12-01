@@ -292,6 +292,30 @@ try {
   }
 } catch (e) { fault('station check threw: ' + e.message + ' ' + String(e.stack).split('\n')[1]); }
 
+// ---------------------------------------------------------------- (GC 0.99.9) the set battles
+// four steps in order (the Foundry, the Talon, the Molt, a raid), each with one plain line; a step opens when the one before is
+// won; each is a battle the rules take; and on each one's own seed, an admiral who gives no orders loses (doing what its line
+// says wins it: fitted with a script of each lesson, AI against AI, in the session's notes)
+try {
+  const { LADDER, ladderArgs, stepOpen, nextStep } = await import('../js/space/ladder.js');
+  const { standIn, stationDef, registerStation, STATION_KEY, stationPlatforms } = await import('../js/space/station.js');
+  const ids = LADDER.map((s) => s.id).join(',');
+  if (ids !== 'foundry,talon,molt,raid') fault(`set battles: the steps are ${ids}`);
+  for (const s of LADDER) if (!s.lesson || /\n/.test(s.lesson) || s.lesson.length > 220) fault(`set battles: ${s.id}'s lesson is not one plain line (${(s.lesson || '').length} characters)`);
+  if (!stepOpen(0, []) || stepOpen(1, []) || !stepOpen(1, ['foundry']) || stepOpen(2, ['foundry']) || nextStep([]) !== 0 || nextStep(['foundry', 'talon']) !== 2 || nextStep(['foundry', 'talon', 'molt', 'raid']) !== 3) fault('set battles: a step opens out of turn');
+  const out = [];
+  for (let i = 0; i < LADDER.length; i++) {
+    const A = ladderArgs(i);
+    if (A.raid) registerStation(stationDef(await standIn(A.station.level, A.seed + 11), { level: A.station.level }));
+    const a = A.raid ? { ...A.a, ships: [...A.a.ships, STATION_KEY, ...stationPlatforms(A.station.level)] } : A.a;
+    const b = new Battle({ seed: A.seed, a, b: A.b, ai: { a: false, b: true }, raid: !!A.raid }); b.sides.a.retreatAt = 0;
+    while (!b.over && b.t < 1500) { b.step(DT); b.events.length = 0; }
+    out.push(`${A.ladder.id}:${b.over && b.over.winner}:${Math.round(b.t)}`);
+    if (!b.over || b.over.winner === 'a') fault(`set battle ${i + 1} (${A.ladder.id}): an admiral who gives no orders ${b.over ? 'wins it' : 'does not finish it'} on its own seed`);
+  }
+  say({ check: 'set battles, no orders given', out });
+} catch (e) { fault('set battles check threw: ' + e.message + ' ' + String(e.stack).split(String.fromCharCode(10))[1]); }
+
 // ---------------------------------------------------------------- (GC 0.99.9) wrecks as cover
 // a big ship killed breaks into great pieces (three from 250 m, two below; a corvette none) that drift apart; a shell fired
 // through a piece stops on it and the ship behind is not hit; a gun's fire control holds fire on a ship hidden behind a wreck

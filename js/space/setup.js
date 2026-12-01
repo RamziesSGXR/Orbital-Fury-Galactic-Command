@@ -4,16 +4,19 @@
 // (GC 0.99.8) Or A RAID ON YOUR STATION (docs/vision/space-battle.md section 6, "a station raid"): no fleet, your station (a small
 // one, a large one, or yours) with its guard of small ships and its squadron, against a raid of their escorts sized to it
 // (js/space/station.js stationGuard, raidBudget, raidFleet).
+// (GC 0.99.9) Or the SET BATTLES (js/space/ladder.js): four battles in order, each teaching one enemy with one plain line; the first
+// thing a newcomer sees, a step opening when the one before it is won.
 import { SHIPS, FACTIONS, STATIONS } from './config.js';
 import { stationGuard, raidBudget, raidFleet, stationPlatforms } from './station.js';
 import { WORLD_TYPES } from '../orbit/planets.js';
+import { LADDER, ladderWon, stepOpen, nextStep, ladderArgs } from './ladder.js';
 
 const KEY = 'ofgc.space.setup';
 const SIZES = { small: { name: 'SMALL', budget: 3200, note: 'about 6 ships a side' }, medium: { name: 'MEDIUM', budget: 6500, note: 'about 10' }, large: { name: 'LARGE', budget: 13000, note: 'about 20' } };
 const LEVELS = { easy: { name: 'EASY', k: 0.8 }, normal: { name: 'NORMAL', k: 1 }, hard: { name: 'HARD', k: 1.25 } };
 const ENEMIES = { foundry: { name: 'THE FOUNDRY', ok: true }, molt: { name: 'THE MOLT', ok: true }, talon: { name: 'THE TALON', ok: true } };     // (GC 0.99.8) all three
 const STATION_NAME = { none: 'NONE', small: 'A SMALL ONE OF YOURS', large: 'A LARGE ONE OF YOURS', yours: 'YOUR STATION', theirs: 'THEIRS: ATTACK IT' };     // (GC 0.99.5) a station over the battle (theirs: the enemy's own)
-const KIND_NAME = { fleet: 'FLEET AGAINST FLEET', raid: 'A RAID ON YOUR STATION' };     // (GC 0.99.8)
+const KIND_NAME = { ladder: 'SET BATTLES', fleet: 'FLEET AGAINST FLEET', raid: 'A RAID ON YOUR STATION' };     // (GC 0.99.8; 0.99.9 the set battles, first)
 const RAID_STATION = { small: { name: 'A SMALL ONE', level: 2 }, large: { name: 'A LARGE ONE', level: 4 }, yours: { name: 'YOUR STATION', level: 3 } };
 const ORBIT_NAME = { random: 'ANY', day: 'DAY SIDE', terminator: 'TERMINATOR', shadow: "THE WORLD'S SHADOW" };     // (GC 0.99.4) where in the orbit: the light
 const WORLD_NAME = { mars: 'RED DESERT', ice: 'ICE', highlands: 'HIGHLANDS', desert: 'DUNES', jungle: 'JUNGLE', moon: 'BARE ROCK' };
@@ -39,7 +42,7 @@ const write = (v) => { try { localStorage.setItem(KEY, JSON.stringify(v)); } cat
 export function openSetup({ app, audio, modal }, go) {
   const was = read() || {};
   const S = { enemy: ENEMIES[was.enemy] && ENEMIES[was.enemy].ok ? was.enemy : 'foundry', size: SIZES[was.size] ? was.size : 'medium', level: LEVELS[was.level] ? was.level : 'normal', mix: MIXES[was.mix] || was.mix === 'custom' ? was.mix : 'balanced', world: was.world || 'random', orbit: ORBIT_NAME[was.orbit] ? was.orbit : 'random', station: STATION_NAME[was.station] ? was.station : 'none', counts: was.counts || null,
-    kind: was.kind === 'raid' ? 'raid' : 'fleet', rstation: RAID_STATION[was.rstation] ? was.rstation : 'small' };
+    kind: KIND_NAME[was.kind] ? was.kind : 'ladder', step: null, rstation: RAID_STATION[was.rstation] ? was.rstation : 'small' };
   let mine = null; try { mine = localStorage.getItem('ofgc.solo.orbit') ? 'ofgc.solo.orbit' : null; } catch { /* no storage */ }
   const budget = () => SIZES[S.size].budget;
   const fleet = () => S.mix === 'custom' ? CLASSES.flatMap((c) => Array(Math.max(0, (S.counts && S.counts[c]) || 0)).fill(keyOf('fed', c))) : buildFleet('fed', budget(), S.mix);
@@ -47,6 +50,9 @@ export function openSetup({ app, audio, modal }, go) {
   const rst = () => (!RAID_STATION[S.rstation] || (S.rstation === 'yours' && !mine) ? 'small' : S.rstation), rlevel = () => RAID_STATION[rst()].level;
   const guardText = () => { const c = {}; for (const k of stationGuard(rlevel())) c[SHIPS[k].name] = (c[SHIPS[k].name] || 0) + 1; return Object.entries(c).map(([n, k]) => `${k} ${n.toLowerCase()}${k > 1 ? 's' : ''}`).join(' and '); };
   const remember = () => write({ enemy: S.enemy, size: S.size, level: S.level, mix: S.mix, world: S.world, orbit: S.orbit, station: S.station, counts: S.counts, kind: S.kind, rstation: S.rstation });
+  // (GC 0.99.9) the set battles: each step, whether it is won, open or still shut; the one picked (the first not yet won)
+  const won = ladderWon(), step = () => (S.step != null && stepOpen(S.step, won) ? S.step : nextStep(won));
+  const ENAME = { foundry: 'THE FOUNDRY', talon: 'THE TALON', molt: 'THE MOLT' };
   const chip = (group, k, label, on, ok = true) => `<button class="plate btn sm${on ? ' on' : ''}" data-g="${group}" data-k="${k}" ${ok ? '' : 'disabled'}>${label}</button>`;
   function draw() {
     const f = fleet(), spent = cost(f), over = spent > budget(), counts = {}, raid = S.kind === 'raid'; for (const k of f) counts[SHIPS[k].cls] = (counts[SHIPS[k].cls] || 0) + 1;
@@ -58,6 +64,20 @@ export function openSetup({ app, audio, modal }, go) {
     const raidPart = `
       <h3>YOUR STATION</h3><div class="row wrap">${Object.entries(RAID_STATION).map(([k, r]) => chip('rstation', k, `${r.name} <small>LEVEL ${r.level}${k === 'yours' && !mine ? ' · NONE SAVED' : ''}</small>`, rst() === k, k !== 'yours' || !!mine)).join('')}</div>
       <p class="dim">No fleet of yours: the station fights with its own defence, its ${stationPlatforms(rlevel()).length} gun platform${stationPlatforms(rlevel()).length > 1 ? 's' : ''}, its guard of ${guardText()} and the squadron from its hangars. Their raid: about ${Math.round(raidBudget(rlevel()) * LEVELS[S.level].k).toLocaleString('en-US')} CR of escorts.</p>`;
+    const L = S.kind === 'ladder', st = step(), cur = LADDER[st];
+    const ladderPart = `
+      <h3>THE SET BATTLES</h3><p class="dim">Four battles in order, each one teaching an enemy. Win one to open the next.</p>
+      <div class="row wrap">${LADDER.map((s, i) => chip('step', i, `${i + 1}. ${s.name} <small>${ENAME[s.enemy]}${s.raid ? ' · A RAID' : ''} · ${won.includes(s.id) ? 'WON' : stepOpen(i, won) ? 'OPEN' : 'SHUT'}</small>`, st === i, stepOpen(i, won))).join('')}</div>
+      <p class="sp-lesson"><b>${st + 1}. ${cur.name}:</b> ${cur.lesson}</p>
+      ${LADDER.every((s) => won.includes(s.id)) ? '<p class="dim">All four won. FLEET AGAINST FLEET and A RAID ON YOUR STATION are yours to play as you like.</p>' : ''}`;
+    if (L) {
+      modal.innerHTML = `<div class="plate mbox sp-setup">
+      <h2>FLEET BATTLE</h2><p class="dim">A battle in orbit, in full 3D. Pick your fleet and fight it, or watch it fight on its own.</p>
+      <h3>THE BATTLE</h3><div class="row wrap">${Object.entries(KIND_NAME).map(([k, n]) => chip('kind', k, n, S.kind === k)).join('')}</div>
+      ${ladderPart}
+      <div class="row"><button class="plate btn go" data-g="go">FIGHT</button><button class="plate btn" data-g="back">BACK</button></div></div>`;
+      modal.hidden = false; return;
+    }
     modal.innerHTML = `<div class="plate mbox sp-setup">
       <h2>FLEET BATTLE</h2><p class="dim">A battle in orbit, in full 3D. Pick your fleet and fight it, or watch it fight on its own.</p>
       <h3>THE BATTLE</h3><div class="row wrap">${Object.entries(KIND_NAME).map(([k, n]) => chip('kind', k, n, S.kind === k)).join('')}</div>
@@ -76,6 +96,7 @@ export function openSetup({ app, audio, modal }, go) {
     if (g === 'go') {
       const seed = 1 + Math.floor(Math.random() * 99991);
       remember();
+      if (S.kind === 'ladder') { modal.hidden = true; modal.onclick = null; return go(ladderArgs(step())); }     // (GC 0.99.9) the set battle picked
       if (S.kind === 'raid') {     // (GC 0.99.8) the station, its guard and squadron, against a raid sized to it
         const lv = rlevel(), k = rst(), name = k === 'yours' ? 'Your Station' : 'Station';
         modal.hidden = true; modal.onclick = null;
@@ -92,7 +113,8 @@ export function openSetup({ app, audio, modal }, go) {
     if (g === 'inc' || g === 'dec') {
       if (S.mix !== 'custom') { const c = {}; for (const key of fleet()) c[SHIPS[key].cls] = (c[SHIPS[key].cls] || 0) + 1; S.counts = c; S.mix = 'custom'; }
       S.counts = S.counts || {}; S.counts[k] = Math.max(0, (S.counts[k] || 0) + (g === 'inc' ? 1 : -1));
-    } else S[g] = k;
+    } else if (g === 'step') S.step = +k;
+    else S[g] = k;
     draw();
   };
   draw();
