@@ -130,7 +130,7 @@ here happens to the station. (This comes with step 3 of the campaign, bases and 
 
 **Built (0.99.5; `js/space/station.js`), a station of ours.** It is the station game's own: its parts as its save has them
 (the war map passes the save's key), or for a station on paper a stand-in of its level made of the same parts, built in
-the station game's own shapes, its rings and drums turning. It stands behind its fleet and never moves or jumps. Its
+the station game's own shapes, its rings and drums turning. (0.99.12) Its parts wear the station's look from the model (tools/blender/station.py): aluminium rings and rails, gold and silver foil, windows, running lights, hazard paint, solar cells, radiators, girder bracing and seams, each in a material of its own (js/space/view.js _stLook); a knocked-out part's windows and lights go dark. It stands behind its fleet and never moves or jumps. Its
 gun mounts, batteries and lance are its guns, its flak turrets its point defence, its hangars its squadron (up to four
 wings), its reactors and arrays its power, its emitters its shield (a light one, as our ships'); those and its docks are
 the parts an enemy aims at, and a part dark in the station game is dark here. Its hull is its structure. Selected, its card

@@ -43,8 +43,8 @@ to Ramzies.
 **Where today's space models stand (30 November 2026):** the Federation's ships pass, rebuilt as "keel and frame" from
 Ramzies' picks D and E on their redesign board (tools/blender/space_fed.py; renders to Ramzies first); the fighter and
 bomber fail 5 (wings and tail fins; to be remade as lifting bodies with thrusters, as they now fly the ground strikes too); the Foundry
-in direction E passes, except the Drone Tender's launch tubes, whose grid of lights reads as windows (2); the station is
-to be checked against 6.
+in direction E passes, except the Drone Tender's launch tubes, whose grid of lights reads as windows (2); the station
+passes 6 (its rings and drums turn, 0.99.7) and, from 0.99.12, wears the look below on its parts (7).
 
 ## Each side's design language, everywhere
 
@@ -81,6 +81,29 @@ the map, in orbit, on the ground and at the base.
   seam, lit ports in the neck, lit seams down the chest and back, a lit visor slit); both rifles with lit sights. FOB's
   buildings are still to be checked against call 14's Cyberpunk on the ground. Lit parts are bright colour, not light: they
   do not glow at night yet (js/surface.js has no kind for a light that shines).
+- *The Federation's station, its look (0.99.12, `tools/blender/station.py`; station.md section 4 and item 10):* the parts
+  keep the station game's own shapes (every join and size as it builds them) and wear the fleet's hardware over them, each
+  surface a material of its own so a game can dress it: bare aluminium armour rings round the modules and along the spine
+  (the keel and frame's banded blocks), rails on the box modules' edges and frames round the wings (`s_alu`); gold foil
+  on the modules people live in, silver on stores, tanks and works (`s_foil`, `s_foil2`); rows of windows where the
+  game has not lit its own (`s_window`); red and green running lights (`s_light`, `s_light2`); hazard yellow and black
+  round docks, airlocks, hangar mouths, the drydock's slip and the reactor (`s_hazard`, its stripes the texture's); solar
+  cells (`s_solar`, a cell a texture repeat); ribbed radiator panels (`s_radiator`); girder bracing on the trusses, racks, drydock and pylon
+  (`s_truss`); seams across the big boxes and the hangars' walls (`s_seam`). The livery stays on its bands (`s_trim`).
+  Every outside surface has its own texture coordinates for scanned plate, foil and glass (`uv`, `uvmin`, `uvsize` in each
+  model: round things wrapped, boxes face by face, one repeat every 2 units as the game's own skin; the hazard paint a yellow
+  and a black stripe every 0.4 units; a solar cell a repeat; windows and lights 0..1; js/model3d.js roleGeos gives every
+  role's geometry its `uv`). Every part has a far form (`lod`); the pack has no colour a triangle (its games dress each
+  role). 3.0 MB, with the coordinates and far forms (1.4 before the look). The fleet battle draws all of it; the station
+  game draws its roles as before until it dresses the new ones (the war map session; what it needs is in
+  tools/blender/station.py's head). The types' new parts (the war map session's names): the Shipyard's slip is the
+  `drydock`, now with a gantry over its bay (a hazard-painted crane beam), hazard paint at its mouth and base, floodlight
+  masts (`s_flood`) and a cradle down its floor, and the cradle's place in the model (`nodes.slip_cradle`: the bay's centre,
+  +x along it, and the room a hull has there, 14 x 3.6 x 4.2 units); `greatslip`, its level-5 great slip, the same twice as
+  long (29 units of hull); `gundeck`, the Fortress's gun deck, an armoured octagon with longcore's length and spine joins,
+  armour rings and seams, four gun ports on its flats (ring4(1.2, 1.6)) with a pad and hazard paint round each. The
+  station game adds `greatslip` and `gundeck` to its parts when it draws them (they have no code shapes: all their roles
+  come from the model).
 
 **Who does it:** the enemies' ground troops, buildings and posts, the ground fight session (its guide's item 7); ships
 and stations, the fleet battle session; the Federation's troops and buildings, after those. Pictures of every model go
@@ -155,7 +178,7 @@ stand-ins) is not a model: it shows only until the model's file has loaded, or w
 | `medic` | people.py | ground fight, station, war room |
 | `pilot` | people.py | ground fight, station, war room |
 | `soldier` | people.py | ground fight, FOB Commander, station, war room |
-| `station` | station.py | ground fight, station, war room, COLLECTION |
+| `station` | station.py (the look, 0.99.12) | ground fight, station, war room, COLLECTION, the fleet battle (our station) |
 | `vanguard` | people.py | ground fight, FOB Commander, war room |
 
 ### Warships (old)
