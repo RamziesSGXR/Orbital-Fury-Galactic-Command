@@ -71,7 +71,7 @@ function standIn(L, W, H) {
 }
 // (GC 0.99.12) GRAPHICS AUTO's level on this machine: read, or (given one) kept
 function autoLevel(q) { try { if (q == null) return Math.min(3, Math.max(0, +localStorage.getItem('ofgc.space.autoq') || 0)); localStorage.setItem('ofgc.space.autoq', String(q)); } catch { /* (no storage: AUTO starts at full each battle) */ } return q ?? 0; }
-const ST_LOOK = new Set(['alu', 'foil', 'foil2', 'solar', 'radiator', 'truss', 'hazard', 'seam', 'window', 'light', 'light2', 'flood']);     // (GC 0.99.12) the station's look's roles
+const ST_LOOK = new Set(['alu', 'foil', 'foil2', 'solar', 'radiator', 'truss', 'hazard', 'seam', 'window', 'light', 'light2', 'flood', 'gate']);     // (GC 0.99.12) the station's look's roles
 // (GC 0.99.12) the station's look by its texture coordinates (the model's own, tools/blender/station.py): the hazard paint a yellow and a
 // black stripe a repeat, slanted; a solar cell a repeat, dark blue with its silver grid
 function stTex(kind) {
@@ -295,16 +295,18 @@ export class SpaceView {
       alu: S({ color: 0xa7abad, metalness: 0.85, roughness: 0.35 }), foil: S({ color: 0xc8a24a, metalness: 0.9, roughness: 0.3 }), foil2: S({ color: 0xb9bcbf, metalness: 0.9, roughness: 0.32 }),
       solar: S({ map: stTex('solar'), metalness: 0.5, roughness: 0.22 }), radiator: S({ color: 0xe4e6e2, metalness: 0.1, roughness: 0.55 }), truss: S({ color: 0x4a4f55, metalness: 0.7, roughness: 0.6 }),
       hazard: S({ map: stTex('hazard'), metalness: 0.05, roughness: 0.6 }), seam: S({ color: 0x3a3f45, roughness: 0.7, metalness: 0.3 }),
-      window: new THREE.MeshBasicMaterial({ color: 0xffcf8a, toneMapped: false }), light: new THREE.MeshBasicMaterial({ color: 0xff3b30, toneMapped: false }), light2: new THREE.MeshBasicMaterial({ color: 0x34c759, toneMapped: false }), flood: new THREE.MeshBasicMaterial({ color: 0xfff1d6, toneMapped: false }) };
+      window: new THREE.MeshBasicMaterial({ color: 0xffcf8a, toneMapped: false }), light: new THREE.MeshBasicMaterial({ color: 0xff3b30, toneMapped: false }), light2: new THREE.MeshBasicMaterial({ color: 0x34c759, toneMapped: false }), flood: new THREE.MeshBasicMaterial({ color: 0xfff1d6, toneMapped: false }), gate: new THREE.MeshBasicMaterial({ color: 0x5ad6e8, toneMapped: false }) };
     return M;
   }
   // (GC 0.99.12) what only the station's model has (the look's own surfaces: the station game's parts.js draws only the roles its code
   // builds), as geometries in the part's own frame, made once a part
-  _stLook(type) {
-    const L = this._stL || (this._stL = new Map()); if (L.has(type)) return L.get(type);
+  // (GC 0.99.13) bare: a part the station game has no code shapes for (the gun deck, the great slip, the jump gate): its hull and
+  // trim come from the model too
+  _stLook(type, bare = false) {
+    const L = this._stL || (this._stL = new Map()), key = type + (bare ? '|bare' : ''); if (L.has(key)) return L.get(key);
     const d = HULLS.data.get(type); let out = [];
-    if (d) { try { const G = roleGeos(d); out = Object.keys(G).filter((k) => ST_LOOK.has(k.slice(2))).map((k) => ({ role: k.slice(2), geo: G[k] })); } catch { out = []; } }
-    if (HULLS.data.size) L.set(type, out);
+    if (d) { try { const G = roleGeos(d); out = Object.keys(G).filter((k) => ST_LOOK.has(k.slice(2)) || (bare && ['hull', 'trim', 'dark', 'pod'].includes(k.slice(2)))).map((k) => ({ role: k.slice(2), geo: G[k] })); } catch { out = []; } }
+    if (HULLS.data.size) L.set(key, out);
     return out;
   }
   _stationObj(s) {
@@ -314,7 +316,8 @@ export class SpaceView {
       let pg; try { pg = buildPart(p.type); } catch { continue; }
       const pivot = new THREE.Group(); pivot.position.set((p.pos[0] - c[0]) * U, (p.pos[1] - c[1]) * U, (p.pos[2] - c[2]) * U); pivot.quaternion.set(p.quat[0], p.quat[1], p.quat[2], p.quat[3]); pivot.scale.setScalar(U);
       pg.traverse((x) => { const r = x.userData.role; if (!r) return; if (HIDE.has(r)) { x.visible = false; return; } x.material = M[r] || (x.isLineSegments ? M.wire : M.hull); });
-      for (const x of this._stLook(p.type)) { const m = new THREE.Mesh(x.geo, M[x.role]); m.userData.role = x.role; pg.add(m); }     // (GC 0.99.12: the look)
+      let built = false; pg.traverse((x) => { if (x.isMesh && x.userData.role && !HIDE.has(x.userData.role)) built = true; });
+      for (const x of this._stLook(p.type, !built)) { const m = new THREE.Mesh(x.geo, M[x.role]); m.userData.role = x.role; pg.add(m); }     // (GC 0.99.12: the look)
       pivot.add(pg); g.add(pivot); parts.set(p.id, pg);
       if (/^(ring|drum|disc)$/.test(p.type)) spins.push(pg);     // (GC 0.99.7, as the station game: the docking ring stays still)
     }
@@ -327,7 +330,7 @@ export class SpaceView {
   }
   _stationDark(v, id) {
     const pg = v.parts.get(id); if (!pg || pg.userData.dark) return; pg.userData.dark = true; const M = this._stMats();
-    pg.traverse((x) => { const r = x.userData.role; if (!r || !x.visible) return; if (r === 'glow' || r === 'blue' || r === 'screen' || r === 'window' || r === 'light' || r === 'light2' || r === 'flood') x.visible = false; else if (x.isMesh && r !== 'glass') x.material = M.dead; });
+    pg.traverse((x) => { const r = x.userData.role; if (!r || !x.visible) return; if (r === 'glow' || r === 'blue' || r === 'screen' || r === 'window' || r === 'light' || r === 'light2' || r === 'flood' || r === 'gate') x.visible = false; else if (x.isMesh && r !== 'glass') x.material = M.dead; });
   }
 
   // ---------------------------------------------------------------- buffers for the many small things
@@ -408,6 +411,11 @@ export class SpaceView {
     // range rings of the selected ships, on the grid
     this.rangeGeo = new THREE.BufferGeometry(); this.rangePos = new Float32Array(24 * 64 * 6); this.rangeGeo.setAttribute('position', new THREE.BufferAttribute(this.rangePos, 3));
     this.ranges = new THREE.LineSegments(this.rangeGeo, lm(0x9ff3ea, 0.28)); this.ranges.frustumCulled = false; this.scene.add(this.ranges);
+    // (GC 0.99.13, feedback: "Can't seem to send ships to attack a place") the selected ships' orders, a line from each: red to
+    // what it attacks, amber to where it attack-moves (and to what it fights on the way), teal to where it moves
+    this.ordGeo = new THREE.BufferGeometry(); this.ordPos = new Float32Array(160 * 6); this.ordCol = new Float32Array(160 * 6);
+    this.ordGeo.setAttribute('position', new THREE.BufferAttribute(this.ordPos, 3)); this.ordGeo.setAttribute('color', new THREE.BufferAttribute(this.ordCol, 3));
+    this.ords = new THREE.LineSegments(this.ordGeo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.7, depthWrite: false, toneMapped: false })); this.ords.frustumCulled = false; this.scene.add(this.ords);
     // selection brackets: a ring round each selected ship, turned to the camera
     this.rings = []; this.ringGeo = new THREE.BufferGeometry().setFromPoints(Array.from({ length: 49 }, (_, i) => new THREE.Vector3(Math.cos(i / 48 * Math.PI * 2), Math.sin(i / 48 * Math.PI * 2), 0)));
     // the move disc: a ring at the ships' height out to the point, the point, and the stem up or down to where they go
@@ -510,7 +518,11 @@ export class SpaceView {
     this.focusTo = { to: c, from: this.controls.target.clone(), off, t: snap ? 1 : 0, dist, d0: this.camera.position.distanceTo(this.controls.target) };
     this.follow = follow ? all.map((s) => s.id) : null; this.followC = null; this.followN = 0;     // (what it framed: ours and what they fight)
   }
-  pan(dx, dz, real) {     // the keys: along the ground under the camera, as fast as the view is far (GC 0.99.13: easing in and out)
+  // (GC 0.99.13) the camera's own clock: the time really gone since it last moved (the main loop hands the frames at most 0.1 s,
+  // for the battle's sake, so on a slow machine a held key covered a third of the way: the hub on the software renderer)
+  _camDt(key) { const now = performance.now(), last = this[key] || now; this[key] = now; return Math.min(1, Math.max(0, (now - last) / 1000)); }
+  pan(dx, dz) {     // the keys: along the ground under the camera, as fast as the view is far (GC 0.99.13: easing in and out)
+    const real = this._camDt('_panT');
     const p = this.pv || (this.pv = { x: 0, z: 0 }), e = Math.min(1, real * 9); p.x += (dx - p.x) * e; p.z += (dz - p.z) * e;
     if (dx || dz) { this.follow = null; this.focusTo = null; }      // (the view moved by hand: it no longer follows)
     if (Math.abs(p.x) < 0.004 && Math.abs(p.z) < 0.004) { p.x = p.z = 0; return; }
@@ -545,7 +557,7 @@ export class SpaceView {
     const b = this.b, W = WEAPONS[e.w]; if (!W) return;
     const s = e.ship != null ? b.get(e.ship) : null, cr = !s && e.craft != null ? b.get(e.craft) : null, fac = s ? s.faction : cr ? CRAFT[cr.key].faction : 'fed';
     const p = v3(e.from), d = TMP.set(e.dir[0], e.dir[1], e.dir[2]).normalize(), guided = W.kind !== 'shell', heavy = W.dmg > 60;
-    const sz = W.kind === 'torpedo' ? 4 : guided ? 1.8 : e.w === 'spinal' ? 7 : e.w === 'artillery' ? 6 : heavy ? 4.5 : 2.2;
+    const sz = W.kind === 'torpedo' ? 4 : guided ? 1.8 : e.w === 'spinal' ? 7 : e.w === 'artillery' || e.w === 'mdBattery' ? 6 : heavy ? 4.5 : 2.2;
     this._flash(p, sz * 0.45, 0xffffff, 0.05); this._flash(p, sz * 1.2, guided ? 0xfff2dc : SHOT_COL[fac] || 0xffffff, guided ? 0.16 : 0.1);
     const vel = s ? s.vel : cr ? cr.vel : [0, 0, 0], n = guided ? 3 : heavy ? 5 : 2, k = guided ? 1.2 : 3.2;
     for (let i = 0; i < n; i++) { const q = k * (0.5 + Math.random()); this.sparks.spawn(p.x, p.y, p.z, d.x * q + (Math.random() - 0.5) * 1.2 + vel[0] * K, d.y * q + (Math.random() - 0.5) * 1.2 + vel[1] * K, d.z * q + (Math.random() - 0.5) * 1.2 + vel[2] * K, guided ? 0.5 : 0.22, sz * 0.12, sz * 0.4, [1, 0.88, 0.66], [0.5, 0.3, 0.12], 0.15); }
@@ -716,10 +728,10 @@ export class SpaceView {
   // ---------------------------------------------------------------- each frame. real: seconds of the screen; dt: seconds of the
   // battle (0 while it is paused: then the effects stand still too)
   sync(real, dt = real) {
-    const b = this.b; if (!b) return; this._retryModels(); const ft = Math.min(0.25, Math.max(0, dt));
-    const A = this.arriving; if (A) { A.t += real; if (A.t >= A.T) this.arriving = null; }
+    const b = this.b; if (!b) return; this._retryModels(); const ft = Math.min(0.25, Math.max(0, dt)); const rcam = this._camDt('_syncT');     // (the camera's own clock)
+    const A = this.arriving; if (A) { A.t += rcam; if (A.t >= A.T) this.arriving = null; }
     // the camera eases to a focus asked for
-    if (this.focusTo) { const f = this.focusTo; f.t = Math.min(1, f.t + real * 2.5); const k = f.t * f.t * (3 - 2 * f.t), at = (f.from || this.controls.target).clone().lerp(f.to, k), d = at.clone().sub(this.controls.target); this.controls.target.copy(at); this.camera.position.add(d);
+    if (this.focusTo) { const f = this.focusTo; f.t = Math.min(1, f.t + rcam * 2.5); const k = f.t * f.t * (3 - 2 * f.t), at = (f.from || this.controls.target).clone().lerp(f.to, k), d = at.clone().sub(this.controls.target); this.controls.target.copy(at); this.camera.position.add(d);
       if (f.dist) { const dir = this.camera.position.clone().sub(at).normalize(); this.camera.position.copy(at).addScaledVector(dir, f.d0 + (f.dist - f.d0) * k); }
       if (f.t >= 1) this.focusTo = null; }
     else if (this.follow) {      // following: the view drifts with the ships it was asked to keep (what is left of them)
@@ -942,7 +954,7 @@ export class SpaceView {
 
   _syncAids() {
     const b = this.b, sel = b.ships.filter((s) => this.sel.has(s.id) && !s.dead), shown = !this.arriving;
-    this.grid.visible = this.drops.visible = this.ranges.visible = shown;
+    this.grid.visible = this.drops.visible = this.ranges.visible = this.ords.visible = shown;
     if (!shown) { for (const r of this.rings) r.visible = false; return; }
     // the grid sits at the selected ships' height, or at the height the camera looks at
     const gy = sel.length ? sel.reduce((a, s) => a + s.pos[1], 0) / sel.length * K : this.controls.target.y;
@@ -961,6 +973,15 @@ export class SpaceView {
     for (const s of sel.length <= 2 ? sel : []) { const D = SHIPS[s.key],     /* (GC 0.99.1) rings for one or two ships: a whole fleet's are clutter */ rg = Math.max(...D.guns.map(([w]) => (WEAPONS[w] ? WEAPONS[w].range : 0))) * K, x = s.pos[0] * K, z = s.pos[2] * K;
       for (let i = 0; i < 64; i++) { const a0 = i / 64 * Math.PI * 2, a1 = (i + 1) / 64 * Math.PI * 2; R.set([x + Math.cos(a0) * rg, this.gridY, z + Math.sin(a0) * rg, x + Math.cos(a1) * rg, this.gridY, z + Math.sin(a1) * rg], rv * 3); rv += 2; } }
     this.rangeGeo.setDrawRange(0, rv); this.rangeGeo.attributes.position.needsUpdate = true;
+    let on = 0; const OP = this.ordPos, OC = this.ordCol;
+    const seg = (a, z, c) => { if (on >= 160) return; OP.set([a[0] * K, a[1] * K, a[2] * K, z[0] * K, z[1] * K, z[2] * K], on * 6); OC.set([c[0], c[1], c[2], c[0], c[1], c[2]], on * 6); on++; };
+    for (const s of sel) {
+      if (s.side !== this.own) continue; const o = s.order; if (!o) continue;
+      if (o.k === 'attack') { const T = b.get(o.target); if (T && !T.dead) seg(s.pos, T.pos, [1.0, 0.36, 0.2]); }
+      else if (o.k === 'amove') { seg(s.pos, o.to, [1.0, 0.7, 0.25]); const E = s.engage != null ? b.get(s.engage) : null; if (E && !E.dead) seg(s.pos, E.pos, [1.0, 0.36, 0.2]); }
+      else if (o.k === 'move') seg(s.pos, o.to, [0.37, 0.72, 0.69]);
+    }
+    this.ordGeo.setDrawRange(0, on * 2); this.ordGeo.attributes.position.needsUpdate = true; this.ordGeo.attributes.color.needsUpdate = true;
     // selection rings
     let ri = 0;
     for (const s of b.ships) { if (s.dead || !(this.sel.has(s.id) || this.hover === s.id)) continue;

@@ -86,7 +86,7 @@ def read_stations(path):
     return out
 SHIPS, CRAFT = read_config(CONFIG)
 STATIONS = read_stations(CONFIG)
-assert len(SHIPS) == 25 and len(CRAFT) == 5, (len(SHIPS), len(CRAFT))     # (GC 0.99.7) the Talon's and the Molt's too; (GC 0.99.9) the gun platform, and the enemy stations' defences
+assert len(SHIPS) == 26 and len(CRAFT) == 5, (len(SHIPS), len(CRAFT))     # (GC 0.99.7) the Talon's and the Molt's too; (GC 0.99.9) the gun platform, and the enemy stations' defences; (GC 0.99.13) the battleship
 def P(S, f, r, u): return V(-r * S['W'] / 2, -f * S['L'] / 2, u * S['H'] / 2)
 def PP(S, i): p = S['parts'][i]; return P(S, p['f'], p['r'], p['u'])
 
@@ -432,7 +432,7 @@ def sp_export(name, c):
     return {'tris': out['nt'], 'lod_tris': out['lod']['nt'], 'verts': out['nv'], 'bytes': os.path.getsize(p), 'pal': pal, 'objs': per}
 def mount(kind, pos, up=V(0, 0, 1), model=None):
     return {'kind': kind, 'pos': Vector(pos), 'up': Vector(up).normalized(), 'model': model}
-GUN_MODEL = {'fed': {'mdHeavy': 'sp_fed_turret', 'mdLight': 'sp_fed_turret_light', 'pd': 'sp_pd'},
+GUN_MODEL = {'fed': {'mdHeavy': 'sp_fed_turret', 'mdBattery': 'sp_fed_turret', 'mdLight': 'sp_fed_turret_light', 'pd': 'sp_pd'},
              'foundry': {'mdHeavy': 'sp_foundry_turret', 'mdLight': 'sp_fed_turret_light', 'artillery': 'sp_foundry_artillery', 'pd': 'sp_pd'},
              'talon': {'beam': 'sp_talon_turret', 'pd': 'sp_talon_pd'}, 'molt': {}}     # (GC 0.99.7) the Molt's guns grow from the hull: no turrets
 def mount_models(S):
@@ -1525,7 +1525,7 @@ def lineup(path):
 # ================================================================ BUILD, EXPORT, PICTURES
 TURRETS = [('sp_pd', t_pd), ('sp_fed_turret', t_fed_heavy), ('sp_fed_turret_light', t_fed_light), ('sp_foundry_turret', t_fd_heavy), ('sp_foundry_artillery', t_fd_artillery)] + ENEMY_TURRETS
 CRAFTS = [('sp_fed_fighter', c_fed_fighter), ('sp_fed_bomber', c_fed_bomber), ('sp_foundry_drone', c_fd_drone), ('sp_fed_vanguard_boat', fed_vanguard_boat)] + ENEMY_CRAFTS     # (GC 0.99.9: the Vanguard boat, for the war map)
-SHIPLIST = [('fed_corvette', fed_corvette), ('fed_frigate', fed_frigate), ('fed_destroyer', fed_destroyer), ('fed_cruiser', fed_cruiser), ('fed_carrier', fed_carrier),
+SHIPLIST = [('fed_corvette', fed_corvette), ('fed_frigate', fed_frigate), ('fed_destroyer', fed_destroyer), ('fed_cruiser', fed_cruiser), ('fed_battleship', fed_battleship), ('fed_carrier', fed_carrier),
             ('fed_transport', fed_transport), ('fed_platform', fed_platform), ('foundry_corvette', fd_corvette), ('foundry_frigate', fd_frigate), ('foundry_destroyer', fd_destroyer),
             ('foundry_cruiser', fd_cruiser), ('foundry_carrier', fd_carrier), ('foundry_gunblock', fd_gunblock)] + ENEMY_SHIPS
 assert set(k for k, _ in SHIPLIST) == set(SHIPS), 'config.js and space.py name different ships'

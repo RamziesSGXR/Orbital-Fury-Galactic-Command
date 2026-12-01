@@ -55,7 +55,14 @@ Each side has its own versions; the Federation's, small to big:
   its fore block, that fires only where the bow points. The ship you build a fleet round.
 - **Carrier**: launches and recovers wings; weak guns of its own; keep it back.
 - **Transport** (campaign only): carries the troops and the Vanguards; it has to survive for the landing.
-Bigger ships (a battleship) come later, with clearance.
+- **Battleship** (built, 0.99.13; a Shipyard's great work on the war map, at most one in a free battle's own fleet): the
+  flagship, the largest hull the Federation has (420 m), keel and frame at its greatest: six main-battery turrets round its
+  fore block (upper and lower corners and flanks, each its own way; a heavier mass driver than the cruiser's, outranging
+  every other gun), the keel's spinal driver, missile cells, point defence all round; slow to turn. Its ability, MAIN
+  BATTERY, fires every gun of it that bears at once, whatever their reload. It heads the fleet list as FLAGSHIP and holds
+  the line just behind the cruisers. Tuned headless: with a destroyer, two frigates and two corvettes against each enemy's
+  7000 CR it wins as often as two cruisers and two frigates in its place (the Foundry 3 of 6, the Talon 4 of 6, the Molt
+  every time), and it is the ship most likely to come home.
 
 ## Weapons and damage
 
@@ -99,6 +106,11 @@ Real, then readable:
 Select ships, or a group, and give them:
 - **Move** (to a point in space, with its height, and a facing), **attack** a ship, **aim at a part**, **escort** a
   ship, **hold position**.
+- **Attack-move** (0.99.13, Ramzies: "Can't seem to send ships to attack a place"): ATTACK, then a place (a click, or a
+  right click while ATTACK is armed): they go there and fight what they meet on the way and there, then are free. A right
+  click on an enemy attacks it; with ships picked the cursor is a crosshair over an enemy; the picked ships' orders are drawn
+  as lines (red to what they attack, amber to where they attack-move, teal to where they move); the first time ships are
+  picked a callout says how.
 - **Stance**: close in, keep at their best range, or keep away.
 - **Formation** for a group, in 3D: wall, wedge, sphere (round what it guards), screen.
 - **Abilities**: one or two a class, on a cooldown, for example the corvette's point defence overdrive, the frigate's
@@ -132,7 +144,7 @@ here happens to the station. (This comes with step 3 of the campaign, bases and 
 
 **Built (0.99.5; `js/space/station.js`), a station of ours.** It is the station game's own: its parts as its save has them
 (the war map passes the save's key), or for a station on paper a stand-in of its level made of the same parts, built in
-the station game's own shapes, its rings and drums turning. (0.99.12) Its parts wear the station's look from the model (tools/blender/station.py): aluminium rings and rails, gold and silver foil, windows, running lights, hazard paint, solar cells, radiators, girder bracing and seams, each in a material of its own (js/space/view.js _stLook); a knocked-out part's windows and lights go dark. It stands behind its fleet and never moves or jumps. Its
+the station game's own shapes, its rings and drums turning. (0.99.12) Its parts wear the station's look from the model (tools/blender/station.py): aluminium rings and rails, gold and silver foil, windows, running lights, hazard paint, solar cells, radiators, girder bracing and seams, each in a material of its own (js/space/view.js _stLook); a knocked-out part's windows and lights go dark. (0.99.13) A Fortress that has built its great work, the bastion, fights with every gun of it twice as often and a third more shield (from the station's save, or the war map's hand-off `station.great`). It stands behind its fleet and never moves or jumps. Its
 gun mounts, batteries and lance are its guns, its flak turrets its point defence, its hangars its squadron (up to four
 wings), its reactors and arrays its power, its emitters its shield (a light one, as our ships'); those and its docks are
 the parts an enemy aims at, and a part dark in the station game is dark here. Its hull is its structure. Selected, its card
@@ -269,7 +281,7 @@ needs to be heard. 30 to 144 frames a second with 50 ships and hundreds of shots
 
 **Sound (built, 0.99.2; `js/space/sound.js`)**, through the hull as the vision guide's section 5 has it, all of it made in
 the browser on the game's one sound engine, so the AUDIO options apply. Heard from where the camera looks, as far off as
-the camera is, so zooming out quietens the guns; in the tactical view the sensor room's quiet takes over. The hull: a
+the camera is, so zooming out quietens the guns; in the tactical view the sensor room's quiet takes over. (0.99.13, Ramzies: "high pitched audio hum": the sensor room's quiet was two steady tones, 620 and 931 Hz, and a high hiss, loudest zoomed out; it is a low air bed and a soft deep note now, nothing steady above a few hundred hertz, and point defence's buzz is a low thud.) The hull: a
 low hum, and a drive rumble when our ships near the camera burn hard; our heavy guns as a deep thud, light guns a
 smaller one, missile cells and torpedo tubes as a thump and a hiss; our point defence as a fast buzz; hits on our plating
 as dull clangs, on our shields as a fizz; a part knocked out as a clunk with the sensors' two notes (up for theirs, down

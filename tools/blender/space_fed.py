@@ -266,6 +266,44 @@ def fed_cruiser():
     tw_finish(sh, LIFT)
     return sh.done()
 
+def fed_battleship():
+    # (GC 0.99.13) the capital ship, a Shipyard's great work: keel and frame at its greatest. The bow cap; the long fore block
+    # banded by armour rings, six heavy turrets round it (its upper corners fore and amidships, its lower corners fore: guns
+    # facing every way, none in a row down the middle), the missile cells over its aft end, point defence out on arms at its
+    # corners; under it the keel and the spinal driver the length of the block; the frame behind (tanks at its corners, two
+    # crosses of radiators either side of the reactor's housing, the capacitor banks); the crew drum, three decks, the shield
+    # generator's dome and the after point defence on it; the bell.
+    sh = Ship('fed_battleship'); H_ = 0.34; LIFT = H_ * 1.3 + 0.05
+    hw, hh, ch = 23.0, 25.0, 7.0
+    tw_bow(sh, -210, -178, hw, hh, ch, tip=0.45, ph=0.95, seed=51)
+    tur = [sh.p(i) for i in (2, 3, 4, 5, 6, 7)]; pdf = [sh.p(i) for i in (10, 11, 14, 15)]; cq = [sh.p(8), sh.p(9)]
+    keep = lambda c: any((c - t).length < 9.5 for t in tur) or any((c - p_).length < 3.0 for p_ in pdf) or any(abs(c.y - q.y) < 10 and c.z > hh - 3 and abs(c.x - q.x) < 9.5 for q in cq)
+    st_f = kf_fore(sh, -178, 8, hw, hh, ch, H_, LIFT, 52, ((-170.0, 3.6), (-150.0, 3.6), (-100.0, 3.6), (-62.0, 3.6), (-12.0, 3.6), (3.0, 3.6)), skip=keep, deck=3.4, every=3.0, w=1.0, ht=0.6)
+    for i in (2, 3, 4, 5, 6, 7, 10, 11, 14, 15): kf_mount(sh, i)
+    for i in (8, 9): kf_cells(sh, i, hh - 1.0)
+    kf_keel(sh, -211.6, -6, -28.5, 12.0, 7.0, gun=True, ribs=22, seed=51)     # (the spinal driver: part 1, at its muzzle)
+    kf_frame(sh, 8, 92, 11.5, 1.8)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            tank(sh, (sx * 16.5, 12, sz * 16.5), (sx * 16.5, 38, sz * 16.5), 6.5, 16); tank(sh, (sx * 16.5, 64, sz * 16.5), (sx * 16.5, 80, sz * 16.5), 6.5, 16)
+    kf_radiators(sh, 24.0, 11.5, 12.0, 14.0, 11.0, th=0.7)
+    kf_radiators(sh, 74.0, 11.5, 10.0, 13.0, 10.0, th=0.7)
+    reactor_ring(sh, 16, 17.0, 17.0, 5.0, 9.0, LIFT)
+    kf_capacitors(sh, 83, 91, [(sx * 13.5, sz * 13.5) for sx in (-1, 1) for sz in (-1, 1)], 6.0)
+    kf_rcs_frame(sh, (9.5, 90.5), 11.5, 2.8)
+    rcs_on(sh, st_f, -172.0, 3.0, True)
+    R = 27.0
+    kf_drum(sh, 92, 194, R, 0.3, 55, sides=28, deck=3.4, rows=3, rings=3)
+    for i in (12, 13): kf_mount(sh, i)
+    q = sh.p(17); fed_dome(sh, 17, q.z - 5.0, 5.0)
+    kf_nameboard(sh, '01', 168.0, R, 7.5)
+    kf_rcs_drum(sh, 191.0, R, 3.0)
+    kf_marks(sh, st_f, LIFT, -118, 6.5, -152, 7.5, -40, 3.5)
+    nav(sh, 189, R + 0.2, r=0.6); octa(sh.lt, (0, -210.5, 10.0), 0.6, F['lamp']); octa(sh.lt, (0, 193.8, R + 0.1), 0.6, F['lamp']); octa(sh.lt, (0, 193.8, -R - 0.1), 0.6, F['lamp'])
+    tw_drive(sh, 194, 19.0, (9.5, 16.0, 14.5))
+    tw_finish(sh, LIFT)
+    return sh.done()
+
 def fed_carrier():
     # the carrier: the bow cap, the fore block (the light turret on a raised gun deck, point defence out on arms), the crew drum
     # amidships with a hangar module clamped to each flank (the bays open to port and starboard: the wings leave them), the frame

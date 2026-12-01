@@ -26,9 +26,10 @@ const FIGHT = {
   reactor:  { kind: 'power', hp: 1000 }, solar: { kind: 'power', hp: 320 },
   shield:   { kind: 'shieldgen', hp: 420, shield: 160 },
   dockport: { kind: 'dock', hp: 450 }, pylon: { kind: 'dock', hp: 450 }, bigring: { kind: 'dock', hp: 1600 }, drydock: { kind: 'dock', hp: 1200 },
+  greatslip: { kind: 'dock', hp: 1800 }, jumpgate: { kind: 'gate', hp: 2400 },     // (GC 0.99.13) the great works' parts (the gun deck is structure, its guns its own parts')
 };
 // the rest is structure: it carries the hull
-const STRUCT = { command: 2200, core: 900, longcore: 1500, junction: 700, ring: 1800, drum: 1300, disc: 1000, tower: 1500, hab: 600, cargo: 600, dome: 500, refinery: 800, barracks: 700, fabshop: 700, dshipbay: 700 };
+const STRUCT = { command: 2200, core: 900, longcore: 1500, gundeck: 2400, junction: 700, ring: 1800, drum: 1300, disc: 1000, tower: 1500, hab: 600, cargo: 600, dome: 500, refinery: 800, barracks: 700, fabshop: 700, dshipbay: 700 };
 export const PART_NAME = (type) => (OC.parts[type] ? OC.parts[type].name : type);
 
 const rot = (q, a) => {     // a vector turned by a quaternion [x, y, z, w]
@@ -66,7 +67,9 @@ export async function standIn(level = 3, seed = 7) {
 
 // the station as a ship of the battle: its box (metres), its targets in its frame (f along +z, r = -x, u = y, each as a share
 // of its half-size), its guns on them, its squadron from its hangars, its hull from its structure, its shield from its emitters
-export function stationDef(parts, { level = 3, name = 'Station' } = {}) {
+// (GC 0.99.13) great: the station's great work (js/orbit/config.js great). 'fortress', the bastion (the war map session, war-map.md):
+// every gun of it fires twice as often and its shield holds a third longer
+export function stationDef(parts, { level = 3, name = 'Station', great = null } = {}) {
   const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
   for (const p of parts) { const c = partCentre(p), r = OC.parts[p.type].r || 1; for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], c[k] - r); hi[k] = Math.max(hi[k], c[k] + r); } }
   if (!parts.length) { lo.fill(-3); hi.fill(3); }
@@ -84,10 +87,11 @@ export function stationDef(parts, { level = 3, name = 'Station' } = {}) {
   }
   // a squadron of at most four wings, bombers first
   const wl = []; for (const k of ['fed_bomber', 'fed_fighter']) if (wings[k]) wl.push([k, Math.min(wings[k], 4 - wl.reduce((a, w) => a + w[1], 0))]);
-  hull = Math.round(Math.max(3000, hull));
+  hull = Math.round(Math.max(3000, hull)); const bastion = great === 'fortress'; if (bastion) shield = Math.round(shield * 4 / 3);
   return { faction: 'fed', cls: 'station', name, L: Math.round(L), W: Math.round(W), H: Math.round(H), speed: 0, accel: 0, turn: 0, hull, armour: { rating: 0.55, wear: Math.round(hull * 0.25) }, shield,
     guns, parts: tparts, wings: wl.filter((w) => w[1] > 0), cost: 2500 + 500 * level, ability: wl.length ? 'strike' : null, station: true,
-    role: 'Your station: it cannot move. Its guns, its power between guns and shields, and its squadron are yours to command.',
+    role: 'Your station: it cannot move. Its guns, its power between guns and shields, and its squadron are yours to command.' + (bastion ? ' The bastion: every gun fires twice as often.' : ''),
+    reloadK: bastion ? 0.5 : 1, great,
     partIds, faults, layout: parts, centre: ctr, level };
 }
 export function registerStation(def, key = STATION_KEY) { SHIPS[key] = def; forget(key); return key; }

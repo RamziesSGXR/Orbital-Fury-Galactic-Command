@@ -5,6 +5,7 @@
 #   - the sound runs (the hull's hum, the score) on the game's buses
 #   - played out at speed it ends: a hold on the field, then the debrief, and MAIN MENU goes back to the menu
 #   - (GC 0.99.12) GRAPHICS LOW: the next battle drawn with its edges unsmoothed, the hulls lit plainly, the mouse still working
+#   - (GC 0.99.13) attack-move: ATTACK then a place, or a right click while it is armed; the order lines; the crosshair
 #   - (GC 0.99.13) every hull in the battle is its model, not a stand-in, and a stand-in gets its model within the battle
 import sys, os
 from playwright.sync_api import sync_playwright
@@ -69,6 +70,25 @@ with sync_playwright() as pw:
         pg.evaluate(f"(() => {{ const b = gc.mode.battle; b.order(b.ships.filter(s => s.side === 'a' && !s.dead).map(s => s.id), {{ k: 'attack', target: {tid}, part: 0 }}); }})()")
         o2 = B(f"return b.ships.filter(s => s.side === 'a' && !s.dead).map(s => s.order && s.order.k + ':' + s.order.target + ':' + s.order.part);")
         assert any(x and x.startswith(f'attack:{tid}:0') for x in o2), f'the part attack did not reach the ships: {o2}'
+    # (GC 0.99.13, feedback: "Can't seem to send ships to attack a place") ATTACK, then a place: they go and fight what is there
+    # (attack-move), drawn as lines from them; a right click while ATTACK is armed does the same; over an enemy the cursor is a crosshair
+    B("gc.mode.view.sel.clear(); return 1;"); pg.keyboard.press('Escape'); pg.wait_for_timeout(100)
+    B("const ids = b.ships.filter((s) => s.side === 'a' && !s.dead && s.cls !== 'station').map((s) => s.id); document.querySelector(`#sp-fleet [data-ship='${ids[0]}']`).click(); return ids.length;"); pg.wait_for_timeout(150)
+    pg.click('#sp-orders [data-sp=attack]'); pg.wait_for_timeout(150)
+    spot = B("const s = b.ships.find((x) => x.side === 'a' && !x.dead && v.sel.has(x.id)); const p = v.project([s.pos[0] + 600, s.pos[1], s.pos[2] + 600]); return [p.x, p.y, p.in];")
+    box = pg.locator('#v-space').bounding_box()
+    pg.mouse.click(box['x'] + spot[0], box['y'] + spot[1]); pg.wait_for_timeout(250)
+    am = B("return { k: b.ships.filter((s) => v.sel.has(s.id)).map((s) => s.order && s.order.k), lines: v.ordGeo.drawRange.count };")
+    print('attack-move:', am)
+    assert am['k'] and all(k == 'amove' for k in am['k']) and am['lines'] >= 2, f'ATTACK then a place did not attack-move (or no order line): {am}'
+    pg.click('#sp-orders [data-sp=attack]'); pg.wait_for_timeout(100); pg.mouse.click(box['x'] + spot[0] + 30, box['y'] + spot[1] + 20, button='right'); pg.wait_for_timeout(250)
+    am2 = B("return b.ships.filter((s) => v.sel.has(s.id)).map((s) => s.order && s.order.k);")
+    assert am2 and all(k == 'amove' for k in am2), f'a right click with ATTACK armed did not attack-move: {am2}'
+    foe = B("const t = b.ships.find((x) => x.side === 'b' && !x.dead); const p = v.project(t.pos); return [p.x, p.y, p.in];")
+    if foe[2]:
+        pg.mouse.move(box['x'] + foe[0], box['y'] + foe[1]); pg.wait_for_timeout(150)
+        cur = pg.evaluate("document.getElementById('v-space').style.cursor"); print('cursor over an enemy:', cur)
+        assert cur == 'crosshair', f'the cursor over an enemy with ships picked is not a crosshair: {cur!r}'
     pg.wait_for_timeout(6000)
     mid = B("return { t: Math.round(b.t), shots: b.shots.filter(s => !s.dead).length, drawnShells: v.shellMesh.count, missiles: v.missMesh.count, craft: b.craft.filter(c => !c.dead && c.state !== 'docked').length };")
     print('fighting:', mid)
