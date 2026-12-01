@@ -53,7 +53,7 @@ with sync_playwright() as pw:
     assert not gr['drawn'], 'the free sites are marked with nothing asking for them'
     marks = lambda: pg.evaluate("(() => { const v = gc.mode.view; return v.siteG ? v.siteG.children.filter((o) => o.isSprite).length : 0; })()")
     pg.keyboard.press('5'); pg.wait_for_timeout(400); on = marks(); pg.keyboard.press('5'); pg.wait_for_timeout(400); off = marks()
-    pg.evaluate("(() => { document.querySelector('#fb-groups [data-w=live]').click(); if (document.getElementById('fb-items').hidden) document.querySelector('#fb-groups [data-w=live]').click(); const c = document.querySelector('#fb-items .bi-chips [data-g=living]'); if (c) c.click(); document.querySelector('#fb-items [data-b=barracks]').click(); })()"); pg.wait_for_timeout(300); hand = marks()
+    pg.evaluate("(() => { document.querySelector('#fb-groups [data-w=house]').click(); if (document.getElementById('fb-items').hidden) document.querySelector('#fb-groups [data-w=house]').click(); const c = document.querySelector('#fb-items .bi-chips [data-g=living]'); if (c) c.click(); document.querySelector('#fb-items [data-b=barracks]').click(); })()"); pg.wait_for_timeout(300); hand = marks()
     pg.keyboard.press('Escape'); pg.wait_for_timeout(300); away = marks()
     print('site marks: LAND view', on, 'then', off, '| a slot building in hand', hand, 'then', away)
     assert on == wd['size'] and off == 0 and hand == wd['size'] and away == 0, 'the SITE marks do not come with the LAND view or a slot building, or cannot be put away'
@@ -86,7 +86,7 @@ with sync_playwright() as pw:
     assert wk1 - wk0 >= 9, 'the base did not keep working while away'
     tur = pg.evaluate("gc.mode.sim.b.filter(b => b.type === 'lab').map(b => b.done ? 'built' : 'blueprint')"); print('labs in the base:', tur)
     assert len(tur) >= 1, "a slot built from the map (a lab) did not come into the base (as a blueprint, built by its crews in the days it ran)"
-    ind = pg.evaluate("(() => { document.querySelector('#fb-groups [data-w=make]').click(); document.querySelector('#fb-items [data-g=industry]').click(); return [...document.querySelectorAll('#fb-items [data-b]')].map((b) => b.dataset.b); })()"); print('industry:', ind)
+    ind = pg.evaluate("(() => { document.querySelector('#fb-groups [data-w=works]').click(); if (document.getElementById('fb-items').hidden) document.querySelector('#fb-groups [data-w=works]').click(); return [...document.querySelectorAll('#fb-items [data-b]')].map((b) => b.dataset.b); })()"); print('BUILD:', ind)
     assert 'lab' in ind, 'the Science Lab is not offered in a campaign'
     pg.screenshot(path=f'{out}/warmap-blueprint.png')
     pg.click('#th-leave'); pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden", timeout=60000); pg.wait_for_timeout(800)

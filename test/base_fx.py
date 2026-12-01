@@ -69,7 +69,7 @@ with sync_playwright() as pw:
     S("gc.mode.view.select(null)"); pg.wait_for_timeout(200)
 
     # the ghost and the label at the pointer: a Solar Array, over open ground
-    pg.evaluate("document.querySelector('#fb-groups [data-w=power]').click()"); pg.wait_for_timeout(300)
+    pg.evaluate("document.querySelector('#fb-groups [data-w=works]').click()"); pg.wait_for_timeout(300)
     pg.evaluate("document.querySelector('#fb-items [data-b=solar]').click()"); pg.wait_for_timeout(200)
     for x, y in [(900, 420), (905, 425), (700, 300), (705, 305)]:
         pg.mouse.move(x, y); pg.wait_for_timeout(150)

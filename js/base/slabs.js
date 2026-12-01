@@ -34,9 +34,11 @@ export const Slabs = {
   // may this kind be laid yet? null, or what opens it
   slabLock(k) {
     const S = SLABS[k]; if (!S) return 'Unknown';
-    if (S.stage && (this.stage || 0) < S.stage && !this.equipFree) return `Needs a ${this.stageName(S.stage)}`;
-    if (S.equip && !this.equipFree && !this.has(S.equip)) return `Needs a ${B[S.equip].name}`;
-    return null;
+    if (this.equipFree) return null;
+    const n = [];
+    if (S.stage && (this.stage || 0) < S.stage) n.push(this.stageSay(S.stage));
+    if (S.equip && !this.has(S.equip)) n.push(`a ${B[S.equip].name}`);
+    return n.length ? `Needs ${n.join(' and ')}` : null;
   },
   // the top of a slab in world units, over the levelled ground under it
   slabTop(sl) { return (sl.h0 ?? 0) + SLAB_H; },

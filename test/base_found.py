@@ -33,7 +33,7 @@ with sync_playwright() as pw:
     word = lambda w, g=None: (pg.evaluate(f"document.querySelector('#fb-groups [data-w={w}]').click()"), pg.wait_for_timeout(200), g and pg.evaluate(f"document.querySelector('#fb-items [data-g={g}]') && document.querySelector('#fb-items [data-g={g}]').click()"), pg.wait_for_timeout(300))
 
     # --- the bar: four kinds, two of them open; nothing draws a road
-    if not pg.query_selector('#fb-items [data-b="slab:dirt"]'): word('build')
+    if not pg.query_selector('#fb-items [data-b="slab:dirt"]'): word('ground')
     bar = pg.evaluate("""(() => { const it = document.getElementById('fb-items'), c = (k) => it.querySelector(`[data-b="slab:${k}"]`); return { kinds: [...it.querySelectorAll('[data-b^="slab:"]')].map((e) => e.dataset.b.slice(5)), locked: ['dirt', 'gravel', 'concrete', 'rcon'].filter((k) => c(k) && c(k).classList.contains('lock')), why: ['concrete', 'rcon'].map((k) => c(k) ? c(k).querySelector('.why').textContent : ''), heights: it.querySelectorAll('[data-slv]').length, sh: it.scrollHeight, ch: it.clientHeight }; })()""")
     print('bar', bar)
     assert bar['kinds'] == ['dirt', 'gravel', 'concrete', 'rcon'] and bar['heights'] == 0, 'GROUND does not have its four kinds and nothing else'
@@ -48,8 +48,8 @@ with sync_playwright() as pw:
     print('every card:', len(roads))
     assert not [k for k in roads if k in ('road1', 'road2', 'path', 'substation', 'well', 'tower', 'rowpu', 'lagoon', 'treatment', 'fuelfarm')], 'a road, or a piece of the grid, is still on the bar'
     assert 'gate' in roads and 'wall' in roads, 'the walls or the gate are not on the bar'
-    word('build')
-    if not pg.query_selector('#fb-items [data-b="slab:dirt"]'): word('build')
+    word('ground')
+    if not pg.query_selector('#fb-items [data-b="slab:dirt"]'): word('ground')
     pg.mouse.move(700, 300); pg.wait_for_timeout(200); pg.screenshot(path=f'{out}/found-bar.png')
 
     # --- laid with the mouse: the blueprint, its label and sizes; anywhere, touching nothing
@@ -68,7 +68,7 @@ with sync_playwright() as pw:
     assert S(f"return s.slabAt({x0}, {z0}).done;"), 'the engineers did not lay the foundation'
 
     # --- a building where the pointer is, turned by hand, in the form its ground gives it
-    word('live', 'living'); pg.click('#fb-items [data-b=barracks]'); pg.wait_for_timeout(200)
+    word('house'); pg.click('#fb-items [data-b=barracks]'); pg.wait_for_timeout(200)
     p = at(x0 + 3, z0 + 3); pg.mouse.move(p[0] - 20, p[1]); pg.mouse.move(p[0], p[1]); pg.wait_for_timeout(300)
     # turned by hand: the key, and the TURN button on the bar ("We lost the manual ability to rotate buildings")
     assert pg.query_selector('#fb-items [data-fb=turn]'), 'no TURN button on the bar while a building is in hand'
@@ -86,11 +86,11 @@ with sync_playwright() as pw:
     assert bk and bk['rot'] == 1 and bk['std'] == 0 and [bk['w'], bk['d']] == [2, 3], 'the barracks did not go down turned once, as a tent'
     assert abs(bk['x'] + 1 - (x0 + 3)) <= 1 and abs(bk['z'] + 1.5 - (z0 + 3)) <= 1, 'the barracks is not where the pointer was'
     run(2500)
-    why = S(f"return {{ bare: s.canPlace('depot', {hx} + 30, {hz} + 30, 0).why, heavy: s.canPlace('range', {x0}, {z0} + 4, 0).why, half: s.canPlace('depot', {x0} - 1, {z0}, 0).why }};")
+    why = S(f"return {{ bare: s.canPlace('depot', {hx} + 30, {hz} + 30, 0).why, heavy: s.canPlace('yard', {x0}, {z0} + 4, 0).why, half: s.canPlace('depot', {x0} - 1, {z0}, 0).why }};")
     print('refused:', why)
     assert 'dirt' in why['bare'] and 'gravel' in why['heavy'] and 'Half on' in why['half'], 'a building on bare ground, or too heavy for its ground, is not refused with the reason'
-    g = S(f"const g = s.lay({hx} - 12, {hz} + 8, {hx} - 5, {hz} + 12, 'gravel', true), r = s.place('range', g.x, g.z, 0), so = s.place('solar', {x0} + 5, {z0}, 0); return {{ range: r && r.std, solar: !!so }};")
-    print('on gravel:', g); assert g['range'] == 1 and g['solar'], 'a Firing Range on gravel is not a prefab, or the Solar Array did not go on dirt'
+    g = S(f"const g = s.lay({hx} - 12, {hz} + 8, {hx} - 5, {hz} + 12, 'gravel', true), r = s.place('depot', g.x, g.z, 0), so = s.place('solar', {x0} + 5, {z0}, 0); return {{ range: r && r.std, solar: !!so }};")
+    print('on gravel:', g); assert g['range'] == 1 and g['solar'], 'a Supply Depot on gravel is not a prefab, or the Solar Array did not go on dirt'
     run(4000)
     pw_ = S("return { made: s.power.made, used: s.power.used, dark: s.b.filter((b) => b.done && b.dark).map((b) => b.type), segs: s.net.segs.length };")
     print('power, no wires:', pw_)

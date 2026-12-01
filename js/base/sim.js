@@ -1,4 +1,7 @@
-// The simulation: the base, its troops, its supply lines, the three Offices, the rival factions and the week.
+// The simulation: the base, its people, its stores, its defences and the day.
+// (1 December 2026, docs/vision/fob-commander.md: a defence game, from a foothold to a planetary defence. The base-management
+// game's Offices, desk, deployment orders, patrol missions and charters are not run any more; what is left of their code
+// below is not called, and is to be cleared out.)
 // No DOM and no 3D here, so it runs in Node for balance tests (test/headless.mjs).
 //
 // The base is a training and staging camp. Recruits arrive with the daily supply dropship, train at the range, the
@@ -9,7 +12,7 @@
 // under a base (slabs.js), and they carry power to what stands on them.)
 import { Raids } from './raids.js';
 import { Waves } from './waves.js';     // (GC 0.97) defensive waves
-import { FOUNDATION, EARLY } from './config.js';
+import { TIER, LINE_TIER, CAMPAIGN } from './config.js';
 import { LAND, EQUIP } from './config.js';
 import { C, B, MIN, CREW_ORDER, MISSIONS, OP_A, OP_B, RIVALS, SURNAMES, RANKS, PLANETS, FACTION_DEFAULT, GOODS, GKEYS, SUPPLY_MODES, SUPPLY_CAPS, GOING, VEHICLES, TRAIN, TECH, DESIGNS, PARTS, PARTS_FOR, LOANS, DEBT_MAX, DIFF, STD, SLABS } from './config.js';
 import { RNG } from './rng.js';
@@ -65,7 +68,7 @@ export class Sim {
     this.planet = this.faction.planet || this.rng.pick(PLANETS);
     // the landing site: chosen on the planet map, or the best open spot near the middle if none was chosen
     const biome = opts.biome && BIOMES[opts.biome] ? opts.biome : biomeOf(this.planet), site = opts.flat ? null : opts.site || bestSite(this.seed, biome, this.N);     // (the war map: the world's own ground)
-    this.site = site ? { seed: this.seed, biome, u: site.u, v: site.v } : null; this.stage = opts.flat ? C.STAGES.length - 1 : 0; if (opts.flat) this.foundedF = true;
+    this.site = site ? { seed: this.seed, biome, u: site.u, v: site.v } : null; this.stage = opts.flat ? C.STAGES.length - 1 : 0;
     this.supplies = C.START.supplies; this.credits = C.START.credits; this.mood = 0; this.desk = []; this.flow = { cur: this.newFlow(), last: null, today: this.newDay(), days: [] };
     this.loans = []; this.calls = []; this.supplies = this.D.sup;     // (publicity out, FOB Commander's guide: no Founding Charter loan, no loans at all)
     this.morale = C.START.morale; this.grief = 0; this.pride = 0; this.hunger = 0;
@@ -96,8 +99,6 @@ export class Sim {
   }
   // the first day, once the HQ is down: the first offers, the Offices' first words, the sweep
   begin() {
-    const opts = { flat: this.flat };
-    this.newOffers(); this.newOrder();
     this.ranking(); this.tick(); this.marketInit();
     this.say('base', `${this.faction.name} has landed on ${this.planet}: ${this.heads()} of you, ${Math.round(this.supplies)} supplies in crates, and nothing else. Choose where ${this.faction.base} begins, Commander: set down the Command Post.`);
     this.recalc();
@@ -108,6 +109,7 @@ export class Sim {
     const N = this.N;
     this.occ = new Int32Array(N * N);
     if (this.site) { const g = makeSite(this.site.seed, this.site.biome, this.site.u, this.site.v, N); this.terr = g.terr; this.hgt = g.hgt; } else { this.terr = new Uint8Array(N * N); this.hgt = null; }
+    if (this.lzAt) this.stakeDeposits();     // (piece 4: the landing's own ore and seep, laid again on loading)
     if (!this.roads) this.roads = new Uint8Array(N * N);
     if (!this.walls) this.walls = new Uint8Array(N * N);
     if (!this.inMask) this.inMask = new Uint8Array(N * N);
@@ -130,7 +132,7 @@ export class Sim {
   blockMask(W = [0, 0, this.N, this.N]) { const N = this.N, m = new Uint8Array(N * N); if (this.terr) for (let z = W[1]; z < W[3]; z++) for (let x = W[0], i = z * N + x; x < W[2]; x++, i++) m[i] = this.blocked(i) ? 1 : 0; return m; }
   // the charter's square: [lo, hi) on both axes
   box() { const [x0, z0, x1, z1] = this.ownBounds(); return [Math.min(x0, z0), Math.max(x1, z1)]; }   // the square round every parcel held
-  // ---------------------------------------------------------------- the charter: outpost, fort, major base
+  // ---------------------------------------------------------------- the four standings: foothold, outpost, fortress, planetary defence
   nextStage() { return C.STAGES[(this.stage || 0) + 1] || null; }
   // the engineers' equipment: null if they have what a kind of work needs, otherwise why not. what: a road kind, 'std1',
   // 'std2' or 'landscape'
@@ -138,17 +140,28 @@ export class Sim {
   wallBonus() { const closed = this.open === false && (this.gates?.length || 0) > 0, tower = closed && this.b.some(b => b.done && (b.type === 'lookout' || b.type === 'tower')); return { closed, tower, mor: closed ? (tower ? 6 : 3) : 0, out: closed ? (tower ? 1.1 : 1.05) : 1 }; }
   equipLock(what) { const t = EQUIP[what]; return !t || this.equipFree || this.has(t) ? null : `Needs a ${B[t].name}`; }
   stageName(n) { return (C.STAGES[n] || C.STAGES[C.STAGES.length - 1]).name; }
+  // a standing as it is said in a sentence: an Outpost, a Fortress, Planetary Defence
+  stageSay(n) { const t = this.stageName(n); return n >= 3 ? t : `${/^[AEIOU]/.test(t) ? 'an' : 'a'} ${t}`; }
+  // a wall or a field work: what opens it (a standing, the batch plant), or null
+  lineLock(k) { const t = LINE_TIER[k]; if (this.equipFree) return null; if (t != null && (this.stage || 0) < t) return `Needs ${this.stageSay(t)}`; return this.equipLock(k); }
+  // what the next standing asks for: [{ ok, text }]; null at the top
   stageCheck() {
     const n = this.nextStage(); if (!n) return null;
-    return [{ ok: this.heads() >= n.troops, text: `${n.troops} recruits on the base (${this.heads()})` }, { ok: this.stand.pro >= n.pro, text: `Growth standing ${n.pro} (${Math.round(this.stand.pro)})` }, { ok: this.credits >= n.cr, text: `${n.cr.toLocaleString('en-US')} credits for the charter fee (${Math.round(this.credits).toLocaleString('en-US')})` }, { ok: this.supplies >= (n.sup || 0), text: `${(n.sup || 0).toLocaleString('en-US')} supplies for the charter works (${Math.round(this.supplies).toLocaleString('en-US')})` }].filter(c => !/^0 supplies/.test(c.text))
-      .concat((n.needs || []).map(t => ({ ok: this.has(t), text: `${B[t].name} built` })), n.store ? [{ ok: this.storeAll() >= n.store, text: `Storage for ${n.store} goods (${Math.round(this.storeAll())})` }] : []);
+    const out = (n.needs || []).map(t => ({ ok: this.has(t), text: `${B[t].name} built` }));
+    out.push({ ok: this.supplies >= (n.sup || 0), text: `${fmt(n.sup || 0)} supplies (${fmt(this.supplies)})` });
+    if (this.wave || this.raid?.live) out.push({ ok: false, text: 'not while the base is under attack' });
+    return out;
   }
-  promote() {
-    const n = this.nextStage(), ck = this.stageCheck(); if (!n || ck.some(c => !c.ok)) return false;
-    this.spend('charter', n.sup || 0, n.cr); this.stage++; this.rebuildNet(); this.gain('pro', 6); this.pride += 4;
-    this.say('bur', `The Bureau grants a new charter: ${this.faction.base} is now a ${n.name}. You may now hold up to ${n.parcels >= 441 ? 'every grantable' : n.parcels} parcels of land (LAND), the daily allocation rises, and new buildings may be raised. Congratulations, and the fee has been taken: ${n.cr.toLocaleString('en-US')} credits and ${(n.sup || 0).toLocaleString('en-US')} supplies.`);
-    this.events.push({ t: 'stage', stage: this.stage }); return true;
+  // the Command Post raised to the next standing (from its card): the supplies are spent, the standing's buildings and
+  // foundation open, and the base's ground grows. { ok, why }
+  raise() {
+    const n = this.nextStage(); if (!n) return { ok: false, why: 'A Planetary Defence: there is nothing higher' };
+    const no = this.stageCheck().find(c => !c.ok); if (no) return { ok: false, why: `Not yet: ${no.text}` };
+    this.spend('charter', n.sup || 0); this.stage = (this.stage || 0) + 1; this.growLand(); this.pride += 4;
+    this.say('base', `${this.faction.base} is ${this.stageSay(this.stage)} now. ${n.what} More ground is yours, and more can be built.`);
+    this.events.push({ t: 'stage', stage: this.stage }); return { ok: true };
   }
+  promote() { return this.raise().ok; }     // (an old caller's name)
   inside(x, z) { return x >= 0 && z >= 0 && x < this.N && z < this.N && this.inMask[z * this.N + x] === 1; }
   // the main gate: the one nearest the bottom of the map. x, z: just inside it; ox, oz: off the edge of the map beyond it
   gate() {
@@ -214,7 +227,7 @@ export class Sim {
     const len = Math.hypot(b.x - a.x, b.z - a.z), tiles = lineTiles(this.N, a.x, a.z, b.x, b.z, KINDS[k].w);
     if (!isLine(k)) return { ok: false, why: 'Not a wall or a field work', cost: 0 };
     if (this.callIn) return { ok: false, why: 'Set down the Command Post first: the base begins there', cost: 0 };
-    { const q = this.equipLock(k); if (q) return { ok: false, why: `${q}: the panels are poured there`, cost: 0 }; }
+    { const q = this.lineLock(k); if (q) return { ok: false, why: q, cost: 0 }; }
     for (const [x, z] of tiles) { const t = this.terr?.[z * this.N + x]; if (t === GROUND.ROCK) return { ok: false, why: 'Solid rock in the way', cost: 0 }; if (t === GROUND.WATER) { if (FIELD.has(k)) return { ok: false, why: 'Water: field works stop at the shore', cost: 0 }; if (k === 'wall') return dry ? { ok: false, why: 'Water', cost: 0 } : this.shoreWall(a, b); return { ok: false, why: 'Water: this wall stops at the shore', cost: 0 }; } }
     const cost = Math.ceil(len) * this.linePrice(k);
     if (tiles.some(([x, z]) => !this.ownedTile(x, z))) return { ok: false, why: 'Outside your ground', cost };
@@ -301,19 +314,17 @@ export class Sim {
   powered(b) { return !!(this.slabAt(b.x, b.z) || this.mounted(b)); }
   count(type) { return this.b.filter(b => b.type === type).length; }
   byId(id) { return this.b.find(b => b.id === id); }
-  // what still stands between you and a building, as names: buildings, research, or another Comms Tower for a pad
+  // what still stands between you and a building, as names: a standing, buildings that must stand first, or another Comms
+  // Tower for a pad. (The unlock order: config.js TIER. A building with no standing is a hold-over, not built any more.)
   locked(type) {
     if (type === 'hq') return null;     // (the landing) the Command Post is the first thing set down
-    const d = B[type], n = (d.needs || []).filter(t => !this.has(t)).map(t => B[t].name);
-    if (d.tech && !this.hasTech(d.tech)) n.push(this.milestoneText(d.tech));     // (GC 0.84) a milestone, not research
-    if (d.stage && (this.stage || 0) < d.stage) n.push(`a ${C.STAGES[d.stage].name} charter`);
+    const d = B[type], t = TIER[type], n = [];
+    if (t == null || (CAMPAIGN[type] && !this.campaign)) return [CAMPAIGN[type] ? 'a campaign: it is one of the war map\'s slot buildings' : 'another kind of posting: it is not built any more'];
+    if ((this.stage || 0) < t && !this.equipFree) n.push(this.stageSay(t));
+    for (const x of d.needs || []) if (TIER[x] != null && !this.has(x)) n.push(B[x].name);
     if (d.pad && this.count('pad') >= this.padCap()) n.push(this.has('comms') || this.count('comms') ? 'another Comms Tower' : 'a Comms Tower');
-    if (!this.founded() && !EARLY.has(type)) n.push(`the groundwork first (${this.foundMissing().map(t => B[t].name).join(', ')})`);
     return n.length ? n : null;
   }
-  // the foundation: once a base has placed these it can build anything; until then, only what brings money in
-  foundMissing() { return FOUNDATION.filter(t => !this.b.some(b => b.type === t)); }
-  founded() { if (this.foundedF) return true; if (!this.foundMissing().length) { this.foundedF = true; this.say('base', 'The groundwork is done: pad, depot, barracks and range. Every other building is open to you now.'); return true; } return false; }
   padCap() { return 1 + this.count('comms') * (this.hasTech('radio') ? 3 : 2) + this.count('mast') * B.mast.pads; }
   padLoad() { return C.PADLOAD + (this.hasTech('cargo') ? 60 : 0); }
   padSeats() { return C.PADSEATS + (this.hasTech('cargo') ? 4 : 0); }
@@ -667,14 +678,8 @@ export class Sim {
   }
   hourly(h) {
     if (h === C.SUPPLY_AT) this.supplyRun();
-    if (h === C.PATROL_AT) this.standingPatrols();
-    if (h === C.DEPLOY_AT) this.deployRun();
-    if (h === 0) { this.checkOrders(); this.dayClose(); }
-    if (this.nextStage()) this.promote();   // (GC 0.63) the Bureau grants the next charter by itself, within the hour every term is met (nothing called promote before)
-    if (h === 20 && !this.unpaidDays) { let cr = 0; for (const b of this.b) if (b.done && !b.off) { const v = (C.SALES[b.type] || 0) * this.capF(b) + this.stat(b, 'sales'); cr += v; this.cash(b.id, 0, v); } if (cr) this.earn('sales', 0, cr); }
+    if (h === 0) this.dayClose();
     this.mood *= 0.985;
-    this.deskHour(h);
-    if (h === 10) this.callDay();
     this.marketHour(h);
     this.fort = this.fortify();
   }
@@ -697,16 +702,7 @@ export class Sim {
 
   // ---------------------------------------------------------------- eating, burning, shooting: goods get used up
   consume(day) {
-    // food: every soul at home eats a ration a day, from the depots (FOB Commander's guide, item 2: the mess hall is gone; the
-    // rations are eaten where they are stored)
-    const eaters = this.troops.length - this.troops.filter(t => t.state === 'patrol').length;
-    let fed = 0;
-    if (eaters > 0) {
-      const want = eaters * day; fed = Math.min(want, Math.max(0, this.holding('rations'))); if (fed > 0) this.takeStore('rations', fed);
-      const frac = clamp(fed / want, 0, 1);
-      this.hunger += ((1 - frac) - this.hunger) * Math.min(1, day * 2);
-      this.week_.fed += frac * day; this.week_.eat += day;
-    }
+    this.hunger = 0;     // (rations and hunger are gone: a defence game's people are fed off the supply flight, unseen)
     // everything else that burns something
     for (const b of this.b) {
       if (!b.done || b.off) continue;
@@ -846,6 +842,7 @@ export class Sim {
   // station's Logistics Office takes orders. NEEDS: what the buildings use, and a day in hand. STOCK UP: every shelf full.
   // HOLD: nothing bought; recruits still fly in. CAP: the most of the base's supplies one morning's delivery may spend.
   supplyTarget(g, mode = this.supplyPlan.mode) {
+    if (g === 'rations') return 0;     // (no rations)
     const need = this.b.reduce((a, b) => a + this.needCap(b, g), 0);
     if (mode === 'hold') return 0;
     if (mode === 'stock') return this.storage(g) + need;
@@ -1211,53 +1208,25 @@ export class Sim {
   // (FOB Commander's guide, item 1: publicity out of the base) no market, no loans, no rival bases with a rank, campaign or
   // alone: supplies are bought at their plain price (BUY SUPPLIES) or made; alone the allocation is flat, by charter
   get lean() { return true; }
-  allocOf(stage = this.stage || 0) { return this.campaign ? 0 : Math.round(C.ALLOC.base * C.ALLOC.flat * (1 + (C.STAGES[stage].alloc || 0))); }
 
+  // what the supply flight brings each day: nothing without a Landing Pad to come in on; in a campaign the base lives on
+  // the war's credits and gets none
+  flightOf(stage = this.stage || 0) { return this.campaign || !this.has('pad') ? 0 : C.STAGES[stage].flight || 0; }
+  allocOf(stage) { return this.flightOf(stage); }     // (an old caller's name)
   endWeek() {
-    this.expansionAudit();
-    for (const m of MKEYS) this.stand[m] += (C.STAND.rest - this.stand[m]) * C.STAND.drift;
-    // (the war map) in a campaign there are no rival bases and no allocation: the base's credits are the war's, its supplies
-    // bought with them or made by its own industry (Ramzies; hub call 3, one purse)
-    const camp = !!this.campaign;
-    const rank = this.rank, amt = this.allocOf();     // (no rival bases: the allocation by charter)
-    this.closeFlow(); if (amt) { this.earn('alloc', amt, 0); this.cash(this.hqId(), amt); } this.lastAlloc = amt;
-    const gross = Math.round(amt / 0.82), fee = Math.round(gross * 0.11);
-    this.ledger = { week: this.week, gross, fee, consult: gross - fee - amt, net: amt };
-    for (const b of this.b) if (b.done && B[b.type].cryo && !b.off && b.crew > 0 && this.power.ratio >= 1) { this.gain('def', 3); this.say('def', 'Vanguards thawed, briefed and shipped to the front. +3 Operations standing.'); }
-    { const f = this.fort = this.fortify(), g = Math.round((f.score - 45) / 9);
-      if (g && (this.week >= 3 || g > 0)) { this.gain('def', g); this.say('def', g > 0 ? `Perimeter review: the base scores ${f.score} for defensibility. +${g} Operations standing.` : `Perimeter review: the base scores ${f.score} for defensibility${f.closed ? '' : ' (there is no closed wall)'}. ${g} Operations standing. Watch the wall and man the gates.`); } }
-    // standing earned by the buildings themselves: the bunker, the brig, fortified designs, monumental pride
-    { const add = {}; let pr = 0;
-      for (const b of this.b) if (b.done && !b.off) {
-        for (const [m, v] of Object.entries({ ...(B[b.type].weekly || {}) })) add[m] = (add[m] || 0) + v;
-        for (const [m, v] of Object.entries(DESIGNS[b.design || 0].weekly || {})) add[m] = (add[m] || 0) + v;
-        pr += this.stat(b, 'pride');
-      }
-      for (const [m, v] of Object.entries(add)) if (v) this.gain(m, v);
-      if (pr) this.pride += pr; }
-    for (const b of this.b) if (b.done && B[b.type].kickback) { this.earn('sales', B[b.type].kickback); this.say('bur', `Bureau Cola & Fries remits a consulting fee of ${B[b.type].kickback} supplies. Please do not ask what was consulted.`); }
+    const camp = !!this.campaign, rank = 0, amt = this.flightOf();
+    this.closeFlow(); if (amt) { this.earn('alloc', amt, 0); this.cash(this.b.find(b => b.done && B[b.type].pad)?.id ?? this.hqId(), amt); } this.lastAlloc = amt;
+    this.fort = this.fortify();
+    { let pr = 0; for (const b of this.b) if (b.done && !b.off) pr += this.stat(b, 'pride'); if (pr) this.pride += pr; }
     this.events.push({ t: 'alloc', amt });
-    // upkeep: what you can't pay for wears out
-    // upkeep was paid day by day: a building that missed most of its days wears down
+    // upkeep was paid watch by watch: a building that missed most of its watches wears down
     const built = this.b.filter(b => b.done), bill = Math.round(built.reduce((a, b) => a + this.upkeepOf(b), 0));
     let unpaid = 0;
-    const wear = b => this.wearOf(b);
-    for (const b of built) { if ((b.unpaid || 0) >= 4) { b.cond = Math.max(5, b.cond - C.UNPAID); unpaid++; } else b.cond = Math.max(0, Math.min(100, b.cond + C.MAINT - wear(b))); b.unpaid = 0; }
-    this.payLoans();
-    const place = ['1st', '2nd', '3rd', '4th'][rank];
-    this.say('base', camp ? `Day ${this.week} closes. Upkeep ${bill}.` : `Day ${this.week} closes. Allocation ${amt} supplies, by the ${C.STAGES[this.stage || 0].name} charter. Upkeep ${bill}.`);
+    for (const b of built) { if ((b.unpaid || 0) >= 4) { b.cond = Math.max(5, b.cond - C.UNPAID); unpaid++; } else b.cond = Math.max(0, Math.min(100, b.cond + C.MAINT - this.wearOf(b))); b.unpaid = 0; }
+    this.say('base', camp ? `Day ${this.week} closes. Upkeep ${bill}.` : amt ? `Day ${this.week} closes. The supply flight brought ${amt} supplies. Upkeep ${bill}.` : `Day ${this.week} closes. Upkeep ${bill}.${this.stage >= 1 ? ' No Landing Pad: no supply flight.' : ''}`);
     if (unpaid) this.say('base', `Upkeep short: ${unpaid} building${unpaid > 1 ? 's' : ''} went unmaintained and are wearing down.`);
-    const review = this.review();
-    void place;     // (no rival bases, no bulletins about them)
-    if (this.citizens && this.week % 3 === 0) this.say('bur', this.rng.pick([
-      `${this.citizens} colonists are employed on your base. Service guarantees screen time. Would they like to know more? They would.`,
-      'Federal Network reminder: the evening broadcast is voluntary. Attendance is recorded for your convenience.',
-      'A colonist accepts personal responsibility for the safety of the body politic. Your canteen staff have been reminded.',
-    ]));
-    this.memo();
     this.week++; this.wt -= C.WEEK; this.raidPlan();
-    this.newOffers(); this.newOrder();
-    this.events.push({ t: 'week', rank, amt, review });
+    this.events.push({ t: 'week', rank, amt, review: 0 });
   }
 
   // how defensible the base is, 0 to 100: watched wall, manned gates, few entrances, and the HQ and fuel kept away from the wall
