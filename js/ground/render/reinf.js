@@ -6,7 +6,7 @@ import { VIEW, TRUE, trueR } from './view.js';
 import { CONFIG as C } from '../config.js';
 import { dshipBody, dshipDetail } from './squads.js';
 import { drawCivBody } from './units.js';
-import { jellyModel, drawJelly, drawJellyShadow } from './jelly.js';
+import { drawTalonTop, drawTalonShadow } from './talonship.js';
 import { OWN } from '../data/side.js';
 
 const TAU = Math.PI * 2;
@@ -387,15 +387,16 @@ export function drawExtractionDropship(ctx, m, now, px) {
 export function critText(f) { return tr(f & 1 ? (f & 2 ? 'lab.rearCrit' : 'lab.rearHit') : f & 2 ? 'lab.crit' : 'lab.armor'); }   // (4 alone: the armoured front took it)
 
 // ---------------------------------------------------------------- (0.54.1) the mothership and its wreck
-// The Talon mothership (jelly.js), bigger than any citadel, hanging over the map. Falling it tips, burns and sinks; the wreck
-// stays where it came down, scorched and still smoking.
-let jAt = -1, jM = null;
-const model = (now) => { if (jAt !== now) { jAt = now; jM = jellyModel(now); } return jM; };
-const MS = 0.5;       // model scale: R 200 units -> 100 m
+// The Talon mothership, bigger than any citadel, hanging over the map: one of their own ships, the carrier (talonship.js; in 3D its
+// model, sp_talon_carrier, in the air at its true size, fading back while our side is under it). Falling it noses over, rolls,
+// burns and comes down; the wreck stays where it came down, tipped into the ground, scorched and still smoking.
+const MOM = 'sp_talon_carrier', MOM_UP = 85;     // how high it hangs (m)
+const mom3 = () => !!(VIEW.air && VIEW.m3.has(MOM));
+const momR = () => trueR('mom', TRUE.air.mom || 100);     // half its length (m): the model's own, once it has come
 function motherView(m, d, now) {
-  const fall = d.state === 'down' ? Math.min(1, d.fallT / C.mother.crashSec) : 0, yaw = (d.yaw || 0) + now * 0.05 + fall * 1.5;
+  const fall = d.state === 'down' ? Math.min(1, d.fallT / C.mother.crashSec) : 0, yaw = (d.face ?? d.yaw ?? 0) + Math.sin(now * 0.05 + (d.id || 0)) * 0.12 + fall * 1.2;
   const cracks = Math.min(6, Math.floor((1 - (d.hp + d.shield) / (d.maxHp + d.maxShield)) * 7));
-  return { fall, o: { x: d.x, y: d.y - 40 + fall * 90, s: MS, th: 0.78 + fall * 0.5, yaw, t: now, cracks, burn: fall > 0 ? 0.4 + fall * 0.6 : 0 }, yaw };
+  return { fall, yaw, up: MOM_UP * (1 - fall) + 2, o: { x: d.x, y: d.y - 40 + fall * 90, R: momR(), yaw, t: now, cracks, burn: fall > 0 ? 0.4 + fall * 0.6 : 0 } };
 }
 export function drawMotherGround(ctx, m, now, labels = null, scale = 1) {
   for (const w of m.motherWrecks || []) {
@@ -404,10 +405,15 @@ export function drawMotherGround(ctx, m, now, labels = null, scale = 1) {
   }
   // (0.55) the wreck is on the ground: under every unit, so it never hides the pad or a fight
   for (const w of m.motherWrecks || []) {
-    drawJelly(ctx, model(now), { x: w.x, y: w.y + 18, s: MS * 0.7, th: 1.45, yaw: w.yaw + 1.5, t: now, cracks: 6, burn: 1, alpha: 0.85, dim: 0.45 });
-    for (let i = 0; i < 4; i++) {         // smoke and embers
-      const k = ((now * 0.35 + i * 0.25) % 1), a = (1 - k) * 0.35;
-      ctx.fillStyle = `rgba(40,36,36,${a})`; ctx.beginPath(); ctx.arc(w.x + Math.sin(i * 2.3 + now) * 14, w.y - k * 70, 8 + k * 22, 0, TAU); ctx.fill();
+    if (mom3()) {     // tipped into the ground where it came down, burnt dark; its smoke rising
+      VIEW.air.push({ k: 'mom', x: w.x, y: w.y, r: momR() * 0.95, face: (w.yaw || 0) + 1.2, up: -momR() * 0.05, pitch: 0.16, roll: 0.3, dim: 0.42 });
+      if (VIEW.fx3) for (let i = 0; i < 6; i++) { const k = ((now * 0.2 + i / 6) % 1); VIEW.fx3.puffs.push({ x: w.x + Math.sin(i * 2.3) * w.r * 0.5, y: w.y + Math.cos(i * 1.7) * w.r * 0.4, r: 6 + k * 18, up: 4 + k * 60, p: k, col: '#2a2624' }); }
+    } else {
+      drawTalonTop(ctx, { x: w.x, y: w.y + 18, R: momR() * 0.7, yaw: (w.yaw || 0) + 1.2, t: now, cracks: 6, burn: 1, alpha: 0.85, dim: 0.45 });
+      for (let i = 0; i < 4; i++) {         // smoke and embers
+        const k = ((now * 0.35 + i * 0.25) % 1), a = (1 - k) * 0.35;
+        ctx.fillStyle = `rgba(40,36,36,${a})`; ctx.beginPath(); ctx.arc(w.x + Math.sin(i * 2.3 + now) * 14, w.y - k * 70, 8 + k * 22, 0, TAU); ctx.fill();
+      }
     }
     ctx.fillStyle = `rgba(255,140,50,${0.25 + 0.15 * Math.sin(now * 9)})`; ctx.beginPath(); ctx.arc(w.x, w.y + 10, 16, 0, TAU); ctx.fill();
     if (labels) labels.push({ x: w.x, y: w.y, dy: -w.r * scale * 0.6, text: tr('lab.motherWreck'), col: '#9a9a9a', pri: 1, nm: true });
@@ -415,14 +421,15 @@ export function drawMotherGround(ctx, m, now, labels = null, scale = 1) {
   for (const d of m.drops) {
     if (!d.mom || d.dead) continue;
     const v = motherView(m, d, now);
-    drawJellyShadow(ctx, model(now), { s: MS, yaw: v.yaw, gx: d.x, gy: d.y + 130, A: 420 - v.fall * 330, lx: 0.45, lz: 0.25, alpha: 0.34 * (1 - v.fall * 0.4) });
+    if (!(mom3() && VIEW.sh)) drawTalonShadow(ctx, { gx: d.x + 30 * (1 - v.fall), gy: d.y + (mom3() ? 25 : 130) * (1 - v.fall), R: momR(), yaw: v.yaw, alpha: 0.3 * (1 - v.fall * 0.4) });     // (in 3D with the sun's shadows on, the model throws its own)
   }
 }
 export function drawMotherSky(ctx, m, now, px, labels, scale) {
   for (const d of m.drops) {
     if (!d.mom || d.dead) continue;
-    const v = motherView(m, d, now), under = m.alive.some((a) => !a.dead && Math.hypot(a.x - d.x, a.y - d.y) < d.r * 1.1);
-    drawJelly(ctx, model(now), { ...v.o, alpha: (under ? 0.5 : 0.93) * (1 - v.fall * 0.3) });
+    const v = motherView(m, d, now), under = m.alive.some((a) => !a.dead && Math.hypot(a.x - d.x, a.y - d.y) < (mom3() ? momR() * 0.9 : d.r * 1.1)), struck = m.t - (d.hurtAt ?? -9) < 0.1;
+    if (mom3()) VIEW.air.push({ k: 'mom', x: d.x, y: d.y, r: momR(), face: v.yaw, up: v.up, pitch: v.fall * 0.45, roll: v.fall * 0.7, flash: struck, alpha: (under ? 0.38 : 1) * (1 - v.fall * 0.2) });
+    else drawTalonTop(ctx, { ...v.o, alpha: (under ? 0.5 : 0.93) * (1 - v.fall * 0.3) });
     if (d.state === 'down') continue;
     const t = m.t, f = d.maxShield ? d.shield / d.maxShield : 0, hit = t - (d.shieldAt || -9) < 0.15;
     if (f > 0) {

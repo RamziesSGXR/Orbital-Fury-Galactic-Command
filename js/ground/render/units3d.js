@@ -131,6 +131,9 @@ const MODELS = {
   // (GC 0.99.1, Ramzies: one model for one thing) the Striker's runs are flown by the carrier's wings, the space battle's fighter and
   // bomber (tools/blender/space.py), in their own grey (the fleet's colours are not laid on them); veh_striker is retired
   jetF: 'sp_fed_fighter', jetB: 'sp_fed_bomber',
+  // (the ground fight's guide; ASSETS.md "one design") the Talon mothership is one of their own ships, the space battle's carrier
+  // (the Eyrie, direction C, "the crescent": twin hulls riding a crescent blade), hanging over the map or the defence gun at its true size
+  mom: 'sp_talon_carrier',
 };
 const PEOPLE = new Set(['van', 'inf', 'civ0', 'civ1', 'civ2']), GROUND_POSES = /^(stand|down|aim|kneel|hit|fire|kfire|duck|peek|sit|throw\d|[warn]\d)$/;     // (GC 0.42: the people's files also hold the base's and the station's poses; GC 0.50: running, firing, down behind cover and looking about are shown on the ground too)
 export class Units3D {
@@ -168,6 +171,8 @@ export class Units3D {
     else o.trim = m.prim.color;
     return o;
   }
+  // (the Talon mothership) its own material, so it can fade back while the fight under it is to be seen (alpha on its entry)
+  _momMat() { return this.momMat || (this.momMat = pbr(new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.72, metalness: 0 }))); }
   // a kind's meshes taken off the scene, so it is built again from what it is made of now
   _drop(k) {
     const m = this.kinds.get(k); if (m === undefined) return; this.kinds.delete(k); if (!m) return;
@@ -176,7 +181,7 @@ export class Units3D {
   _kind(k) {
     let m = this.kinds.get(k); if (m !== undefined) return m;
     const make = this.def[k]; if (!make) { this.kinds.set(k, null); return null; }
-    const inst = (geo, cap) => { const im = new THREE.InstancedMesh(geo, this.mat, cap); if (geo.userData.cycle) { const z = { morphTargetInfluences: new Array(geo.userData.cycle).fill(0) }; z.morphTargetInfluences[0] = 1; for (let i = 0; i < cap; i++) im.setMorphAt(i, z); } im.count = 0;     /* (0.72: a cycle's table of blends is made the size of the whole mesh, before it is cut to what is drawn) */ im.frustumCulled = false; im.castShadow = true; im.receiveShadow = true; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.scene.add(im); this.all.push(im); return im; };
+    const inst = (geo, cap) => { const im = new THREE.InstancedMesh(geo, k === 'mom' ? this._momMat() : this.mat, cap); if (geo.userData.cycle) { const z = { morphTargetInfluences: new Array(geo.userData.cycle).fill(0) }; z.morphTargetInfluences[0] = 1; for (let i = 0; i < cap; i++) im.setMorphAt(i, z); } im.count = 0;     /* (0.72: a cycle's table of blends is made the size of the whole mesh, before it is cut to what is drawn) */ im.frustumCulled = false; im.castShadow = true; im.receiveShadow = true; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.scene.add(im); this.all.push(im); return im; };
     const made = make();
     if (made.frames) { m = { frames: {} }; for (const f in made.frames) m.frames[f] = inst(made.frames[f], k.includes(':') ? 320 : 160); if (made.lod) { m.lod = { frames: {} }; for (const f in made.lod.frames) m.lod.frames[f] = inst(made.lod.frames[f], 600); } }     // (one mesh for each frame of a person)
     else m = inst(made, CAP);
@@ -186,9 +191,10 @@ export class Units3D {
   //          pose (a frame asked for by name: shown if the model has it, else the frame walk and aim would give) }]; ground(x, y): metres up
   // hot: through an infrared sight a body is warm and shows bright whatever it wears
   frame(list, ground, hot = false) {
-    this.mat.emissive.setScalar(hot ? 0.62 : 0);
-    this.used.clear();
+    this.mat.emissive.setScalar(hot ? 0.62 : 0); if (this.momMat) this.momMat.emissive.setScalar(hot ? 0.62 : 0);
+    this.used.clear(); let momA = 1;
     for (const u of list) {
+      if (u.k === 'mom' && u.alpha != null) momA = Math.min(momA, u.alpha);
       const K = this._kind(u.k) || (u.alt ? this._kind(u.alt) : null); if (!K) continue; let m = K, posed = false, mph = -1;
       if (K.frames) {
         const F = u.lod && K.lod ? K.lod.frames : K.frames, st = u.walk != null ? Math.floor((((u.walk % 6.2832) + 6.2832) % 6.2832) / 6.2832 * STEPS) % STEPS : -1;
@@ -208,6 +214,7 @@ export class Units3D {
       m.setMatrixAt(n, M4.compose(P, Q, S)); COL.set(u.tint || '#ffffff'); if (u.dim != null && u.dim < 1) COL.multiplyScalar(u.dim); if (u.flash) COL.multiplyScalar(2.6); m.setColorAt(n, COL);     // (flash: just hit, far brighter than it could be lit)
       this.used.set(m, n + 1);
     }
+    if (this.momMat) { const see = momA < 0.99; if (this.momMat.transparent !== see) { this.momMat.transparent = see; this.momMat.depthWrite = !see; this.momMat.needsUpdate = true; } this.momMat.opacity = momA; }
     let total = 0;
     for (const m of this.all) { m.count = this.used.get(m) || 0; total += m.count; if (m.count) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; if (m.morphTexture) m.morphTexture.needsUpdate = true; } }
     this.n = total;

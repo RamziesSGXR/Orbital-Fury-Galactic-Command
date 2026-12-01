@@ -1,7 +1,7 @@
 // (0.19) The tutorial's two cinematics, drawn in code like everything else: Mars from space before the last stand, with the story
 // told a line at a time while the Talon host's lights close in; and after it, Mars burning while the Talon host's ships pass and
 // fire down on it. Full screen, over the game; any key, a click or a tap (or SKIP) ends one early.
-import { drawJellySide } from './jelly.js';
+import { drawTalonSide } from './talonship.js';
 import { Noise } from '../util/noise.js';
 import { RNG } from '../util/rng.js';
 
@@ -110,14 +110,14 @@ function drawPlanet(cv, D, spin, burn, now, kind = 'mars', night = false) {
   ctx.putImageData(img, 0, 0);
 }
 
-// ---------------------------------------------------------------- the Talon host's ships: (0.53.5) the Talon's jellyfish,
-// side-on as in the project lead's sketch (render/jelly.js). s: the old ships' scale (they were 2.4 s long): the cap is 1.6 s across.
+// ---------------------------------------------------------------- the Talon host's ships: their carriers (render/talonship.js),
+// side-on, as in the space battle (the jellyfish of 0.53.5 before the Talon's classes were made). s: the ships' scale (2.4 s long).
 function drawShip(ctx, x, y, s, ang, glow, now, dark = false) {
   ctx.save(); ctx.translate(x, y); ctx.rotate(ang * 0.5);
-  drawJellySide(ctx, 0, -s * 0.5, s * 1.6, now + x * 0.003, glow, dark);
+  drawTalonSide(ctx, 0, 0, s * 2.4, now + x * 0.003, glow, dark);
   ctx.restore();
 }
-const shipTipY = (y, s) => y - s * 0.5 + s * 1.6 * 0.98;      // where its tendrils end (its beams come from there)
+const shipTipY = (y, s) => y + s * 0.2;      // its blade's edge, under the hull (its beams come from there)
 
 // ---------------------------------------------------------------- (0.27.1) the squad's ship, drawn from the project lead's
 // side-view sketch: a black armoured drive block with two inset panels and a bright blue light line down its face, twin blue

@@ -1,8 +1,8 @@
 // World-space drawing: call-in markers, zones, placed assets, objectives, heavy-enemy telegraphs, points of interest,
 // enemy breaches, UAV circles and Vanguard pings. (Infantry squads and the dropship are in squads.js.)
 // Every function draws in world space (meters). px(n) converts screen pixels to meters at the current zoom.
-import { jellyModel, drawJelly, drawJellyShadow, jellyFoot } from './jelly.js';
-import { VIEW, trueR, airBolt } from './view.js';
+import { drawTalonTop, drawTalonShadow, talonFoot } from './talonship.js';
+import { VIEW, TRUE, trueR, airBolt } from './view.js';
 import { raise } from './relief.js';
 import { t as tr } from '../i18n.js';
 import { CONFIG as C } from '../config.js';
@@ -32,19 +32,22 @@ function rgba(hex, a) {
 
 // ---------- zones: fire, gas, Stun, smoke ----------
 // (0.53) The planetary defence gun: a round armoured base, a turret ring and a long barrel aimed up at the sky; while it charges,
-// coils glow along the barrel; a shot is a column of light. (0.53.5) The mothership over it is the Talon's jellyfish
-// (render/jelly.js), tipped toward the camera, its shadow across the city; it is drawn over everything else (drawGunSky), its
-// shadow here on the ground. Every shot cracks it; it burns and falls when the last one lands.
-let jellyAt = -1, jellyM = null;
+// coils glow along the barrel; a shot is a column of light. The mothership over it is one of the Talon's own ships, their carrier
+// (render/talonship.js; in 3D its model hangs in the air over the gun at its true size, and a shot is a beam of light up into its
+// belly); it is drawn over everything else (drawGunSky), its shadow here on the ground. Every shot cracks it; it burns and falls
+// when the last one lands. (It took the place of 0.53.5's jellyfish.)
+const GUN_UP = 110, GUN_NEAR = 0;     // how high the ship hangs (m), and how far toward its place (sim/gun.js shipOff) from the gun: in 3D it
+// hangs right over the gun, which fires straight up into its belly (seen from the gunner's slant it shows above the gun in the view)
+const gun3 = () => !!(VIEW.air && VIEW.m3.has('sp_talon_carrier'));
 function shipView(m, o, now) {
   const sh = o.ship;
   if (!sh) return null;
   const fall = o.done ? Math.min(1, (m.t - (o.doneAt ?? m.t)) / 6) : 0;
   if (fall >= 1) return null;
-  if (jellyAt !== now) { jellyAt = now; jellyM = jellyModel(now); }
-  const s = 0.75, x = sh.x, y = sh.y - 60 + fall * 160;
-  return { M: jellyM, fall, o: { x, y, s, th: 0.78 + fall * 0.45, yaw: now * 0.08 + fall * 2, t: now, cracks: o.shots, burn: o.done ? 0.4 + fall * 0.6 : 0 },
-    shadow: { s, yaw: now * 0.08 + fall * 2, gx: x, gy: y + 150, A: 420 - fall * 300, lx: 0.45, lz: 0.25, alpha: 0.38 * (1 - fall) } };
+  const R = trueR('mom', TRUE.air.mom || 100), yaw = 0.4 + Math.sin(now * 0.04) * 0.15 + fall * 1.4, x = sh.x, y = sh.y - 60 + fall * 160;
+  const g = o.gun, x3 = g.x + (sh.x - g.x) * GUN_NEAR, y3 = g.y + (sh.y - g.y) * GUN_NEAR;
+  return { fall, yaw, R, x3, y3, up: GUN_UP * (1 - fall) + 2, o: { x, y, R, yaw, t: now, cracks: o.shots, burn: o.done ? 0.4 + fall * 0.6 : 0 },
+    shadow: { gx: x + 30, gy: y + 150, R, yaw, alpha: 0.32 * (1 - fall) } };
 }
 // The mothership and the gun's shots at it: over every unit (it fades back while anyone is under it, so the fight there shows).
 const RAISE_L = { wall: 0.56, live: true };     // (0.62.1) for what moves: its top painted every frame (relief.js)
@@ -53,14 +56,20 @@ export function drawGunSky(ctx, m, now, px) {
     if (o.type !== 'gun') continue;
     const v = shipView(m, o, now);
     if (!v) continue;
-    const sh = o.ship, f = jellyFoot(v.o);
-    const under = (a) => { const dx = (a.x - f.x) / f.rx, dy = (a.y - f.y) / f.ry; return dx * dx + dy * dy < 1 || (Math.abs(a.x - f.tip[0]) < 50 && a.y > f.y && a.y < f.tip[1]); };
+    const sh = o.ship, d3 = gun3(), f = d3 ? { x: v.x3, y: v.y3, r: v.R * 0.9, tip: [v.x3, v.y3] } : talonFoot(v.o);
+    const under = (a) => (a.x - f.x) ** 2 + (a.y - f.y) ** 2 < f.r * f.r;
     const busy = m.alive.some((a) => !a.dead && under(a)) || m.enemies.some((e) => !e.dead && under(e));
     const dt = Math.min(0.1, Math.max(0, now - (sh._fadeAt ?? now))); sh._fadeAt = now;
     sh._fade = (sh._fade ?? 1) + ((busy ? 0.42 : 0.94) - (sh._fade ?? 1)) * Math.min(1, dt * 4);
-    drawJelly(ctx, v.M, { ...v.o, alpha: sh._fade * (1 - v.fall * 0.85) });
     const g = o.gun, since = m.t - g.firedAt;
-    if (since < 1.2) {
+    if (d3) VIEW.air.push({ k: 'mom', x: v.x3, y: v.y3, r: v.R, face: v.yaw, up: v.up, pitch: v.fall * 0.45, roll: v.fall * 0.7, flash: since < 0.15, alpha: sh._fade * (1 - v.fall * 0.3) });
+    else drawTalonTop(ctx, { ...v.o, alpha: sh._fade * (1 - v.fall * 0.85) });
+    if (since < 1.2 && d3 && VIEW.fx3) {     // the shot in 3D: a column of light from the gun up into the ship's belly, flaring where it strikes
+      const a = 1 - since / 1.2, F = VIEW.fx3;
+      F.bolts.push({ x: g.x, y: g.y + 0.001, x2: v.x3, y2: v.y3, up: 6, up2: v.up - 4, w: 3 * a + 0.8, col: '#a0e6ff', k: a });
+      F.bolts.push({ x: g.x, y: g.y + 0.001, x2: v.x3, y2: v.y3, up: 6, up2: v.up - 4, w: 1.1 * a + 0.3, col: '#ffffff', k: a });
+      F.orbs.push({ x: v.x3, y: v.y3, up: v.up - 4, r: 2.5 + 5 * a, col: '#e8d8ff' }); F.orbs.push({ x: g.x, y: g.y, up: 6, r: 3 + 4 * (1 - a), col: '#c8f0ff' });
+    } else if (since < 1.2) {
       const a = 1 - since / 1.2, tip = f.tip;
       ctx.lineCap = 'round';
       ctx.strokeStyle = `rgba(160,230,255,${a})`; ctx.lineWidth = px(10) * a + 2; ctx.beginPath(); ctx.moveTo(g.x, g.y); ctx.lineTo(tip[0], tip[1]); ctx.stroke();
@@ -76,7 +85,7 @@ export function drawGunSky(ctx, m, now, px) {
 function drawGun(ctx, m, o, now, px) {
   const g = o.gun;
   const v = shipView(m, o, now);
-  if (v) drawJellyShadow(ctx, v.M, v.shadow);     // (the shadow on the ground, under everything)
+  if (v && !(gun3() && VIEW.sh)) drawTalonShadow(ctx, gun3() ? { ...v.shadow, gx: v.x3 + 25, gy: v.y3 + 25 } : v.shadow);     // (the shadow on the ground, under everything; in 3D with the sun's shadows on, the model throws its own)
   // the gun
   ctx.save(); ctx.translate(g.x, g.y);
   ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.arc(1.2, 1.2, g.r + 1.5, 0, TAU); ctx.fill();
