@@ -8,7 +8,17 @@ import { kindOf, isLight } from './surface.js';
 // preloadModels() asks for the whole list as soon as a fight's page opens, so by the time the squad drops (after the armoury
 // and the briefing) the models are in, not popping in over their stand-in shapes in the first seconds of the fight.
 const JSONS = new Map();
-export function modelJSON(url) { let p = JSONS.get(url); if (!p) { p = fetch(url).then((r) => (r.ok ? r.json() : null)).catch(() => null); JSONS.set(url, p); } return p; }
+// (GC 0.99.13) A file that is not there this instant is asked for again (a model being written while the game runs, as when
+// the game's folder is updated under an open game, came back missing and stayed missing for the whole sitting: ships as
+// wedges, buildings as boxes). Four tries over about three seconds; null only then. And a failure is not remembered.
+export async function fetchJSON(url, tries = 4) {
+  for (let i = 0; i < tries; i++) {
+    try { const r = await fetch(url, i ? { cache: 'reload' } : undefined); if (r.ok) return await r.json(); if (r.status === 404 && i >= 1) return null; } catch { /* asked again below */ }
+    if (i < tries - 1) await new Promise((res) => setTimeout(res, 300 * (i + 1) * (i + 1)));
+  }
+  return null;
+}
+export function modelJSON(url) { let p = JSONS.get(url); if (!p) { p = fetchJSON(url).then((d) => { if (d == null) JSONS.delete(url); return d; }); JSONS.set(url, p); } return p; }
 export function preloadModels(path = 'assets/models/') {
   if (typeof fetch !== 'function') return Promise.resolve(0);
   return modelJSON(path + 'index.json').then((ix) => Promise.all([...new Set([...((ix && ix.models) || []), ...((ix && ix.props) || [])])].map((n) => modelJSON(`${path}${n}.json`))).then((l) => l.filter(Boolean).length));
@@ -109,14 +119,27 @@ export function modelFrames(d, remap = null, only = null) {
 
 // (GC 0.45) A model whose materials are named for jobs (the station's roles): one geometry for each name, places and normals only,
 // smooth where it curves and sharp where it folds. The station lays its own skins and its own materials on them.
+// (GC 0.99.12) A model with its own texture coordinates (d.uv, two a vertex: d.uvmin + q / 65535 * d.uvsize; the station's parts,
+// tools/blender/station.py) gives each geometry a 'uv' too; its vertices are split where their faces' coordinates differ, so they
+// are joined again by place for the light, and a seam on a round hull stays smooth.
 export function roleGeos(d, deg = 38) {
   const tris = new Uint16Array(b64(d.tris).buffer.slice(0)), mi = b64(d.mi), q = new Uint16Array(b64(d.frames.stand).buffer.slice(0)), nt = d.nt, pos = new Float32Array(nt * 9), n = {}, at = {}, out = {};
   for (let i = 0; i < nt * 3; i++) { const v = tris[i] * 3; for (let k = 0; k < 3; k++) pos[i * 3 + k] = d.min[k] + q[v + k] / 65535 * d.size[k]; }
-  const nor = crease(tris, pos, d.nv, deg);
+  const uq = d.uv ? new Uint16Array(b64(d.uv).buffer.slice(0)) : null; let tw = tris, nw = d.nv;
+  if (uq) {
+    const id = new Map(), w = new Uint32Array(d.nv);
+    for (let v = 0; v < d.nv; v++) { const key = q[v * 3] + q[v * 3 + 1] * 65536 + q[v * 3 + 2] * 4294967296; let j = id.get(key); if (j === undefined) { j = id.size; id.set(key, j); } w[v] = j; }
+    tw = new Uint32Array(tris.length); for (let i = 0; i < tris.length; i++) tw[i] = w[tris[i]]; nw = id.size;
+  }
+  const nor = crease(tw, pos, nw, deg);
   for (let t = 0; t < nt; t++) n[mi[t]] = (n[mi[t]] || 0) + 1;
-  for (const k in n) { out[k] = { p: new Float32Array(n[k] * 9), n: new Float32Array(n[k] * 9) }; at[k] = 0; }
-  for (let t = 0; t < nt; t++) { const k = mi[t], o = out[k]; o.p.set(pos.subarray(t * 9, t * 9 + 9), at[k]); o.n.set(nor.subarray(t * 9, t * 9 + 9), at[k]); at[k] += 9; }
-  const G = {}; for (const k in out) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(out[k].p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(out[k].n, 3)); g.setAttribute('aSurf', new THREE.BufferAttribute(new Float32Array(out[k].p.length / 3).fill(64 + kindOf(d.pal[k], d.name)), 1)); G[d.pal[k]] = g; }
+  for (const k in n) { out[k] = { p: new Float32Array(n[k] * 9), n: new Float32Array(n[k] * 9), u: uq ? new Float32Array(n[k] * 6) : null }; at[k] = 0; }
+  for (let t = 0; t < nt; t++) {
+    const k = mi[t], o = out[k]; o.p.set(pos.subarray(t * 9, t * 9 + 9), at[k]); o.n.set(nor.subarray(t * 9, t * 9 + 9), at[k]);
+    if (uq) for (let j = 0; j < 3; j++) { const v = tris[t * 3 + j], b = at[k] / 9 * 6 + j * 2; o.u[b] = d.uvmin[0] + uq[v * 2] / 65535 * d.uvsize[0]; o.u[b + 1] = d.uvmin[1] + uq[v * 2 + 1] / 65535 * d.uvsize[1]; }
+    at[k] += 9;
+  }
+  const G = {}; for (const k in out) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(out[k].p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(out[k].n, 3)); if (out[k].u) g.setAttribute('uv', new THREE.BufferAttribute(out[k].u, 2)); g.setAttribute('aSurf', new THREE.BufferAttribute(new Float32Array(out[k].p.length / 3).fill(64 + kindOf(d.pal[k], d.name)), 1)); G[d.pal[k]] = g; }
   return G;
 }
 

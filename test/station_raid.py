@@ -46,7 +46,8 @@ with sync_playwright() as pw:
     assert 'station' in a and a.count('fed_platform') == 3 and a.count('fed_corvette') == 2 and a.count('fed_frigate') == 2 and sides['raid'] and sides['leave'] == 'TO THE STATION', 'the fleet battle does not have the station, its platforms and its guard'
     pg.screenshot(path=f'{out}/station-raid-battle.png')
     # one of the station's parts shot to a fifth, then the raiders gone: won
-    hit = B("const s = b.ships.find((x) => x.cls === 'station'); const i = s.parts.findIndex((p) => p.alive); s.parts[i].hp = s.parts[i].hpMax * 0.2; for (const x of b.ships) if (x.side === 'b') x.dead = true; for (let k = 0; k < 60 && !b.over; k++) b.step(1 / 30); return { over: b.over, part: i };")
+    # (GC 0.99.12: the raid resolved before it is random and can leave every part that can be hit down; then one is brought back to be hit)
+    hit = B("const s = b.ships.find((x) => x.cls === 'station'); let i = s.parts.findIndex((p) => p.alive); if (i < 0) { i = 0; s.parts[0].alive = true; } s.parts[i].hp = s.parts[i].hpMax * 0.2; for (const x of b.ships) if (x.side === 'b') x.dead = true; for (let k = 0; k < 60 && !b.over; k++) b.step(1 / 30); return { over: b.over, part: i };")
     pg.wait_for_selector('#modal [data-x=map]', timeout=20000); btn = pg.inner_text('#modal [data-x=map]'); print('result button:', btn)
     assert btn == 'BACK TO THE STATION', 'the result does not go back to the station'
     pg.click('#modal [data-x=map]')

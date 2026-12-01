@@ -2,7 +2,7 @@
 // through the materials, so the same standard-issue buildings look like they belong to whoever built them.
 // A model's origin is the centre of its footprint at ground level, front facing +z, one tile = one unit.
 import * as THREE from './vendor/three.js';
-import { staticGeo } from '../model3d.js';
+import { staticGeo, fetchJSON } from '../model3d.js';
 import { pbr } from '../surface.js';
 import { logoCanvas, lookOf } from './logo.js';
 import { SLABS, SLAB_LV } from './config.js';
@@ -23,7 +23,7 @@ export function makeMats(f) {
     water: std('#2a6d8f', { metalness: 0.5, roughness: 0.08 }), bronze: std('#8a6a3a', { metalness: 0.65, roughness: 0.35 }), gold: std('#d8b04a', { metalness: 0.8, roughness: 0.3 }),
     stone: std('#3b3d40'), e710: std('#1a1420', { metalness: 0.6, roughness: 0.15 }), rubber: std('#151515'),
     glowY: std('#3a2a00', { emissive: '#ffb020', emissiveIntensity: 1.4 }), glowB: std('#002033', { emissive: '#4db8ff', emissiveIntensity: 1.2 }),
-    glowG: std('#002a10', { emissive: '#59ff8a', emissiveIntensity: 1.3 }), glowC: std('#002a30', { emissive: '#5ad6e8', emissiveIntensity: 1.35 }), glowR: std('#300', { emissive: '#ff3a2a', emissiveIntensity: 1.3 }),     // (FOB Commander's guide, item 7: glowC, the cyan light strips set into the plate. glowR, the red lights, was lost behind that comment from d3808b1: a building switched off or out of power had no lamp material and the base's view stopped drawing)
+    glowG: std('#002a10', { emissive: '#59ff8a', emissiveIntensity: 1.3 }), glowC: std('#002a30', { emissive: '#5ad6e8', emissiveIntensity: 1.35 }), glowP: std('#2a0030', { emissive: '#d35aff', emissiveIntensity: 1.25 }), glowR: std('#300', { emissive: '#ff3a2a', emissiveIntensity: 1.3 }),     // (FOB Commander's guide, item 7: glowC, the cyan light strips set into the plate. glowR, the red lights, was lost behind that comment from d3808b1: a building switched off or out of power had no lamp material and the base's view stopped drawing)
     cola: std('#b01f24'), colaFace: std('#ffffff', { emissive: '#ffffff', emissiveIntensity: 0.55 }),
     logo: std('#ffffff', { map: logo, transparent: true, alphaTest: 0.05, side: THREE.DoubleSide, roughness: 0.9 }),
     logoLit: std('#ffffff', { map: logo, emissiveMap: logo, emissive: '#ffffff', emissiveIntensity: 0.6, transparent: true, alphaTest: 0.05 }),
@@ -279,13 +279,15 @@ const MAKE = {
     cyl(g, 0.015, 0.02, 1.2, m.steel, -1.35, 0.6, 0.75); box(g, 0.12, 0.06, 0.08, m.dark, -1.35, 1.2, 0.72); box(g, 0.1, 0.02, 0.02, m.glowY, -1.35, 1.17, 0.76);
     barriers(g, m, -0.9, 0.92, 0.9); barriers(g, m, 0.9, 0.92, 0.9);
   },
-  parade(g, m) {
+  parade(g, m) {   // (FOB Commander's guide, item 7: the training grounds) the square: its markings, a reviewing dais of concrete steps under an armoured canopy on its own posts, two big screens either side, flags, floodlight masts at the corners
     box(g, 3.9, 0.06, 2.9, m.asphalt, 0, 0.03, 0, { cast: false });
     for (const [w, d, x, z] of [[3.7, 0.04, 0, 1.35], [3.7, 0.04, 0, -1.0], [0.04, 2.35, -1.85, 0.18], [0.04, 2.35, 1.85, 0.18]]) box(g, w, 0.01, d, m.sec, x, 0.065, z, { cast: false });
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.45, 32), m.sec); ring.rotation.x = -Math.PI / 2; ring.position.set(0, 0.066, 0.2); g.add(ring);
-    box(g, 1.4, 0.25, 0.5, m.concrete, 0, 0.13, -1.2); box(g, 1.0, 0.2, 0.35, m.concrete, 0, 0.35, -1.27);
-    box(g, 1.5, 0.04, 0.6, m.prim, 0, 0.95, -1.25); for (const x of [-0.7, 0.7]) box(g, 0.04, 0.6, 0.04, m.steel, x, 0.65, -1.25);
+    box(g, 1.4, 0.25, 0.5, m.concrete, 0, 0.13, -1.2); box(g, 1.0, 0.2, 0.35, m.concrete, 0, 0.35, -1.27); box(g, 1.42, 0.02, 0.02, m.hazard, 0, 0.25, -0.95);
+    for (const x of [-0.7, 0.7]) box(g, 0.05, 0.7, 0.05, m.steel, x, 0.6, -1.25); box(g, 1.5, 0.05, 0.6, m.dark, 0, 0.97, -1.25); box(g, 1.52, 0.04, 0.03, m.prim, 0, 0.97, -0.94); box(g, 1.4, 0.012, 0.012, m.glowC, 0, 0.94, -0.94);
+    for (const x of [-1.25, 1.25]) { for (const dx of [-0.25, 0.25]) box(g, 0.04, 0.9, 0.04, m.steel, x + dx, 0.5, -1.3); box(g, 0.62, 0.38, 0.05, m.dark, x, 0.82, -1.3); plane(g, 0.56, 0.32, m.logoLit, x, 0.82, -1.273); }
     for (const x of [-1.7, 1.7]) { cyl(g, 0.02, 0.025, 1.6, m.metal, x, 0.8, -1.3); flagCloth(g, m.flag, 0.6, 0.4, x, 1.4, -1.3); }
+    for (const [x, z] of [[-1.88, 1.38], [1.88, 1.38]]) { cyl(g, 0.02, 0.025, 1.5, m.steel, x, 0.8, z); box(g, 0.14, 0.07, 0.09, m.dark, x, 1.55, z - 0.04); box(g, 0.12, 0.02, 0.02, m.glowY, x, 1.52, z - 0.09); }
   },
   armory(g, m) {   // (GC 0.67) an armoured vault: slab-sided steel, armour plate leaning on its flanks, a raised roof with vents, a blast door under chevrons and a light, barriers along its sides (it was a shed, sandbagged)
     slab(g, m, 2, 2);
@@ -299,15 +301,16 @@ const MAKE = {
     cyl(g, 0.015, 0.015, 0.8, m.metal, 0.6, 1.4, -0.5); ball(g, 0.03, m.glowR, 0.6, 1.82, -0.5);
     for (const x of [-0.95, 0.95]) barriers(g, m, x, -0.05, 1.4, Math.PI / 2);
   },
-  hab(g, m) {
+  hab(g, m) {   // (FOB Commander's guide, item 7: the living quarters) a prefab accommodation module: ribbed, a lit strip under its eaves, the door under a lit canopy with a step, windows, a screen in the livery, an air unit, solar panels on the roof
     slab(g, m, 2, 2);
-    box(g, 1.75, 0.75, 1.05, m.white, 0, 0.46, -0.15);
-    for (let i = 0; i < 8; i++) { box(g, 0.04, 0.72, 0.03, m.wall, -0.8 + i * 0.23, 0.46, 0.39); box(g, 0.04, 0.72, 0.03, m.wall, -0.8 + i * 0.23, 0.46, -0.69); }
-    box(g, 1.78, 0.1, 0.03, m.prim, 0, 0.7, 0.4);
-    box(g, 0.32, 0.5, 0.04, m.dark, -0.45, 0.34, 0.4); box(g, 0.4, 0.08, 0.3, m.metal, -0.45, 0.08, 0.58);
-    box(g, 0.4, 0.2, 0.04, m.window, 0.35, 0.5, 0.41);
-    for (const x of [-0.45, 0.42]) box(g, 0.75, 0.03, 0.85, m.panel, x, 0.92, -0.15, { rx: -0.3 });
-    box(g, 1.75, 0.05, 1.05, m.metal, 0, 0.85, -0.15);
+    box(g, 1.8, 0.1, 1.1, m.trim, 0, 0.13, -0.15); for (const x of [-0.86, 0.86]) for (const z of [-0.66, 0.36]) box(g, 0.08, 0.1, 0.08, m.hazard, x, 0.13, z);
+    box(g, 1.75, 0.66, 1.05, m.white, 0, 0.51, -0.15); for (let i = 0; i < 10; i++) box(g, 0.022, 0.62, 0.02, m.trim, -0.82 + i * 0.182, 0.51, 0.38);
+    box(g, 1.79, 0.06, 1.09, m.prim, 0, 0.87, -0.15); box(g, 1.77, 0.03, 1.07, m.dark, 0, 0.915, -0.15); box(g, 1.7, 0.02, 0.02, m.glowC, 0, 0.815, 0.39);
+    box(g, 0.32, 0.5, 0.02, m.dark, -0.45, 0.43, 0.385); for (const x of [-0.63, -0.27]) box(g, 0.035, 0.54, 0.035, m.hazard, x, 0.45, 0.39);
+    box(g, 0.5, 0.03, 0.26, m.trim, -0.45, 0.72, 0.51); box(g, 0.44, 0.012, 0.012, m.glowC, -0.45, 0.705, 0.64); box(g, 0.4, 0.06, 0.22, m.metal, -0.45, 0.11, 0.5);
+    box(g, 0.56, 0.18, 0.02, m.window, 0.3, 0.58, 0.385); box(g, 0.2, 0.12, 0.02, m.dark, 0.72, 0.42, 0.385); plane(g, 0.17, 0.1, m.logoLit, 0.72, 0.42, 0.397);
+    box(g, 0.12, 0.24, 0.3, m.metal, 0.935, 0.32, -0.3); cyl(g, 0.08, 0.08, 0.012, m.dark, 0.997, 0.34, -0.3, { rz: Math.PI / 2 });
+    for (const x of [-0.45, 0.42]) { box(g, 0.77, 0.02, 0.87, m.metal, x, 0.995, -0.15, { rx: -0.3 }); box(g, 0.75, 0.03, 0.85, m.panel, x, 1.0, -0.15, { rx: -0.3 }); }
   },
   vend(g, m) {
     box(g, 0.34, 0.6, 0.26, m.cola, 0, 0.3, -0.05); box(g, 0.22, 0.38, 0.02, m.colaFace, -0.03, 0.35, 0.09);
@@ -325,12 +328,15 @@ const MAKE = {
     for (const x of [-0.6, 0.4]) { cyl(g, 0.13, 0.13, 0.1, m.metal, x, 0.87, -0.4); cyl(g, 0.1, 0.1, 0.02, m.dark, x, 0.93, -0.4); }
     cyl(g, 0.06, 0.06, 0.4, m.steel, -1.0, 1.02, -0.5);
   },
-  dome(g, m) {
-    cyl(g, 0.88, 0.92, 0.14, m.concrete, 0, 0.07, 0, { seg: 24 });
-    for (let i = 0; i < 9; i++) { const a = i * 0.7, r = 0.25 + (i % 3) * 0.17; add(g, new THREE.ConeGeometry(0.1 + (i % 2) * 0.05, 0.35 + (i % 3) * 0.1, 7), i % 2 ? m.green : m.green2, Math.cos(a) * r, 0.32, Math.sin(a) * r); }
+  dome(g, m) {   // (FOB Commander's guide, item 7: the living quarters) the hydroponics dome: a concrete ring edged in hazard, troughs of crops under magenta grow lights, the glass on its steel ribs, an airlock with its door and a cyan strip, nutrient tanks
+    cyl(g, 0.88, 0.92, 0.14, m.concrete, 0, 0.07, 0, { seg: 24 }); cyl(g, 0.885, 0.885, 0.02, m.hazard, 0, 0.13, 0, { seg: 24 });
+    for (const z of [-0.35, 0, 0.35]) box(g, 1.2 - Math.abs(z) * 0.9, 0.1, 0.18, m.dark, 0, 0.19, z);
+    for (let i = 0; i < 9; i++) { const z = [-0.35, 0, 0.35][i % 3], x = (Math.floor(i / 3) - 1) * 0.3; add(g, new THREE.ConeGeometry(0.1 + (i % 2) * 0.04, 0.3 + (i % 3) * 0.08, 7), i % 2 ? m.green : m.green2, x, 0.38, z); }
+    for (const z of [-0.18, 0.18]) box(g, 1.0, 0.02, 0.03, m.glowP, 0, 0.62, z);
     add(g, new THREE.SphereGeometry(0.84, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), m.glass, 0, 0.14, 0, { cast: false });
-    for (let i = 0; i < 4; i++) add(g, new THREE.TorusGeometry(0.84, 0.012, 4, 24, Math.PI), m.metal, 0, 0.14, 0, { ry: i * Math.PI / 4 });
-    box(g, 0.35, 0.4, 0.2, m.metal, 0, 0.2, 0.86);
+    for (let i = 0; i < 4; i++) add(g, new THREE.TorusGeometry(0.84, 0.014, 4, 24, Math.PI), m.steel, 0, 0.14, 0, { ry: i * Math.PI / 4 });
+    box(g, 0.4, 0.42, 0.24, m.wall, 0, 0.35, 0.88); box(g, 0.44, 0.04, 0.28, m.prim, 0, 0.58, 0.88); box(g, 0.18, 0.32, 0.012, m.dark, 0, 0.3, 1.0); box(g, 0.36, 0.012, 0.012, m.glowC, 0, 0.52, 1.005);
+    for (const x of [-0.62, -0.42]) cyl(g, 0.08, 0.08, 0.3, m.white, x, 0.15, 0.7, { seg: 10 });
   },
   truth(g, m) {
     slab(g, m, 2, 2);
@@ -345,13 +351,20 @@ const MAKE = {
     flagCloth(g, m.seflag, 1.3, 0.86, 0.03, 3.1, 0);
     for (const [x, z] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) { cyl(g, 0.02, 0.025, 0.5, m.steel, x, 0.37, z); ball(g, 0.05, m.glowY, x, 0.64, z); }
   },
-  shed(g, m) {
+  shed(g, m) {   // (FOB Commander's guide, item 7: what every base has) the infantry's store: a hardened prefab block between concrete pilasters, an armoured roof edged in hazard, a roll door under chevrons and a cyan strip, a lit screen and a placard, ammunition on a pallet, a drum, a sodium lamp
     slab(g, m, 2, 2);
-    box(g, 1.7, 0.75, 1.4, m.metal, 0, 0.45, -0.1);
-    for (let i = 0; i < 9; i++) box(g, 0.03, 0.73, 1.42, m.steel, -0.8 + i * 0.2, 0.45, -0.1);
-    box(g, 1.76, 0.06, 1.5, m.primDark, 0, 0.86, -0.1, { rx: 0.06 });
-    box(g, 0.9, 0.6, 0.03, m.steel, 0, 0.36, 0.62); for (let i = 0; i < 6; i++) box(g, 0.9, 0.012, 0.035, m.dark, 0, 0.1 + i * 0.1, 0.63);
-    box(g, 0.5, 0.12, 0.02, m.hazard, 0.55, 0.72, 0.62);
+    box(g, 1.7, 0.1, 1.36, m.trim, 0, 0.13, -0.12); for (const x of [-0.82, 0.82]) for (const z of [-0.77, 0.53]) box(g, 0.08, 0.1, 0.08, m.hazard, x, 0.13, z);
+    box(g, 1.6, 0.66, 1.26, m.wall, 0, 0.51, -0.12);
+    for (const x of [-0.8, -0.27, 0.27, 0.8]) box(g, 0.1, 0.68, 1.3, m.concrete, x, 0.51, -0.12);
+    box(g, 1.72, 0.07, 1.4, m.dark, 0, 0.875, -0.12); box(g, 1.72, 0.025, 0.02, m.hazard, 0, 0.87, 0.585);
+    box(g, 0.44, 0.5, 0.02, m.dark, 0, 0.43, 0.52); for (let i = 0; i < 6; i++) box(g, 0.44, 0.012, 0.03, m.steel, 0, 0.22 + i * 0.08, 0.525);
+    for (let i = 0; i < 5; i++) box(g, 0.09, 0.06, 0.02, i % 2 ? m.dark : m.hazard, -0.18 + i * 0.09, 0.72, 0.525);
+    box(g, 1.5, 0.02, 0.02, m.glowC, 0, 0.815, 0.535);
+    box(g, 0.3, 0.16, 0.02, m.dark, -0.55, 0.56, 0.525); plane(g, 0.26, 0.12, m.logoLit, -0.55, 0.56, 0.537);
+    box(g, 0.26, 0.1, 0.012, m.hazard, 0.55, 0.6, 0.522);
+    box(g, 0.5, 0.04, 0.34, m.ply, 0.55, 0.1, 0.76); for (let i = 0; i < 4; i++) box(g, 0.22, 0.12, 0.15, m.olive, 0.43 + (i % 2) * 0.24, 0.18 + Math.floor(i / 2) * 0.12, 0.76);
+    cyl(g, 0.07, 0.07, 0.2, m.olive, -0.6, 0.18, 0.76, { seg: 12 }); cyl(g, 0.072, 0.072, 0.02, m.hazard, -0.6, 0.22, 0.76, { seg: 12 });
+    box(g, 0.03, 0.03, 0.15, m.steel, -0.8, 0.83, 0.605); box(g, 0.1, 0.05, 0.07, m.dark, -0.8, 0.81, 0.69); box(g, 0.08, 0.015, 0.02, m.glowY, -0.8, 0.785, 0.71);
   },
   shelter(g, m) {   // (FOB Commander's guide, item 7: the defences in darker plate, hazard edges) a blockhouse half sunk in a six-sided concrete berm: a dark armoured cap ringed in hazard, a portal to a blast door between wing walls, a lit strip and a red light over it, vents, a hatch and a whip aerial
     slab(g, m, 2, 2, m.asphalt);
@@ -426,35 +439,64 @@ const MAKE = {
     cyl(g, 0.22, 0.22, 0.7, m.cola, 0.55, 1.0, -0.4); cyl(g, 0.2, 0.2, 0.04, m.metal, 0.55, 1.37, -0.4); box(g, 0.45, 0.12, 0.01, m.white, 0.55, 1.0, -0.17);
     for (const x of [-0.6, 0.2]) { cyl(g, 0.18, 0.18, 0.03, m.white, x, 0.3, 0.65); cyl(g, 0.02, 0.02, 0.3, m.steel, x, 0.15, 0.65); cyl(g, 0.01, 0.01, 0.5, m.steel, x, 0.55, 0.65); add(g, new THREE.ConeGeometry(0.28, 0.12, 12), m.cola, x, 0.82, 0.65); }
   },
-  fueldepot(g, m) {
+  fueldepot(g, m) {   // (FOB Commander's guide, item 7: what every base has) two upright tanks in a concrete bund, banded in the livery and hazard, ladders and a railed catwalk across their tops, a pipe on its post to a lit dispenser behind bollards, a sodium lamp
     slab(g, m, 2, 2);
-    for (const [x, z] of [[-0.45, -0.4], [0.45, -0.4]]) { cyl(g, 0.38, 0.38, 0.9, m.white, x, 0.55, z, { seg: 18 }); add(g, new THREE.SphereGeometry(0.38, 16, 6, 0, 6.3, 0, 0.9), m.white, x, 1.0, z); box(g, 0.78, 0.07, 0.02, m.hazard, x, 0.45, z + 0.39); }
-    box(g, 1.7, 0.04, 0.04, m.steel, 0, 0.3, 0.2); for (const x of [-0.6, 0, 0.6]) box(g, 0.05, 0.3, 0.05, m.steel, x, 0.15, 0.2);
-    box(g, 0.3, 0.45, 0.25, m.prim, 0.6, 0.23, 0.6); box(g, 0.18, 0.12, 0.02, m.glowY, 0.6, 0.35, 0.73);
-    for (let i = 0; i < 4; i++) box(g, 0.1, 0.3, 0.02, m.steel, -0.75 + i * 0.5, 0.15, 0.95);
+    for (const [x0, z0, x1, z1] of [[-0.92, -0.86, 0.92, -0.8], [-0.92, 0.12, 0.92, 0.18], [-0.92, -0.86, -0.86, 0.18], [0.86, -0.86, 0.92, 0.18]]) box(g, x1 - x0, 0.14, z1 - z0, m.concrete, (x0 + x1) / 2, 0.15, (z0 + z1) / 2);
+    for (const x of [-0.45, 0.45]) {
+      cyl(g, 0.36, 0.36, 0.9, m.white, x, 0.53, -0.35, { seg: 18 });
+      add(g, new THREE.SphereGeometry(0.36, 16, 6, 0, Math.PI * 2, 0, 0.9), m.white, x, 0.98 - 0.36 * Math.cos(0.9), -0.35);
+      cyl(g, 0.365, 0.365, 0.1, m.prim, x, 0.8, -0.35, { seg: 18 }); cyl(g, 0.365, 0.365, 0.05, m.hazard, x, 0.27, -0.35, { seg: 18 });
+      for (let y = 0.2; y < 0.95; y += 0.1) box(g, 0.12, 0.012, 0.012, m.steel, x, y, 0.02); for (const dx of [-0.06, 0.06]) box(g, 0.012, 0.85, 0.012, m.steel, x + dx, 0.55, 0.02);
+    }
+    box(g, 0.36, 0.025, 0.14, m.steel, 0, 0.995, -0.35); for (const z of [-0.29, -0.41]) { box(g, 0.36, 0.012, 0.012, m.hazard, 0, 1.14, z); for (const x of [-0.15, 0.15]) box(g, 0.012, 0.14, 0.012, m.steel, x, 1.07, z); }
+    box(g, 0.04, 0.04, 0.61, m.steel, 0.6, 0.3, 0.255); box(g, 0.03, 0.22, 0.03, m.steel, 0.6, 0.19, 0.35);
+    box(g, 0.3, 0.45, 0.22, m.prim, 0.6, 0.305, 0.66); box(g, 0.2, 0.12, 0.012, m.dark, 0.6, 0.4, 0.776); plane(g, 0.17, 0.1, m.logoLit, 0.6, 0.4, 0.783); box(g, 0.28, 0.015, 0.01, m.glowC, 0.6, 0.5, 0.776);
+    cable(g, m.rubber, [0.74, 0.3, 0.7], [0.8, 0.12, 0.84], 0.012); box(g, 0.04, 0.03, 0.08, m.dark, 0.8, 0.105, 0.86);
+    for (const x of [0.3, 0.9]) cyl(g, 0.03, 0.03, 0.22, m.hazard, x, 0.19, 0.88, { seg: 8 });
+    box(g, 0.24, 0.1, 0.01, m.hazard, -0.45, 0.17, 0.185);
+    cyl(g, 0.015, 0.02, 1.2, m.steel, -0.88, 0.68, 0.8); box(g, 0.12, 0.06, 0.08, m.dark, -0.84, 1.28, 0.8); box(g, 0.1, 0.02, 0.02, m.glowY, -0.84, 1.25, 0.84);
   },
-  motorpool(g, m) {
+  motorpool(g, m) {   // (FOB Commander's guide, item 7: what every base has) a prefab garage of two bays: ribbed, hazard-framed roll doors under cyan strips, a lit sign on the roof, the apron's bay lines and an inspection pit, tyres, drums, a lube cabinet, vents and a sodium lamp
     slab(g, m, 3, 2, m.asphalt);
-    box(g, 2.7, 0.85, 1.2, m.metal, 0, 0.5, -0.3); box(g, 2.76, 0.08, 1.26, m.prim, 0, 0.96, -0.3);
-    for (const x of [-0.65, 0.65]) { box(g, 1.05, 0.65, 0.03, m.dark, x, 0.37, 0.31); for (let i = 0; i < 6; i++) box(g, 1.05, 0.012, 0.035, m.steel, x, 0.1 + i * 0.1, 0.32); }
-    box(g, 2.7, 0.1, 0.04, m.hazard, 0, 0.75, 0.32); cyl(g, 0.12, 0.12, 0.4, m.red, 1.15, 0.22, 0.75);
-    for (let i = 0; i < 4; i++) cyl(g, 0.12, 0.12, 0.1, m.rubber, -1.1 + i * 0.12, 0.1 + (i % 2) * 0.05, 0.8, { rx: Math.PI / 2, seg: 10 });
+    box(g, 2.76, 0.1, 1.26, m.trim, 0, 0.13, -0.33); for (const x of [-1.34, 1.34]) for (const z of [-0.92, 0.26]) box(g, 0.08, 0.1, 0.08, m.hazard, x, 0.13, z);
+    box(g, 2.66, 0.78, 1.16, m.wall, 0, 0.57, -0.33); for (let i = 0; i < 16; i++) box(g, 0.022, 0.74, 0.02, m.trim, -1.3 + i * 0.173, 0.57, 0.255);
+    box(g, 2.72, 0.07, 1.22, m.prim, 0, 0.995, -0.33); box(g, 2.7, 0.03, 1.2, m.dark, 0, 1.045, -0.33);
+    for (const x of [-0.65, 0.65]) {
+      box(g, 1.0, 0.62, 0.02, m.dark, x, 0.5, 0.265); for (let i = 0; i < 7; i++) box(g, 1.0, 0.012, 0.03, m.steel, x, 0.24 + i * 0.08, 0.27);
+      for (const s of [-1, 1]) { box(g, 0.045, 0.66, 0.035, m.hazard, x + s * 0.52, 0.51, 0.27); box(g, 0.03, 0.004, 0.62, m.hazard, x + s * 0.52, 0.082, 0.6, { cast: false }); }
+      box(g, 1.0, 0.02, 0.02, m.glowC, x, 0.85, 0.27);
+    }
+    box(g, 0.3, 0.005, 0.5, m.dark, 0.65, 0.083, 0.62, { cast: false }); box(g, 0.34, 0.004, 0.03, m.hazard, 0.65, 0.084, 0.36, { cast: false }); box(g, 0.34, 0.004, 0.03, m.hazard, 0.65, 0.084, 0.88, { cast: false });
+    for (const x of [-0.25, 0.25]) box(g, 0.03, 0.1, 0.03, m.steel, x, 1.1, 0.2); box(g, 0.7, 0.2, 0.04, m.dark, 0, 1.24, 0.2); plane(g, 0.64, 0.15, m.logoLit, 0, 1.24, 0.221);
+    for (const x of [-0.8, 0.4]) { cyl(g, 0.08, 0.08, 0.12, m.metal, x, 1.12, -0.6); cyl(g, 0.1, 0.1, 0.02, m.dark, x, 1.19, -0.6); }
+    for (let i = 0; i < 4; i++) cyl(g, 0.1, 0.1, 0.07, m.rubber, -1.25, 0.115 + i * 0.07, 0.8, { seg: 12 });
+    for (const z of [0.7, 0.88]) { cyl(g, 0.07, 0.07, 0.2, m.olive, 1.3, 0.18, z, { seg: 12 }); cyl(g, 0.072, 0.072, 0.02, m.hazard, 1.3, 0.22, z, { seg: 12 }); }
+    box(g, 0.1, 0.4, 0.3, m.prim, 1.38, 0.38, -0.5); box(g, 0.012, 0.06, 0.2, m.hazard, 1.433, 0.5, -0.5);
+    cyl(g, 0.015, 0.02, 1.3, m.steel, 1.42, 0.73, 0.92); box(g, 0.12, 0.06, 0.08, m.dark, 1.38, 1.38, 0.88); box(g, 0.1, 0.02, 0.02, m.glowY, 1.36, 1.35, 0.84);
   },
-  range(g, m) {
+  range(g, m) {   // (FOB Commander's guide, item 7: the training grounds) six lanes to their targets, a backstop of concrete T-walls, the firing line behind barriers, a control booth with its window onto the lanes, floodlights
     box(g, 3.9, 0.05, 1.9, m.sand, 0, 0.025, 0, { cast: false });
-    for (let i = 0; i < 6; i++) { const x = -1.6 + i * 0.64; box(g, 0.04, 0.02, 1.4, m.white, x + 0.32, 0.055, -0.1, { cast: false }); box(g, 0.3, 0.4, 0.03, m.white, x, 0.3, -0.75); add(g, new THREE.RingGeometry(0.05, 0.1, 16), m.red, x, 0.32, -0.733, { cast: false }); cyl(g, 0.015, 0.015, 0.2, m.steel, x, 0.1, -0.75); }
-    box(g, 3.9, 0.45, 0.25, m.sandDark, 0, 0.22, -0.95); for (let i = 0; i < 9; i++) box(g, 0.2, 0.09, 0.14, m.sand, -1.8 + i * 0.45, 0.5, -0.95);
-    box(g, 3.8, 0.22, 0.15, m.concrete, 0, 0.11, 0.78); box(g, 3.8, 0.04, 0.2, m.hazard, 0, 0.23, 0.78);
-    box(g, 0.6, 0.6, 0.45, m.prim, 1.6, 0.3, 0.65); box(g, 0.5, 0.15, 0.02, m.window, 1.6, 0.45, 0.88);
+    for (let i = 0; i < 6; i++) { const x = -1.6 + i * 0.64; box(g, 0.04, 0.006, 1.3, m.white, x + 0.32, 0.053, -0.1, { cast: false }); box(g, 0.3, 0.4, 0.03, m.white, x, 0.35, -0.7); add(g, new THREE.RingGeometry(0.05, 0.1, 16), m.red, x, 0.37, -0.684, { cast: false }); cyl(g, 0.015, 0.015, 0.15, m.steel, x, 0.1, -0.7, { seg: 6 }); }
+    for (let i = 0; i < 13; i++) { const x = -1.8 + i * 0.3; box(g, 0.29, 0.6, 0.07, m.concrete, x, 0.35, -0.9); box(g, 0.29, 0.06, 0.18, m.concrete, x, 0.08, -0.88); }
+    box(g, 3.9, 0.02, 0.075, m.hazard, 0, 0.66, -0.9);
+    barriers(g, m, -0.3, 0.72, 3.0);
+    box(g, 0.6, 0.5, 0.45, m.wall, 1.6, 0.3, 0.6); box(g, 0.64, 0.05, 0.49, m.prim, 1.6, 0.575, 0.6); box(g, 0.62, 0.03, 0.47, m.dark, 1.6, 0.615, 0.6);
+    box(g, 0.012, 0.14, 0.35, m.window, 1.298, 0.4, 0.6); box(g, 0.16, 0.36, 0.012, m.dark, 1.72, 0.23, 0.826); box(g, 0.56, 0.015, 0.012, m.glowC, 1.6, 0.54, 0.828);
+    box(g, 0.2, 0.12, 0.012, m.dark, 1.45, 0.4, 0.826); plane(g, 0.17, 0.1, m.logoLit, 1.45, 0.4, 0.833);
+    for (const x of [-1.85, 1.1]) { cyl(g, 0.015, 0.02, 1.2, m.steel, x, 0.65, 0.85); box(g, 0.12, 0.06, 0.08, m.dark, x, 1.26, 0.81); box(g, 0.1, 0.02, 0.02, m.glowY, x, 1.23, 0.77); }
   },
-  course(g, m) {
+  course(g, m) {   // (FOB Commander's guide, item 7: the training grounds) a climbing wall of concrete panels capped in hazard, a cargo net on its steel frame, tyres, balance beams, a tower with its ladder and railed deck, a crawl under wire, the lap board lit on a post
     box(g, 2.9, 0.04, 2.9, m.sandDark, 0, 0.02, 0, { cast: false });
-    box(g, 0.9, 0.6, 0.12, m.wood || m.crate, -0.7, 0.3, -0.9); box(g, 0.06, 0.8, 0.06, m.steel, 0.9, 0.4, -0.9); box(g, 0.06, 0.8, 0.06, m.steel, 0.1, 0.4, -0.9);
-    for (let i = 0; i < 5; i++) box(g, 0.8, 0.012, 0.012, m.dark, 0.5, 0.15 + i * 0.13, -0.9);
-    for (let i = 0; i < 6; i++) cyl(g, 0.13, 0.13, 0.1, m.rubber, -0.9 + (i % 3) * 0.3, 0.06, 0.2 + Math.floor(i / 3) * 0.3, { seg: 12 });
-    for (let i = 0; i < 4; i++) box(g, 0.08, 0.5, 0.08, m.crate, 0.6 + (i % 2) * 0.5, 0.25, 0.3 + Math.floor(i / 2) * 0.5);
-    box(g, 0.7, 0.04, 0.7, m.crate, 0.85, 0.5, 0.55);
-    box(g, 2.6, 0.06, 0.25, m.e710 || m.dark, 0, 0.03, 1.15, { cast: false });
+    box(g, 0.9, 0.6, 0.12, m.concrete, -0.7, 0.34, -0.9); for (let i = 0; i < 3; i++) box(g, 0.012, 0.58, 0.122, m.dark, -1.0 + i * 0.3, 0.34, -0.9); box(g, 0.92, 0.03, 0.14, m.hazard, -0.7, 0.655, -0.9);
+    for (const x of [0.1, 0.9]) box(g, 0.06, 0.8, 0.06, m.steel, x, 0.44, -0.9); box(g, 0.86, 0.04, 0.04, m.steel, 0.5, 0.84, -0.9);
+    for (let i = 0; i < 5; i++) box(g, 0.8, 0.012, 0.012, m.dark, 0.5, 0.2 + i * 0.13, -0.9); for (let i = 0; i < 5; i++) box(g, 0.012, 0.62, 0.012, m.dark, 0.18 + i * 0.16, 0.5, -0.9);
+    for (let i = 0; i < 6; i++) cyl(g, 0.13, 0.13, 0.1, m.rubber, -0.9 + (i % 3) * 0.3, 0.09, 0.2 + Math.floor(i / 3) * 0.3, { seg: 12 });
+    for (const z of [0.15, 0.45]) { box(g, 0.9, 0.06, 0.08, m.steel, -0.05, 0.3, z - 0.75); for (const x of [-0.45, 0.35]) box(g, 0.05, 0.26, 0.05, m.steel, x, 0.17, z - 0.75); }
+    for (const [x, z] of [[0.6, 0.3], [1.1, 0.3], [0.6, 0.8], [1.1, 0.8]]) box(g, 0.08, 0.5, 0.08, m.steel, x, 0.29, z); box(g, 0.7, 0.04, 0.7, m.ply, 0.85, 0.56, 0.55);
+    for (const s of [-1, 1]) box(g, 0.7, 0.015, 0.015, m.hazard, 0.85, 0.75, 0.55 + s * 0.34); box(g, 0.015, 0.015, 0.7, m.hazard, 1.19, 0.75, 0.55); for (const [x, z] of [[0.52, 0.21], [1.18, 0.21], [0.52, 0.89], [1.18, 0.89]]) box(g, 0.015, 0.18, 0.015, m.steel, x, 0.67, z);
+    for (let i = 0; i < 4; i++) box(g, 0.012, 0.012, 0.2, m.steel, 0.5, 0.12 + i * 0.12, 0.55); for (const dz of [-0.1, 0.1]) box(g, 0.012, 0.5, 0.012, m.steel, 0.5, 0.3, 0.55 + dz);
+    for (let i = 0; i < 6; i++) box(g, 0.025, 0.16, 0.025, m.steel, -1.2 + i * 0.5, 0.12, 1.15); for (const dz of [-0.04, 0.04]) box(g, 2.5, 0.006, 0.006, m.dark, 0.05, 0.18, 1.15 + dz);
+    cyl(g, 0.02, 0.025, 0.9, m.steel, 1.35, 0.47, -0.35); box(g, 0.34, 0.22, 0.04, m.dark, 1.35, 1.0, -0.35); plane(g, 0.3, 0.18, m.logoLit, 1.35, 1.0, -0.328);
   },
   patrol(g, m) {
     slab(g, m, 2, 2);
@@ -486,14 +528,20 @@ const MAKE = {
     const lights = [ball(g, 0.06, m.glowR, 0.3, H + 0.82, -0.2), ball(g, 0.05, m.glowR, 0.05, H * 0.6, -0.45), ball(g, 0.05, m.glowR, 0.55, H * 0.6, 0.05)];
     g.userData.blink = lights;
   },
-  lab(g, m) {
+  lab(g, m) {   // (FOB Commander's guide, item 7: a slot building) the science lab: a white prefab block, ribbed, its window band lit, a glass door under a canopy and a cyan strip, a sensor dome on its drum, a dish on its own mast turned to the sky, a cooling unit, a lit sign on a mast
     slab(g, m, 3, 2);
-    box(g, 2.6, 0.9, 1.5, m.white, 0, 0.5, -0.1); box(g, 2.66, 0.06, 1.56, m.prim, 0, 0.98, -0.1); box(g, 2.66, 0.1, 1.56, m.sec, 0, 0.4, -0.1);
-    for (let i = 0; i < 5; i++) box(g, 0.32, 0.22, 0.03, m.window, -1.0 + i * 0.5, 0.7, 0.66);
-    box(g, 0.45, 0.6, 0.04, m.glass, 0.9, 0.32, 0.66);
-    cyl(g, 0.3, 0.3, 0.5, m.metal, -0.7, 1.25, -0.3, { seg: 16 }); add(g, new THREE.SphereGeometry(0.3, 16, 8, 0, 6.3, 0, 1.57), m.white, -0.7, 1.5, -0.3);
-    box(g, 0.04, 0.25, 0.04, m.steel, 0.6, 1.12, -0.4); add(g, new THREE.SphereGeometry(0.22, 14, 6, 0, Math.PI * 2, 0, 1.0), m.white, 0.6, 1.3, -0.4, { rx: -0.8 });
-    box(g, 0.2, 0.08, 0.02, m.glowB, -1.1, 0.95, 0.67);
+    box(g, 2.7, 0.1, 1.6, m.trim, 0, 0.13, -0.1); for (const x of [-1.31, 1.31]) for (const z of [-0.86, 0.66]) box(g, 0.08, 0.1, 0.08, m.hazard, x, 0.13, z);
+    box(g, 2.6, 0.8, 1.5, m.white, 0, 0.58, -0.1); for (let i = 0; i < 14; i++) box(g, 0.022, 0.76, 0.02, m.trim, -1.24 + i * 0.19, 0.58, 0.655);
+    box(g, 2.66, 0.06, 1.56, m.prim, 0, 1.01, -0.1); box(g, 2.64, 0.03, 1.54, m.dark, 0, 1.055, -0.1);
+    box(g, 1.7, 0.2, 0.02, m.window, -0.35, 0.68, 0.66); box(g, 2.5, 0.02, 0.02, m.glowC, 0, 0.93, 0.665);
+    box(g, 0.45, 0.6, 0.04, m.glass, 0.9, 0.48, 0.67); for (const x of [0.66, 1.14]) box(g, 0.04, 0.64, 0.04, m.hazard, x, 0.5, 0.67);
+    box(g, 0.6, 0.04, 0.3, m.trim, 0.9, 0.82, 0.8); box(g, 0.5, 0.012, 0.012, m.glowC, 0.9, 0.8, 0.95);
+    box(g, 0.26, 0.16, 0.02, m.dark, 0.45, 0.5, 0.665); plane(g, 0.22, 0.12, m.logoLit, 0.45, 0.5, 0.677);
+    cyl(g, 0.3, 0.3, 0.4, m.metal, -0.7, 1.27, -0.3, { seg: 16 }); cyl(g, 0.305, 0.305, 0.04, m.hazard, -0.7, 1.14, -0.3, { seg: 16 }); add(g, new THREE.SphereGeometry(0.3, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), m.white, -0.7, 1.47, -0.3);
+    cyl(g, 0.02, 0.025, 0.18, m.steel, 0.6, 1.16, -0.242); add(g, new THREE.SphereGeometry(0.22, 14, 6, 0, Math.PI * 2, 0, 1.0), m.white, 0.6, 1.4, -0.4, { rx: Math.PI - 0.8 });     // (the dish on its mast, its bowl to the sky)
+    box(g, 0.4, 0.16, 0.3, m.metal, 0.05, 1.15, -0.5); cyl(g, 0.1, 0.1, 0.02, m.dark, 0.05, 1.24, -0.5);
+    cyl(g, 0.02, 0.025, 1.3, m.steel, -1.35, 0.73, 0.75); box(g, 0.5, 0.32, 0.05, m.dark, -1.35, 1.5, 0.75); plane(g, 0.44, 0.26, m.logoLit, -1.35, 1.5, 0.777); box(g, 0.5, 0.015, 0.015, m.glowC, -1.35, 1.32, 0.78);
+    cable(g, m.rubber, [-1.35, 1.2, 0.73], [-1.2, 1.07, 0.5]);
   },
   vbay(g, m) {   // a prefab hangar of ribbed panels: two lit roll-up doors, a gantry crane over the apron, a fuel bowser, a sign mast
     slab(g, m, 3, 3, m.asphalt);
@@ -532,14 +580,21 @@ const MAKE = {
     cyl(g, 0.02, 0.025, 1.3, m.steel, -1.35, 0.73, 0.82); box(g, 0.42, 0.42, 0.05, m.dark, -1.35, 1.48, 0.82); box(g, 0.3, 0.09, 0.02, m.glowG, -1.35, 1.48, 0.852); box(g, 0.09, 0.3, 0.02, m.glowG, -1.35, 1.48, 0.852);
     box(g, 0.55, 0.12, 0.22, m.white, 1.0, 0.2, 0.85); box(g, 0.5, 0.03, 0.2, m.cross, 1.0, 0.275, 0.85); for (const x of [0.77, 1.23]) for (const z of [0.77, 0.93]) box(g, 0.025, 0.07, 0.025, m.steel, x, 0.115, z);     // (the gurney on its own legs)
   },
-  block(g, m) {   // three storeys of bunks
+  block(g, m) {   // (FOB Commander's guide, item 7: the living quarters) three storeys of stacked accommodation modules, each ribbed with its lit window band and a cyan strip, walkways with rails along the front, a stair tower, a lit sign and plant on the roof, a red light
     slab(g, m, 3, 3);
-    for (let f = 0; f < 3; f++) block(g, m, 2.6 - f * 0.06, 0.78, 2.3 - f * 0.06, 0, 0.08 + f * 0.8, -0.15, m.prim, 5);
-    box(g, 0.5, 0.6, 0.05, m.dark, 0, 0.4, 1.02); box(g, 0.9, 0.06, 0.4, m.prim, 0, 0.76, 1.15);
-    for (let f = 1; f < 3; f++) { box(g, 1.2, 0.04, 0.3, m.concrete, 0.6, 0.1 + f * 0.8, 1.1); box(g, 1.2, 0.16, 0.02, m.steel, 0.6, 0.2 + f * 0.8, 1.24); }
-    box(g, 0.5, 0.22, 0.4, m.metal, -0.7, 2.6, -0.6); box(g, 0.35, 0.18, 0.35, m.metal, 0.6, 2.58, -0.2);
-    cyl(g, 0.015, 0.02, 0.9, m.metal, 0.95, 2.95, -0.95); g.userData.blink = [ball(g, 0.05, m.glowR, 0.95, 3.42, -0.95)];
-    plane(g, 0.5, 0.5, m.logo, -0.75, 1.95, 1.0);
+    for (let f = 0; f < 3; f++) {
+      const y0 = 0.08 + f * 0.8;
+      box(g, 2.5, 0.76, 2.0, f % 2 ? m.wall : m.white, -0.15, y0 + 0.38, -0.3); box(g, 2.54, 0.05, 2.04, m.prim, -0.15, y0 + 0.775, -0.3);
+      for (let i = 0; i < 14; i++) box(g, 0.022, 0.7, 0.02, m.trim, -1.35 + i * 0.185, y0 + 0.38, 0.705);
+      box(g, 2.2, 0.16, 0.02, m.window, -0.25, y0 + 0.47, 0.708); box(g, 2.4, 0.018, 0.018, m.glowC, -0.15, y0 + 0.72, 0.712);
+      if (f > 0) { box(g, 2.5, 0.04, 0.3, m.steel, -0.15, y0 + 0.02, 0.86); box(g, 2.5, 0.015, 0.015, m.hazard, -0.15, y0 + 0.26, 1.0); for (let i = 0; i <= 8; i++) box(g, 0.015, 0.24, 0.015, m.steel, -1.4 + i * 0.3125, y0 + 0.14, 1.0); }
+      box(g, 0.24, 0.03, 1.0, m.steel, 1.28, y0 + 0.4, 0.68, { rx: (f % 2 ? 1 : -1) * 0.927 }); box(g, 0.3, 0.03, 0.3, m.steel, 1.28, y0 + 0.8, f % 2 ? 0.36 : 1.0);
+    }
+    for (const x of [1.16, 1.4]) for (const z of [0.25, 1.12]) box(g, 0.03, 2.42, 0.03, m.steel, x, 1.29, z);
+    box(g, 0.4, 0.55, 0.02, m.dark, -0.15, 0.36, 0.71); box(g, 0.7, 0.04, 0.3, m.trim, -0.15, 0.72, 0.86); box(g, 0.6, 0.012, 0.012, m.glowC, -0.15, 0.7, 1.0);
+    box(g, 0.5, 0.22, 0.4, m.metal, -0.7, 2.59, -0.6); box(g, 0.35, 0.18, 0.35, m.metal, 0.4, 2.57, -0.2);
+    for (const x of [-0.8, 0.0]) box(g, 0.03, 0.12, 0.03, m.steel, x, 2.54, 0.55); box(g, 1.0, 0.3, 0.05, m.dark, -0.4, 2.75, 0.55); plane(g, 0.92, 0.24, m.logoLit, -0.4, 2.75, 0.577);
+    cyl(g, 0.015, 0.02, 0.9, m.metal, 0.9, 2.93, -1.1); g.userData.blink = [ball(g, 0.05, m.glowR, 0.9, 3.4, -1.1)];
   },
   command(g, m) {   // a concrete tower with a glass crown
     slab(g, m, 3, 3);
@@ -574,12 +629,14 @@ const MAKE = {
     for (let y = 0.25; y < 1.7; y += 0.25) box(g, 0.2, 0.025, 0.04, m.steel, 0.3, y, 0.33);
     const lamp = ball(g, 0.07, m.glowY, 0, 2.38, 0.42); void lamp;
   },
-  lecture(g, m) {
+  lecture(g, m) {   // (FOB Commander's guide, item 7: propaganda) the orientation hall: a ribbed prefab hall, a big screen over the doors framed in cyan, a canopy on posts, a flat roof with its plant, the crest lit
     slab(g, m, 3, 2);
-    box(g, 2.5, 0.85, 1.3, m.white, 0, 0.5, -0.15); prism(g, 2.7, 1.5, 0.4, m.prim, 0, 0.93, -0.15);
-    for (let i = 0; i < 5; i++) cyl(g, 0.06, 0.07, 0.85, m.white, -1.0 + i * 0.5, 0.5, 0.6, { seg: 10 });
-    box(g, 2.6, 0.08, 0.3, m.white, 0, 0.95, 0.6); box(g, 2.6, 0.1, 0.3, m.concrete, 0, 0.05, 0.62);
-    plane(g, 0.4, 0.4, m.logo, 0, 1.12, 0.66); box(g, 0.45, 0.55, 0.03, m.dark, 0, 0.33, 0.51);
+    box(g, 2.6, 0.1, 1.4, m.trim, 0, 0.13, -0.15); box(g, 2.5, 0.8, 1.3, m.white, 0, 0.58, -0.15); for (let i = 0; i < 13; i++) box(g, 0.022, 0.76, 0.02, m.trim, -1.18 + i * 0.197, 0.58, 0.505);
+    box(g, 2.56, 0.06, 1.36, m.prim, 0, 1.01, -0.15); box(g, 2.54, 0.03, 1.34, m.dark, 0, 1.055, -0.15);
+    box(g, 1.2, 0.5, 0.04, m.dark, 0, 0.72, 0.52); plane(g, 1.12, 0.42, m.logoLit, 0, 0.72, 0.542); for (const y of [0.46, 0.98]) box(g, 1.24, 0.02, 0.02, m.glowC, 0, y, 0.545);
+    box(g, 0.5, 0.26, 0.02, m.dark, 0, 0.31, 0.515);
+    box(g, 2.6, 0.05, 0.4, m.trim, 0, 1.03, 0.72); for (let i = 0; i < 5; i++) box(g, 0.05, 0.925, 0.05, m.steel, -1.2 + i * 0.6, 0.5425, 0.9);
+    box(g, 0.5, 0.2, 0.4, m.metal, -0.8, 1.17, -0.45); cyl(g, 0.12, 0.12, 0.02, m.dark, -0.8, 1.28, -0.45);
   },
   speaker(g, m) {   // (GC 0.67) a PA mast: three stacked line-array cabinets facing out round a slim pole, a ring light on top (it was an air-raid siren)
     box(g, 0.25, 0.08, 0.25, m.concrete, 0, 0.04, 0); cyl(g, 0.025, 0.03, 1.5, m.steel, 0, 0.78, 0);
@@ -841,72 +898,142 @@ const MAKE = {
     plane(g, 0.5, 0.5, m.logo, 0, 0.55, 0.56);
   },
 
-  factory(g, m) {   // sheds, a chimney, a conveyor and a fuel tank
+  factory(g, m) {   // (FOB Commander's guide, item 7) a prefab works: a long ribbed hall under a sawtooth roof of skylights, a two-storey office with its lit sign, a concrete chimney banded in hazard with its red light, a conveyor on its own posts, a fuel tank behind barriers, cyan strips and sodium lamps
     slab(g, m, 4, 3, m.asphalt);
-    block(g, m, 2.4, 1.0, 1.8, -0.6, 0.08, -0.35, m.hazard, 0); prism(g, 2.4, 1.85, 0.4, m.metal, -0.6, 1.08, -0.35);
-    block(g, m, 1.2, 0.7, 1.4, 1.3, 0.08, -0.5, m.hazard, 2);
-    cyl(g, 0.14, 0.18, 2.4, m.concrete, 1.5, 1.28, -1.0, { seg: 10 }); cyl(g, 0.16, 0.16, 0.08, m.red, 1.5, 2.2, -1.0, { seg: 10 });
-    box(g, 1.6, 0.06, 0.3, m.steel, 0.3, 0.55, 0.9, { rz: 0.15 }); for (let i = 0; i < 4; i++) box(g, 0.22, 0.18, 0.22, m.sand, -0.3 + i * 0.38, 0.5 + i * 0.06, 0.9);
-    cyl(g, 0.35, 0.35, 0.7, m.e710, -1.6, 0.43, 1.0, { seg: 14 }); cyl(g, 0.36, 0.36, 0.05, m.red, -1.6, 0.8, 1.0, { seg: 14 });
-    box(g, 0.7, 0.55, 0.04, m.dark, -0.6, 0.36, 0.56);
-    g.userData.blink = [ball(g, 0.05, m.glowR, 1.5, 2.55, -1.0)];
+    box(g, 2.5, 0.1, 1.9, m.trim, -0.6, 0.13, -0.4); box(g, 2.4, 0.9, 1.8, m.wall, -0.6, 0.63, -0.4); box(g, 2.46, 0.06, 1.86, m.prim, -0.6, 1.11, -0.4);
+    for (let i = 0; i < 15; i++) box(g, 0.022, 0.86, 0.02, m.trim, -1.75 + i * 0.165, 0.63, 0.505);
+    for (let i = 0; i < 4; i++) { const x0 = -1.8 + i * 0.6; box(g, Math.hypot(0.6, 0.26), 0.03, 1.8, m.dark, x0 + 0.3, 1.27, -0.4, { rz: Math.atan2(0.26, 0.6) }); box(g, 0.02, 0.26, 1.78, m.window, x0 + 0.59, 1.27, -0.4); }
+    box(g, 0.9, 0.7, 0.02, m.dark, -1.1, 0.53, 0.51); for (let i = 0; i < 8; i++) box(g, 0.9, 0.012, 0.03, m.steel, -1.1, 0.24 + i * 0.08, 0.515); for (const s of [-1, 1]) box(g, 0.045, 0.74, 0.035, m.hazard, -1.1 + s * 0.47, 0.55, 0.515);
+    box(g, 2.3, 0.02, 0.02, m.glowC, -0.6, 1.0, 0.515);
+    box(g, 1.1, 0.6, 1.1, m.wall, 1.3, 0.38, -0.45); box(g, 1.0, 0.55, 1.0, m.white, 1.3, 0.955, -0.5); box(g, 1.14, 0.05, 1.14, m.prim, 1.3, 0.68, -0.45); box(g, 1.04, 0.05, 1.04, m.prim, 1.3, 1.25, -0.5);
+    box(g, 0.8, 0.14, 0.012, m.window, 1.3, 0.45, 0.106); box(g, 0.8, 0.14, 0.012, m.window, 1.3, 1.0, 0.006); box(g, 1.0, 0.015, 0.015, m.glowC, 1.3, 0.62, 0.11);
+    for (const x of [1.0, 1.6]) box(g, 0.03, 0.1, 0.03, m.steel, x, 1.32, -0.1); box(g, 0.8, 0.28, 0.05, m.dark, 1.3, 1.5, -0.1); plane(g, 0.72, 0.22, m.logoLit, 1.3, 1.5, -0.073);
+    cyl(g, 0.13, 0.18, 2.4, m.concrete, 1.6, 1.28, -1.2, { seg: 12 }); for (const [y, r] of [[2.0, 0.148], [2.25, 0.142]]) cyl(g, r, r, 0.09, m.hazard, 1.6, y, -1.2, { seg: 12 }); cyl(g, 0.135, 0.135, 0.06, m.dark, 1.6, 2.45, -1.2, { seg: 12 });
+    box(g, 1.6, 0.06, 0.3, m.steel, 0.3, 0.55, 0.9, { rz: 0.15 }); for (const [x, top] of [[-0.4, 0.44], [0.3, 0.52], [0.95, 0.62]]) box(g, 0.05, top, 0.05, m.steel, x, top / 2, 0.9);
+    for (let i = 0; i < 4; i++) { const x = -0.3 + i * 0.38; box(g, 0.22, 0.18, 0.22, m.crate, x, 0.67 + (x - 0.3) * Math.tan(0.15), 0.9, { rz: 0.15 }); }     // (riding on the belt)
+    cyl(g, 0.35, 0.35, 0.7, m.white, -1.55, 0.43, 1.0, { seg: 14 }); cyl(g, 0.355, 0.355, 0.1, m.prim, -1.55, 0.6, 1.0, { seg: 14 }); cyl(g, 0.355, 0.355, 0.05, m.hazard, -1.55, 0.2, 1.0, { seg: 14 });
+    box(g, 0.04, 0.04, 0.2, m.steel, -1.55, 0.3, 0.57); barriers(g, m, -1.55, 1.42, 0.7);
+    for (const x of [-1.8, 0.5]) { box(g, 0.03, 0.03, 0.12, m.steel, x, 0.98, 0.56); box(g, 0.1, 0.05, 0.07, m.dark, x, 0.96, 0.63); box(g, 0.08, 0.015, 0.02, m.glowY, x, 0.935, 0.65); }
+    g.userData.blink = [ball(g, 0.05, m.glowR, 1.6, 2.55, -1.2)];
   },
-  substation(g, m) {   // transformers on a pad behind a fence, a pole with insulators
+  substation(g, m) {   // (FOB Commander's guide, item 7: the utilities) two transformers with their fins and bushings, a control cabinet with a cyan status light, a pole with its crossarm and cables down, an open steel fence with a high-voltage placard
     box(g, 0.94, 0.05, 0.94, m.concrete, 0, 0.025, 0, { cast: false });
-    for (const x of [-0.18, 0.18]) { box(g, 0.24, 0.32, 0.22, m.olive, x, 0.21, -0.12); for (let i = 0; i < 3; i++) box(g, 0.25, 0.02, 0.23, m.dark, x, 0.1 + i * 0.09, -0.12); cyl(g, 0.025, 0.025, 0.12, m.white, x, 0.43, -0.12, { seg: 6 }); }
-    cyl(g, 0.03, 0.035, 1.3, m.steel, 0.3, 0.65, 0.25, { seg: 6 }); box(g, 0.4, 0.03, 0.03, m.steel, 0.3, 1.2, 0.25); for (const x of [-0.15, 0, 0.15]) cyl(g, 0.02, 0.02, 0.06, m.white, 0.3 + x, 1.24, 0.25, { seg: 6 });
-    for (const [x, z, w, d] of [[0, -0.44, 0.9, 0.02], [0, 0.44, 0.9, 0.02], [-0.44, 0, 0.02, 0.9], [0.44, 0, 0.02, 0.9]]) box(g, w, 0.35, d, m.steel, x, 0.2, z, { cast: false });
-    box(g, 0.2, 0.12, 0.012, m.hazard, -0.2, 0.25, 0.45, { cast: false });
+    for (const x of [-0.18, 0.18]) { box(g, 0.24, 0.3, 0.2, m.metal, x, 0.2, -0.12); for (let i = 0; i < 4; i++) box(g, 0.012, 0.24, 0.24, m.dark, x - 0.09 + i * 0.06, 0.19, -0.12); box(g, 0.25, 0.02, 0.21, m.prim, x, 0.36, -0.12); for (const dx of [-0.06, 0.06]) cyl(g, 0.02, 0.025, 0.12, m.white, x + dx, 0.43, -0.12, { seg: 6 }); }
+    box(g, 0.14, 0.26, 0.1, m.dark, -0.28, 0.18, 0.25); box(g, 0.06, 0.015, 0.006, m.glowC, -0.28, 0.27, 0.303);
+    cyl(g, 0.03, 0.035, 1.3, m.steel, 0.3, 0.7, 0.25, { seg: 6 }); box(g, 0.4, 0.03, 0.03, m.steel, 0.3, 1.2, 0.25); for (const x of [-0.15, 0, 0.15]) cyl(g, 0.02, 0.02, 0.06, m.white, 0.3 + x, 1.24, 0.25, { seg: 6 });
+    cable(g, m.rubber, [0.15, 1.22, 0.25], [0.12, 0.48, -0.12], 0.008); cable(g, m.rubber, [0.45, 1.22, 0.25], [0.24, 0.48, -0.12], 0.008);
+    for (const s of [-1, 1]) for (const t of [-0.44, 0, 0.44]) { box(g, 0.025, 0.4, 0.025, m.steel, s * 0.44, 0.22, t); box(g, 0.025, 0.4, 0.025, m.steel, t, 0.22, s * 0.44); }
+    for (const y of [0.12, 0.41]) for (const s of [-1, 1]) { box(g, 0.9, 0.015, 0.015, m.steel, 0, y, s * 0.44); box(g, 0.015, 0.015, 0.9, m.steel, s * 0.44, y, 0); }
+    box(g, 0.2, 0.12, 0.012, m.hazard, -0.1, 0.35, 0.452);     // (the placard on the fence's top rail and post)
   },
-  well(g, m) {   // a borehole head, a pump and a blue chlorine drum
+  well(g, m) {   // (FOB Commander's guide, item 7: the utilities) the borehole head with its valve under a tripod hoist, a pump hut with its status light, a pipe between, the chlorine drum, hazard bollards
     box(g, 0.8, 0.05, 0.8, m.concrete, 0, 0.025, 0, { cast: false });
-    cyl(g, 0.12, 0.14, 0.32, m.steel, -0.12, 0.2, -0.05, { seg: 10 }); box(g, 0.26, 0.2, 0.18, m.prim, 0.18, 0.15, -0.05);
-    cyl(g, 0.1, 0.1, 0.28, m.panel, 0.2, 0.16, 0.25, { seg: 10 }); cyl(g, 0.02, 0.02, 0.5, m.steel, -0.12, 0.6, -0.05, { seg: 6 }); box(g, 0.3, 0.02, 0.02, m.steel, -0.02, 0.84, -0.05);
+    cyl(g, 0.1, 0.12, 0.22, m.steel, -0.15, 0.16, -0.1, { seg: 10 }); cyl(g, 0.105, 0.105, 0.03, m.hazard, -0.15, 0.24, -0.1, { seg: 10 }); cyl(g, 0.05, 0.05, 0.012, m.dark, -0.15, 0.17, 0.026, { rx: Math.PI / 2, seg: 10 });
+    for (const a of [0.5, 2.594, 4.689]) cable(g, m.steel, [-0.15 + Math.cos(a) * 0.3, 0.05, -0.1 + Math.sin(a) * 0.3], [-0.15, 0.76, -0.1], 0.013);
+    box(g, 0.07, 0.08, 0.05, m.dark, -0.15, 0.72, -0.1); cable(g, m.steel, [-0.15, 0.68, -0.1], [-0.15, 0.27, -0.1], 0.004);
+    box(g, 0.3, 0.26, 0.24, m.wall, 0.2, 0.18, -0.1); box(g, 0.32, 0.03, 0.26, m.prim, 0.2, 0.325, -0.1); box(g, 0.08, 0.16, 0.006, m.dark, 0.28, 0.13, 0.023); box(g, 0.1, 0.015, 0.006, m.glowC, 0.14, 0.26, 0.023);
+    box(g, 0.2, 0.03, 0.03, m.steel, -0.02, 0.12, -0.1);
+    cyl(g, 0.08, 0.08, 0.24, m.panel, 0.22, 0.17, 0.25, { seg: 10 }); cyl(g, 0.082, 0.082, 0.02, m.hazard, 0.22, 0.24, 0.25, { seg: 10 });
+    for (const x of [-0.3, 0.0]) cyl(g, 0.025, 0.025, 0.2, m.hazard, x, 0.15, 0.32, { seg: 8 });
   },
-  tower(g, m) {   // a water tank on four legs, faction trim, a ladder
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { box(g, 0.05, 1.6, 0.05, m.steel, sx * 0.28, 0.8, sz * 0.28); }
-    box(g, 0.6, 0.03, 0.03, m.steel, 0, 0.7, 0.28); box(g, 0.6, 0.03, 0.03, m.steel, 0, 0.7, -0.28);
-    cyl(g, 0.4, 0.4, 0.5, m.white, 0, 1.85, 0, { seg: 16 }); cyl(g, 0.41, 0.41, 0.07, m.prim, 0, 1.75, 0, { seg: 16 }); cyl(g, 0.05, 0.42, 0.14, m.metal, 0, 2.17, 0, { seg: 16 });
-    for (let i = 0; i < 8; i++) box(g, 0.12, 0.012, 0.012, m.steel, 0.3, 0.2 + i * 0.2, 0.32);
+  tower(g, m) {   // (FOB Commander's guide, item 7: the utilities) the water tank on braced legs over concrete footings, hazard at their feet, a railed platform round its base, the livery's band and the crest lit on it, a ladder, the riser, a red light on its roof
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { box(g, 0.1, 0.08, 0.1, m.concrete, sx * 0.28, 0.04, sz * 0.28); box(g, 0.05, 1.52, 0.05, m.steel, sx * 0.28, 0.84, sz * 0.28); box(g, 0.056, 0.2, 0.056, m.hazard, sx * 0.28, 0.2, sz * 0.28); }
+    const th = Math.atan2(0.56, 0.75);
+    for (const s of [-1, 1]) { for (const y of [0.85, 1.58]) { box(g, 0.56, 0.025, 0.025, m.steel, 0, y, s * 0.28); box(g, 0.025, 0.025, 0.56, m.steel, s * 0.28, y, 0); }
+      for (const [y, d] of [[0.47, 1], [1.22, -1]]) { box(g, 0.016, 0.935, 0.016, m.steel, 0, y, s * 0.28, { rz: d * th }); box(g, 0.016, 0.935, 0.016, m.steel, s * 0.28, y, 0, { rx: d * th }); } }
+    cyl(g, 0.04, 0.04, 1.52, m.steel, 0, 0.84, 0, { seg: 8 });
+    cyl(g, 0.54, 0.54, 0.03, m.dark, 0, 1.615, 0, { seg: 20 }); add(g, new THREE.TorusGeometry(0.52, 0.01, 4, 28), m.hazard, 0, 1.76, 0, { rx: Math.PI / 2 });
+    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; box(g, 0.015, 0.15, 0.015, m.steel, Math.cos(a) * 0.52, 1.69, Math.sin(a) * 0.52); }
+    cyl(g, 0.4, 0.4, 0.5, m.white, 0, 1.88, 0, { seg: 18 }); cyl(g, 0.405, 0.405, 0.07, m.prim, 0, 1.75, 0, { seg: 18 }); cyl(g, 0.05, 0.42, 0.14, m.metal, 0, 2.2, 0, { seg: 18 });
+    plane(g, 0.28, 0.28, m.logoLit, 0, 1.94, 0.402);
+    for (let i = 0; i < 8; i++) box(g, 0.12, 0.012, 0.012, m.steel, 0.3, 0.2 + i * 0.18, 0.32); for (const dx of [-0.06, 0.06]) box(g, 0.012, 1.45, 0.012, m.steel, 0.3 + dx, 0.85, 0.32);
+    cyl(g, 0.008, 0.008, 0.2, m.steel, 0, 2.36, 0, { seg: 5 }); g.userData.blink = [ball(g, 0.035, m.glowR, 0, 2.47, 0)];
   },
-  rowpu(g, m) {   // a purification trailer, filter columns, a bladder of clean water and hoses
+  rowpu(g, m) {   // (FOB Commander's guide, item 7: the utilities) the purification container with its screen and a cyan strip, filter columns banded on a skid under their manifold, the clean-water bladder in a curb, hoses, a sodium lamp
     slab(g, m, 2, 2, m.gravel || m.concrete);
-    container(g, m, -0.15, -0.45, 0, m.box1, 0, 1.3); for (let i = 0; i < 3; i++) cyl(g, 0.08, 0.08, 0.6, m.white, -0.55 + i * 0.25, 0.3, 0.1, { seg: 10 });
-    const bl = cyl(g, 0.42, 0.46, 0.16, m.panel, 0.45, 0.09, 0.45, { seg: 16 }); bl.scale.z = 0.75;
-    box(g, 0.04, 0.04, 1.2, m.rubber, 0.8, 0.03, -0.1, { cast: false });
+    container(g, m, -0.15, -0.45, 0, m.box1, 0.08, 1.3); box(g, 0.24, 0.14, 0.012, m.dark, 0.2, 0.36, -0.217); plane(g, 0.2, 0.1, m.logoLit, 0.2, 0.36, -0.21); box(g, 1.2, 0.015, 0.01, m.glowC, -0.15, 0.53, -0.217);
+    box(g, 0.8, 0.05, 0.25, m.steel, -0.3, 0.105, 0.1);
+    for (let i = 0; i < 3; i++) { cyl(g, 0.08, 0.08, 0.5, m.white, -0.55 + i * 0.25, 0.38, 0.1, { seg: 10 }); cyl(g, 0.082, 0.082, 0.04, m.hazard, -0.55 + i * 0.25, 0.22, 0.1, { seg: 10 }); }
+    box(g, 0.6, 0.03, 0.03, m.steel, -0.3, 0.64, 0.1); box(g, 0.03, 0.03, 0.3, m.steel, -0.05, 0.64, -0.06);
+    for (const [x0, z0, x1, z1] of [[0.0, 0.05, 0.92, 0.1], [0.0, 0.82, 0.92, 0.87], [0.0, 0.05, 0.05, 0.87], [0.87, 0.05, 0.92, 0.87]]) box(g, x1 - x0, 0.07, z1 - z0, m.concrete, (x0 + x1) / 2, 0.115, (z0 + z1) / 2);
+    const bl = cyl(g, 0.38, 0.4, 0.14, m.panel, 0.46, 0.15, 0.46, { seg: 16 }); bl.scale.z = 0.85;
+    cable(g, m.rubber, [-0.05, 0.13, 0.2], [0.2, 0.18, 0.4], 0.015); cable(g, m.rubber, [0.6, 0.16, 0.25], [0.85, 0.12, -0.6], 0.015);
+    cyl(g, 0.015, 0.02, 1.2, m.steel, -0.88, 0.68, 0.85); box(g, 0.12, 0.06, 0.08, m.dark, -0.84, 1.28, 0.81); box(g, 0.1, 0.02, 0.02, m.glowY, -0.82, 1.25, 0.77);
   },
-  lagoon(g, m) {   // a lined pit in a berm, murky water, a warning sign
+  lagoon(g, m) {   // (FOB Commander's guide, item 7: the utilities) a lined pit in its berm, the liner's dark lip, two aerators turning the water, a pump hut on the corner with its status light, hazard tape on posts along the front, a warning sign
     for (const [x, z, w, d] of [[0, -0.88, 2.9, 0.2], [0, 0.88, 2.9, 0.2], [-1.38, 0, 0.2, 1.6], [1.38, 0, 0.2, 1.6]]) box(g, w, 0.2, d, m.sandDark, x, 0.1, z);
+    for (const [x, z, w, d] of [[0, -0.77, 2.56, 0.03], [0, 0.77, 2.56, 0.03], [-1.27, 0, 0.03, 1.56], [1.27, 0, 0.03, 1.56]]) box(g, w, 0.02, d, m.dark, x, 0.205, z);
     box(g, 2.55, 0.03, 1.55, m.lagoonW || m.dark, 0, 0.06, 0, { cast: false });
-    box(g, 0.03, 0.4, 0.03, m.steel, 1.2, 0.2, 1.0); box(g, 0.3, 0.18, 0.02, m.hazard, 1.2, 0.38, 1.0);
+    for (const x of [-0.55, 0.45]) { cyl(g, 0.13, 0.13, 0.04, m.white, x, 0.09, 0, { seg: 12 }); box(g, 0.07, 0.07, 0.07, m.dark, x, 0.145, 0); }
+    box(g, 0.3, 0.24, 0.24, m.wall, 1.2, 0.32, -0.82); box(g, 0.32, 0.03, 0.26, m.prim, 1.2, 0.455, -0.82); box(g, 0.1, 0.015, 0.006, m.glowC, 1.2, 0.38, -0.697);
+    for (let i = 0; i < 5; i++) box(g, 0.02, 0.24, 0.02, m.steel, -1.2 + i * 0.55, 0.32, 0.88); box(g, 2.22, 0.015, 0.006, m.hazard, -0.1, 0.4, 0.888);
+    box(g, 0.03, 0.4, 0.03, m.steel, 1.2, 0.4, 0.88); box(g, 0.3, 0.18, 0.02, m.hazard, 1.2, 0.58, 0.88);
   },
-  treatment(g, m) {   // two round clarifiers, an aeration basin and a lab block
+  treatment(g, m) {   // (FOB Commander's guide, item 7: the utilities) two clarifiers with their bridges and drives, an aeration basin with its walkway, the blowers, a ribbed control block with its window, screen, sign and cyan strip, a pipe between, a sodium lamp
     slab(g, m, 3, 3);
-    for (const x of [-0.7, 0.7]) { cyl(g, 0.55, 0.55, 0.32, m.concrete, x, 0.16, -0.65, { seg: 20 }); cyl(g, 0.48, 0.48, 0.02, m.water, x, 0.31, -0.65, { seg: 20, cast: false }); box(g, 1.0, 0.03, 0.04, m.steel, x, 0.36, -0.65); }
-    box(g, 1.3, 0.25, 0.7, m.concrete, -0.55, 0.13, 0.65); box(g, 1.2, 0.02, 0.6, m.lagoonW || m.water, -0.55, 0.255, 0.65, { cast: false });
-    block(g, m, 0.9, 0.6, 0.7, 0.75, 0, 0.65, m.prim, 2);
+    for (const x of [-0.7, 0.7]) { cyl(g, 0.55, 0.55, 0.32, m.concrete, x, 0.16, -0.65, { seg: 20 }); cyl(g, 0.48, 0.48, 0.02, m.water, x, 0.31, -0.65, { seg: 20, cast: false });
+      box(g, 1.0, 0.04, 0.08, m.steel, x, 0.36, -0.65); for (const dz of [-0.04, 0.04]) box(g, 1.0, 0.012, 0.012, m.hazard, x, 0.44, -0.65 + dz); for (const dx of [-0.45, 0, 0.45]) for (const dz of [-0.04, 0.04]) box(g, 0.012, 0.08, 0.012, m.steel, x + dx, 0.4, -0.65 + dz);
+      cyl(g, 0.08, 0.08, 0.12, m.dark, x, 0.44, -0.65, { seg: 10 }); }
+    box(g, 1.3, 0.25, 0.7, m.concrete, -0.55, 0.205, 0.65); box(g, 1.2, 0.02, 0.6, m.lagoonW || m.water, -0.55, 0.33, 0.65, { cast: false });
+    box(g, 0.08, 0.03, 0.7, m.steel, -0.55, 0.345, 0.65); for (const dx of [-0.04, 0.04]) box(g, 0.012, 0.012, 0.7, m.hazard, -0.55 + dx, 0.42, 0.65);
+    box(g, 0.04, 0.04, 0.4, m.steel, -0.6, 0.3, 0.1);
+    box(g, 0.18, 0.2, 0.3, m.metal, 0.2, 0.18, 0.62); cyl(g, 0.05, 0.05, 0.15, m.dark, 0.2, 0.35, 0.62, { seg: 8 });
+    box(g, 0.9, 0.6, 0.7, m.wall, 0.75, 0.38, 0.65); for (let i = 0; i < 6; i++) box(g, 0.022, 0.56, 0.02, m.trim, 0.36 + i * 0.156, 0.38, 1.005);
+    box(g, 0.94, 0.05, 0.74, m.prim, 0.75, 0.705, 0.65); box(g, 0.92, 0.03, 0.72, m.dark, 0.75, 0.745, 0.65);
+    box(g, 0.5, 0.14, 0.012, m.window, 0.65, 0.48, 1.006); box(g, 0.14, 0.36, 0.012, m.dark, 1.05, 0.26, 1.006); box(g, 0.86, 0.015, 0.012, m.glowC, 0.75, 0.66, 1.008);
+    for (const x of [0.55, 0.95]) box(g, 0.03, 0.08, 0.03, m.steel, x, 0.8, 0.9); box(g, 0.5, 0.18, 0.04, m.dark, 0.75, 0.93, 0.9); plane(g, 0.45, 0.14, m.logoLit, 0.75, 0.93, 0.921);
+    cyl(g, 0.015, 0.02, 1.3, m.steel, 1.4, 0.73, 0.05); box(g, 0.12, 0.06, 0.08, m.dark, 1.36, 1.38, 0.09); box(g, 0.1, 0.02, 0.02, m.glowY, 1.34, 1.35, 0.13);
   },
-  fuelfarm(g, m) {   // fuel bladders in a berm, a pump house and pipes
+  fuelfarm(g, m) {   // (FOB Commander's guide, item 7: the utilities) fuel bladders in their berms, a manifold on posts with hoses to each, a ribbed pump house with its door, screen and cyan strip, a fill stand behind bollards, a no-flames placard, a sodium lamp
     slab(g, m, 3, 3, m.gravel || m.concrete);
     for (const [x, z, w, d] of [[0, -1.35, 2.8, 0.18], [-1.35, 0, 0.18, 2.8], [1.35, -0.3, 0.18, 2.2]]) box(g, w, 0.22, d, m.sandDark, x, 0.11, z);
-    for (const [x, z] of [[-0.6, -0.65], [0.6, -0.65], [-0.6, 0.45]]) { const b = cyl(g, 0.48, 0.52, 0.2, m.rubber, x, 0.11, z, { seg: 16 }); b.scale.z = 0.7; }
-    box(g, 0.6, 0.45, 0.5, m.olive, 0.65, 0.23, 0.6); box(g, 0.64, 0.05, 0.54, m.prim, 0.65, 0.47, 0.6);
-    for (const z of [-0.65, 0.45]) box(g, 0.05, 0.05, 1.3, m.steel, 0.25, 0.06, z * 0.5 + 0.1, { cast: false });
+    for (const [x, z] of [[-0.6, -0.65], [0.6, -0.65], [-0.6, 0.45]]) { const b = cyl(g, 0.48, 0.52, 0.2, m.rubber, x, 0.11, z, { seg: 16 }); b.scale.z = 0.7; cyl(g, 0.04, 0.04, 0.05, m.dark, x + 0.3, 0.23, z, { seg: 8 }); }
+    box(g, 0.05, 0.05, 1.3, m.steel, 0, 0.2, -0.2); for (const z of [-0.75, -0.2, 0.35]) box(g, 0.03, 0.12, 0.03, m.steel, 0, 0.12, z);     // (the manifold, in the gap between the bladders)
+    cable(g, m.rubber, [0, 0.2, -0.65], [-0.3, 0.23, -0.65], 0.012); cable(g, m.rubber, [0, 0.2, -0.6], [0.9, 0.23, -0.65], 0.012); cable(g, m.rubber, [0, 0.2, 0.35], [-0.3, 0.23, 0.45], 0.012);
+    box(g, 0.6, 0.45, 0.5, m.wall, 0.65, 0.305, 0.6); for (let i = 0; i < 4; i++) box(g, 0.022, 0.42, 0.02, m.trim, 0.41 + i * 0.16, 0.305, 0.855);
+    box(g, 0.64, 0.05, 0.54, m.prim, 0.65, 0.555, 0.6); box(g, 0.62, 0.03, 0.52, m.dark, 0.65, 0.595, 0.6);
+    box(g, 0.16, 0.34, 0.012, m.dark, 0.5, 0.25, 0.856); for (const dx of [-0.09, 0.09]) box(g, 0.025, 0.36, 0.02, m.hazard, 0.5 + dx, 0.26, 0.858);
+    box(g, 0.16, 0.1, 0.012, m.dark, 0.78, 0.36, 0.856); plane(g, 0.14, 0.08, m.logoLit, 0.78, 0.36, 0.863); box(g, 0.56, 0.015, 0.012, m.glowC, 0.65, 0.5, 0.858);
+    box(g, 0.3, 0.3, 0.15, m.prim, -0.5, 0.23, 1.15); cyl(g, 0.06, 0.06, 0.16, m.rubber, -0.5, 0.3, 1.24, { rx: Math.PI / 2, seg: 10 }); for (const x of [-0.8, -0.2]) cyl(g, 0.03, 0.03, 0.22, m.hazard, x, 0.19, 1.35, { seg: 8 });
+    box(g, 0.24, 0.1, 0.012, m.hazard, -0.3, 0.17, -1.255);
+    cyl(g, 0.015, 0.02, 1.3, m.steel, 1.38, 0.73, 1.3); box(g, 0.12, 0.06, 0.08, m.dark, 1.34, 1.38, 1.26); box(g, 0.1, 0.02, 0.02, m.glowY, 1.32, 1.35, 1.22);
   },
-  yard(g, m) {   // an engineer yard: a vehicle shed with a roll door, HESCO, a bulldozer and stacked materials
+  yard(g, m) {   // (FOB Commander's guide, item 7: what every base has) the engineers' yard: a ribbed vehicle shed with a roll door under hazard and a cyan strip, a lit sign on its roof; a bulldozer, barrier baskets ready, steel beams on dunnage, a cable drum, plywood, a sodium lamp
     slab(g, m, 3, 2, m.asphalt);
-    block(g, m, 1.5, 0.9, 1.3, -0.65, 0, -0.25, m.prim, 2);
-    box(g, 0.9, 0.6, 0.03, m.dark, -0.65, 0.4, 0.42); for (let i = 0; i < 6; i++) box(g, 0.9, 0.012, 0.035, m.steel, -0.65, 0.12 + i * 0.09, 0.43);
-    hesco(g, m, 0.95, -0.55, 3); dozer(g, m, 0.9, 0.35, -0.4);
-    for (let i = 0; i < 3; i++) box(g, 0.5, 0.06, 0.2, m.ply, 0.35, 0.04 + i * 0.065, -0.7, { ry: 0.1 * i });
+    box(g, 1.52, 0.1, 1.32, m.trim, -0.65, 0.13, -0.25); for (const x of [-1.37, 0.07]) for (const z of [-0.87, 0.37]) box(g, 0.08, 0.1, 0.08, m.hazard, x, 0.13, z);
+    box(g, 1.44, 0.8, 1.24, m.wall, -0.65, 0.58, -0.25); for (let i = 0; i < 9; i++) box(g, 0.022, 0.76, 0.02, m.trim, -1.33 + i * 0.17, 0.58, 0.375);
+    box(g, 1.5, 0.07, 1.3, m.prim, -0.65, 1.015, -0.25); box(g, 1.48, 0.03, 1.28, m.dark, -0.65, 1.065, -0.25);
+    box(g, 0.9, 0.62, 0.02, m.dark, -0.65, 0.5, 0.385); for (let i = 0; i < 7; i++) box(g, 0.9, 0.012, 0.03, m.steel, -0.65, 0.24 + i * 0.08, 0.39);
+    for (const s of [-1, 1]) box(g, 0.045, 0.66, 0.035, m.hazard, -0.65 + s * 0.47, 0.51, 0.39); box(g, 1.3, 0.02, 0.02, m.glowC, -0.65, 0.88, 0.39);
+    for (const x of [-0.9, -0.4]) box(g, 0.03, 0.1, 0.03, m.steel, x, 1.12, 0.3); box(g, 0.66, 0.2, 0.04, m.dark, -0.65, 1.26, 0.3); plane(g, 0.6, 0.15, m.logoLit, -0.65, 1.26, 0.321);
+    hesco(g, m, 0.95, -0.7, 3); dozer(g, m, 0.75, 0.45, -0.3);
+    for (const x of [0.35, 0.95]) box(g, 0.06, 0.05, 0.34, m.ply, x, 0.105, -0.25); for (const z of [-0.36, -0.25, -0.14]) { box(g, 0.9, 0.06, 0.02, m.steel, 0.65, 0.16, z); box(g, 0.9, 0.012, 0.06, m.steel, 0.65, 0.134, z); box(g, 0.9, 0.012, 0.06, m.steel, 0.65, 0.186, z); }
+    for (const z of [0.0, 0.2]) cyl(g, 0.16, 0.16, 0.03, m.ply, 1.3, 0.24, z, { rx: Math.PI / 2, seg: 16 }); cyl(g, 0.09, 0.09, 0.2, m.rubber, 1.3, 0.24, 0.1, { rx: Math.PI / 2, seg: 12 });
+    for (let i = 0; i < 3; i++) box(g, 0.5, 0.05, 0.34, m.ply, 0.3, 0.105 + i * 0.05, 0.76, { ry: 0.05 * i });
+    cyl(g, 0.015, 0.02, 1.3, m.steel, 1.42, 0.73, -0.9); box(g, 0.12, 0.06, 0.08, m.dark, 1.38, 1.38, -0.86); box(g, 0.1, 0.02, 0.02, m.glowY, 1.36, 1.35, -0.82);
   },
-  batch(g, m) {   // a concrete batch plant: two cement silos on legs, an aggregate hopper with a conveyor, a mixer drum, a gravel heap
+  batch(g, m) {   // (FOB Commander's guide, item 7: what every base has) a concrete batch plant: two cement silos on braced legs, banded, a ladder and a catwalk; the aggregate hopper on its frame; a conveyor up to it from the gravel heap on its own posts; the mixer drum on its cradle; a control cabin with a lit strip; a sodium lamp
     slab(g, m, 3, 2, m.gravel || m.asphalt);
-    for (const x of [-1.0, -0.5]) { cyl(g, 0.2, 0.2, 0.9, m.white || m.steel, x, 0.95, -0.5); cyl(g, 0.03, 0.2, 0.2, m.steel, x, 0.42, -0.5); for (const [dx, dz] of [[-0.15, -0.15], [0.15, -0.15], [-0.15, 0.15], [0.15, 0.15]]) box(g, 0.03, 0.5, 0.03, m.steel, x + dx, 0.25, -0.5 + dz); }
-    box(g, 0.7, 0.35, 0.6, m.prim, 0.25, 0.75, -0.45); for (const [dx, dz] of [[-0.3, -0.25], [0.3, -0.25], [-0.3, 0.25], [0.3, 0.25]]) box(g, 0.04, 0.6, 0.04, m.steel, 0.25 + dx, 0.3, -0.45 + dz);
-    box(g, 1.1, 0.05, 0.22, m.dark, 0.95, 0.5, -0.45, { rz: 0.5 });
-    cyl(g, 0.22, 0.16, 0.5, m.steel, -0.2, 0.3, 0.45, { rz: Math.PI / 2 - 0.25 }); box(g, 0.5, 0.2, 0.3, m.prim, 0.25, 0.14, 0.45);
-    add(g, new THREE.ConeGeometry(0.42, 0.34, 9), m.gravel || m.stone, 1.05, 0.17, 0.4);
+    for (const x of [-1.0, -0.5]) {
+      cyl(g, 0.2, 0.2, 0.9, m.white, x, 1.0, -0.5); cyl(g, 0.2, 0.03, 0.22, m.steel, x, 0.44, -0.5);
+      cyl(g, 0.205, 0.205, 0.06, m.prim, x, 1.3, -0.5); cyl(g, 0.205, 0.205, 0.04, m.hazard, x, 0.6, -0.5);
+      for (const [dx, dz] of [[-0.15, -0.15], [0.15, -0.15], [-0.15, 0.15], [0.15, 0.15]]) box(g, 0.035, 0.5, 0.035, m.steel, x + dx, 0.33, -0.5 + dz);
+      for (const dz of [-0.15, 0.15]) box(g, 0.3, 0.02, 0.02, m.steel, x, 0.3, -0.5 + dz); for (const dx of [-0.15, 0.15]) box(g, 0.02, 0.02, 0.3, m.steel, x + dx, 0.3, -0.5);
+    }
+    for (let y = 0.6; y < 1.42; y += 0.1) box(g, 0.1, 0.012, 0.012, m.steel, -1.0, y, -0.29); for (const dx of [-0.05, 0.05]) box(g, 0.012, 0.85, 0.012, m.steel, -1.0 + dx, 1.0, -0.29);
+    box(g, 0.7, 0.025, 0.12, m.steel, -0.75, 1.46, -0.5);
+    box(g, 0.6, 0.3, 0.5, m.prim, 0.3, 0.85, -0.45); box(g, 0.62, 0.03, 0.52, m.hazard, 0.3, 0.735, -0.45);
+    cyl(g, 0.3, 0.1, 0.2, m.steel, 0.3, 0.6, -0.45, { seg: 4, ry: Math.PI / 4 });
+    for (const dx of [-0.26, 0.26]) for (const dz of [-0.21, 0.21]) box(g, 0.04, 0.62, 0.04, m.steel, 0.3 + dx, 0.39, -0.45 + dz);
+    { const a = [1.1, 0.24], b = [0.5, 1.02], L = Math.hypot(b[0] - a[0], b[1] - a[1]), th = Math.atan2(b[1] - a[1], b[0] - a[0]), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;     // (the conveyor, from the heap up over the hopper)
+      box(g, L, 0.04, 0.16, m.dark, mx, my, -0.45, { rz: th }); for (const s of [-1, 1]) box(g, L, 0.06, 0.02, m.steel, mx, my, -0.45 + s * 0.09, { rz: th });
+      for (const x of [0.95, 0.72]) { const y = a[1] + (a[0] - x) / (a[0] - b[0]) * (b[1] - a[1]) - 0.02; box(g, 0.035, y - 0.08, 0.035, m.steel, x, (y + 0.08) / 2, -0.45); } }
+    add(g, new THREE.ConeGeometry(0.3, 0.34, 9), m.gravel || m.stone, 1.15, 0.17, -0.45);
+    cyl(g, 0.2, 0.14, 0.5, m.steel, -0.3, 0.4, 0.45, { rz: Math.PI / 2 - 0.25 }); cyl(g, 0.205, 0.205, 0.04, m.hazard, -0.4, 0.42, 0.45, { rz: Math.PI / 2 - 0.25 });
+    for (const x of [-0.5, -0.12]) box(g, 0.05, 0.16, 0.3, m.dark, x, 0.16, 0.45); box(g, 0.25, 0.03, 0.08, m.steel, 0.02, 0.3, 0.45, { rz: -0.4 });
+    box(g, 0.5, 0.42, 0.4, m.wall, 0.8, 0.29, 0.5); box(g, 0.54, 0.05, 0.44, m.prim, 0.8, 0.525, 0.5); box(g, 0.52, 0.02, 0.42, m.dark, 0.8, 0.56, 0.5);
+    box(g, 0.3, 0.1, 0.012, m.window, 0.74, 0.36, 0.706); box(g, 0.12, 0.3, 0.012, m.dark, 0.98, 0.23, 0.706); box(g, 0.5, 0.015, 0.012, m.glowC, 0.8, 0.48, 0.708);
+    cyl(g, 0.015, 0.02, 1.3, m.steel, 1.42, 0.73, 0.9); box(g, 0.12, 0.06, 0.08, m.dark, 1.38, 1.38, 0.86); box(g, 0.1, 0.02, 0.02, m.glowY, 1.36, 1.35, 0.82);
   },
   memorial(g, m) {
     box(g, 2.8, 0.08, 0.9, m.white, 0, 0.04, 0.05, { cast: false });
@@ -1223,11 +1350,11 @@ export const SHARED = {
 };
 export function loadBuildings(done) {
   if (BLD.asked || typeof fetch !== 'function') return; BLD.asked = true;
-  fetch('assets/models/buildings.json').then((r) => (r.ok ? r.json() : null)).then((pack) => {     // (every building and its early forms, in one file)
+  fetchJSON('assets/models/buildings.json').then((pack) => {     // (every building and its early forms, in one file)
     for (const [k, d] of Object.entries(pack || {})) if (d && d.frames) BLD.data.set(k, d);
     const files = new Set(LINES); for (const s of Object.values(SHARED)) { files.add(s.file); if (s.spin) files.add(s.spin); }
-    return Promise.all([...['veh_lrv', 'veh_dropship'].map((f) => fetch(`assets/models/${f}.json`).then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && d.frames) BLD.veh[f] = d; }).catch(() => {})),
-      ...[...files].map((f) => fetch(`assets/models/${f}.json`).then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && d.frames) BLD.shared[f] = d; }).catch(() => {}))]);
+    return Promise.all([...['veh_lrv', 'veh_dropship'].map((f) => fetchJSON(`assets/models/${f}.json`).then((d) => { if (d && d.frames) BLD.veh[f] = d; }).catch(() => {})),
+      ...[...files].map((f) => fetchJSON(`assets/models/${f}.json`).then((d) => { if (d && d.frames) BLD.shared[f] = d; }).catch(() => {}))]);
   }).then(() => { if (BLD.data.size && done) done(); }).catch(() => {});
 }
 // the meshes of a building that are its plain structure (the rest is alive in some way and stays as made)
@@ -1252,15 +1379,10 @@ const FAST = { post: [[-0.45, 0.15, 0, 0.9], [0.45, 0.15, 0, 0.9]], bench: [[-0.
 const FAST1 = { post: [[-0.45, 0.13, 0, 0.72], [0.45, 0.13, 0, 0.72], [-0.77, 0.49, 0, 0.6], [0.77, 0.49, 0, 0.6]], bench: FAST.bench };
 const MESS = (z0, z1, xs, y) => ({ bench: xs.map((x) => [x, x + 0.6, z0, z1, y]) });
 const HOLD = {
-  batch: { post: [[1.3, -0.45, 0, 0.31, 0.05], [0.85, -0.45, 0, 0.55, 0.05]] },
-  factory: { post: [[-0.4, 0.9, 0, 0.44, 0.05], [0.3, 0.9, 0, 0.57, 0.05], [0.95, 0.9, 0, 0.67, 0.05]] },
-  fueldepot: { neck: [[0.45, -0.4, 0.27, 0.98, 1.26], [-0.45, -0.4, 0.27, 0.98, 1.26]] },
   halls: { plate: [[-0.55, 0.55, -0.5, -0.2, 1.7, 0.1]] },
-  lab: { post: [[0.6, -0.49, 1.2, 1.42, 0.035]] },
   mast: { plate: [[-0.1, 0.6, -0.55, 0.15, 6.4]], post: [[0.045, -0.4, 4.88, 6.42], [0.455, -0.4, 4.88, 6.42], [0.045, 0, 4.88, 6.42], [0.455, 0, 4.88, 6.42]],
     arm: [[-0.24, 0.02, 3.04, -0.2], [-0.24, 0, 4.84, -0.2], [0.5, 0.74, 3.94, -0.2]], plate2: [[-0.06, -0.01, -0.56, 0.13, 4.84], [-0.02, 0.03, -0.5, 0.1, 3.04]] },
   hq: { post: [[-0.45, -0.68, 2.05, 2.4, 0.05]] },
-  parade: { post: [[-0.7, -1.25, 0, 0.96, 0.045], [0.7, -1.25, 0, 0.96, 0.045]] },
   'medbay-s0-2x3': { post: [[0.6, 1.045, 0, 0.32]] }, 'medbay-s1-2x3': { post: [[0.6, 1.045, 0, 0.4]] },
   'mess-s0-2x3': MESS(1.22, 1.34, [-0.85], 0.15), 'mess-s1-2x3': MESS(1.22, 1.34, [-0.85], 0.14),
   'mess-s0-3x2': MESS(0.72, 0.84, [-0.1, -0.85], 0.15), 'mess-s1-3x2': MESS(0.72, 0.84, [-0.1, -0.85], 0.14),
