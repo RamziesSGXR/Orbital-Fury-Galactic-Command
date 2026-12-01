@@ -9,7 +9,7 @@
 // spores going in, and send their boarders at the ships best to take. Anything hidden in smoke is shot at last.
 import { SHIPS, CRAFT, WEAPONS, FACTIONS, SMOKE, BATTLE } from './config.js';
 import { rand, sub, norm, dist, dist2 } from './util.js';
-import { info, partWorld, gunLive, bestStance, worth, wdps, isBomber, engineOK, hangars, shieldDef, shieldUp, shielded } from './ships.js';
+import { K, info, partWorld, gunLive, bestStance, worth, wdps, isBomber, engineOK, hangars, shieldDef, shieldUp, shielded } from './ships.js';
 import { strikeTarget, softest, pdNear } from './craft.js';
 import { boardTarget } from './enemies.js';
 
@@ -54,7 +54,15 @@ export function aiStep(b, side) {
   // (a station we cannot hurt, an enemy that will not come out), we go; a side with a station of its own stays, and those who
   // never run (the Foundry, the Molt: retreatAt 0) do not
   if (S.retreatAt > 0 && S.jump == null && S.hitT != null && b.t - S.hitT > BATTLE.quiet && !mine.some((s) => s.cls === 'station')) b.pullBack(side);
+  // (DIRECTION.md: battles stay two to six minutes, BATTLE.length) and with the battle's length run out (its jump done by
+  // length.max), a side that can run and has not finished it goes home with what it has; a side with a station there stays, and
+  // those who never run (the Foundry, the Molt) are pressing in (below) to finish it
+  if (S.retreatAt > 0 && S.jump == null && b.t >= BATTLE.length.max - BATTLE.jump - K.aiThink && !mine.some((s) => s.cls === 'station')) b.pullBack(side);
   const jumping = S.jump != null;
+  // (DIRECTION.md: battles stay two to six minutes, BATTLE.length) the end game: past BATTLE.length.press, or with the fight
+  // decided (worth BATTLE.decided times the enemy), the line closes in to finish it; and a side that never runs (the Foundry,
+  // the Molt), beaten so, closes for one last blow. The last of a fleet was being hunted at long range for minutes.
+  const press = !jumping && (b.t > BATTLE.length.press || value > BATTLE.decided * theirs || (S.retreatAt === 0 && theirs > BATTLE.decided * value));
   // the line: armed ships other than carriers, transports and the corvettes that screen them; the rest keep behind it.
   // With no line left, the corvettes and carriers fight it out themselves.
   const armed = (s) => s.guns.some((g) => WEAPONS[g.w].kind !== 'pd' && gunLive(s, g));
@@ -88,8 +96,8 @@ export function aiStep(b, side) {
         s.stance = 'away'; continue;
       }
     }
-    // (GC 0.99.9) badly hurt and under fire: behind a wreck, if one is near (not those who never run: the Foundry, the Molt)
-    if (S.retreatAt > 0 && !jumping && s.cls !== 'platform' && s.hull < 0.35 * s.hullMax && s.hurt > 0.01 * s.hullMax) { const cv = coverSpot(b, s, ec, 2500); if (cv) { toCover(b, s, cv, ec); continue; } }
+    // (GC 0.99.9) badly hurt and under fire: behind a wreck, if one is near (not those who never run: the Foundry, the Molt; not in the end game)
+    if (S.retreatAt > 0 && !jumping && !press && s.cls !== 'platform' && s.hull < 0.35 * s.hullMax && s.hurt > 0.01 * s.hullMax) { const cv = coverSpot(b, s, ec, 2500); if (cv) { toCover(b, s, cv, ec); continue; } }
     s.inCover = false;
     if ((s.cls === 'carrier' || s.cls === 'transport' || !gun) && !front.length && (!gun || s.cls === 'transport')) {
       // nothing in front of it and nothing to fight with: it holds where it is
@@ -142,7 +150,7 @@ export function aiStep(b, side) {
       if (cur !== T.id) { focus.set(T.id, (focus.get(T.id) || 0) + 1); if (cur != null) focus.set(cur, Math.max(0, (focus.get(cur) || 1) - 1)); }
       b.order([s.id], { k: 'attack', target: T.id, part: part ?? undefined, flank });
     }
-    s.stance = jumping ? 'away' : flank ? 'close' : s.cls === 'carrier' ? 'range' : T.smoke && dist(T.pos, s.pos) > SMOKE.see * 0.9 ? 'close' : bestStance(s.key);     // (hidden in smoke: go in to fire into it)
+    s.stance = jumping ? 'away' : flank || (press && s.cls !== 'carrier') ? 'close' : s.cls === 'carrier' ? 'range' : T.smoke && dist(T.pos, s.pos) > SMOKE.see * 0.9 ? 'close' : bestStance(s.key);     // (hidden in smoke: go in to fire into it)
     ability(b, s, side, threat, foes);
   }
   // the wings
