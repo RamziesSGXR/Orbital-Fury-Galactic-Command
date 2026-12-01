@@ -22,7 +22,7 @@ import { words } from './core/words.js';
 import { career } from './core/career.js';
 import { catalogue, KINDS, FACTION_ABOUT } from './core/collection.js';
 import { keysPanel, bindKeysPanel } from './core/keys-ui.js';
-import { advert, ticker } from './core/front.js';     // (GC 0.99) HOME's Federation advert and the FRONT ticker
+import { advert, ticker, warName } from './core/front.js';     // (GC 0.99) HOME's Federation advert and the FRONT ticker
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
@@ -148,7 +148,7 @@ function saves() {
 // ---- (0.60) three saves for each game. One of the three is "in hand": it lives where the game has always kept its save, so
 // nothing else in the game knows about slots. The other two are parked, whole, under ofgc.slot.<game>.<n>, with a line
 // about each kept in ofgc.slots; choosing a slot parks the one in hand and brings the chosen one out.
-const GAMES = { war: { name: 'GALACTIC CAMPAIGN', over: 'THE CAMPAIGN', text: 'Worlds on lanes in real time: build, send your fleets, take the Foundry’s worlds. Every battle stops the map: fight it in orbit or on the ground, or resolve it.' },     // (step 6) the war map
+const GAMES = { war: { name: 'GALACTIC CAMPAIGN', over: 'THE CAMPAIGN', text: 'Worlds on lanes in real time: build, send your fleets, take the enemy’s worlds. Every battle stops the map: fight it in orbit or on the ground, or resolve it.' },     // (step 6) the war map
   fury: { name: 'ORBITAL FURY', over: 'THE GROUND', text: 'Mission after mission against the enemy you pick, covering your Vanguards from orbit.' },
   base: { name: 'FOB COMMANDER', over: 'THE BASE', text: 'Lay the roads, zone the ground and keep a forward base running in profit.' },
   orbit: { name: 'ORBITAL COMMANDER', over: 'THE STATION', text: 'Build a station part by part, house its people and keep it in profit.' },
@@ -225,7 +225,7 @@ const panel = (title, body, cls = '') => `<section class="tpan ${cls}"><h3>${tit
 // along the foot (js/core/front.js). The daily challenges, never built, are gone with the old page.
 function pageHome() {
   const S = saves(), w = S.war, last = read(LAST, null), li = last && GAMES[last.g] ? slotInfo(last.g, last.n) : null;
-  return `<div class="hlay">${panel(w ? 'Active contract · the Foundry war' : 'Open for tender · the Foundry war', `<b class="hhead">GALACTIC<br>CAMPAIGN</b><p>${GAMES.war.text}</p>
+  return `<div class="hlay">${panel(`${w ? 'Active contract' : 'Open for tender'} · ${esc(warName(w ? read(CAMP, null) : null))}`, `<b class="hhead">GALACTIC<br>CAMPAIGN</b><p>${GAMES.war.text}</p>
       <p class="msave${w ? '' : ' none'}" id="ms-war">${w ? `${esc(w.title)}<i>//</i>${esc(w.text)}${w.at ? `<i>//</i>${ago(w.at)}` : ''}` : 'No campaign in this save yet.'}</p>
       ${w ? '<button class="plate btn go" id="b-continue" data-act="war-continue">CONTINUE</button>' : ''}<button class="plate btn${w ? '' : ' go'}" id="b-new" data-act="war-new">NEW CAMPAIGN</button>`, 'hcon')}
     <div class="htiles">
