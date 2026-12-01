@@ -60,7 +60,7 @@ the start. At lease when it comes to resource gathering rts, but it's a wave as 
 | "The cargo ship pelican thing that flys in, it's model breaks,l kinf of looks like the old model and the new model are there at the same time overlapping." | FOB session | on main, e608ff4: the new model alone |
 | "I can't tell when it's paused as things freeze" | FOB session, to the standard above | on main, 2e4dd3c: PAUSED on an amber frame in every game, the base included |
 | "Citizens and everyone acts like normal rather then attacking enemies or taking cover." | FOB session | on main, f0ced55: in a wave troopers stand to at the wall, everyone else takes cover in the Underground Bunker or under the nearest roof |
-| "Photo mode is gone I'd like it back" | FOB session: piece 8 | open |
+| "Photo mode is gone I'd like it back" | FOB session | on main, 8ac2c05: F4 or PHOTO; the base stops, the interface goes, the camera is yours |
 
 ### The fleet battle
 

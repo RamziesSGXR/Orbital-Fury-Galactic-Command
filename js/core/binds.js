@@ -10,7 +10,7 @@ const DEFS = {
     ['turnLeft', 'Turn the view left', 'KeyQ', []], ['turnRight', 'Turn the view right', 'KeyE', []],
     ['rotate', 'Turn the building you are placing', 'KeyR', []], ['pause', 'Pause and go on', 'Space', []],
     // (GC 0.81) the standalone FOB game's keys
-    ['snap', 'Change how a road\'s ends snap: grid, 45°, free', 'KeyG', []], ['slower', 'Slower', 'BracketLeft', []], ['faster', 'Faster', 'BracketRight', []],
+    ['snap', 'Change how a wall\'s ends snap: grid, 45°, free', 'KeyG', []], ['slower', 'Slower', 'BracketLeft', []], ['faster', 'Faster', 'BracketRight', []],
     // (FOB piece 7: the shared controls standard, FEEDBACK.md: 1 to 9 are the game's tools) the build words on 1 to 5
     ['build1', 'Build: GROUND (foundations)', 'Digit1', []], ['build2', 'Build: GATHER', 'Digit2', []], ['build3', 'Build: BUILD (engineers, concrete, power)', 'Digit3', []],
     ['build4', 'Build: HOUSE', 'Digit4', []], ['build5', 'Build: DEFEND', 'Digit5', []],

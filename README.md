@@ -1,6 +1,6 @@
 # Orbital Fury: Galactic Command
 
-**Prototype 0.99.12.** One war, five games, in one.
+**Prototype 0.99.13.** One war, five games, in one.
 
 You found a command (a name, a livery: emblem and colours) and take worlds back from the enemy. The **Galactic Campaign**
 joins five games into one war, and each of them can also be played on its own from the PLAY tab:
@@ -32,6 +32,30 @@ window are brought over. Touch screens work: tap, drag and pinch. `INSTALL.bat -
 the desktop. That plays whatever is in this folder when you open it, in its own window, with nothing cached, so every
 change is there the next time (F5 reads the files again without closing); it keeps its own saves (port 8775), apart from
 the installed game's.
+
+## What's new in 0.99.13: FOB Commander as a defence game, one menu and one set of controls, the campaign's five fixes
+
+Everything here answers Ramzies' feedback on 0.99.12 (docs/FEEDBACK.md).
+
+- **FOB Commander, from a foothold to a planetary defence.** A base begins with a landing: a few troopers, crates and
+  the Command Post in hand, nothing placed. Foundations are four kinds (dirt, gravel, concrete, reinforced concrete)
+  dragged out anywhere; buildings go anywhere on a good enough one, and R turns them. No roads, zone types, power grids
+  or green cells: what stands on a foundation draws on the one supply. The base climbs four standings (Foothold,
+  Outpost, Fortress, Planetary Defence) with RAISE on the Command Post; what is not open yet is greyed with what opens
+  it. Every defence shows its reach as a ring, a gun that cannot fire says why, and in a wave troopers stand to at the
+  wall while everyone else takes cover. Morale is the one mood. One screen: a top strip, five build words on 1 to 5, an
+  ORDERS list of only what needs you. Photo mode is back (F4). The supply craft is one model.
+- **One menu in every game**, in the middle of the screen, the same order everywhere; PAUSED on an amber frame in every
+  game. LIVERY is a main-menu tab again, and the war map wears it.
+- **One set of controls**: W A S D and the arrows move the view in every game, Space pauses, Esc steps back, 1 to 9
+  are the game's tools.
+- **The campaign**: a new war is against all three enemies; it opens paused on a briefing card; fleets on one lane meet
+  and fight; more lanes, no dead ends; no true scale, bigger worlds, the pick framed in amber.
+- **The fleet battle**: models that failed to load are asked for again (no more plain wedges); attack-move; the
+  high-pitched hum is gone; the view moves well at any frame rate; battles last two to six minutes.
+- **The ground fight**: medpacks, not stims; everyone walks round buildings and walls; the helmet camera holds steady;
+  smoke and fire stand in 3D; explosions look like explosions. The Molt's strains and fliers, the Foundry's walls and
+  assembler, and the Talon raid that takes what it came for.
 
 ## What's new in 0.99.12: High Orbit rebuilt, stations that defend themselves, each enemy its own way on the ground
 
