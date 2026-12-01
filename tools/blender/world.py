@@ -88,8 +88,9 @@ def pillar():
 # the bugs and the lizards leave across a world they hold, which were painted on the map. A mushroom: its cap a radius of one,
 # standing about one and a third high on a pale stalk; the glowing kind's cap is lit. A ruin: one broken length of wall along
 # X from -1 to 1 (the game stretches it to each segment's length and height), one high at its tallest.
-sh_stalk = mat('w_m_stalk', '#d9cfb0', rough=0.9); sh_cap = mat('w_m_cap', '#a0623a', rough=0.8); sh_gill = mat('w_m_gill', '#5a3a22'); sh_spot = mat('w_m_spot', '#c98a58', rough=0.8)
-sh_glow = mat('w_m_hot_cap', '#ff9a3a', emit=1.6); sh_glow2 = mat('w_m_hot_spot', '#ffe0a0', emit=1.2)
+# (the Molt in direction E, "the thorn": its growths dark olive on stalks of old bone, the glowing kind lit sickly green)
+sh_stalk = mat('w_m_stalk', '#837862', rough=0.8); sh_cap = mat('w_m_cap', '#3e4a1e', rough=0.35); sh_gill = mat('w_m_gill', '#22140e'); sh_spot = mat('w_m_spot', '#6b6551', rough=0.6)
+sh_glow = mat('w_m_hot_cap', '#86b03a', emit=1.3); sh_glow2 = mat('w_m_hot_spot', '#b8e84e', emit=1.6)
 # (the Molt in direction E, "the thorn": what is left of a grown wall is old chitin gone grey-green, resin lit sickly green, thorns)
 r_bug = mat('w_m_ruin', '#3b3e2a', rough=0.8); r_bug_d = mat('w_m_ruin_d', '#23261a', rough=0.85); r_resin = mat('w_m_resin_glow', '#86b03a', emit=1.0); r_thorn = mat('w_m_chitin', '#1b1d13', rough=0.35)
 b_earth = mat('w_m_earth', '#3e3122', rough=1.0); b_earth_l = mat('w_m_earth_l', '#54432f', rough=1.0); b_bone = mat('w_m_bone_dark', '#5a5140', rough=0.72); b_flesh = mat('w_m_flesh', '#432a1f', rough=0.3); b_glow = mat('w_m_deep_glow', '#86b03a', emit=1.2)
@@ -241,12 +242,27 @@ def camp():     # the Talon's roost: a hide tent on bone poles, a living crystal
     for i in range(6): a = i / 6 * TAU + 0.5; cyl('stake%d' % i, (math.cos(a) * 1.02, math.sin(a) * 1.02, 0), (math.cos(a) * 1.0, math.sin(a) * 1.0, 0.85), 0.03, m=t_bone, sides=4, r2=0.012)
     box('rack', (0.5, 0.04, 0.04), (0.8, 0.62, 0.62), m=t_bone, rot=(0, 0, R(40)))
     for s in (-1, 1): cyl('rackleg%d' % (s > 0), (0.8 + s * 0.19, 0.62 + s * 0.16, 0), (0.8 + s * 0.19, 0.62 + s * 0.16, 0.64), 0.02, m=t_bone, sides=4)     # (GC 0.64: the rack on two legs)
-def spire():    # a Molt side site: spore towers
+sp_ch = mat('w_m_chitin_mid', '#2f3321', rough=0.35); sp_ch_l = mat('w_m_chitin_pale', '#4a4a2c', rough=0.32); sp_sac = mat('w_m_sac', '#3e4a1e', rough=0.2)
+sp_seam = mat('w_m_seam_glow', '#86b03a', emit=1.3); sp_bio = mat('w_m_bio_glow', '#b8e84e', emit=3.0); sp_mouth = mat('w_m_flesh_dark', '#22140e', rough=0.35)
+def _zsurf(secs, u, th, lift=0.0):
+    """A point on a loft built up Z: u up it (0..1, by its sections), th round it (0 the +X side), lift out from its skin."""
+    n = len(secs) - 1; f = min(n - 1e-6, max(0.0, u * n)); i = int(f); t = f - i; a, b = secs[i], secs[i + 1]
+    c = [a[0][k] + (b[0][k] - a[0][k]) * t for k in range(3)]; r = a[1] + (b[1] - a[1]) * t + lift
+    return (c[0] + math.cos(th) * r, c[1] + math.sin(th) * r, c[2])
+def spire():    # a Molt side site, the fallback for its spore towers (direction E, "the thorn", as poi_spore): three twisted chimneys
+    # of wet chitin, a lit groove winding up each, glowing mouths under lips of bone, sacs up the tallest, thorns raked up the others
     start('prop_spire')
-    blob('mound', r=0.95, scale=(1, 1, 0.3), loc=(0, 0, 0.02), sub=2, m=m_mound, rough=0.22, seed=5)
+    blob('mound', r=0.95, scale=(1, 1, 0.3), loc=(0, 0, 0.02), sub=2, m=r_thorn, rough=0.22, seed=5)
     for i, (x, y, h, r) in enumerate([(0, 0.05, 2.6, 0.3), (0.5, -0.3, 1.6, 0.22), (-0.48, -0.26, 1.3, 0.2)]):
-        loft('ch%d' % i, [((x, y, 0.08), r * 1.25, r * 1.25), ((x + 0.04, y, h * 0.45), r * 0.8, r * 0.8), ((x - 0.03, y + 0.02, h * 0.82), r * 0.62, r * 0.62), ((x, y, h), r * 0.95, r * 0.95)], sides=7, m=m_light if i else m_mound, rough=0.1, seed=i)
-        ball('puff%d' % i, (x, y, h - 0.04), m_hot, r * 0.5); ball('sac%d' % i, (x + r * 0.8, y, h * 0.4), m_hot if i % 2 == 0 else m_dark, r * 0.36)
+        C = [((x, y, 0.08), r * 1.25, r * 1.25, 0.0), ((x + 0.04, y, h * 0.45), r * 0.8, r * 0.8, 0.9), ((x - 0.03, y + 0.02, h * 0.82), r * 0.62, r * 0.62, 1.8), ((x, y, h), r * 0.95, r * 0.95, 2.6)]
+        loft('ch%d' % i, C, sides=10, m=sp_ch_l if i == 1 else sp_ch)
+        loft('chg%d' % i, [(_zsurf(C, 0.05 + 0.85 * k / 20, i + TAU * k / 20, -0.004), 0.012, 0.012) for k in range(21)], sides=4, m=sp_seam)
+        loft('lip%d' % i, [((x, y, h - 0.04), r * 0.97, r * 0.97), ((x, y, h + 0.025), r * 1.05, r * 1.05)], sides=10, m=b_bone, cap=False)
+        disc('mouth%d' % i, r * 0.8, 0.02, h - 0.01, sp_mouth, 10, at=(x, y)); blob('puff%d' % i, r=r * 0.45, loc=(x, y, h - 0.02), sub=1, m=sp_bio)
+        if i == 0:
+            for k, (u, th, rr) in enumerate([(0.2, -0.3, 0.13), (0.38, 0.25, 0.11)]): blob('sac%d' % k, r=rr, scale=(1, 1, 1.15), loc=_zsurf(C, u, th, rr * 0.3), sub=2, m=sp_sac)
+        else:
+            for k, (u, th) in enumerate([(0.3, 2.6 + i), (0.55, 3.4 + i)]): _thorn_up('thorn%d_%d' % (i, k), _zsurf(C, u, th, -0.01), (math.cos(th), math.sin(th), 0.25), 0.22, 0.04, b_bone if k else r_thorn)
 def totem():    # a Talon side site (direction C, "the crescent"): a worn standing stone banded in old bronze, a bronze standard from
     # its top crowned with a crescent (horns up), red banners on a crossbar, bronze stakes round it
     start('prop_totem')

@@ -69,8 +69,9 @@ the map, in orbit, on the ground and at the base.
 
 **Where it doesn't match yet (30 November 2026, after 0.99.9):**
 - *The Foundry:* matches everywhere: ships, station, ground troops, buildings, posts, jammer and dropship (direction E).
-- *The Molt:* ships, station, its six ground troops and its ten buildings and posts match (the thorn). Check anything
-  of the Molt's left in the old banded orange-and-brown shell (a dropship, loose props).
+- *The Molt:* matches everywhere: ships, station, its six ground troops, its ten buildings and posts, and its loose props
+  (the spore towers' fallback, the growths on a world it holds, the capital's walls) (the thorn). It has no dropship: it
+  comes up through its burrows.
 - *The Talon:* matches on the ground: its six ground troops, its buildings, posts, jammer, ruins and dropship (the
   crescent), as its ships and station. The ground fight's mothership over the defence gun is still the 2D jellyfish (below).
 - *The Federation:* the fleet is "keel and frame" and the station has its real paints and turning rims. The troops

@@ -40,7 +40,7 @@ const TAU = Math.PI * 2;
 const uiRgb = () => (typeof document !== 'undefined' && document.body.classList.contains('ui-scifi') ? '127,233,224' : '157,255,184');
 // (0.58) the colours a hit throws off, by faction: the main colour, then the bright one
 const FP_LIFE = 9, FP_MAX = 6000;     // (0.58) footprints: how long one lasts, how many at most
-const BURST = { bugs: ['#a9d63a', '#f2ff9a'], bots: ['#ff9a3a', '#fff0c0'], lizards: ['#b26cff', '#7af6ff'] };
+const BURST = { bugs: ['#a9d63a', '#f2ff9a'], bots: ['#ff9a3a', '#fff0c0'], lizards: ['#b26cff', '#dcc8ff'] };     // (item 7: the Talon's violet shield and beam, no more cyan crystal)
 // (0.37) the ship's pass over the fight: how far the view swings either side of the middle (radians), and how steeply it looks down at the ends and in the middle (degrees)
 const PASS = { swing: 0.66, low: 53, high: 62 };
 // (GC 0.41) the field works that have a model of their own in 3D
@@ -596,7 +596,7 @@ export class Renderer {
     // (0.72) the enemy capital's curtain walls, keep to each outer base (they were lines painted on the ground): in two lengths
     // with a gap in the middle to go through, standing while both ends do and thrown down to a low heap once either falls
     if (VIEW.m3.has('prop_fortwall')) {
-      const wt = { bugs: '#9a6a3c', bots: '#7c838c', lizards: RC }[m.faction.id] || RC;
+      const wt = { bugs: '#4a4a2c', bots: '#4a423c', lizards: RC }[m.faction.id] || RC;     // (item 7: the Molt's walls grown of old pale chitin, the Foundry's of black slab, the Talon's of the world's own worn stone)
       for (const o of m.objectives || []) {
         if (o.type !== 'fortress' || !o.parts) continue;
         const k = o.base;

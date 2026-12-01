@@ -197,38 +197,39 @@ function drawMark(ctx, o, fac, now, px, high) {
     if (high) return;
     for (const c of o.caps) {
       const x = o.x + c.x * s, y = o.y + c.y * s, r = c.r * s;
-      if (c.glow) { const g = ctx.createRadialGradient(x, y - r * 0.6, 0, x, y - r * 0.6, r * 2.6); g.addColorStop(0, `rgba(255,170,60,${0.32 + 0.12 * Math.sin(now * 2 + o.seed + c.x)})`); g.addColorStop(1, 'rgba(255,140,40,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y - r * 0.6, r * 2.6, 0, TAU); ctx.fill(); }
+      if (c.glow) { const g = ctx.createRadialGradient(x, y - r * 0.6, 0, x, y - r * 0.6, r * 2.6); g.addColorStop(0, `rgba(150,200,70,${0.32 + 0.12 * Math.sin(now * 2 + o.seed + c.x)})`); g.addColorStop(1, 'rgba(134,176,58,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y - r * 0.6, r * 2.6, 0, TAU); ctx.fill(); }
       ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(x + r * 0.5, y + r * 0.3, r, r * 0.6, 0, 0, TAU); ctx.fill();
-      ctx.fillStyle = '#d9cfb0'; ctx.fillRect(x - r * 0.18, y - r * 0.9, r * 0.36, r * 0.9);
-      ctx.fillStyle = c.glow ? '#ff9a3a' : '#a0623a'; ctx.beginPath(); ctx.ellipse(x, y - r * 0.9, r, r * 0.6, 0, Math.PI, TAU); ctx.fill();
-      ctx.fillStyle = c.glow ? '#ffe0a0' : '#c98a58'; ctx.beginPath(); ctx.ellipse(x - r * 0.3, y - r * 1.1, r * 0.3, r * 0.15, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#837862'; ctx.fillRect(x - r * 0.18, y - r * 0.9, r * 0.36, r * 0.9);     // (item 7: the Molt's growths in the thorn's colours, as prop_shroom)
+      ctx.fillStyle = c.glow ? '#86b03a' : '#3e4a1e'; ctx.beginPath(); ctx.ellipse(x, y - r * 0.9, r, r * 0.6, 0, Math.PI, TAU); ctx.fill();
+      ctx.fillStyle = c.glow ? '#b8e84e' : '#6b6551'; ctx.beginPath(); ctx.ellipse(x - r * 0.3, y - r * 1.1, r * 0.3, r * 0.15, 0, 0, TAU); ctx.fill();
     }
     return;
   }
   if (o.kind === 'ruin') {
     if (high) return;
-    // broken walls: a lit top, a dark face below; the lizards' carry glowing glyphs, the bugs' are crusted with resin
-    const top = fac === 'lizards' ? '#7d7392' : fac === 'bugs' ? '#8a7656' : '#7a7a7a', side = fac === 'lizards' ? '#463f58' : fac === 'bugs' ? '#4d3f2a' : '#454545';
+    // broken walls: a lit top, a dark face below; the lizards' of worn stone with a relic's violet in it, the bugs' of old chitin crusted
+    // with resin lit sickly green (item 7: as their models, prop_ruin_lizards and prop_ruin_bugs)
+    const top = fac === 'lizards' ? '#6f675c' : fac === 'bugs' ? '#4a4a2c' : '#7a7a7a', side = fac === 'lizards' ? '#4a443c' : fac === 'bugs' ? '#2f3321' : '#454545';
     let x = o.x, y = o.y;
     for (const g of o.segs) {
       const x2 = x + Math.cos(g.a) * g.l * s, y2 = y + Math.sin(g.a) * g.l * s, hh = g.h * s;
       ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x2, y2); ctx.lineTo(x2 + hh * SH.x * 2, y2 + hh * SH.y * 2); ctx.lineTo(x + hh * SH.x * 2, y + hh * SH.y * 2); ctx.closePath(); ctx.fill();
       ctx.fillStyle = side; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x2, y2); ctx.lineTo(x2, y2 - hh); ctx.lineTo(x, y - hh); ctx.closePath(); ctx.fill();
       ctx.strokeStyle = top; ctx.lineWidth = Math.max(px(1.5), 0.6 * s); ctx.beginPath(); ctx.moveTo(x, y - hh); ctx.lineTo(x2, y2 - hh); ctx.stroke();
-      if (fac === 'lizards') { ctx.fillStyle = `rgba(120,240,255,${0.45 + 0.3 * Math.sin(now * 1.5 + o.seed + x)})`; for (let k = 1; k < 3; k++) ctx.fillRect(x + (x2 - x) * k / 3 - 0.2, y + (y2 - y) * k / 3 - hh * 0.6, 0.4, 0.4); }
-      if (fac === 'bugs') { ctx.fillStyle = 'rgba(210,150,40,0.45)'; ctx.beginPath(); ctx.arc((x + x2) / 2, (y + y2) / 2 - hh * 0.3, 0.6 * s, 0, TAU); ctx.fill(); }
+      if (fac === 'lizards') { ctx.fillStyle = `rgba(154,98,255,${0.45 + 0.3 * Math.sin(now * 1.5 + o.seed + x)})`; for (let k = 1; k < 3; k++) ctx.fillRect(x + (x2 - x) * k / 3 - 0.2, y + (y2 - y) * k / 3 - hh * 0.6, 0.4, 0.4); }
+      if (fac === 'bugs') { ctx.fillStyle = 'rgba(134,176,58,0.45)'; ctx.beginPath(); ctx.arc((x + x2) / 2, (y + y2) / 2 - hh * 0.3, 0.6 * s, 0, TAU); ctx.fill(); }
       x = x2; y = y2;
     }
     return;
   }
   if (o.kind === 'pillar') {
-    if (!high) { ctx.fillStyle = '#3a3448'; ctx.beginPath(); ctx.ellipse(o.x, o.y, 1.1 * s, 0.6 * s, 0, 0, TAU); ctx.fill(); return; }
-    const h = o.h * s, w = 0.9 * s;
-    ctx.fillStyle = '#4f4664'; ctx.fillRect(o.x - w, o.y - h, w * 2, h);
-    ctx.fillStyle = '#7d7392'; ctx.fillRect(o.x - w, o.y - h, w * 0.7, h);
-    ctx.fillStyle = '#8f86a6'; ctx.beginPath(); ctx.ellipse(o.x, o.y - h, w, w * 0.5, 0, 0, TAU); ctx.fill();
-    if (o.broken) { ctx.fillStyle = '#463f58'; ctx.beginPath(); ctx.moveTo(o.x - w, o.y - h); ctx.lineTo(o.x - w * 0.2, o.y - h - 0.8 * s); ctx.lineTo(o.x + w * 0.4, o.y - h + 0.2); ctx.closePath(); ctx.fill(); }
-    ctx.fillStyle = `rgba(120,240,255,${0.5 + 0.3 * Math.sin(now * 1.3 + o.seed)})`; ctx.fillRect(o.x - 0.15 * s, o.y - h * 0.6, 0.3 * s, h * 0.25);
+    if (!high) { ctx.fillStyle = '#3a352f'; ctx.beginPath(); ctx.ellipse(o.x, o.y, 1.1 * s, 0.6 * s, 0, 0, TAU); ctx.fill(); return; }
+    const h = o.h * s, w = 0.9 * s;     // (item 7: the old empire's worn stone, a relic's violet in it)
+    ctx.fillStyle = '#4a443c'; ctx.fillRect(o.x - w, o.y - h, w * 2, h);
+    ctx.fillStyle = '#6f675c'; ctx.fillRect(o.x - w, o.y - h, w * 0.7, h);
+    ctx.fillStyle = '#8a8274'; ctx.beginPath(); ctx.ellipse(o.x, o.y - h, w, w * 0.5, 0, 0, TAU); ctx.fill();
+    if (o.broken) { ctx.fillStyle = '#4a443c'; ctx.beginPath(); ctx.moveTo(o.x - w, o.y - h); ctx.lineTo(o.x - w * 0.2, o.y - h - 0.8 * s); ctx.lineTo(o.x + w * 0.4, o.y - h + 0.2); ctx.closePath(); ctx.fill(); }
+    ctx.fillStyle = `rgba(154,98,255,${0.5 + 0.3 * Math.sin(now * 1.3 + o.seed)})`; ctx.fillRect(o.x - 0.15 * s, o.y - h * 0.6, 0.3 * s, h * 0.25);
     return;
   }
   // a banner (tall, a hanging cloth) or a flag (shorter, a flying one): the bots' red, with their mark
