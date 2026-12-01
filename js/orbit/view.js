@@ -1478,7 +1478,7 @@ function fitText(c, text, w, h, max, min, weight, family) {
 // One programme's picture: a header bar with the channel and the station's name, the message fitted in the middle, a footer.
 function drawScreen(cv, prog, msg, st, liv, k, fac) {
   const c = cv.getContext('2d'), W = cv.width, H = cv.height, Y = '#ffe600', F = 'ui-sans-serif, "Helvetica Neue", Arial, sans-serif';
-  const head = { slogans: 'PUBLICITY OFFICE', news: 'WAR NEWS · LIVE', recruit: 'ENLIST · INFANTRY', station: 'STATION BULLETIN', own: 'COMMANDER’S NOTICE' }[prog];
+  const head = { slogans: 'HEAD OFFICE', news: 'WAR NEWS · LIVE', recruit: 'ENLIST · INFANTRY', station: 'STATION BULLETIN', own: 'COMMANDER’S NOTICE' }[prog];
   const bg = c.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, prog === 'recruit' ? '#2a0606' : '#06090c'); bg.addColorStop(1, prog === 'recruit' ? '#0d0202' : '#020305');
   c.fillStyle = bg; c.fillRect(0, 0, W, H);
   c.fillStyle = Y; c.fillRect(0, 0, W, 54); c.fillStyle = '#111'; c.textBaseline = 'middle'; c.textAlign = 'left'; c.font = `700 26px ${F}`; c.fillText(head, fac ? 70 : 28, 28);
@@ -1497,7 +1497,7 @@ function drawScreen(cv, prog, msg, st, liv, k, fac) {
     const mid = 54 + (H - 54 - 40) / 2; lines.forEach((l, i) => c.fillText(l, W / 2, mid + (i - (lines.length - 1) / 2) * fs * 1.12));
   }
   c.fillStyle = 'rgba(255,230,0,0.85)'; c.fillRect(28, H - 34, W - 56, 3);
-  c.fillStyle = '#9fb0a8'; c.font = `600 17px ${F}`; c.textAlign = 'left'; c.fillText(prog === 'news' ? 'REPORTED BY THE PUBLICITY OFFICE' : prog === 'recruit' ? 'SEE A BRAND OFFICER' : fac ? String(fac.motto || 'For Head Office.').toUpperCase().slice(0, 48) : 'FOR HEAD OFFICE', 28, H - 15);
+  c.fillStyle = '#9fb0a8'; c.font = `600 17px ${F}`; c.textAlign = 'left'; c.fillText(prog === 'news' ? 'REPORTED BY HIGH COMMAND' : prog === 'recruit' ? 'SEE A RECRUITING OFFICER' : fac ? String(fac.motto || 'For Head Office.').toUpperCase().slice(0, 48) : 'FOR HEAD OFFICE', 28, H - 15);
   c.textAlign = 'right'; c.fillText(`WEEK ${st.week()} · DAY ${st.dow()}`, W - 28, H - 15);
   c.fillStyle = 'rgba(0,0,0,0.18)'; for (let y = 0; y < H; y += 3) c.fillRect(0, y, W, 1);
   void k;

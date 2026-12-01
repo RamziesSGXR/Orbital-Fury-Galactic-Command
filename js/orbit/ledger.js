@@ -5,7 +5,7 @@ import { C } from './config.js';
 
 const sum = (xs) => xs.reduce((s, x) => s + x.v, 0);
 const MORALE = { base: 'A quiet station', tax: 'Colonist tax', leisure: 'Bars, markets and parks', power: 'Short of power', unrest: 'Unrest and contraband', faults: 'Faults in living quarters',
-  medical: 'Medical care', broadcast: 'Broadcasts', shifts: 'Double shifts', broke: 'The station is in debt', rations: 'No rations', magazines: 'Magazines beside the beds',
+  medical: 'Medical care', shifts: 'Double shifts', broke: 'The station is in debt', rations: 'No rations', magazines: 'Magazines beside the beds',
   rationing: 'The rations order', festival: 'Victory Day' };
 
 export function installLedger(Station) {
@@ -105,8 +105,6 @@ export function installLedger(Station) {
       if (mp.shifts) add('Go back to normal shifts', -mp.shifts, 'haulers work at their usual pace', 'shift');
       if (this.staff.medic && o.medical.order.care !== 'free') add('Give free medical care', 6, '10 CR a minute, and the fees are lost', 'care');
       else if (!this.staff.medic) add('Put medics on duty and give free care', 4, 'a Medbay, medkits for Medical, then 10 CR a minute');
-      if (o.truth.order.broadcast !== 'patriotic') add('Broadcast the Company Hour', Math.min(8, 2 + 2 * this.broadcast), o.truth.order.broadcast === 'recruitment' ? 'shuttles come at their usual rate' : 'no cost', 'patriotic');
-      else if (this.broadcast < 3) add('Open another Publicity Studio', 2, 'each adds 2 to the Company Hour, up to +8');
       const room = M.leisureMax - Math.max(-10, this.leisure);
       if (room > 0) add('Build somewhere to spend an evening', Math.min(room, 3), `Victory Lounge +3, Mess Hall, Observation Lounge and Recreation Deck +2 each (now ${Math.round(this.leisure)} of ${M.leisureMax})`);
       const bunks = this.roomCount('bunks'); if (bunks) add(`Turn ${bunks > 1 ? `${bunks} Bunk Rooms` : 'the Bunk Room'} into Quarters`, bunks, 'half the beds');
@@ -116,7 +114,7 @@ export function installLedger(Station) {
         add(`Declare a contraband amnesty${am.ok ? '' : ` (${am.why.toLowerCase()})`}`, -mp.unrest / 2, `${C.morale.amnesty.cost} CR, halves the unrest at once`, am.ok ? 'amnesty' : null);
         if (!this.roomCount('customs')) add('Fit a Customs Scanner near the berths', -mp.unrest * 0.3, `${C.rooms.customs.cost} CR: stops 6 smuggled loads in 10 from then on, with no staff`);
         if (this.staff.officer && !every) add('Inspect every ship', -mp.unrest * 0.3, 'officers catch every smuggler at bays near them; unloading waits a little', 'checks');
-        else if (!this.staff.officer && this.partOpen && C.rooms.secoffice.tier <= this.tier) add('Put Brand Officers on duty', -mp.unrest * 0.3, 'a Security Office near the berths: they catch smugglers and calm the habs faster');
+        else if (!this.staff.officer && this.partOpen && C.rooms.secoffice.tier <= this.tier) add('Put security officers on duty', -mp.unrest * 0.3, 'a Security Office near the berths: they catch smugglers and calm the habs faster');
       }
       if (mp.magazines) add('Move the magazines away from the beds', -mp.magazines, 'or the beds away from the magazines');
       return out.filter((w) => w.gain > 0.4).sort((a, b) => (!!b.do - !!a.do) || b.gain - a.gain);

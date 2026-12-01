@@ -8,16 +8,16 @@
 //   UPGRADES (U)   the path, tier by tier: what each needs and what it opens
 //   the readouts   hover a number on the top bar for where it comes from; click it for the full accounts
 //   bubbles        people near the camera say something now and then
-// The words are Galactic Command's (the Head Office, Brand Officers, the Publicity Office). Works the same alone and in the war.
+// The words are Galactic Command's (the Head Office, your own company's; High Command above it). Works the same alone and in the war.
 import { C } from '../orbit/config.js';
 import { partIcon } from '../orbit/parts.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
 export const ROLE = { hauler: 'haulers', engineer: 'engineers', officer: 'officers', medic: 'medics', aide: 'aides', scientist: 'scientists', gunner: 'gunners' };
-export const ROLE_ONE = { hauler: 'Hauler', engineer: 'Engineer', officer: 'Brand Officer', medic: 'Medic', aide: 'Aide', scientist: 'Scientist', gunner: 'Gunner', resident: 'Resident' };
+export const ROLE_ONE = { hauler: 'Hauler', engineer: 'Engineer', officer: 'Security Officer', medic: 'Medic', aide: 'Aide', scientist: 'Scientist', gunner: 'Gunner', resident: 'Resident' };
 const PLACES = { hauler: 'Cargo Stores, Cargo Racks and Station Command', engineer: 'Workshops', officer: 'Security Offices', medic: 'Medbays', aide: 'Brass Suites', scientist: 'Laboratories', gunner: 'Gun Crew Rooms, Barrack Rooms, pads and racks' };
-const ORDER_NAMES = { rations: 'RATIONS', shift: 'SHIFTS', plan: 'MAINTENANCE PLAN', checks: 'SHIP INSPECTIONS', care: 'MEDICAL CARE', mix: 'TRAFFIC MIX', rate: 'TRAFFIC VOLUME', broadcast: 'BROADCAST' };
+const ORDER_NAMES = { rations: 'RATIONS', shift: 'SHIFTS', plan: 'MAINTENANCE PLAN', checks: 'SHIP INSPECTIONS', care: 'MEDICAL CARE', mix: 'TRAFFIC MIX', rate: 'TRAFFIC VOLUME' };
 // Radio channels: who is talking, in which colour, and how they sign off
 const CH = {
   office: { n: 1, name: 'HEAD OFFICE', col: '#f5d547', off: ['Head Office out.', 'Keep it on brand.', ''] },
@@ -25,7 +25,7 @@ const CH = {
   colonists: { n: 7, name: 'CIVILIAN BAND', col: '#b9e6c8', off: ['', 'Thank you for your service.'] },
   captain: { n: 9, name: 'SHIP-TO-STATION', col: '#7fc8ff', off: ['Over.', 'Over and out.'] },
 };
-let n = 3; for (const k of ['supply', 'maintenance', 'security', 'truth', 'medical', 'command', 'science', 'gunnery']) if (C.div[k]) CH[k] = { n: n++, name: C.div[k].name.toUpperCase(), col: C.div[k].col, off: ['Out.', ''] };
+let n = 3; for (const k of ['supply', 'maintenance', 'security', 'medical', 'command', 'science', 'gunnery']) if (C.div[k]) CH[k] = { n: n++, name: C.div[k].name.toUpperCase(), col: C.div[k].col, off: ['Out.', ''] };
 const chOf = (k) => CH[k] || CH.office;
 const WHO = (k) => chOf(k).name;
 // What people say, in a bubble over their head, when the camera is close
@@ -84,7 +84,7 @@ export function makePanels(o) {
   const WAYS = {
     tax: () => st().setTax(C.morale.taxFree), festival: () => st().celebrate(), amnesty: () => st().amnesty(), checks: () => st().setOrder('security', 'checks', 'every'),
     rations2: () => st().setOrder('supply', 'rations', 'double'), rations1: () => st().setOrder('supply', 'rations', 'normal'), shift: () => st().setOrder('supply', 'shift', 'normal'),
-    care: () => st().setOrder('medical', 'care', 'free'), patriotic: () => st().setOrder('truth', 'broadcast', 'patriotic'),
+    care: () => st().setOrder('medical', 'care', 'free'),
   };
 
   // ---------------------------------------------------------------- comms
@@ -173,7 +173,7 @@ export function makePanels(o) {
   function cmdrText() {
     if (floatK !== 'cmdr') return;
     const S = st();
-    for (const k of C.divOrder) { const d = C.div[k], s = $(`dt-${k}`); if (s) s.textContent = d.staff ? `${S.staff[d.staff]}` : k === 'truth' ? (S.div.truth.order.broadcast === 'silence' ? 'off' : 'on') : S.div.traffic.order.rate; }
+    for (const k of C.divOrder) { const d = C.div[k], s = $(`dt-${k}`); if (s) s.textContent = d.staff ? `${S.staff[d.staff]}` : S.div.traffic.order.rate; }
     const dl = $('dt-ledger'); if (dl) { const v = S.ledger().credits.net; dl.textContent = `${v >= 0 ? '+' : '−'}${Math.abs(Math.round(v))}`; dl.style.color = v < -0.5 ? 'var(--red)' : ''; }
     if (div === 'ledger') {
       const i = $('op-tax'); if (i) { const p = S.moraleParts(); if (document.activeElement !== i) i.value = S.tax; $('bv-tax').textContent = `${S.tax}%`; $('bn-tax').textContent = `+${Math.round(S.taxPerMin())} CR a minute from ${S.residents()} residents · morale ${p.tax >= 0 ? '+' : ''}${Math.round(p.tax)}. Up to ${C.morale.taxFree}% they do not mind; every point above costs ${C.morale.taxPenalty} morale.`; }

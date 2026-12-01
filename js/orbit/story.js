@@ -58,7 +58,7 @@ const DILEMMAS = [
     need: (st) => st.staff.scientist && st.staff.aide ? { a: st.someone('scientist'), b: st.someone('aide') } : null,
     text: (c) => `Scientist ${c.a.name} wants to publish readings that show the planet below is less pacified than the Head Office says. Aide ${c.b.name} wants the file sealed.`,
     opts: [
-      { label: 'SEAL IT', fx: { command: 10, science: -10 }, note: ['Had their readings sealed.', 'Sealed the readings, with the Commander\'s backing.'], say: ['truth', 'The planet is entirely pacified. It always has been.'] },
+      { label: 'SEAL IT', fx: { command: 10, science: -10 }, note: ['Had their readings sealed.', 'Sealed the readings, with the Commander\'s backing.'], say: ['command', 'The planet is entirely pacified. It always has been.'] },
       { label: 'PUBLISH', fx: { science: 12, command: -10 }, unrest: 5, research: 20, note: ['Published the readings.', 'Was overruled about the readings.'], say: ['science', 'Published. The Directorate thanks you. The Head Office may not.'] },
     ] },
   { id: 'inspection',
@@ -502,6 +502,8 @@ export function installStory(Station) {
     const st = Object.create(Station.prototype);
     for (const [k, x] of Object.entries(data)) if (k !== 'v' && k !== 'rng') st[k] = dec(x);
     st.rng = new RNG(1); st.rng.s = data.rng; st.events = [];
+    // (the station's guide, section 9 item 1) a room that is no more (the Publicity Studio): the part's own room in its place
+    for (const p of st.parts.values()) if (Array.isArray(p.rooms)) p.rooms = p.rooms.map((r, i) => (C.rooms[r] ? r : (C.parts[p.type] && C.parts[p.type].rooms || [])[i])).filter((r) => C.rooms[r]);
     st._refresh();
     // (GC 0.98.2) a save stuck by a part demolished under someone (before the fix): let the fault and the freighter go
     for (const p of st.parts.values()) if (p.fixer && !st.agents.some((a) => a.id === p.fixer && a.task === 'fix' && a.target === p.id)) p.fixer = 0;

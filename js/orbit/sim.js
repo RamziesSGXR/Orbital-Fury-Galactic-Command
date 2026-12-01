@@ -22,7 +22,7 @@ const PROPAGANDA = [
   'The Victory Contribution keeps the lights on. Literally.',
   'Remember: the hull is load-bearing. So is your loyalty.',
   'Today\'s mess special: Sponsor Loaf. Seconds are on brand.',
-  'Report unapproved goods to your nearest Brand Officer.',
+  'Report unapproved goods to your nearest security officer.',
   'The war is going well. Please continue to work.',
   'Space is cold. Brand is warm. Stay inside.',
 ];
@@ -389,7 +389,7 @@ export class Station {
 
   // ---------------------------------------------------------------- what the station adds up to
   _refresh() {
-    let sup = 0, dem = 0, beds = 0, leisure = 0, income = 0, defence = 0, food = 0, broadcast = 0, ops = 0;
+    let sup = 0, dem = 0, beds = 0, leisure = 0, income = 0, defence = 0, food = 0, ops = 0;
     const homes = {};
     let spires = 0, fuel = 0, refine = 0;
     this.cargoIds = new Set(); this.homeParts = {};
@@ -410,14 +410,14 @@ export class Station {
       for (const [role, n] of Object.entries(d.homes || {})) { homes[role] += n; this.homeParts[role].push(p.id); }
       for (const r of p.rooms) {
         const R = C.rooms[r];
-        leisure += R.leisure || 0; income += R.income || 0; defence += R.defence || 0; food += R.food || 0; broadcast += R.broadcast || 0;
+        leisure += R.leisure || 0; income += R.income || 0; defence += R.defence || 0; food += R.food || 0;
         if (R.traffic) ops++;
         if (R.cargo) this.cargoIds.add(p.id);
         for (const [role, n] of Object.entries(R.homes || {})) { homes[role] += n; if (!this.homeParts[role].includes(p.id)) this.homeParts[role].push(p.id); }
       }
     }
     this.supply = sup; this.demand = dem; this.eff = dem <= 0 ? 1 : Math.min(1, sup / dem);
-    this.capBeds = beds; this.leisure = leisure; this.income = income; this.defence = defence; this.food = food; this.broadcast = broadcast;
+    this.capBeds = beds; this.leisure = leisure; this.income = income; this.defence = defence; this.food = food;
     this.trafficMul = 1 + Math.min(0.4, spires) + 0.1 * Math.min(3, ops);
     this.fuelN = Math.min(3, fuel); this.refineN = Math.min(2, refine);
     this.homes = homes;
@@ -486,16 +486,11 @@ export class Station {
     const F = C.morale.festival;
     if (!this.sandbox) this._money(-F.cost, 'festival');
     this.cheer = F.gain; this.cheerT = this.t;
-    this.say('truth', `Victory Day is declared. Flags on every deck, speeches at noon, and the bar is open. Morale +${F.gain}, for a few days.`, { gold: true });
+    this.say('command', `Victory Day is declared. Flags on every deck, speeches at noon, and the bar is open. Morale +${F.gain}, for a few days.`, { gold: true });
     return chk;
   }
   setAllot(k, x) { this.div[k].allot = Math.max(0, Math.min(C.allotMax, Math.round(x))); this._refresh(); }
   setOrder(k, o, val) { this.div[k].order[o] = val; this._refresh(); this.events.push({ type: 'order', from: k, text: this.ack(k, o, val) }); }
-  broadcastBoost() {
-    const o = this.div.truth.order.broadcast;
-    if (o !== 'patriotic') return 0;
-    return Math.min(8, 2 + 2 * this.broadcast);
-  }
   moraleParts() {
     const M = C.morale, sh = this.div.supply.order.shift === 'double', care = this.div.medical.order.care;
     const tax = this.tax > M.taxFree ? -(this.tax - M.taxFree) * M.taxPenalty : (M.taxFree - this.tax) * M.taxBonus;
@@ -503,7 +498,7 @@ export class Station {
     return {
       base: M.base, tax, leisure: Math.max(-10, Math.min(M.leisureMax, this.leisure)), power: -M.power * (1 - this.eff),
       unrest: -this.unrest, faults: -M.faulty * faulty, medical: this.staff.medic ? (care === 'free' ? 4 : -2) : 0,
-      broadcast: this.broadcastBoost(), shifts: sh ? -5 : 0, broke: this.credits < 0 ? -15 : 0, rations: this.short.rations ? -10 : 0, magazines: this.magNear ? -M.magazine : 0,
+      shifts: sh ? -5 : 0, broke: this.credits < 0 ? -15 : 0, rations: this.short.rations ? -10 : 0, magazines: this.magNear ? -M.magazine : 0,
       rationing: this.residents() && !this.short.rations ? M.ration[this.div.supply.order.rations || 'normal'][0] : 0, festival: this.cheer || 0,
     };
   }
@@ -698,7 +693,7 @@ export class Station {
     const w = this.wages(); if (w) this._money(-w * k, 'wages');
     const p = this.moraleParts(), target = Math.max(0, Math.min(100, Object.values(p).reduce((s, x) => s + x, 0)));
     this.morale += Math.max(-1.5 * dt, Math.min(1.5 * dt, target - this.morale));
-    // Unrest fades by itself, faster with Brand Officers on duty, and never runs past its ceiling.
+    // Unrest fades by itself, faster with security officers on duty, and never runs past its ceiling.
     this.unrest = Math.min(C.morale.unrestMax, Math.max(0, this.unrest - dt * C.morale.contraband / C.morale.unrestDecaySec * (1 + 0.25 * Math.min(4, this.staff.officer || 0))));
     if (this.cheer) this.cheer = Math.max(0, this.cheer - dt * C.morale.festival.gain / (C.morale.festival.days * C.time.daySec));      // a Victory Day wears off
     this._factions(dt);
@@ -709,7 +704,7 @@ export class Station {
     this._tiers();
     if ((this.timers.talk -= dt) <= 0) {
       this.timers.talk = 70 + this.rng.range(0, 40);
-      if (this.div.truth.order.broadcast !== 'silence') this.say('truth', this.rng.pick(PROPAGANDA), { dim: true });
+      this.say('office', this.rng.pick(PROPAGANDA), { dim: true });     // (the PA: the Publicity Office is gone, the company's own lines stay)
     }
   }
 
@@ -944,9 +939,8 @@ export class Station {
         this.timers.freighter = this._freighterGap(rate);      // by the market's demand, not by how many berths there are
         this._arrival('freighter');
       }
-      const recruit = this.div.truth.order.broadcast === 'recruitment' ? 1.5 : 1;
       if (this.berths('shuttle').length && mix !== 'freight' && this.freeBeds().length && this.morale >= S.shuttleMorale && !this.ships.some((s) => s.kind === 'shuttle' && s.state !== 'depart')) {
-        if ((this.timers.shuttle -= dt * recruit) <= 0) { this.timers.shuttle = S.shuttleSec * this.rng.range(0.8, 1.2); this._arrival('shuttle'); }
+        if ((this.timers.shuttle -= dt) <= 0) { this.timers.shuttle = S.shuttleSec * this.rng.range(0.8, 1.2); this._arrival('shuttle'); }
       }
       if (this.berths('warship').length && mix === 'all' && !this.ships.some((s) => s.kind === 'warship' && s.state !== 'depart')) {
         if ((this.timers.warship -= dt) <= 0) { this.timers.warship = S.warshipSec * this.rng.range(0.8, 1.3); this._arrival('warship'); }
@@ -1002,7 +996,7 @@ export class Station {
     s.crates = this.def(p).crates || 6;
     s.manifest = this.manifest(s.crates);
     this.say(this.rng.chance(0.5) ? 'captain' : 'traffic', this.rng.chance(0.5) ? `${s.name}, clamps locked at ${this.name(p)}. ${s.crates} crates of victory for you.` : `${s.name} has docked at ${this.name(p)} with ${s.crates} crates.`);
-    // Brand Officers check freighters at bays near a Security Office.
+    // Security officers check freighters at bays near a Security Office.
     const every = this.div.security.order.checks === 'every';
     const post = this.staff.officer ? this.list((d, x) => this.has(x, 'secoffice')).find((o) => { const r = this.route(o.id, (x) => x.id === p.id); return r && this.walkDist(o.id, r) <= C.securityReach; }) : null;
     if (post && every) s.inspect = C.walk.inspectSec;
@@ -1041,7 +1035,6 @@ export class Station {
       case 'command': return `Aides on staff: ${st.aide} of ${this.homes.aide} places. Open faults: ${open.length}. Stores running short: ${Object.entries(this.short).filter(([, x]) => x).map(([k2]) => k2).join(', ') || 'none'}. ${this.homes.aide ? 'The suite is ready for inspection at any hour.' : 'We have nowhere fit to receive the brass, Commander.'}`;
       case 'science': return `Scientists: ${st.scientist} of ${this.homes.scientist} places. Research logged: ${Math.floor(this.stats.research)}. ${this.homes.scientist ? 'Readings are coming in.' : 'Give us a Laboratory and we will tell you things about this planet you will wish you did not know.'}`;
       case 'gunnery': { const P = this.platform(); return `Gunners, pilots and troopers on duty: ${st.gunner} of ${this.homes.gunner} places. Platform readiness: ${Math.round(P.ready * 100)}%. Calls answered: ${this.stats.calls || 0}, missed: ${this.stats.missed || 0}. ${this.platformN ? (P.ready > 0.8 ? 'The troops below know we are here.' : 'We are not where the Head Office expects us to be, Commander.') : 'There is no gun on this station. Build a Ship Gun or an Orbital Battery.'}`; }
-      case 'truth': return this.div.truth.order.broadcast === 'silence' ? 'The Head Office is silent, by your order. Colonists are left alone with their thoughts.' : `Broadcasting ${this.div.truth.order.broadcast === 'patriotic' ? 'the Company Hour' : 'the Recruitment Drive'} on every screen. Morale from broadcasts: +${this.broadcastBoost().toFixed(0)}. Publicity Studios aboard: ${this.broadcast}.`;
     }
     return '';
   }
@@ -1054,7 +1047,6 @@ export class Station {
       care: { free: 'Free care for all colonists. Brand heals.', fees: 'Fees in effect. Payment before treatment.' },
       mix: { all: 'Clearing all traffic to approach.', freight: 'Freighters only. Shuttles will be waved off.', colonists: 'Colonist shuttles only. Freighters will be waved off.' },
       rate: { low: 'Thinning the traffic.', normal: 'Normal traffic.', high: 'Opening the lanes. Expect a crowd.' },
-      broadcast: { patriotic: 'The Company Hour begins now.', recruitment: 'The Recruitment Drive is on every screen.', silence: 'Broadcasts suspended. This is highly irregular.' },
     };
     return (lines[o] && lines[o][val]) || 'Orders received.';
   }
