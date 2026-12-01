@@ -1,6 +1,6 @@
 # Orbital Fury: Galactic Command
 
-**Prototype 0.99.9.** One war, five games, in one.
+**Prototype 0.99.10.** One war, five games, in one.
 
 You found a command (a name, a livery: emblem and colours) and take worlds back from the enemy. The **Galactic Campaign**
 joins five games into one war, and each of them can also be played on its own from the PLAY tab:
@@ -13,8 +13,8 @@ joins five games into one war, and each of them can also be played on its own fr
 | **FOB Commander** (the base) | Roads, zones and buildings on a world's own ground; hold the wall when a wave comes. | Your bases. An enemy landing on one is its wave. |
 | **Orbital Commander** (the station) | Build a station part by part and house its people. | Your stations. A battle over one has the station in the fight. |
 
-Everything can be played or resolved, and nothing has to be played to win. On the map the enemy is the Foundry for now;
-the Molt and the Talon can already be fought in orbit and on the ground, and take their seats on the map later.
+Everything can be played or resolved, and nothing has to be played to win. A war is against the Foundry, the Molt or
+the Talon, or two or all three of them at once, each with its own way of war on the map, in orbit and on the ground.
 
 ## Play it on Windows (a desktop, a laptop, a Surface)
 
@@ -28,6 +28,44 @@ work: tap, drag and pinch. `INSTALL.bat -Remove` takes it away again.
 `dist\GalacticCommandLatest.exe` (with the C# compiler that comes with Windows) and puts **Galactic Command (latest)** on
 the desktop. That plays whatever is in this folder when you open it, with nothing cached, so every change is there the
 next time; it keeps its own saves (port 8775), apart from the installed game's.
+
+## What's new in 0.99.10: three enemies on the map, and the armoury
+
+- **A first war has a guide.** One short prompt at a time on the map, and whatever it points at glows: your capital's
+  panel, a ship, your fleet, claiming a world, clearance, and the first battle and the first landing whenever they
+  come. Each prompt goes once it is done; SKIP THE GUIDE switches it off.
+- **The fleet battle opens on four set battles**, each teaching one enemy with one plain line: the Foundry, the Talon,
+  the Molt, then a raid on your station. Giving no orders loses; doing what the line says wins.
+- **Pick your war.** A new campaign is against the Foundry, the Molt or the Talon, or (on a medium or large map) two or
+  all three. Each has its own capital, its own fleets and its own way of war, and they fight each other where they
+  meet. An enemy whose capital falls is out of the war; take the last capital and the war is won.
+- **The Molt spread.** A world next to one of theirs fills with infestation unless it is garrisoned, and then the Molt
+  rise out of the ground.
+- **The Talon raid.** Fast fleets loot a weak world and are gone before your fleet arrives. A raid on one of your
+  stations can be fought in the fleet battle.
+- **A taken world has to be pacified.** Some of its sites are held by what is left of the enemy: it pays less and those
+  sites take no buildings until they are cleared. A barracks or a Vanguard team clears them on the map; in the base, a
+  strongpoint in reach takes one. On the board you can see the Molt's infestation creep along the lanes.
+- **The Science Lab** is back in FOB Commander, in a campaign, as one of the war's research labs.
+- **The Vanguards' armoury.** 27 items of gear from four makers. Standard issue is free; the rest is bought with the
+  war's credits and opens with clearance. Gear is fitted at a world of yours, and the loadout makes the role (a machine
+  gun makes heavy weapons, a trauma kit a medic). Implants stay for good; a member not brought out is lost with what
+  they carried. Ranks count: a recruit shoots a little worse, each rank from corporal up adds accuracy and health, and
+  a lieutenant lifts the infantry near them.
+- **Fleet battle.** A station fights with gun platforms round it, one for each level. Big wrecks are cover: they break
+  into great pieces that stop shells, missiles and beams. The corvette's and frigate's keel guns fire only where the bow
+  points, like the cruiser's. A raid ends: raiders who can no longer fight jump out, and after six minutes your patrols
+  arrive. The first ship to break up no longer freezes the picture for a moment.
+- **Enemy stations defend themselves, each its own way**: the Foundry with heavy gun blocks, the Talon with beam pylons
+  inside the spire's shield (break the shield first), the Molt with brood pods that breed boarders. Talon ships hide
+  behind wrecks to recharge.
+- **The ground fight.** The Talon's buildings, posts, jammer, ruins and dropship are rebuilt in their crescent look
+  (worn stone, old bronze gone green, red cloth, violet only for relic tech), and the last of the Molt's old pieces in
+  the thorn look. A landing with troops only can be fought: a sergeant of the line leads each group. **The whole team
+  of five goes down**: five places in the fight, where there were four (each Vanguard carries three call-ins, not four).
+- **The menu** names the war by its enemies.
+- Decided by the direction, to be changed by what players say: every call made while building this is written in the
+  sessions' notes.
 
 ## What's new in 0.99.9: the new campaign
 
@@ -78,8 +116,8 @@ it are deleted.
 - **Play the latest build on Windows**: `tools\app\latest\build.ps1` puts **Galactic Command (latest)** on the desktop.
 - **Fixed**: in FOB Commander, a 3D view the browser dropped and gave back came back a third darker (the sky's light
   was not made again).
-- Still to come: the Vanguards' armoury, the Molt and the Talon as sides on the map, satellites round a station, and
-  rounds of bug fixes across every game.
+- (The Vanguards' armoury, the Molt and the Talon as sides on the map and the platforms round a station, still to come
+  then, are in 0.99.10.)
 
 ## What's new in 0.99: the fleet battle
 
@@ -938,7 +976,8 @@ ASSETS.md (every model, and each side's design language) and `docs/vision/` (a g
 - **Credits, and only credits.** Worlds pay them; ships, troops, buildings, research and Vanguard gear cost them.
 - **Fleets** move along the lanes; ships are built at the station over a world, and its level decides which classes.
 - **Clearance**, 1 to 5, raised by research at a lab: each level opens ship classes, buildings and gear.
-- **Vanguard teams**: five to a team, one team for every 10 points of ships in service.
+- **Vanguard teams**: five to a team, one team for every 10 points of ships in service; their gear from the armoury.
+- **The enemies**: the Foundry build and push, the Molt spread, the Talon raid; they fight each other too.
 
 ## Saving
 
@@ -953,9 +992,9 @@ With the game served on :8080: `bash test/all.sh` runs every check, one line eac
 
 - **menu**: the menu and its tabs, HOME and the FRONT ticker, the fleet behind the menu, the saves, the STORE.
 - **warmap**: the campaign's rules headless (whole wars played by a bot), then from the menu: the map, posts, map sizes,
-  the Vanguards' screen, a landing fought through the ground fight and back, teams on the map.
+  the Vanguards' screen and armoury, a landing fought through the ground fight and back, teams on the map, the enemies.
 - **ground**: whole missions won and lost, the field, each enemy, allies, the air, the views, the six worlds, Vanguards
-  downed and got up, a team sent from the map.
+  downed and got up, a team sent from the map, a landing with troops only.
 - **base** and **station**: FOB Commander's waves, buildings, walls, offices and controls; the station's sites, people,
   joins and its screen.
 - **space** and **whole**: the fleet battle from the menu; its rules headless (battles to the end against each enemy,
@@ -963,9 +1002,8 @@ With the game served on :8080: `bash test/all.sh` runs every check, one line eac
 
 ## Not in this version
 
-- The Vanguards' armoury (gear fitted member by member), and ranks that change how a member fights.
-- The Molt and the Talon as sides on the war map, each with its own way of war.
-- Satellites round a station; a raid on a station sent from the map.
+- The Federation's troops in their new look; the Talon mothership over the ground fight as one of their real ships.
+- FOB Commander played alone without its market, loans and rival bases.
 - FOB Commander's own rework: enemy-held sites, the lab as a building, publicity out of the base played alone.
 - Music, a tutorial for the new campaign, controller support, French and Spanish.
 

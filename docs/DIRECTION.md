@@ -62,7 +62,8 @@ vigorous round of bug fixing" first; then:
   you want to play; COLLECTION folded into CAREER, its models brought up to date; the three enemies worked harder for
   sci-fi realism.
 How it maps here:
-- **The galaxy map is the war room**: fronts, fleets, the three products, the rounds. Fleet battles are settled there.
+- **The galaxy map is the war map** (it was the war room: fronts, fleets, the three products, the rounds, with fleet
+  battles settled there; retired in 0.99.9).
   (Players, 29 November 2026: a new map in real time, credits only, no rounds; fleet battles are **the space battle, a
   fourth game**, or resolved. See docs/CAMPAIGN.md.)
 - **Orbit is the station's**: a station over a system is that system's defence in space and its shipyard.
@@ -84,9 +85,10 @@ How it maps here:
    In a campaign the posts run between visits, more slowly than when they are played.
 
 **Each game's list** (the target, after the check of 29 November 2026 below; *(built)* marks what is there today):
-- **The war room.** Alone it is the campaign: fronts, fleets, the three products, rounds; won by taking the three enemy
-  homes *(built)*. Every fight it settles can be played in a post, and every one can be settled without it. It earns for
-  the STORE and CAREER like every other game.
+- **The war map** (it replaced the war room in 0.99.9). Alone it is the campaign: worlds on lanes in real time with
+  pause, credits and the fleet cap, fleets and Vanguard teams, clearance; won by taking the enemies' capitals, lost with
+  your own *(built)*. Takes each game's result; gives every fight to the game that owns it, or a resolve. Earns for
+  CAREER.
 - **The ground fight.** Alone: an operation of missions, each with its own world, enemy and objective *(built)*. Takes:
   the system's world *(built, but the jungle and the city never come up)*, the enemy there *(built)*, attack or defence
   *(built: the objective)*, the armoury and the war chest *(built)*, posts near *(built: a base's garrison, a station's
@@ -201,6 +203,9 @@ also why they are so capable and so well equipped: a great deal has been spent o
   To come: sandbags and trenches, the comms mast and the radio mast as one. The ground fight uses FOB Commander's buildings
   too: **(0.64: the evacuation's shelter and hangar are the base's bunker and vehicle bay)** To come: the work site's
   warehouse and hangar, the oil pump (the base's extractor), the capital's city blocks (hab blocks), the radio mast.
+- One look across the games: fleets on the war map are the fleet battle's own ships scaled down, stations the
+  station's model, worlds the ground fight's biomes; sides told apart by shape as well as colour; your livery's glow
+  moved to a safe colour when it falls near an enemy's. **(built, 0.99.9)**
 - Weapons that look and fire with more character; explosions that look and behave better; more detail in textures.
 - Ground fog that reacts; maps that change as you play (flooding, weather); buildings and objects that can be destroyed
   and change the land.
@@ -241,23 +246,27 @@ vision guides for the look, docs/ASSETS.md for the models.
    (labs, forges; ships, stations, buildings and armoury ranks by level); small, medium and large maps with seats for
    the Molt and the Talon. The Molt's and the Talon's fleets and stations are built as models (Ramzies, 30 November 2026:
    "good to go"; Talon C the crescent, Molt E the thorn), and both fight in the fleet battle, each its own way (the
-   Talon's strong shields, beams and breaking off; the Molt's smoke and boarding). *Left:* each one's own AI and side in
-   the war map's rules.
+   Talon's strong shields, beams and breaking off; the Molt's smoke and boarding). Both are sides on the war map
+   (0.99.10): a war is against one, two or all three; the Molt spread, the Talon raid, the Foundry build and push, and
+   they fight each other where they meet (resolved, never played).
 6. **The ground fight to its guide** (docs/vision/ground-fight.md section 9). *Done:* publicity out, the side colours and
    shapes, the six world types, the Vanguards downed not dead, the gunner's console, the fleet overhead as the gunner's
    arsenal, the drop from orbit and the debrief back to the map, a landing's Vanguard team in and out. Each enemy in its
    side's design language on the ground: the Foundry's troops, buildings, jammer and dropship; the Talon's six troops;
-   the Molt's six troops and its ten buildings and posts. *Left:* the Talon's buildings, posts and dropship; a landing
-   with troops only.
+   the Molt's six troops and its ten buildings and posts; the Talon's buildings, posts, jammer, ruins and dropship
+   (0.99.10). A landing with troops only is fought with sergeants of the line. *Left:* the whole team of five in the
+   fight (it has four places), the Talon mothership as a real ship class, the Federation's troops against call 14.
 7. **The Vanguard teams**, CAMPAIGN.md step 4. *Done* (30 November 2026): the team of five in the war and the VANGUARDS
    screen, landings with the team, repair, scars, the memorial wall and recruits, teams on the map (aboard a fleet, on
-   the ground at a world, in their own boat; more teams as the fleet grows). *Left:* the armoury (the look and rules as
-   mocked up), then ranks.
+   the ground at a world, in their own boat; more teams as the fleet grows); the armoury, the loadout making the role,
+   and ranks (0.99.10).
 8. **The old campaign retired and the menu's new look**, CAMPAIGN.md step 6. *Done:* the war map is the Galactic
    Campaign, js/galaxy is gone, publicity is out of what the war reads, the STORE's war chest is retired; the menu is
    "the contractor's terminal" over the fleet in orbit.
 9. **The Federation fleet as "keel and frame"** (Ramzies' D and E), the cruiser's keel gun, the Federation station's
-   real paints and turning rims, a raid on your station played alone. *Done.*
+   real paints and turning rims, a raid on your station played alone. *Done.* In 0.99.10: gun platforms round a
+   station, wrecks as cover, every keel gun firing only where the bow points, a raid that ends, a raid sent from the
+   map. The fleet battle's guide (section 9) is fully built.
 
 **How questions are settled** (Ramzies, 30 November 2026): "use our direction as the guide and as best you can just
 answer the questions and build it out, we'll do tons of changes based on player feedback, but we need to be able to
@@ -267,14 +276,17 @@ would give very different games.
 
 **Pushing** (Ramzies, 30 November 2026): 0.99.9 goes to GitHub at his word ("update the git"), with screenshots first.
 
-**Next** (decided by the direction, 30 November 2026):
-- *The war map:* the Vanguards' armoury; then the Molt and the Talon as sides on the map with their own ways of war (the
-  Molt spread, the Talon raid), the enemies fighting each other where their fleets meet (resolved, never played), and a
-  raid on a station sent from the map.
-- *The fleet battle:* satellites as gun platforms round a station; the corvette's and frigate's keel guns firing only
-  where the bow points; a raid that crippled raiders cannot drag on; then its guide's list.
-- *The ground fight:* the Talon's buildings, posts and dropship; a landing with troops only; then its guide's list.
-- *Later in step order:* FOB Commander's own guide (enemy-held sites, the lab, publicity out of the base played alone).
+**Also in 0.99.10** (decided by the direction): a guided opening for a first war; the fleet battle's four set battles;
+the enemy stations' defences, each its own way; enemy ships that use wrecks as cover; the Vanguards' boat as a model;
+the whole team of five in the ground fight; the lab as a slot building in FOB Commander; a taken world's enemy-held
+sites and pacification.
+
+**Next** (decided by the direction, after 0.99.10):
+- *The war map and FOB Commander:* the base played alone without its market, loans and rival bases, then the Publicity
+  Office's standing; the balance of a war against the Talon alone (the Federation wins a small map in 53 days).
+- *The fleet battle:* its guide is built; next is what players say of the set battles and the three enemies.
+- *The ground fight:* the Talon mothership as a real ship class; what is left of its guide; the Federation's troops
+  against call 14.
 
 **Later:** bug rounds across every game, as many as it takes; then the passes (fun, smoothness, graphics and style).
 

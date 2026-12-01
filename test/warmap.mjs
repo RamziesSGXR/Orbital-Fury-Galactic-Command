@@ -436,7 +436,7 @@ say({ check: 'wars', ...tally, medianDay: days.length ? Math.round(days.sort((a,
     const g = r.g;
     if (g.foes.join() !== foe || g.capitalOf(foe).name !== SIDE[foe].capital || g.capitalOf('foundry')) fault(`a war against ${foe} alone: ${g.foes}, capital ${g.capitalOf(foe) && g.capitalOf(foe).name}`);
     if (r.moved == null || r.moved > 10) fault(`${foe} did not move in its first ten days (${r.moved})`);
-    if (!g.events.some((e) => e.t === 'built' && g.W(e.world).owner === foe && SHIPS[e.what])) fault(`${foe} never built a ship`);
+    if (!g.events.some((e) => e.t === 'built' && SHIPS[e.what] && e.what.startsWith(foe + '_'))) fault(`${foe} never built a ship`);     // (by the ship's own side: a world it built at may be ours by the end)
     alone[`${foe} ${seed}`] = g.over ? `${g.over.winner} day ${Math.round(g.day)}` : `none (${g.holds('fed').length}/${g.holds(foe).length})`;
   }
   // several on a bigger map: they fight each other where they meet (resolved, never waiting for us); wars still end

@@ -183,9 +183,10 @@ Each step is a version, played by players before the next is started.
    the battle panel. The old campaign stays until this one is better. Steps 1 and 2 can be built side by side.
 3. **Bases and stations on the map**: an enemy landing on a base is its wave; a station is in the battle over its world;
    posts run while you are away.
-4. **The Vanguard teams**, the STORE as their armoury, their lives. **(0.99.9: the teams, their screen, landings,
-   repair, scars, the memorial wall, recruits and teams on the map are built; the armoury is next.)**
-5. **Clearance levels, all three enemies' ways of war, medium and large maps.**
+4. **The Vanguard teams**, the STORE as their armoury, their lives. **(Built: the teams, their screen, landings,
+   repair, scars, the memorial wall, recruits and teams on the map in 0.99.9; the armoury and ranks in 0.99.10.)**
+5. **Clearance levels, all three enemies' ways of war, medium and large maps.** **(Built: 0.99.10 has the Molt and the
+   Talon as sides on the map.)**
 6. **The old campaign retired**, and publicity with it; the menu's new look.
 
 ## Open questions (for later steps)
