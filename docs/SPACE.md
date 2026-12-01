@@ -233,12 +233,13 @@ it is won (kept in this browser):
    and hold until the patrols come".
 Each step's one plain line is said in the setup, the briefing and the first callout as it begins; lost, the debrief says it
 again with TRY AGAIN; won, NEXT opens the next. The battles are set so that an admiral who gives no orders loses and one who
-does what the line says wins, as the screen lets a player do it (0.99.9, played through: fitted with a script of each line
-giving its orders every 6 to 12 seconds, 13 battles a step: no orders 7, 3, 3 and 2 won; the line 11, 13, 13 and 11; on each
-step's own seed no orders loses and the line wins; and each won through the screen by a player doing what it says). Playing
-them through changed two: the Foundry's line was "come at them from the side", which is no one order on the screen (going
-after the weakest instead of the nearest lost too), and the first battle has a corvette more; the raid was a Talon raid,
-where sending the guard after the raiders lost to them, and is now Foundry raiders, who teach the station plainly. Fitting
+does what the line says wins, as the screen lets a player do it, whatever the player's pace (0.99.9, played through and
+then fitted for slack: each step's own battle played by its line at thirty paces, orders every 6 to 15 s: won 25 to 30 times
+of 30; test/space.mjs plays eight and asks six; with no orders each step's own battle is lost). Playing them through changed:
+the Foundry's line was "come at them from the side", which is no one order on the screen (going after the weakest lost
+too); the first battle is now against two Bastions and a Breaker, few and tough, where putting every gun on one tells; the
+Talon and the Molt each have a ship fewer; the raid was a Talon raid, where sending the guard after the raiders lost to
+them, and is now Foundry raiders, who teach the station plainly. Fitting
 them showed the Talon's runners are better let go than chased (the whole fleet chasing splits it): the callout for one
 breaking off says so.
 

@@ -390,6 +390,37 @@ try {
     if (!b.over || b.over.winner === 'a') fault(`set battle ${i + 1} (${A.ladder.id}): an admiral who gives no orders ${b.over ? 'wins it' : 'does not finish it'} on its own seed`);
   }
   say({ check: 'set battles, no orders given', out });
+  // (GC 0.99.9, the hub: won reliably by a player who follows the line) each step's own battle, played by its line at eight paces
+  // (orders every 6, 9, 12 and 15 s, the first at 0 or 4 s, as a player clicks: the nearest of theirs, the Foundry's engines, the Molt close,
+  // each ability as it comes ready,
+  // the raid's guns, squadron and guard on the raider nearest the station): won at six paces of eight or better (a set battle is
+  // fixed, and swings on a player's timing: over thirty paces each step's line wins five in six or more)
+  const d2l = (p, q) => (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2, paced = [];
+  for (let i = 0; i < LADDER.length; i++) {
+    const A = ladderArgs(i), id = A.ladder.id; let won = 0;
+    if (A.raid) registerStation(stationDef(await standIn(A.station.level, A.seed + 11), { level: A.station.level }));
+    const a = A.raid ? { ...A.a, ships: [...A.a.ships, STATION_KEY, ...stationPlatforms(A.station.level)] } : A.a;
+    for (const [every, first] of [[6, 0], [9, 0], [12, 0], [15, 0], [6, 4], [9, 4], [12, 4], [15, 4]]) {
+      const b = new Battle({ seed: A.seed, a, b: A.b, ai: { a: false, b: true }, raid: !!A.raid }); let next = first;
+      while (!b.over && b.t < 1500) {
+        if (b.t >= next) { next = b.t + every;
+          const mine = b.ships.filter((s) => s.side === 'a' && !s.dead && !s.gone && s.cls !== 'platform'), foes = b.ships.filter((s) => s.side === 'b' && !s.dead && !s.gone);
+          if (mine.length && foes.length) {
+            const st = mine.find((s) => s.cls === 'station'), c = st ? st.pos : [0, 1, 2].map((k) => mine.reduce((x, s) => x + s.pos[k], 0) / mine.length);
+            const T = foes.slice().sort((x, y) => d2l(x.pos, c) - d2l(y.pos, c))[0], part = id === 'foundry' ? T.parts.findIndex((p, j) => p.alive && SHIPS[T.key].parts[j].kind === 'engine') : null;
+            if (id === 'molt') b.order(mine.map((s) => s.id), { k: 'stance', v: 'close' });
+            for (const s of mine) if (s.ability.key && s.ability.cd <= 0 && !(s.ability.on > 0)) b.useAbility(s);     // (the round buttons, as they come ready)
+            b.order(mine.map((s) => s.id), part != null && part >= 0 ? { k: 'attack', target: T.id, part } : { k: 'attack', target: T.id });
+            if (st) { const wings = b.wings.filter((w) => w.side === 'a').map((w) => w.id); if (wings.length) b.order(wings, { k: 'attack', target: T.id }); }
+          } }
+        b.step(DT); b.events.length = 0;
+      }
+      if (b.over && b.over.winner === 'a') won++;
+    }
+    paced.push(`${id}:${won}/8`);
+    if (won < 6) fault(`set battle ${i + 1} (${id}): its line, played at eight paces, won only ${won}`);
+  }
+  say({ check: 'set battles, their line at eight paces', paced });
 } catch (e) { fault('set battles check threw: ' + e.message + ' ' + String(e.stack).split(String.fromCharCode(10))[1]); }
 
 // ---------------------------------------------------------------- (GC 0.99.9) wrecks as cover
