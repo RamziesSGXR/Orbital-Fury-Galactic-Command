@@ -93,7 +93,17 @@ function abilitiesOf(S) { return [...new Set(S.map((s) => SHIPS[s.key].ability).
 function tip(t) { const el = $('sp-tip'); if (el) { el.textContent = t; el.classList.toggle('hidden', !t); } }
 // (GC 0.99.2) a callout is written in the feed and, if it is a captain's (not your own order), spoken: `said` is the line
 // as a captain says it, `who` the ship whose captain says it (the flagship's voice when null), `pri` which goes first
-function call(text, tone = '', said = null, who = null, pri = 1) { calls.unshift({ text, tone, t: performance.now() }); calls.length = Math.min(calls.length, 5); drawCalls(); if (said && tone !== 'cmd' && sound) sound.say(said, who, pri); }
+function call(text, tone = '', said = null, who = null, pri = 1) { if (calls[0] && calls[0].text === text && performance.now() - calls[0].t < 6000) { calls[0].t = performance.now(); drawCalls(); return; }     // (GC 0.99.9: the same line again is not a second line)
+  calls.unshift({ text, tone, t: performance.now() }); calls.length = Math.min(calls.length, 5); drawCalls(); if (said && tone !== 'cmd' && sound) sound.say(said, who, pri); }
+// (GC 0.99.9) the same kind of news close together is one line ("The Picket 3-45, the Lancer 2-17 and 2 more are breaking up"),
+// so a big battle's feed reads instead of scrolling past (it could run to 14 lines in 14 seconds); said aloud once
+function theList(names, cap = true) { const l = names.slice(0, 3).map((n) => 'the ' + n); if (names.length > 3) l.push(`${names.length - 3} more`); const s = l.length < 2 ? l[0] : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1]; return cap ? s[0].toUpperCase() + s.slice(1) : s; }
+function callMany(key, name, one, many, tone, said, who, pri) {
+  const c = b && calls.find((x) => x.key === key && b.t - x.bt < 6);
+  if (!c) { call(one(name), tone, said, who, pri); Object.assign(calls[0], { key, names: [name], bt: b ? b.t : 0 }); return; }
+  if (!c.names.includes(name)) c.names.push(name);
+  c.text = many(c.names); c.t = performance.now(); c.bt = b.t; calls.splice(calls.indexOf(c), 1); calls.unshift(c); drawCalls();
+}
 function drawCalls() { const el = $('sp-calls'); if (!el) return; const now = performance.now(); el.innerHTML = calls.filter((c) => now - c.t < 14000).map((c, i) => `<div class="${c.tone}" style="opacity:${Math.max(0.35, 1 - i * 0.16)}">${esc(c.text)}</div>`).join(''); }
 
 // ---------------------------------------------------------------- pointer: mouse and touch
@@ -299,8 +309,10 @@ function hear(events) {
       const what = { engine: 'Engines down', reactor: 'Reactor hit', shieldgen: 'Shield generator out', hangar: 'Hangar out', spinal: 'Spinal driver out', tube: 'Torpedo tube out' }[k];
       const theirs = { engine: 'Their engines are down', reactor: 'Their reactor is hit', shieldgen: 'Their shields are out', hangar: 'Their hangar is out', spinal: 'Their spinal gun is out', tube: 'Their torpedo tube is out' }[k];
       if (s.cls === 'station') { const id = (SHIPS[s.key].partIds || [])[e.part], lp = (SHIPS[s.key].layout || []).find((q) => q.id === id); call(`${lp ? PART_NAME(lp.type) : 'A part'} knocked out on the ${nameOf(s)}`, mineS ? 'bad' : 'good', 'Station, part down', null, 2); continue; }
-      if (what) call(`${what} on the ${nameOf(s)}`, mineS ? 'bad' : 'good', mineS ? `${nameOf(s)}, ${what.toLowerCase()}` : theirs, mineS ? s.id : null, mineS ? 2 : 1); }
-    else if (e.t === 'kill') { const s = ship(e.ship); if (s && s.side !== 'a' && dbf.crippled.has(s.id)) dbf.crippledKills++; if (s) call(s.side === 'a' ? `The ${nameOf(s)} is lost` : `The ${nameOf(s)} is breaking up`, s.side === 'a' ? 'bad' : 'good', s.side === 'a' ? `We've lost the ${nameOf(s)}` : 'Target destroyed', null, s.side === 'a' ? 3 : 2); }
+      // (GC 0.99.9) theirs only on a ship that matters now: the one you are after, or a big one (the rest are in the debrief)
+      const after = !mineS && (s.id === focusEnemy || /^(destroyer|cruiser|carrier)$/.test(s.cls) || mine().some((x) => x.order && x.order.k === 'attack' && x.order.target === s.id));
+      if (what && (mineS || after)) callMany(`part:${k}:${s.side}`, nameOf(s), (n) => `${what} on the ${n}`, (ns) => `${what} on ${theList(ns, false)}`, mineS ? 'bad' : 'good', mineS ? `${nameOf(s)}, ${what.toLowerCase()}` : theirs, mineS ? s.id : null, mineS ? 2 : 1); }
+    else if (e.t === 'kill') { const s = ship(e.ship); if (s && s.side !== 'a' && dbf.crippled.has(s.id)) dbf.crippledKills++; if (s) { const ours = s.side === 'a'; callMany(`kill:${s.side}`, nameOf(s), (n) => (ours ? `The ${n} is lost` : `The ${n} is breaking up`), (ns) => `${theList(ns)} ${ours ? 'are lost' : 'are breaking up'}`, ours ? 'bad' : 'good', ours ? `We've lost the ${nameOf(s)}` : 'Target destroyed', null, ours ? 3 : 2); } }
     else if (e.t === 'fire' && e.w === 'torpedo') { const s = ship(e.ship); if (s && s.side === 'a' && b.t - torpT > 8) { torpT = b.t; call('Torpedoes away', '', 'Torpedoes away', s.id); } }
     else if (e.t === 'jumpStart' && e.side === 'b') call(b.sides.b.late ? 'Our patrols are coming: the raiders are spinning up their jump drives' : 'They are spinning up their jump drives', 'good', 'They are running', null, 2);
     // (GC 0.99.8) the Molt's boarders and the Talon's beams and shields, called as they come
@@ -308,7 +320,7 @@ function hear(events) {
     else if (e.t === 'repelled') { const s = ship(e.ship); if (s && s.side === 'a') call(`Boarders thrown off the ${nameOf(s)}`, 'good', null, null, 1); }
     else if (e.t === 'cover') { const s = ship(e.ship); if (s && s.side === 'b' && !told.has('cover')) { told.add('cover'); call(`The ${nameOf(s)} is taking cover behind a wreck: come round it, or keep at the ones in the open`, '', 'They are hiding behind the wreck', null, 1); } }     // (GC 0.99.9)
     else if (e.t === 'taken') { const s = ship(e.ship); if (s && s.side === 'a') call(`The ${nameOf(s)} is taken: its crew is gone`, 'bad', `We've lost the ${nameOf(s)} to boarders`, null, 3); }
-    else if (e.t === 'hit' && e.shield && !told.has('strong')) { const s = ship(e.ship); if (s && s.side === 'b' && s.faction === 'talon') { told.add('strong'); call('Their shields take everything until they are down: aim at the shield generators', '', 'Their shields are holding', null, 1); } }
+    else if (e.t === 'hit' && e.shield && !told.has('strong')) { const s = ship(e.ship); if (s && s.side === 'b' && s.faction === 'talon') { told.add('strong'); call('Their shields take everything until they drop: keep every gun on one of them until it does', '', 'Their shields are holding', null, 1); } }     // (GC 0.99.9: aiming at the generator does nothing till the shield is down)
   }
   if (!told.has('smoke') && b.clouds && b.clouds.some((c) => c.side === 'b')) { told.add('smoke'); call('Spore smoke: our guns fire into it only close up, and missiles lose their lock in it', 'warn', 'Spore smoke ahead', null, 2); }
   if (!told.has('run')) { const r = b.ships.find((s) => s.side === 'b' && s.run && !s.dead); if (r) { told.add('run'); call(`The ${nameOf(r)} is breaking off to bring its shield back: let it go, and keep at the ones still fighting`, '', 'One of them is running', null, 1); } }
