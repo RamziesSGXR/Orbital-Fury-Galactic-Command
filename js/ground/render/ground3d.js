@@ -360,6 +360,22 @@ export class Ground3D {
     this.at = { camX, camY };
     if (fxErr) throw fxErr;
   }
+  // (the ground fight's guide, item 5) A SECOND, SMALL PICTURE of the same scene from another camera (a downed Vanguard's helmet
+  // camera, cutin.js), drawn into the bottom left of the canvas after the main picture has been copied to the screen: the caller
+  // copies it from there into its frame, and the next frame draws over it. No post pass; the shadows as the main picture left
+  // them; the haze brought in close (the land past the sheet has nothing standing on it).
+  inset(o) {
+    if (!this.W || !this.H) return null;
+    const w = Math.min(o.w, this.W), h = Math.min(o.h, this.H), C = this.icam || (this.icam = new THREE.PerspectiveCamera(60, 1, 0.15, 2400)), R = this.r, f = this.scene.fog;
+    C.fov = o.fov || 60; C.aspect = w / h; C.updateProjectionMatrix();
+    C.position.set(o.x, o.y, o.z); C.up.set(0, 1, 0); C.lookAt(o.tx, o.ty, o.tz); C.rotateZ(o.roll || 0); C.updateMatrixWorld();
+    const fn = f ? f.near : 0, ff = f ? f.far : 0, au = R.shadowMap.autoUpdate;
+    if (f) { f.near = o.fogNear ?? 30; f.far = o.fogFar ?? 380; } R.shadowMap.autoUpdate = false;
+    R.setRenderTarget(null); R.setViewport(0, 0, w, h); R.setScissor(0, 0, w, h); R.setScissorTest(true);
+    try { R.render(this.scene, C); }
+    finally { R.setScissorTest(false); R.setViewport(0, 0, this.W, this.H); R.setScissor(0, 0, this.W, this.H); if (f) { f.near = fn; f.far = ff; } R.shadowMap.autoUpdate = au; }
+    return { w, h };
+  }
   _render(o, W, H, C) {
     // (0.37) the picture is taken onto a target, and the sight (infrared white-hot, black-hot, or plain colour) is put on as it
     // is copied to the screen: one cheap step on the graphics card, where it used to be a filter on the finished canvas

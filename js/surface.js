@@ -25,7 +25,7 @@ export const LAND = { desert: KIND.sand, mars: KIND.sand, steppe: KIND.grass, gr
 
 // What a Blender model's material is made of, by its name (tools/blender: c_ people, e_ enemies, s_ sites, v_ vehicles, w_ world ...)
 const RULES = [
-  [KIND.none, /glow|_lit|lit_|lamp|visor|glass|_eye|hot|acid|ichor|crystal|amber|tl_cyan|water|lagoon/],
+  [KIND.none, /glow|_lit|lit_|lamp|visor|glass|_eye|hot|acid|ichor|crystal|amber|tl_cyan|water|lagoon|chrome/],     // (call 14: chrome, polished, as it is)
   [KIND.skin, /skin|lips/],
   [KIND.bark, /bark|trunk|w_dead/],
   [KIND.wood, /wood|crate|pole|ply/],
