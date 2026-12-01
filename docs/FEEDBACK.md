@@ -4,6 +4,8 @@ Feedback from play goes here in the player's own words, newest first, each item 
 It outranks the vision guides where they differ: a guide is a plan, this is what happened when someone played it.
 (DIRECTION.md, "How questions are settled": decide by the direction and build; this file is how the direction is corrected.)
 
+**The order of work** (Ramzies, 1 December 2026): "we should be working on fixes and fun first content second". So the feedback lines below that fix or improve what exists come before the direction audit's new content further down; see DIRECTION.md, "The order of work".
+
 ## 1 December 2026, Ramzies, on 0.99.12 (the desktop app)
 
 ### Every game

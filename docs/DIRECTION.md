@@ -222,6 +222,18 @@ Ramzies, 30 November 2026: "we're changing much so we'll have to do plenty more 
 assets that aren't shared, and also doing so much that we've lost track of the new direction". So: one short list, the
 vision guides for the look, docs/ASSETS.md for the models.
 
+**The order of work** (Ramzies, 1 December 2026: "we should be working on fixes and fun first content second"):
+1. **Fixes.** Merge the fixes already built; one full test run; then play each game through as a player and fix what
+   breaks, stutters, confuses or gets in the way, with a test for each fix. Known: the flaky tests (base_offices,
+   warmap_posts, the large map's speed check) made sure.
+2. **Fun.** Make what is there feel good to play: fights short and punchy (two to six minutes, pinned in each game),
+   the controls and menu the same everywhere, clear feedback for every order, effects and sound with weight, a first
+   few minutes that are easy to get into, nothing that drags.
+3. **Content, after that.** New systems, buildings, models and modes (bombardment, the Vanguards in every game, the
+   STORE as their loadouts, clearance in every game, the Cyberpunk signs, COLLECTION in CAREER, and the rest of the
+   direction audit) wait until the games that exist play well. A new piece of content is started only when the hub
+   says so.
+
 **First, before anything below: player feedback on 0.99.12** (Ramzies, 1 December 2026; every item in his words, with its
 owner, in docs/FEEDBACK.md). Feedback outranks the guides where they differ.
 - **FOB Commander changes its focus.** "The goal is to build a defensive fortification, that can be expanded when not
