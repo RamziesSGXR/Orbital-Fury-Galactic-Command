@@ -194,7 +194,7 @@ export class SpaceView {
 
   // ---------------------------------------------------------------- a battle to draw
   setBattle(b, { own = 'a', seed = 7, world = null, orbit = null } = {}) {
-    this.b = b; this.own = own; this.sel.clear(); this.hover = null;
+    this.b = b; this.own = own; this.sel.clear(); this.hover = null; this._warmed = false;
     for (const v of this.ships.values()) this.world.remove(v.g); this.ships.clear();
     this.newSky(seed, world, orbit); this._scenery(seed);
     this.trails.clear(); this.flashes.length = 0; this.tracers.length = 0; this.debris.length = 0;
@@ -730,6 +730,7 @@ export class SpaceView {
       this._holesTo(v.mat, v.holes, v.darks, v.g, null); this._emit(v.vents, v.g, null, vel, ft);
     }
     for (const [id, v] of this.ships) if (!seen.has(id) && !v.broken) { this.world.remove(v.g); this.ships.delete(id); }
+    if (!this._warmed) this._warm();
     // the wrecks' pieces: they keep the way they were going, tumbling slowly, venting from their seams; they stay
     for (const pc of this.pieces) {
       const sp = pc.s && pc.s.wreck && pc.s.wreck.pcs[pc.si];
@@ -846,6 +847,17 @@ export class SpaceView {
       r.visible = true; r.position.set(s.pos[0] * K, s.pos[1] * K, s.pos[2] * K); r.quaternion.copy(this.camera.quaternion); r.scale.setScalar(SHIPS[s.key].L * K * 0.62);
       r.material.color.set(s.side === this.own ? (this.sel.has(s.id) ? 0x9ff3ea : 0x5fb8b0) : 0xff7a3d); ri++; }
     for (let i = ri; i < this.rings.length; i++) this.rings[i].visible = false;
+  }
+  // (GC 0.99.9) the first frame of a battle, with every ship's object made: what a wreck's pieces are drawn with (a hull material
+  // seen from both sides) is compiled now, so the first ship to break up does not stall a frame for it (it cost 300 ms, measured
+  // in a 45-ship battle); the material is kept, so its program is too
+  _warm() {
+    this._warmed = true; if (!this.renderer || !this.renderer.compile) return;
+    if (!this._warmMat) { this._warmMat = hullMaterial(this.env); this._warmMat.side = THREE.DoubleSide; this._warmMat.userData.seam.value = 1; }
+    const g = this.geos && [...this.geos.values()][0], m = new THREE.Mesh(g || new THREE.BoxGeometry(1, 1, 1), this._warmMat);
+    m.position.copy(this.controls.target); this.world.add(m);
+    try { this.renderer.compile(this.scene, this.camera); } catch { /* a renderer that cannot: the first break-up compiles it, as before */ }
+    this.world.remove(m);
   }
   render() {
     const R = this.renderer; this.bgCam.quaternion.copy(this.camera.quaternion);
