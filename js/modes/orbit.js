@@ -17,6 +17,7 @@ import { makeGuide, guideSeen } from './guide.js';
 import { binds } from '../core/binds.js';
 import { makePanels, ROLE, ROLE_ONE, READOUT } from './orbit-panels.js';
 import { SLOTS } from '../orbit/parts.js';
+import { stationDefOf } from '../warmap/config.js';     // (the station's guide: what it fights a resolved battle on the war map with)
 import { paintHex } from '../core/livery.js';     // (GC 0.99.7) the station's hull paint
 const KB = binds('orbit');     // (GC 0.73) the player's own keys
 
@@ -33,7 +34,7 @@ const has = (g) => [...st.parts.values()].some((p) => C.parts[p.type] && C.parts
 const TUT = [
   { t: 'CHOOSE A PART', x: 'A station is built part by part, outward from Station Command. In <b>STRUCTURE</b> below, pick a <b>Core Segment</b>.', done: () => !!tool || st.parts.size > tut0 },
   { t: 'BUILD IT ON A GREEN RING', x: 'Every free port is marked: a <b>green ring</b> where the part fits, a red dot where it does not. Point at a ring to see the part there, <b>TURN</b> it if you like, then <b>BUILD</b>.', done: () => st.parts.size > tut0 },
-  { t: 'SOMEWHERE TO LIVE', x: 'People run the station, and they need beds. Open <b>HABITATION</b> and build a <b>Hab Module</b> on a side port.', done: () => has('habitation') },
+  { t: 'SOMEWHERE TO LIVE', x: 'People run the station, and they need beds. Open <b>HABITATION</b> and build a <b>Hab Module</b> on a side port: on the still spine there is no gravity, so its rooms are bunks. Quarters, the mess and the medbay need a part that turns.', done: () => has('habitation') },
   { t: 'KEEP THE LIGHTS ON', x: 'Every part draws power. Open <b>POWER</b> and add a <b>Solar Array</b> or a <b>Reactor Core</b> before the station runs short.', done: () => has('power') },
   { t: 'CHECK ON A PART', x: 'With no part in hand, tap any part of the station to read what it is and what it does. <b>VIEW</b> switches between the hull, the blueprint and the inside.', done: () => !!sel },
   { t: 'WHAT MATTERS', x: 'Keep the station in profit and its people housed and fed: that raises its tier, and a higher tier opens bigger parts. Drag to turn the view, wheel or pinch to zoom. <b>II</b> pauses and <b>1×</b> speeds time up. Requests land on your desk at the side.', last: true },
@@ -55,6 +56,43 @@ const stationFaction = (sys) => ({ ...structuredClone(C.founding.def), ...struct
 // (0.66) the livery every game wears: the hull and trim, the accent, the finish and the lights (a soft wash of the glow colour)
 const soft = (c) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(c.substr(i, 2), 16) * 0.45 + 255 * 0.55).toString(16).padStart(2, '0')).join('');
 const livery = (f) => ({ ...C.livery.def, hull: paintHex(f.livery && f.livery.paint), trim: f.secondary,     /* (GC 0.99.7) a real paint, your colours on the bands */ ...(f.livery ? { accent: f.livery.accent, plating: f.livery.finish, ...(/^#[0-9a-f]{6}$/i.test(f.livery.glow || '') ? { lights: soft(f.livery.glow) } : {}) } : {}) });
+
+// ---------------------------------------------------------------- (the station's guide, section 9 item 7) a raid, arrived
+// The fight waits for you. FIGHT IT opens the fleet battle with the station as built, its gun platforms and its guard of
+// small ships against the raiders, and comes back here with what they hit; RESOLVE weighs the same fight. The station waits
+// (paused) until it is settled; a raid still waiting when the station is opened again asks again.
+const RAID_LINES = [
+  'The insurers ask whether this counts as an act of war. Security says yes. Accounts says not yet.',
+  'Station rules: no shooting in the bar. Outside the bar is another matter.',
+  'The freighter in berth two wants to know about refunds. The guard is scrambling anyway.',
+];
+const canFight = () => !app.tutorial && !!(app.camp && app.camp.solo) && !(args && args.warmap) && !!app.siteKeyOf;
+function raidCard() {
+  const r = st && st.raid; if (!r || r.state !== 'wait' || mode.off) return;
+  if (!ui.paused) $('th-pause').click();
+  const O = st.raidOurs(), p = st.raidOdds(9), say = p >= 0.8 ? 'Likely win' : p >= 0.55 ? 'Leaning our way' : p >= 0.45 ? 'Could go either way' : p >= 0.2 ? 'Likely loss' : 'Almost certain loss';
+  const defs = Object.entries(O.def).map(([k, n]) => `${n} ${(C.parts[k] ? C.parts[k].name : k).toLowerCase()}${n > 1 ? 's' : ''}`).join(', ');
+  const foe = st.foe ? st.foe.name : 'Raiders', fight = canFight(), m = $('modal');
+  m.innerHTML = `<div class="plate mbox wm-setup or-raid"><p class="dim">"${esc(RAID_LINES[Math.floor(r.seed * RAID_LINES.length) % RAID_LINES.length])}" Security</p>
+    <h2>RAID ON ${esc(st.faction.station.toUpperCase())}</h2>
+    <div class="or-sides"><div><h3>YOURS</h3><ul><li>The station, level ${r.level}: ${defs ? esc(defs) : 'no guns built'}</li><li>${O.platforms} gun platform${O.platforms === 1 ? '' : 's'}</li><li>Its guard: ${O.guard.length ? esc(st.raidWords(O.guard)) : 'none built yet'}</li>${O.fleet.length ? `<li>Its own fleet: ${esc(st.raidWords(O.fleet))}</li>` : ''}</ul></div>
+    <div><h3>${esc(foe.toUpperCase())}</h3><ul><li>${esc(st.raidWords())}</li></ul></div></div>
+    <p>Resolved: <b>${esc(say)}</b>.${fight ? ' Fought, it is yours to win: you command the station\'s guns, its power and its squadron, and the guard.' : ''}</p>
+    <div class="row">${fight ? '<button class="plate btn go" data-r="fight">FIGHT IT</button>' : ''}<button class="plate btn${fight ? '' : ' go'}" data-r="resolve">RESOLVE</button></div></div>`;
+  m.hidden = false;
+  m.onclick = (e) => {
+    const b = e.target.closest('[data-r]'); if (!b) return; audio.click(); m.hidden = true; m.onclick = null;
+    if (b.dataset.r === 'fight' && fight) return fightRaid();
+    st.resolveRaid(); if (ui.paused) $('th-pause').click();
+  };
+}
+function fightRaid() {
+  const r = st.raid, O = st.raidOurs(), name = st.faction.station, T = `RAID ON ${name.toUpperCase()}`;
+  mode.store();
+  app.door('space', { system: { id: 9003, name: T }, skirmish: { campaign: true, home: 'STATION', seed: 1 + Math.floor(r.seed * 99991), title: T, level: 'normal', raid: true,
+    station: { side: 'a', faction: 'fed', level: r.level, world: null, name, save: app.siteKeyOf('orbit', args.system.id) },
+    a: { faction: 'fed', ships: [...O.guard, ...O.fleet] }, b: { faction: r.faction, ships: r.ships } } });     // (the yard: the guard as built, the station's own fleet)
+}
 
 // ---------------------------------------------------------------- the shared frame
 function tabs() {
@@ -82,8 +120,8 @@ function thumb(t) { if (!(t in thumbs)) { try { thumbs[t] = view.thumb(t) || '';
 function bar(force) {
   if (edit) { palette(force); return; }
   const html = partsOf(group).map((t) => {
-    const d = C.parts[t], open = st.partOpen(t), poor = st.credits < d.cost, pic = thumb(t);
-    return `<button class="plate btn tool pic${tool === t ? ' on' : ''}" data-op="${t}" ${open ? '' : 'disabled'}>${pic ? `<img src="${pic}" alt="">` : ''}<div><b>${esc(d.name)}</b><span${poor && open ? ' class="rd2"' : ''}>${open ? d.cost + ' CR' : C.tiers[d.tier].name}</span></div></button>`;
+    const d = C.parts[t], open = st.partOpen(t), price = st.priceOf(t), poor = st.credits < price, pic = thumb(t), off = st.offType(t);     // (another type's own part costs more here)
+    return `<button class="plate btn tool pic${tool === t ? ' on' : ''}" data-op="${t}" ${open ? '' : 'disabled'}${off ? ` title="${esc(`Not a ${C.types[st.typeOf()].name}'s own part: ${Math.round((C.typeOff - 1) * 100)}% dearer here`)}"` : ''}>${pic ? `<img src="${pic}" alt="">` : ''}<div><b>${esc(d.name)}</b><span${poor && open ? ' class="rd2"' : ''}>${open ? price + ' CR' + (off ? '<i class="off">+</i>' : '') : C.tiers[d.tier].name}</span></div></button>`;
   }).join('');
   if (force || html !== barSig) { barSig = html; $('th-bar').innerHTML = html; }
 }
@@ -123,7 +161,7 @@ function stats() {
   const n = st.next(), mo = Math.round(st.morale);
   const rdy = Math.round(st.platform().ready * 100), mt = Object.values(st.moraleParts()).reduce((s, x) => s + x, 0), acc = (k) => ({ act: 'acc-' + READOUT[k], title: 'Where it comes from and goes: click for the accounts' });
   ui.stats([{ k: 'CREDITS', v: Math.round(st.credits).toLocaleString('en-US'), tone: st.credits < 0 ? 'r' : 'a', ...acc('CREDITS') }, { k: 'CAPABILITY', v: st.capability(), ...acc('CAPABILITY') }, { k: 'POWER', v: `${st.demand}/${st.supply}`, tone: st.eff < 1 ? 'r' : '', ...acc('POWER') },
-    { k: 'PEOPLE', v: `${st.residents()}/${st.beds()}`, ...acc('PEOPLE') }, { k: 'MORALE', v: `${mo}${mt > st.morale + 2 ? ' ▲' : mt < st.morale - 2 ? ' ▼' : ''}`, tone: mo < 35 ? 'r' : '', ...acc('MORALE') }, { k: 'READY', v: `${rdy}%`, tone: !st.platformN ? 'r' : '', ...acc('READY') },
+    { k: 'PEOPLE', v: `${st.crewN()}${st.residents() ? ` +${st.residents()}` : ''}`, ...acc('PEOPLE') }, { k: 'MORALE', v: `${mo}${mt > st.morale + 2 ? ' ▲' : mt < st.morale - 2 ? ' ▼' : ''}`, tone: mo < 35 ? 'r' : '', ...acc('MORALE') }, { k: 'READY', v: `${rdy}%`, tone: !st.platformN ? 'r' : '', ...acc('READY') },
     { k: `WEEK ${st.week()}`, v: `D${st.dow()}` }, { k: 'TIER', v: C.tiers[st.tier].name, act: 'upg', title: 'The upgrade path (U)' }]);
   let tip = '';
   if (tool) tip = hot ? '' : words(`${C.parts[tool].name}: tap a green ring to place it.`);
@@ -161,7 +199,7 @@ function partCard(p) {
     : p.fault ? `<span class="warn">Fault: ${st.agents.some((a) => a.eva && a.at === p.id) ? 'engineers on EVA' : st.staff.engineer ? 'engineers on the way' : 'no engineers'}</span>` : '<span class="ok">Running</span>';
   let extra = '';
   const s = roomSums(p.rooms), housed = st.agents.filter((a) => a.home === p.id);
-  if (s.beds) extra += stat('RESIDENTS', `${housed.filter((a) => a.role === 'resident').length}/${s.beds}`);
+  const ashore = housed.filter((a) => a.role === 'resident').length; if (ashore) extra += stat('ASHORE', ashore);
   const staff = housed.filter((a) => a.role !== 'resident').length; if (staff) extra += stat('STAFF', staff);
   if (d.berth) { const b = st.berthStatus(p); extra += stat('BERTH', ['open', 'busy'].includes(b.k) ? esc(b.why) : `<span class="bad">${esc(b.why)}</span>`); }
   const counts = {}; for (const r of p.rooms) counts[r] = (counts[r] || 0) + 1;
@@ -170,12 +208,12 @@ function partCard(p) {
   setCard(`<div class="ch"><b>${esc(st.name(p).toUpperCase())}</b>${chips ? `<span class="chips">${chips}</span>` : `<span class="dim">${esc(d.about || '')}</span>`}</div>`
     + `<div class="stl">${stat('STATUS', state)}${stat('POWER', pw(d))}${stat('UPKEEP', `${d.up}/min`)}${extra}</div>`
     + `<div class="acts"><button class="plate btn sm" data-oc="focus">FOCUS <small>F</small></button>${ed ? `<button class="plate btn sm hl" data-oc="edit" ${p.state === 'active' ? '' : 'disabled'}>FIT OUT ROOMS <small>I</small></button>` : ''}`
-    + `${d.fixed ? '' : `<button class="plate btn sm" data-od="1" ${cd.ok ? '' : 'disabled'} title="${esc(cd.why || '')}">DEMOLISH <small>X</small>${cd.ok ? ` +${Math.round(d.cost * C.demolish.refund)} CR` : ''}</button>`}<button class="plate btn sm" data-ox="1" aria-label="Close">×</button></div>`, 'part');
+    + `${d.fixed ? '' : `<button class="plate btn sm" data-od="1" ${cd.ok ? '' : 'disabled'} title="${esc(cd.why || '')}">DEMOLISH <small>X</small>${cd.ok ? ` +${Math.round((p.paid ?? d.cost) * C.demolish.refund)} CR` : ''}</button>`}<button class="plate btn sm" data-ox="1" aria-label="Close">×</button></div>`, 'part');
 }
 function personCard(a) {
   const k = C.divOrder.find((d) => C.div[d].staff === a.role), home = st.parts.get(a.home), at = st.parts.get(a.at), F = k && C.factions[k];
   setCard(`<div class="ch"><b>${esc(a.name.toUpperCase())}</b><span class="dim">${ROLE_ONE[a.role] || 'Resident'}${F ? `, ${esc(F.who)}. ${esc(F.who)} is ${st.sat[k] >= 65 ? 'in good spirits' : st.sat[k] >= C.faction.low ? 'getting by' : 'unhappy'}.` : '.'}</span></div>`
-    + `<div class="stl">${stat('DOING', esc(st.doing(a)))}${stat('IN', at ? esc(st.name(at)) : '—')}${stat(a.role === 'resident' ? 'QUARTERS' : 'POSTED', home ? esc(st.name(home)) : '—')}${stat('ABOARD', `${Math.max(1, Math.round((st.t - a.since) / C.time.daySec))} days`)}</div>`
+    + `<div class="stl">${stat('DOING', esc(st.doing(a)))}${stat('IN', at ? esc(st.name(at)) : '—')}${stat(a.role === 'resident' ? 'CAME IN AT' : 'POSTED', home ? esc(st.name(home)) : '—')}${stat('ABOARD', `${Math.max(1, Math.round((st.t - a.since) / C.time.daySec))} days`)}</div>`
     + (a.story && a.story.length ? `<ul class="story">${a.story.slice(-2).reverse().map((x) => `<li><i>${esc(x.d)}</i>${esc(x.text)}</li>`).join('')}</ul>` : '')
     + `<div class="acts"><button class="plate btn sm${follow === a.id ? ' on' : ''}" data-oc="follow">${follow === a.id ? 'FOLLOWING' : 'FOLLOW'} <small>F</small></button><button class="plate btn sm" data-ox="1" aria-label="Close">×</button></div>`, 'person');
 }
@@ -210,7 +248,7 @@ function card(force) {
   const sig = `${tool}|${say}|${hot ? 1 : 0}|${hotFit && hotFit.ok}`;
   if (!force && sig === cardSig) return; cardSig = sig;
   el.classList.remove('hidden', 'ocard'); el.classList.add('build'); selSig = '';
-  el.innerHTML = `<b>BUILD · ${esc(d.name)}</b><span class="cost">${d.cost} CR</span><span class="grow say ${tone}">${esc(say)}</span>` +
+  el.innerHTML = `<b>BUILD · ${esc(d.name)}</b><span class="cost">${st.priceOf(tool)} CR</span><span class="grow say ${tone}">${esc(say)}</span>` +
     `<button class="plate btn sm" data-ob="turn" title="R">TURN</button><button class="plate btn sm bgo" data-ob="go" ${hot && hotFit && hotFit.ok ? '' : 'disabled'}>BUILD</button><button class="plate btn sm" data-ob="x" title="Cancel (Esc)" aria-label="Cancel">×</button>`;
 }
 // Why the part fits nowhere: the reason most of the free ports give.
@@ -263,9 +301,14 @@ function drain() {
       case 'week': audio.objective(); if (!app.tutorial) note({ stationWeeks: 1 }); break;
       case 'raid':
         if (e.state === 'warn') { audio.siren(); ui.message(`${st.foe ? st.foe.name.toUpperCase() : 'RAIDERS'} INBOUND`, 4000); }
-        else if (e.state === 'over') { if (e.hits.length) { audio.baseDown(); ui.message(`${st.foe ? st.foe.name.toUpperCase() : 'THE RAIDERS'} GOT THROUGH`, 4000); } else { audio.win(); ui.message('RAID DRIVEN OFF', 4000); } }
+        else if (e.state === 'arrived') raidCard();     // (the station's guide, item 7: the fight waits for you)
+        else if (e.state === 'over') { if (!e.won) { audio.baseDown(); ui.message(`${st.foe ? st.foe.name.toUpperCase() : 'THE RAIDERS'} GOT THROUGH`, 4000); } else { audio.win(); ui.message('RAID DRIVEN OFF', 4000); } }
         break;
       case 'fire': try { view.fire(e); } catch { /* a shot not drawn */ } break;
+      case 'great': { audio.win(); if (!app.tutorial) best({ stationTier: 5 }); const G = C.great[e.what]; ui.message(`${G.name.toUpperCase()}: DONE`, 5000);
+        if (!args.warmap) { const m = $('modal'); m.innerHTML = `<div class="plate mbox wm-setup or-great"><h2>${esc(G.name.toUpperCase())}</h2><p>${esc(G.done)}</p><p class="dim">The station is level 5, and the game is won. It is still yours: carry on as long as you like.</p><div class="row"><button class="plate btn go" data-g="ok">CARRY ON</button></div></div>`; m.hidden = false; m.onclick = (ev) => { if (ev.target.closest('[data-g=ok]')) { audio.click(); m.hidden = true; m.onclick = null; } }; }
+        break; }
+      case 'refit': audio.win(); ui.message(`A ${C.types[e.to].name.toUpperCase()} NOW`, 4000); $('th-where').textContent = `${st.faction.station} · ${C.types[e.to].name.toUpperCase()}`; thumbs = {}; bar(true); break;
       case 'tier': { audio.win(); if (!app.tutorial) best({ stationTier: e.tier + 1 }); ui.message(`${C.tiers[e.tier].name} STATUS GRANTED`, 5000); thumbs = {}; bar(true);
         const T = C.tiers[e.tier], u = st.unlocksOf(e.tier), nw = [...u.parts, ...u.rooms]; P.radio('office', `${T.name} status granted. The build zone grows to ${T.radius}.${nw.length ? ` New: ${nw.join(', ')}.` : ''}`, { gold: true }); break; }
       default:
@@ -402,6 +445,8 @@ const mode = {
     if (saved && !loaded && app.siteBad) app.siteBad('orbit', sys.id, saved);     // (GC 0.98.2) set aside, not written over
     st = loaded || new Station(1000 + sys.id * 37 + ((app.camp.war && app.camp.war.seed) || app.camp.soloSeed || 0) % 1000, 'run');
     if (!loaded && !app.tutorial && !a.warmap) st.credits += upgrade('grant');     // (GC 0.69) the STORE's docking grant (not in a campaign: one purse)
+    if (!loaded && a.alone && C.types[a.alone.type]) st.type = a.alone.type;     // (the station's guide: built for a job, chosen on its setup)
+    if (a.warmap && C.types[a.warmap.stype]) st.type = a.warmap.stype;     // (in the war: the map's)
     st.faction = stationFaction(sys); st._noAdvice = !app.settings.hints || app.tutorial; st.foe = foeOf(sys);     // (0.76) the divisions' advice, on the comms, follows HINTS
     // (the war map) opened from the new map: its credits are the war's (one purse), its enemy the Foundry, and its attacks come
     // from the map as space battles (hub call 12), not from its own raid timer
@@ -424,16 +469,23 @@ const mode = {
     ui.speeds = [0.5, 1, 2, 4, 8];     // (0.76) half speed to watch people work, up to 8× to get on
     P.reset(); P.show(true); layout();
     view.showPorts(null); view.setGhost(null, null, 0);
-    $('th-where').textContent = st.faction.station;
+    $('th-where').textContent = `${st.faction.station} · ${C.types[st.typeOf()].name.toUpperCase()}`;     // (the station's guide: built for a job)
     tabs(); bar(true); stats(); desk(); selBar();
     tut0 = st.parts.size; tut = app.tutorial || (!loaded && app.settings.hints && !guideSeen(TUT_KEY)) ? makeGuide(TUT, { key: TUT_KEY, tutorial: app.tutorial, words, audio, exit: () => app.leavePost() }) : null; if (tut) tut.tick(); else { const co = $('th-coach'); if (co) co.hidden = true; }
     if (!loaded) { ui.message('A NEW STATION', 2600); P.radio('office', `Welcome aboard, Commander. ${st.faction.station} is yours, with an Outpost permit and ${Math.round(st.credits).toLocaleString('en-US')} CR. Start with a gun from FIRE SUPPORT, a Docking Port, and somewhere to put the cargo.`); P.radio('office', 'Lay the station out, then let your people at it. They will change it to suit themselves, and only trouble will reach your desk. The accounts are under COMMANDER.', { dim: true }); }
     else P.radio('office', `Welcome back, Commander. Week ${st.week()}, day ${st.dow()}.${st._away >= 0.5 ? ` The station kept working while you were away: ${Math.round(st._away)} day${Math.round(st._away) === 1 ? '' : 's'} of it, at half pace.` : ''}`); st._away = 0;
+    if (loaded) st.takeDamage();     // (the war map: what a fought battle over it shot away is repair work now)
+    // (the station's guide, item 7) back from a raid fought in the fleet battle: what they hit; a raid still waiting asks again
+    if (a.back && st.raid && st.raid.state === 'wait') { if (a.back.space && a.back.result) st.raidFought(a.back.result); else st.resolveRaid(); }
+    else if (st.raid && st.raid.state === 'wait') setTimeout(raidCard, 600);
+    a.back = null;
   },
   store() { if (st && args) app.siteSave('orbit', args.system.id, st.save()); },
-  report() { let net = 0; try { net = st.ledger().credits.net; } catch { /* no accounts yet */ } return { ...(args && args.warmap ? { credits: st.credits } : {}), profit: (st.t || 0) >= 60 ? net > 0.05 : null, net, level: Math.min(4, st.tier + 1), tier: C.tiers[st.tier].name, cap: st.capability() }; },
+  report() { let net = 0; try { net = st.ledger().credits.net; } catch { /* no accounts yet */ } return { ...(args && args.warmap ? { credits: st.credits } : {}), profit: (st.t || 0) >= 60 ? net > 0.05 : null, net, level: st.level(), tier: C.tiers[st.tier].name, cap: st.capability(), def: stationDefOf([...st.parts.values()]), stype: st.typeOf(), built: args && args.warmap ? [...(st.fleet || [])] : [] }; },     // (built: the slip's ships, to the war)
   leave() {
-    mode.store(); mode.off = true; if (tut) tut.hide(); tut = null; tool = null; hot = null; hotFit = null; view.showPorts(null); view.setGhost(null, null, 0);
+    if (args && args.warmap && st) st.fleet = [];     // (the slip's ships have gone to the war: report() handed them over)
+    mode.store(); mode.off = true; if (tut) tut.hide(); tut = null;
+    { const m = $('modal'); if (m.querySelector('.or-raid')) { m.hidden = true; m.onclick = null; m.innerHTML = ''; } }     // (a raid left waiting asks again next time) tool = null; hot = null; hotFit = null; view.showPorts(null); view.setGhost(null, null, 0);
     if (edit) { view.editPart(null); edit = null; } person = 0; follow = 0; held.clear(); P.show(false); ui.speeds = [1, 2, 4]; $('th-sel').classList.remove('ocard'); $('th-desk').classList.remove('op-comms');
   },
   frame(dt, now, real) {

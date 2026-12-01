@@ -53,6 +53,38 @@ export const STATION = {
   // (step 3) a station is in the battle over its world (hub call 12). Until the fleet battle has the station itself, the
   // resolve counts its guns as these of its side's ships, by level: they soak that side's first losses and are never shown
   guns: [[], ['corvette'], ['corvette', 'frigate'], ['frigate', 'destroyer'], ['destroyer', 'frigate', 'frigate'], ['cruiser', 'destroyer', 'frigate']],
+  // (the station's guide, section 9; the hub, 1 December 2026: what the station game lets you build is what fights) a station
+  // of ours played in the station game fights a resolved battle with its own defences: each part that fights is worth these
+  // credits of ships (the fleet battle's js/space/station.js FIGHT: guns, flak, hangars, shields), and the sum is weighed as
+  // ships of ours, the biggest first (a cruiser only from `cruiserFrom`). The station game's stand-in of each level comes to
+  // about the level's `guns` above. Each time it was crippled since it was last opened takes `hurt` of it off.
+  part: { gunmount: 250, battery: 300, lance: 900, turret: 25, shield: 50, hangar: 250, strikerhangar: 200, dronebay: 100 },
+  cruiserFrom: 2700, hurt: 0.25,
+};
+// the parts of a station that fight, counted from the station game's parts (a part still being built, dark, or lost is not)
+export function stationDefOf(parts) {
+  const d = {}; for (const p of parts || []) if (p && STATION.part[p.type] && p.state !== 'building' && !p.fault && !p.lost && p.hp !== 0) d[p.type] = (d[p.type] || 0) + 1;
+  return d;
+}
+// (the station's guide, section 9 item 6, the yard; the hub, 1 December 2026: the station's defence as something you build)
+// every station of ours builds its own guard of small ships (js/space/station.js STATION_GUARD, by its level), one ship every
+// `every` days while its orbit is clear, free. The guard stays with its station: it cannot be sent, does not count toward
+// the fleet cap, and is lost covering a retreat from its orbit (it is built again once the orbit is clear). A station
+// standing when the war begins has its guard.
+export const GUARD = { every: 3 };
+// (the station's guide, section 9 item 2: every station built for a job; decided by the direction, the hub, 1 December 2026)
+// A station of ours is a Shipyard, a Fortress or a Harbour, chosen when it is first raised and changed by a refit (`refit`:
+// credits a level, and days). Fleet ships (`fleet`) are built only at a Shipyard. A Fortress's guns and guard are those of a
+// station a level higher. A Harbour's world pays `income` times as much, and fleets of ours in its orbit mend `mend.harbour`
+// of their hull a day (at any other station of its side's, `mend.station`). The capital starts a Shipyard, a colony a Fortress.
+export const STYPE = {
+  names: { shipyard: 'Shipyard', fortress: 'Fortress', harbour: 'Harbour' },
+  text: { shipyard: 'The slip: the only yard that builds fleet ships, destroyers and up.', fortress: 'Its guns and guard are a level up: strongest in the fight over its world.', harbour: 'Its world pays a quarter more, and fleets in its orbit mend fastest.' },
+  fleet: ['destroyer', 'cruiser', 'carrier'], income: 1.25, mend: { station: 0.03, harbour: 0.15 }, refit: { cost: 300, days: 6 },
+  // (the station's guide, section 9 item 9) a station of ours at level 5 is its type's great work: the Shipyard's great slip
+  // builds fleet ships in `slip` of the days (the capital ship itself waits for the fleet battle's battleship); the
+  // Fortress's bastion fights with its guns twice over; the Harbour's jump gate makes the lanes from its world `gate` as long
+  great: { names: { shipyard: 'the great slip', fortress: 'the bastion', harbour: 'the jump gate' }, slip: 0.6, gate: 0.5 },
 };
 // the fleet cap: command points
 export const CAP = { capital: 10, perStation: 2, cls: { corvette: 1, frigate: 2, transport: 1, destroyer: 3, cruiser: 5, carrier: 6 } };

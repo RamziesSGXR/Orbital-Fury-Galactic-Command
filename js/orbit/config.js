@@ -1,8 +1,10 @@
 // Every tuning number for Super Orbital Simulator lives here. Change them here, never in game logic.
 // THE HEAD OFFICE STANDARD PATTERN. One station unit is 9 m (C.scale.m) and a person is 1.8 m (C.scale.person). Rooms are furnished
 // in metres from real things at real sizes (rooms.js): a bed is 2 m, a door 1.2 m by 2.1 m, a wall 2.5 m, a worktop 0.9 m.
-// Decks are about 9 m apart: the space between is tanks, ducts and the gravity plates. Gravity is made by the deck plates, and it
-// points the same way everywhere: toward the keel (−Y), where the planet is. So every deck is level, however a part is attached.
+// Decks are about 9 m apart: the space between is tanks, ducts and services. (the station's guide, section 9 item 3: zero g is
+// the rule, only what spins has gravity) The decks are laid out level, toward the keel (−Y), where the planet is; rooms that
+// need gravity (spin: quarters, the mess, the lounges, the gym, the bar, the medbay) go only in a part that turns (C.joins.turn)
+// or rides one's rim; elsewhere people float, and sleep in bunks.
 // Only LOOSE parts (arrays, dishes, guns, racks: nothing to stand on) may be turned any way round.
 // Distances are in station units. Money is in credits (CR); rates are per minute of game time.
 //
@@ -148,21 +150,20 @@ export const C = {
   // Rooms: what a slot inside a part does. bay: only in a Hangar or Drydock. tier: when it unlocks.
   rooms: {
     empty:      { name: 'Empty', short: '', cost: 0, up: 0, col: '#1d2a22' },
-    quarters:   { name: 'Quarters', short: 'QTRS', tier: 0, cost: 20, up: 1, beds: 2, col: '#8a6a44', about: 'Beds for 2 residents.' },
-    bunks:      { name: 'Bunk Room', short: 'BUNK', tier: 1, cost: 30, up: 1, beds: 4, leisure: -1, col: '#7a5a3a', about: 'Beds for 4, cramped. Morale −1.' },
-    mess:       { name: 'Mess Hall', short: 'MESS', tier: 0, cost: 30, up: 1, leisure: 2, col: '#9a7a3a', about: 'Hot meals. Morale +2.' },
-    lounge:     { name: 'Observation Lounge', short: 'VIEW', tier: 0, cost: 40, up: 1, leisure: 2, col: '#4a7a8a', about: 'A view of the war. Morale +2.' },
-    gym:        { name: 'Recreation Deck', short: 'REC', tier: 0, cost: 40, up: 1, leisure: 2, col: '#5a8a6a', about: 'Weights, games and somewhere to sit. Morale +2.' },
+    quarters:   { name: 'Quarters', short: 'QTRS', tier: 0, spin: true, cost: 20, up: 1, beds: 2, col: '#8a6a44', about: 'Beds for 2, in gravity: only in a part that turns.' },
+    bunks:      { name: 'Bunk Room', short: 'BUNK', tier: 0, cost: 30, up: 1, beds: 4, leisure: -1, col: '#7a5a3a', about: 'Beds for 4, cramped. Morale −1.' },
+    mess:       { name: 'Mess Hall', short: 'MESS', tier: 0, spin: true, cost: 30, up: 1, leisure: 2, col: '#9a7a3a', about: 'Hot meals. Morale +2.' },
+    lounge:     { name: 'Observation Lounge', short: 'VIEW', tier: 0, spin: true, cost: 40, up: 1, leisure: 2, col: '#4a7a8a', about: 'A view of the war. Morale +2.' },
+    gym:        { name: 'Recreation Deck', short: 'REC', tier: 0, spin: true, cost: 40, up: 1, leisure: 2, col: '#5a8a6a', about: 'Weights, games and somewhere to sit. Morale +2.' },
     hydro:      { name: 'Hydroponics', short: 'HYDRO', tier: 0, cost: 40, up: 0, leisure: 1, food: 1, col: '#3a8a4a', about: 'Grows food: upkeep −1, morale +1.' },
     workshop:   { name: 'Workshop', short: 'SHOP', tier: 0, cost: 40, up: 1, homes: { engineer: 2 }, col: '#a08a2a', about: 'Places for 2 engineers.' },
     cargostore: { name: 'Cargo Store', short: 'CRGO', tier: 0, cost: 30, up: 1, cargo: true, homes: { hauler: 1 }, col: '#a06a2a', about: 'Haulers bring crates here. Places for 1 hauler.' },
     ops:        { name: 'Ops Center', short: 'OPS', tier: 0, cost: 60, up: 1, traffic: 0.1, col: '#2a6a9a', about: 'Traffic control consoles: ships 10% more often (up to 3).' },
     market:     { name: 'Market', short: 'MKT', tier: 1, cost: 60, up: 1, income: 6, leisure: 1, col: '#9a5a7a', about: '+6 CR a minute while anyone lives aboard. Morale +1.' },
-    bar:        { name: 'Victory Lounge', short: 'BAR', tier: 1, cost: 60, up: 1, income: 4, leisure: 3, col: '#8a4a9a', about: '+4 CR a minute. Morale +3.' },
-    medbay:     { name: 'Medbay', short: 'MED', tier: 1, cost: 60, up: 1, homes: { medic: 2 }, leisure: 1, col: '#3a9a8a', about: 'Places for 2 medics. Morale +1.' },
+    bar:        { name: 'Victory Lounge', short: 'BAR', tier: 1, spin: true, cost: 60, up: 1, income: 4, leisure: 3, col: '#8a4a9a', about: '+4 CR a minute. Morale +3.' },
+    medbay:     { name: 'Medbay', short: 'MED', tier: 1, spin: true, cost: 60, up: 1, homes: { medic: 2 }, leisure: 1, col: '#3a9a8a', about: 'Places for 2 medics. Morale +1.' },
     customs:    { name: 'Customs Scanner', short: 'SCAN', tier: 0, cost: 50, up: 1, col: '#7a5a3a', about: 'Scans the cargo of every freighter docking within reach and stops 6 smuggled loads in 10. No staff needed.' },
-    secoffice:  { name: 'Security Office', short: 'SEC', tier: 1, cost: 60, up: 1, homes: { officer: 2 }, col: '#9a3a3a', about: 'Places for 2 Brand Officers, who inspect ships nearby.' },
-    truth:      { name: 'Publicity Studio', short: 'STUDIO', tier: 1, cost: 50, up: 1, leisure: 1, broadcast: 1, col: '#9a8a1a', about: 'Morale +1, and the Publicity Office\'s broadcasts carry further.' },
+    secoffice:  { name: 'Security Office', short: 'SEC', tier: 1, cost: 60, up: 1, homes: { officer: 2 }, col: '#9a3a3a', about: 'Places for 2 security officers, who inspect ships nearby.' },
     shuttlebay: { name: 'Shuttle Bay', short: 'BAY', tier: 2, cost: 80, up: 2, bay: true, col: '#5a6a8a', about: 'Shuttles land inside the hangar.' },
     brass:      { name: 'Brass Suite', short: 'BRASS', tier: 1, cost: 90, up: 2, homes: { aide: 1 }, col: '#b89a3a', about: 'A suite for visiting top brass, kept spotless. Places for 1 aide.' },
     lab:        { name: 'Laboratory', short: 'LAB', tier: 1, cost: 80, up: 1, homes: { scientist: 2 }, col: '#3a6a9a', about: 'Places for 2 scientists, whose research adds to capability.' },
@@ -177,35 +178,59 @@ export const C = {
     fab:        { name: 'Assembler', short: 'FAB', tier: 2, cost: 90, up: 2, homes: { gunner: 1 }, col: '#6a6a3a', about: 'Prints and packs drop crates. A place for 1 packer.' },
     fighterbay: { name: 'Fighter Bay', short: 'FTR', tier: 2, cost: 120, up: 3, bay: true, defence: 5, col: '#6a4a4a', about: 'A flight of patrol fighters. Defence +5.' },
   },
-  roomOrder: ['quarters', 'bunks', 'mess', 'lounge', 'gym', 'hydro', 'workshop', 'cargostore', 'ops', 'market', 'bar', 'medbay', 'customs', 'secoffice', 'truth', 'brass', 'lab', 'guncrew', 'magazine', 'barrack', 'armoury', 'dronerack', 'strikerpad', 'ordnance', 'dshippad', 'fab', 'shuttlebay', 'fighterbay', 'empty'],
+  roomOrder: ['quarters', 'bunks', 'mess', 'lounge', 'gym', 'hydro', 'workshop', 'cargostore', 'ops', 'market', 'bar', 'medbay', 'customs', 'secoffice', 'brass', 'lab', 'guncrew', 'magazine', 'barrack', 'armoury', 'dronerack', 'strikerpad', 'ordnance', 'dshippad', 'fab', 'shuttlebay', 'fighterbay', 'empty'],
 
   // The divisions you fund and give standing orders to, from the Commander's comms panel.
   div: {
-    supply:      { name: 'Logistics Office', short: 'SUPPLY', staff: 'hauler', uses: 'coffee', per: 2, allot: 10, col: '#4db8ff',
+    supply:      { name: 'Logistics Office', short: 'SUPPLY', staff: 'hauler', uses: 'rations', per: 2, allot: 10, col: '#4db8ff',
       orders: { shift: [['normal', 'Normal shifts'], ['double', 'Double shifts: haulers 40% faster, morale −5']],
         rations: [['normal', 'Standard rations'], ['double', 'Double rations: morale +6, rations go twice as fast'], ['short', 'Short rations: half the rations, morale −8']] } },
-    maintenance: { name: 'Department of Brand Maintenance', short: 'MAINT', staff: 'engineer', uses: 'parts', per: 3, allot: 6, col: '#ffc340',
+    maintenance: { name: 'Maintenance Department', short: 'MAINT', staff: 'engineer', uses: 'parts', per: 3, allot: 6, col: '#ffc340',
       orders: { plan: [['reactive', 'Fix what breaks'], ['preventive', 'Preventive: half the faults, upkeep +20%']] } },
-    security:    { name: 'Brand Officers', short: 'SECURITY', staff: 'officer', uses: 'ammo', per: 3, allot: 6, col: '#ff5a4a',
+    security:    { name: 'Station Security', short: 'SECURITY', staff: 'officer', uses: 'ammo', per: 3, allot: 6, col: '#ff5a4a',
       orders: { checks: [['spot', 'Spot checks: catch half the smugglers'], ['every', 'Inspect every ship: catch them all, unloading waits 4 s']] } },
-    medical:     { name: 'Medical Corps', short: 'MEDICAL', staff: 'medic', uses: 'medkits', per: 3, allot: 6, col: '#9dffb8',
+    medical:     { name: 'Medical Corps', short: 'MEDICAL', staff: 'medic', uses: 'parts', per: 3, allot: 6, col: '#9dffb8',
       orders: { care: [['free', 'Free care: morale +4, costs 10 CR/min'], ['fees', 'Fees: +2 CR/min per medic, morale −2']] } },
-    command:     { name: 'Command Staff', short: 'COMMAND', staff: 'aide', uses: 'luxuries', per: 4, allot: 4, col: '#f5d547', orders: {} },
-    science:     { name: 'Science Directorate', short: 'SCIENCE', staff: 'scientist', uses: 'instruments', per: 3, allot: 6, col: '#b48cff', orders: {} },
-    gunnery:     { name: 'Fire Support Command', short: 'GUNNERY', staff: 'gunner', uses: 'shells', per: 2, allot: 6, col: '#ff9a3a', orders: {} },
+    command:     { name: 'Command Staff', short: 'COMMAND', staff: 'aide', uses: 'rations', per: 4, allot: 4, col: '#f5d547', orders: {} },
+    science:     { name: 'Science Directorate', short: 'SCIENCE', staff: 'scientist', uses: 'parts', per: 3, allot: 6, col: '#b48cff', orders: {} },
+    gunnery:     { name: 'Fire Support Command', short: 'GUNNERY', staff: 'gunner', uses: 'ammo', per: 2, allot: 6, col: '#ff9a3a', orders: {} },
     traffic:     { name: 'Traffic Control', short: 'TRAFFIC', col: '#e6e6e6',
-      orders: { mix: [['all', 'All traffic'], ['freight', 'Freighters only'], ['colonists', 'Colonists only']], rate: [['low', 'Light'], ['normal', 'Normal'], ['high', 'Heavy']] } },
-    truth:       { name: 'Publicity Office', short: 'PUBLICITY', col: '#ffe600',
-      orders: { broadcast: [['patriotic', 'Company hour: morale up to +8, more with Publicity Studios'], ['recruitment', 'Recruitment drive: shuttles 50% more often'], ['silence', 'Silence: no broadcast']] } },
+      orders: { mix: [['all', 'All traffic'], ['freight', 'Freighters only'], ['colonists', 'Liberty shuttles only']], rate: [['low', 'Light'], ['normal', 'Normal'], ['high', 'Heavy']] } },
   },
-  divOrder: ['supply', 'maintenance', 'security', 'medical', 'command', 'science', 'gunnery', 'traffic', 'truth'],
-  // Supplies come in on freighters, one unit a crate, and each faction draws its weekly allotment from the stores a day at a time.
-  supplies: {
-    coffee: { name: 'Coffee', unit: 'tins' }, parts: { name: 'Spare parts', unit: 'crates' }, ammo: { name: 'Ammunition', unit: 'boxes' },
-    medkits: { name: 'Medkits', unit: 'kits' }, luxuries: { name: 'Fine rations', unit: 'hampers' }, instruments: { name: 'Instruments', unit: 'cases' },
-    rations: { name: 'Rations', unit: 'packs' }, shells: { name: 'Shells', unit: 'shells' },
+  divOrder: ['supply', 'maintenance', 'security', 'medical', 'command', 'science', 'gunnery', 'traffic'],     // (the station's guide, section 9 item 1: the Publicity Office and its Studio are gone)
+  // (the station's guide, section 9 item 2: decided by the direction, the hub, 1 December 2026) EVERY STATION IS BUILT FOR A
+  // JOB, chosen when it is placed (alone, on its setup; in the war, when it is raised on the map) and changed only by a long,
+  // costly refit. Any type builds any part; the parts that are another type's own cost `typeOff` times as much. A Harbour's
+  // crates pay `trade` times as much. `refit`: credits a level of the station, and station days.
+  types: {
+    shipyard: { name: 'Shipyard', own: ['drydock', 'fabshop', 'dshipbay', 'cargo', 'rack', 'tanks', 'refinery', 'longcore'],
+      text: 'The slip: the only place fleet ships (destroyers and up) are built. Its drydock, fabrication shops and industry come cheaper.' },
+    fortress: { name: 'Fortress', own: ['gunmount', 'battery', 'lance', 'dronebay', 'relay', 'barracks', 'strikerhangar', 'turret', 'shield', 'reactor'],
+      text: 'Guns, shields, point defence and hangars come cheaper: strongest in the fight over its world, and the fire support for the troops below.' },
+    harbour: { name: 'Harbour', own: ['dockport', 'pylon', 'bigring', 'hangar', 'drydock', 'cargo', 'rack', 'tanks', 'refinery'], trade: 1.25,
+      text: 'Docks, drydocks, fuel and cargo come cheaper: its trade pays the most, and fleets docked here are mended fastest.' },
   },
-  supply: { start: 12, allotMax: 40, rationPerResident: 0.5, repairParts: 1 },
+  typeOff: 1.4, typeDefault: 'harbour', refit: { cost: 1200, days: 3 },
+  // (the station's guide, section 9 item 9) LEVEL 5 AND THE GREAT WORKS: at CITADEL, each type's own, for credits and station
+  // days. Done, the station is level 5; alone, it is the game won, and play carries on. In the war (js/warmap/sim.js): the
+  // Shipyard's slip builds fleet ships faster, the bastion's guns are doubled, the jump gate halves the lanes from its world.
+  great: {
+    shipyard: { name: 'The capital ship', cost: 24000, days: 12, cap: 400, text: 'Lay down the battleship on the slip and launch it: the largest hull the Federation has, built here.', done: 'The capital ship is launched. The station has done what it was built for.' },
+    fortress: { name: 'The bastion', cost: 22000, days: 10, cap: 400, text: 'Arm the station to hold its world\'s sky alone: no fleet need stand over it.', done: 'The bastion stands. No fleet needs to stand over this world again.' },
+    harbour: { name: 'The jump gate', cost: 26000, days: 12, cap: 400, text: 'Build the gate: the lanes from this world become short ones.', done: 'The jump gate is open. The lanes from this world are short ones now.' },
+  },
+  // (the station's guide, section 9 item 6: the yard; decided by the direction, the hub, 1 December 2026) EVERY STATION builds
+  // its own guard of small ships (js/space/station.js STATION_GUARD by its level), a ship every `guardDays` while no raid is on,
+  // free; they fight its raids, and what a raid costs it is built again. AT A SHIPYARD, the slip: fleet ships laid down one at a
+  // time, each needing a level of the station, so many of its crew on duty, credits (the war's own prices) and days. Done, a
+  // ship joins the station's own fleet: alone it fights the raids with the guard; in the war it goes to the map.
+  yard: { guardDays: 1, slip: { destroyer: { level: 2, crew: 6, days: 6 }, cruiser: { level: 3, crew: 10, days: 9 }, carrier: { level: 4, crew: 12, days: 10 } } },
+  // Supplies come in on freighters, one unit a crate. (the station's guide, section 9 item 1: a few supplies as bars, no weekly
+  // allotments) Three: rations, spare parts and ammunition. Everyone in a place is on duty, and each draws `per` of its
+  // division's supply a week, a day at a time; the crew eat rations besides. `fold`: an old save's supplies, into these.
+  supplies: { rations: { name: 'Rations', unit: 'packs' }, parts: { name: 'Spare parts', unit: 'crates' }, ammo: { name: 'Ammunition', unit: 'boxes' } },
+  fold: { coffee: 'rations', luxuries: 'rations', medkits: 'parts', instruments: 'parts', shells: 'ammo' },
+  supply: { start: 20, allotMax: 40, rationPerResident: 0.5, rationPerCrew: 0.5, repairParts: 1 },
   // A station day and week, in seconds of play at 1× speed.
   time: { daySec: 40, week: 7 },
   allotMax: 40,
@@ -225,8 +250,9 @@ export const C = {
   faction: { start: 60, easeSec: 0.9, evalSec: 1.5, low: 35, high: 85, speedMin: 0.75, speedMax: 1.25, requestSec: [70, 120], ttl: 100,
     farUnits: 10, approve: 12, deny: -8, ignore: -4, favorDecay: 0.05, cooldown: 140, praiseCooldown: 400, pending: 3,
     autoCost: 60, autoShare: 0.25, meddle: -6, short: 25, dilemmaSec: [150, 240] },
-  // Raiders test the station now and then, from Garrison on. Defence (turrets, shields, fighters, officers) against their strength.
-  raid: { firstSec: 420, everySec: [380, 560], warnSec: 25, fightSec: 18, base: 3, perTier: 5, perHit: 4, maxHits: 4, win: 15 },
+  // Raiders come now and then, from Garrison on (base and perTier: the advice's yardstick for an under-gunned hull).
+  // (the station's guide, item 7: raids are fleet battles) k: the raid's share of js/space/station.js raidBudget for the station's level, kStep more for each one driven off, up to kMax
+  raid: { firstSec: 420, everySec: [380, 560], warnSec: 25, base: 3, perTier: 5, maxHits: 4, k: 0.8, kStep: 0.05, kMax: 1.3 },
   // The fire support platform. Each SYSTEM is one line of the Orbital Fury armory; `w` is its weight in the readiness figure and
   // `max` is how many parts of it count. Calls come up from the war below: a ready system answers them, and each answer is capability.
   platform: {
@@ -319,12 +345,14 @@ export const C = {
     stack: ['node'],
   },
 
-  start: { credits: 2500, tax: 10 },
+  start: { credits: 2500, tax: 0 },     // (the station's guide, section 9 item 1: no colonist tax)
   sandbox: { credits: 999999 },
   demolish: { sec: 3, refund: 0.5 },
 
   walk: { speed: 2.4, pickSec: 1.0, dropSec: 0.5, repairSec: 6, inspectSec: 4 },
-  ships: { freighterSec: 38, shuttleSec: 42, warshipSec: 95, shuttleMorale: 35, colonists: 4, approachSec: 14, departSec: 11,
+  // (the station's guide, section 9 item 1: no colonists) `leave`: spacers ashore from each ship that docks, for its stay (a
+  // liberty shuttle's for `leaveSec`); they spend in the mess, the bars and the lounges. Below shuttleMorale none come.
+  ships: { freighterSec: 38, shuttleSec: 42, warshipSec: 95, shuttleMorale: 35, colonists: 4, leave: { freighter: 1, shuttle: 4, warship: 3 }, leaveSec: 120, approachSec: 14, departSec: 11,
     waitSec: 60, queueMax: 3, smuggler: 0.15, repairSec: 30, repairFee: 150, rate: { low: 0.6, normal: 1, high: 1.5 } },
   econ: { crateFee: 8, dockFee: 6, fine: 80, taxPerPct: 0.6 },
   // The market (market.js). base: crates a minute the sector wants moved through a station of each tier, at middling reputation.
@@ -340,12 +368,12 @@ export const C = {
 
   // The upgrade path: each tier grows the build zone and unlocks parts and rooms of its tier. Nothing is forced.
   tiers: [
-    { id: 'outpost', name: 'OUTPOST', radius: 16, about: 'A command module, a ship gun and a permit to grow. Trade, house colonists and keep the gun ready.' },
-    { id: 'garrison', name: 'GARRISON', radius: 40, needs: { residents: 12, cap: 80, power: 20, ready: 30 },
+    { id: 'outpost', name: 'OUTPOST', radius: 16, about: 'A command module, a ship gun and a permit to grow. Trade, keep the crew fed and the gun ready.' },
+    { id: 'garrison', name: 'GARRISON', radius: 40, needs: { crew: 8, cap: 80, power: 20, ready: 30 },
       about: 'Recognised by the Head Office. Rings, drums, pylons and the promenade; drone bays and Infantry barracks; with markets, bars, medbays and security offices inside.' },
-    { id: 'fortress', name: 'FORTRESS', radius: 70, needs: { residents: 60, cap: 300, power: 60, ready: 50, rooms: ['secoffice', 'medbay'] },
+    { id: 'fortress', name: 'FORTRESS', radius: 70, needs: { crew: 24, cap: 300, power: 60, ready: 50, rooms: ['secoffice', 'medbay'] },
       about: 'A fortified waypoint for the fleet. Striker hangars, Dropship bays and fabrication shops; hangars and shuttle bays, drydocks for warships, refineries, flak and shields.' },
-    { id: 'citadel', name: 'CITADEL', radius: 120, needs: { residents: 150, cap: 1000, morale: 70, ready: 65 },
+    { id: 'citadel', name: 'CITADEL', radius: 120, needs: { crew: 50, cap: 1000, morale: 70, ready: 65 },
       about: 'A beacon of brand standards, with the largest build zone the Head Office grants and its Classified weapons.' },
   ],
 };

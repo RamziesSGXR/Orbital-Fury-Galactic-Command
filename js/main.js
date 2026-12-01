@@ -108,11 +108,13 @@ export const app = {
   // (GC 0.98.2) a save that would not load is set aside, not written over by the new post that replaces it
   siteBad: (kind, pid, raw) => { if (tutorial) return; try { localStorage.setItem(siteKey(kind, pid) + '.bad', JSON.stringify(raw)); } catch { /* no room */ } app.toast('This save could not be read. It has been set aside, and a new one begun.', 6000); },
   siteDrop: (kind, pid) => { if (!tutorial) drop(siteKey(kind, pid)); },
+  siteKeyOf: (kind, pid) => siteKey(kind, pid),     // (the station alone: where its save is, for the fleet battle to read it)
   get tutorial() { return tutorial; },
   leavePost() { if (mode) leaveTheatre(mode.report ? mode.report() : {}); },
   // (the war map) a game entered from the war map: it is played as itself, and leaving it comes back to the map with its
   // result (out), the map still paused (docs/vision/README.md, call 5)
-  door(kind, args) { if (!mode || state !== 'warmap') return; door = { from: state }; try { mode.leave(); } catch (err) { console.error(err); } mode = null; enterTheatre(kind, args, true); },
+  // (the station's guide, section 9 item 7) and the station played alone: a raid fought in the fleet battle comes back to it
+  door(kind, args) { if (!mode || !(state === 'warmap' || (state === 'orbit' && solo === 'orbit' && !tutorial))) return; door = { from: state, args: state === 'warmap' ? null : frameUi.args }; try { mode.leave(); } catch (err) { console.error(err); } mode = null; enterTheatre(kind, args, true); },
 };
 window.gc = { app, get state() { return state; }, get mode() { return mode; } };     // for the browser checks
 // (step 6) the browser checks' way into a game on its own (the old war room was theirs): the ground fight as a landing of the
@@ -151,7 +153,7 @@ function saves() {
 const GAMES = { war: { name: 'GALACTIC CAMPAIGN', over: 'THE CAMPAIGN', text: 'Worlds on lanes in real time: build, send your fleets, take the enemy’s worlds. Every battle stops the map: fight it in orbit or on the ground, or resolve it.' },     // (step 6) the war map
   fury: { name: 'ORBITAL FURY', over: 'THE GROUND', text: 'Mission after mission against the enemy you pick, covering your Vanguards from orbit.' },
   base: { name: 'FOB COMMANDER', over: 'THE BASE', text: 'Lay the roads, zone the ground and keep a forward base running in profit.' },
-  orbit: { name: 'ORBITAL COMMANDER', over: 'THE STATION', text: 'Build a station part by part, house its people and keep it in profit.' },
+  orbit: { name: 'HIGH ORBIT', over: 'THE STATION', text: 'Build a station for a job, a Shipyard, a Fortress or a Harbour; its crew runs it, and what you build fights its raids.' },     // (the station's guide, section 9 item 11: the name)
   space: { name: 'FLEET BATTLE', over: 'THE FLEET', text: 'Command a fleet in orbit, in full 3D, against the Foundry, the Talon or the Molt, or hold your station against a raid.' }
 };     // (GC 0.99) the fourth game (docs/SPACE.md)
 const SLOTS = 'ofgc.slots', LAST = 'ofgc.last', parkKey = (g, n) => `ofgc.slot.${g}.${n}`;
@@ -422,7 +424,7 @@ window.addEventListener('keydown', (e) => {
   const i = TABS.findIndex((x) => x[0] === tab); setTab(TABS[i < 0 ? (dir > 0 ? 0 : TABS.length - 1) : (i + dir + TABS.length) % TABS.length][0]);     // (from the livery, which has no tab: to either end)
 });
 // ---- (0.39) one post on its own: FOB Commander (the base) and Orbital Commander (the station)
-const SOLO_NAME = { base: 'FOB COMMANDER', orbit: 'ORBITAL COMMANDER', space: 'FLEET BATTLE', warmap: 'WAR MAP', ground: 'FIRE SUPPORT' };
+const SOLO_NAME = { base: 'FOB COMMANDER', orbit: 'HIGH ORBIT', space: 'FLEET BATTLE', warmap: 'WAR MAP', ground: 'FIRE SUPPORT' };
 // (GC 0.99) the fleet battle: its setup (the fleets, the enemy, the world), then the battle, as a post alone
 function spaceSetup() { import('./space/setup.js').then((m) => m.openSetup({ app, audio, modal: $('modal') }, enterSpace)).catch((err) => { console.error(err); app.toast('The fleet battle could not be opened. ' + (err && err.message ? err.message : ''), 5000); }); }
 async function enterSpace(setup) {
@@ -445,7 +447,9 @@ function soloGo(kind, fresh, tut = false) {
   const me = identity(); if (!me) return toFound(kind); baseSetupOr(kind, me);
 }
 // (FOB Commander's guide, items 4 and 5) a new base played alone is set up first: the world, its size, the enemy, its situation
+// (the station's guide, section 9 item 2) and a new station alone: what it is built for, a Shipyard, a Fortress or a Harbour
 function baseSetupOr(kind, me) {
+  if (kind === 'orbit' && !read(SOLO.orbit, null)) return import('./orbit/setup.js').then((m) => m.openSetup({ audio, modal: $('modal') }, (alone) => enterSolo(kind, me, alone))).catch((err) => { console.error(err); enterSolo(kind, me); });
   if (kind !== 'base' || read(SOLO.base, null)) return enterSolo(kind, me);
   import('./base/setup.js').then((m) => m.openSetup({ audio, modal: $('modal') }, (alone) => enterSolo(kind, me, alone))).catch((err) => { console.error(err); enterSolo(kind, me); });
 }
@@ -596,6 +600,7 @@ async function enterTheatre(kind, args, alone = false) {
 function leaveTheatre(out = {}) {
   const kind = state, args = frameUi.args; if (!mode) return;
   if (door) { const d = door; door = null; try { mode.leave(); } catch (err) { console.error(err); } mode = null; frameUi.war(null);
+    if (d.from !== 'warmap') return enterTheatre(d.from, { ...d.args, back: out }, true);     // (the station alone, its raid fought)
     return enterTheatre(d.from, { system: { id: 9004, name: 'THE WAR MAP' }, warmap: { mode: 'back', out } }, true); }
   if (solo) soloNote(out);
   try { mode.leave(); } catch (err) { console.error(err); }
@@ -617,7 +622,7 @@ export const frameUi = {
     $('th-kind').textContent = solo ? SOLO_NAME[kind] : { ground: 'FIRE SUPPORT', orbit: 'STATION COMMAND', base: 'BASE COMMAND' }[kind]; this.war(null); clearInterval(this._wt);
     $('th-where').textContent = args.system.name; $('th-stats').innerHTML = ''; this._sig = ''; $('th-bar').innerHTML = ''; $('th-tabs').innerHTML = '';     // (0.78: the numbers are drawn afresh, or a post reopened just as it was left showed none)
     $('th-feed').innerHTML = ''; $('th-desk').innerHTML = ''; $('th-msg').classList.remove('show'); $('th-side').classList.add('hidden'); $('th-sel').classList.add('hidden'); $('th-tip').classList.add('hidden');
-    $('th-pause').textContent = 'II'; $('th-speed').textContent = '1×'; $('th-leave').textContent = kind === 'ground' ? 'ABORT' : solo && !door ? 'MAIN MENU' : 'TO THE MAP';     // (war map: a post opened from it goes back to it)
+    $('th-pause').textContent = 'II'; $('th-pause').classList.remove('on'); $('th-speed').textContent = '1×';     // (not left lit from the game before: a raid fought from the station came back paused-looking) $('th-leave').textContent = kind === 'ground' ? 'ABORT' : solo && !door ? 'MAIN MENU' : door && door.from === 'orbit' ? 'TO THE STATION' : 'TO THE MAP';     // (war map: a post opened from it goes back to it)
     $('th-speed').classList.toggle('hidden', kind === 'ground');
     app.crest($('crest-th'));
   },

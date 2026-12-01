@@ -7,7 +7,8 @@
 import { War } from '../js/warmap/sim.js';
 import { makeMap, hops } from '../js/warmap/map.js';
 import { botThink } from '../js/warmap/bot.js';
-import { TROOPS, CAP, VG, GEAR, ARMOURY, SIDE, PACIFY, MOLT } from '../js/warmap/config.js';
+import { TROOPS, CAP, VG, GEAR, ARMOURY, SIDE, PACIFY, MOLT, STATION, GUARD, STYPE, stationDefOf } from '../js/warmap/config.js';
+import { stationGuard, standIn } from '../js/space/station.js';
 import { ROLES, merge } from '../js/core/roster.js';
 import * as V from '../js/warmap/vanguards.js';
 import { guideNow, newGuide } from '../js/warmap/guide.js';
@@ -517,11 +518,13 @@ say({ check: 'wars', ...tally, medianDay: days.length ? Math.round(days.sort((a,
   const ev = g.events.find((e) => e.t === 'raid' && e.world === col.id), took = ev ? ev.take : 0;     // (both sides earn as the days go too)
   if (!(took > 100) || !(g.credits.talon - ct >= took) || !(cr - g.credits.fed > took - 200) || !(col.hurt > h0) || r.raid.stage !== 'home' || !(r.path.length || r.lane) || col.owner !== 'fed') fault(`a raid on a world without a station: took ${took}, talon +${g.credits.talon - ct}, hurt ${col.hurt}, stage ${r.raid.stage}, owner ${col.owner}`);
   if (!g.log.some((l) => l.kind === 'raid' && /raiders hit/.test(l.text))) fault('the raid is not in the log');
-  // a station of ours: a raid that waits for us, the station's guard in it; won by them, they take and go, the station stands
-  const st = g.capitalOf('fed'); st.station = 1; for (const f of g.fleetsAt('fed', st.id)) g.drop(f);
+  // a station of ours: a raid that waits for us, the station's guard in it (its own ships); won by them, they take and go,
+  // the station stands, and what is left of its guard stays with it
+  const st = g.capitalOf('fed'); st.station = 1; for (const f of g.fleetsAt('fed', st.id)) if (f.guard == null) g.drop(f);
+  (g.guardOf(st) || g.mkGuard(st, [])).ships = stationGuard(1).map((key) => ({ key, hull: 1, troops: 0 }));
   const r2 = g.mkFleet('talon', st.id, ['talon_destroyer', 'talon_frigate', 'talon_frigate', 'talon_corvette', 'talon_corvette', 'talon_corvette'].map((key) => ({ key, hull: 1, troops: 0 }))); r2.raid = { to: st.id, stage: 'out' }; g.raidAt(r2, st);
   const rb = g.waiting();
-  if (!rb || !rb.raid || rb.foe !== 'talon' || g.fighters(rb).V.fed.length <= g.stationGuns(st).length) fault(`a station raid: ${JSON.stringify(rb)}, ${rb && g.fighters(rb).V.fed}`);
+  if (!rb || !rb.raid || rb.foe !== 'talon' || !g.sides(rb).fed.some((s) => g.F(s.fleet).guard === st.id) || g.fighters(rb).V.fed.length !== g.stationGuns(st).length) fault(`a station raid: ${JSON.stringify(rb)}, ${rb && g.fighters(rb).V.fed}`);
   const c1 = g.credits.fed, o = rb ? g.resolveBattle(rb.id) : null;
   if (o && o.winner === 'talon' && (st.station !== 1 || !(g.credits.fed < c1) || !g.fleets.some((f) => f.side === 'talon' && f.raid && f.raid.stage === 'home'))) fault(`a station raid they won: station ${st.station}, credits ${c1} → ${g.credits.fed}`);
   // another enemy's station: resolved at once
@@ -597,6 +600,92 @@ say({ check: 'wars', ...tally, medianDay: days.length ? Math.round(days.sort((a,
   g2.guide.on = false; if (guideNow(g2, {})) fault('a guide switched off still prompts');
   const o = new War({ seed: 2 }); if (guideNow(o, {})) fault('a war with no guide prompts');
   say({ check: 'guide', prompts: seen });
+}
+
+// ---------------------------------------------------------------- the station's guide: its defence is what is built
+// (the hub, 1 December 2026) a station of ours builds its own guard, a ship every few days while its orbit is clear, free;
+// it stays with the station (no SEND, no split, no join), is not in the fleet cap, is lost covering a retreat and with the
+// world; a station played in the station game fights a resolved battle with the defences built on it
+{
+  const g = new War({ seed: 12 }), cap = g.capitalOf('fed'), gd = g.guardOf(cap), want = stationGuard(cap.station);
+  if (!gd || gd.ships.length !== want.length) fault(`the capital's station has no guard at the start: ${gd && gd.ships.length} of ${want.length}`);
+  const u0 = g.used('fed'); gd.ships.push({ key: 'fed_frigate', hull: 1, troops: 0 }); if (g.used('fed') !== u0) fault('the guard counts toward the fleet cap'); gd.ships.pop();
+  const other = g.fleetsAt('fed', cap.id).find((f) => f.guard == null), nb = g.neighbours(cap.id)[0];
+  if (g.move(gd.id, nb) || g.split(gd.id, [0]) || (other && (g.merge(gd.id, other.id) || g.merge(other.id, gd.id)))) fault('the guard was sent, split or joined');
+  if (other) { g.move(other.id, nb); for (let i = 0; i < 40 && other.at !== nb; i++) g.tick(0.1); g.move(other.id, cap.id); for (let i = 0; i < 40 && other.at !== cap.id; i++) g.tick(0.1); if (g.F(gd.id) !== gd || gd.ships.length !== want.length) fault('a fleet coming to rest joined the guard'); }
+  // lost: built again a ship at a time, while the orbit is clear
+  g.drop(gd); let d = 0; for (const f of g.fleets) if (f.side !== 'fed') f.at = f.at === cap.id ? null : f.at;
+  while (d < 40 && (!g.guardOf(cap) || g.guardOf(cap).ships.length < want.length)) { g.tick(0.25); d += 0.25; }
+  const n1 = g.guardOf(cap) ? g.guardOf(cap).ships.length : 0;
+  if (n1 !== want.length || Math.abs(d - want.length * GUARD.every) > 1) fault(`the guard was built again with ${n1} of ${want.length} ships in ${d} days`);
+  // blockaded: it waits
+  g.guardOf(cap).ships.pop(); const foe = g.mkFleet(g.foes[0], cap.id, [{ key: `${g.foes[0]}_corvette`, hull: 1, troops: 0 }]), n2 = g.guardOf(cap).ships.length;
+  g.battles = []; for (let i = 0; i < 4 * GUARD.every; i++) { g.guardTick(cap, 0.25, true); } if (g.guardOf(cap).ships.length !== n2) fault('the guard was built under a blockade');
+  g.drop(foe);
+  // a lost battle over the station: the guard is lost covering the retreat, the station crippled
+  const lv = cap.station; g.mkFleet(g.foes[0], cap.id, ['foundry_cruiser', 'foundry_cruiser', 'foundry_destroyer'].map((key) => ({ key, hull: 1, troops: 0 })));
+  const b = g.startBattle('space', cap.id, g.foes[0], g.foes[0]), S = g.sides(b);
+  if (!S.fed.some((s) => g.F(s.fleet).guard === cap.id)) fault('the guard is not in the battle over its station');
+  const pb = g.pullBackCost(b.id); if (!g.guardOf(cap).ships.every((s) => pb.lost.includes(s.key))) fault('pulling back does not say the guard is lost');
+  g.applySpace(b.id, { a: { lost: S.fed.map((s) => s.key), left: [] }, b: { lost: [], left: S.foe.map((s) => ({ key: s.key, hull: 0.8 })) }, winner: 'b' }, 'resolved');
+  if (g.guardOf(cap) || cap.station !== lv - 1) fault(`after a lost battle: guard ${!!g.guardOf(cap)}, station ${cap.station} (was ${lv})`);
+  // the world taken: no guard
+  const k = new War({ seed: 12 }), kc = k.worlds.find((w) => w.owner === 'fed' && !w.capital && w.station > 0) || Object.assign(k.worlds.find((w) => w.owner === 'fed' && !w.capital), { station: 1 });
+  if (!k.guardOf(kc)) k.mkGuard(kc, stationGuard(kc.station));
+  k.take(kc, k.foes[0], 'land'); if (k.guardOf(kc)) fault('a world taken kept its guard');
+  // the station game's defences: the stand-in of each level comes to about the level's guns; a bigger station fights harder
+  const val = (list) => list.reduce((a, c) => a + SHIPS[`fed_${c}`].cost, 0), lv5 = [];
+  for (let L = 1; L <= 5; L++) { const def = stationDefOf(await standIn(L, 7)), mine = val(k.gunsOf(def)), table = val(STATION.guns[L]); lv5.push(`${L}:${mine}/${table}`); if (mine < table * 0.6 || mine > table * 1.6) fault(`the level ${L} stand-in fights as ${mine} credits of ships, the table ${table}`); }
+  const big = val(k.gunsOf({ gunmount: 8, battery: 3, lance: 1, turret: 10, shield: 4, hangar: 2 })), hurt = val(k.gunsOf({ gunmount: 8, battery: 3, lance: 1, turret: 10, shield: 4, hangar: 2 }, 2));
+  if (!(big > val(STATION.guns[5])) || !(hurt < big)) fault(`a big station fights as ${big}, crippled twice ${hurt}`);
+  // the map keeps what was built: a played station's resolve uses it
+  const pw = k.capitalOf('fed'); pw.post.orbit = { level: pw.station, tier: '', day: 0, def: { gunmount: 8, battery: 3, lance: 1 } };
+  if (val(k.stationGuns(pw).map((x) => x.slice(4))) !== val(k.gunsOf(pw.post.orbit.def))) fault('a played station does not fight with what was built on it');
+  const json = JSON.stringify(k.save()), back = War.load(json); if (!back.guardOf(back.capitalOf('fed'))) fault('the guard is not in the save');
+  say({ check: 'station guard', start: gd.ships.length, rebuiltDays: d, standIns: lv5.join(' '), big, crippledTwice: hurt });
+}
+
+// ---------------------------------------------------------------- the station's guide, item 2: every station built for a job
+// the capital a Shipyard, a colony a Fortress; fleet ships only at a Shipyard; a new station built for the job chosen; a refit;
+// a Fortress's guard and guns a level up; a Harbour's world pays more and mends fleets fastest
+{
+  const g = new War({ seed: 21 }), cap = g.capitalOf('fed'); g.credits.fed = 1e5; g.clear.fed = 5;
+  const col = g.worlds.find((w) => w.owner === 'fed' && !w.capital && w.station > 0) || Object.assign(g.worlds.find((w) => w.owner === 'fed' && !w.capital), { station: 2, stype: 'fortress' });
+  if (cap.stype !== 'shipyard' || col.stype !== 'fortress') fault(`the start's types: capital ${cap.stype}, colony ${col.stype}`);
+  cap.station = col.station = 3;
+  const atCap = g.canQueue(cap.id, 'fed_destroyer'), atCol = g.canQueue(col.id, 'fed_destroyer'), small = g.canQueue(col.id, 'fed_frigate');
+  if (!atCap.ok || atCol.ok || !atCol.shipyard || !small.ok) fault(`fleet ships: at the Shipyard ${atCap.ok}, at the Fortress ${atCol.ok} (${atCol.why}), a frigate at the Fortress ${small.ok}`);
+  // a new station, built for the job chosen
+  const empty = g.worlds.find((w) => w.owner === 'fed' && !w.station) || Object.assign(g.worlds.find((w) => w.owner === 'fed' && w !== cap && w !== col), { station: 0, stype: null });
+  empty.station = 0; empty.sBuild = null; g.raiseStation(empty.id, 'fed', 'harbour'); for (let d = 0; d < 12 && empty.sBuild; d += 0.25) g.tick(0.25);
+  if (empty.station !== 1 || empty.stype !== 'harbour') fault(`a new station built as a Harbour: level ${empty.station}, ${empty.stype}`);
+  // the Harbour's world pays more; a refit makes it a Shipyard in its days
+  const inc = g.incomeOf(empty); empty.stype = 'fortress'; const inc2 = g.incomeOf(empty); empty.stype = 'harbour';
+  if (!(Math.abs(inc / inc2 - STYPE.income) < 0.01)) fault(`a Harbour's world pays ${inc}, a Fortress's ${inc2}`);
+  const c0 = g.credits.fed; if (!g.refitStation(empty.id, 'shipyard') || g.credits.fed !== c0 - STYPE.refit.cost * empty.station) fault('the refit was not paid for');
+  for (let d = 0; d < STYPE.refit.days + 1 && empty.sBuild; d += 0.25) g.tick(0.25);
+  if (empty.stype !== 'shipyard' || empty.station !== 1) fault(`after the refit: ${empty.stype}, level ${empty.station}`);
+  // a Fortress: its guard and its guns a level up
+  const f3 = g.guardWant(col).length, gun3 = g.stationGuns(col).length; col.stype = 'harbour'; const h3 = g.guardWant(col).length, hun3 = g.stationGuns(col).length; col.stype = 'fortress';
+  if (!(f3 > h3) || !(gun3 >= hun3)) fault(`a Fortress's guard ${f3} (a Harbour's ${h3}), guns ${gun3} (${hun3})`);
+  // mending: a hurt ship in a quiet orbit of a station of ours mends; fastest at a Harbour
+  const k = new War({ seed: 21 }); for (const s of k.foes) k.ai[s].t = 1e9;
+  const kc = k.capitalOf('fed'), kf = k.fleetsAt('fed', kc.id).find((f) => f.guard == null), s0 = kf.ships[0]; s0.hull = 0.4; k.tick(1);
+  const slow = s0.hull - 0.4; kc.stype = 'harbour'; s0.hull = 0.4; k.tick(1); const fast = s0.hull - 0.4;
+  if (!(slow > 0.01) || !(fast > slow * 2)) fault(`mending a day: ${slow.toFixed(3)} at a Shipyard, ${fast.toFixed(3)} at a Harbour`);
+  // (item 9) a station of ours at level 5 is its type's great work: the slip faster, the bastion's guns twice over, the gate's lanes short
+  const z = new War({ seed: 21 }), zc = z.capitalOf('fed'); z.credits.fed = 1e5; z.clear.fed = 5; for (const s of z.foes) z.ai[s].t = 1e9;
+  zc.station = 4; z.queueShip(zc.id, 'fed_destroyer'); const d4 = zc.yard[zc.yard.length - 1].left; zc.yard = [];
+  zc.station = 5; z.queueShip(zc.id, 'fed_destroyer'); const d5 = zc.yard[zc.yard.length - 1].left; zc.yard = [];
+  const g4 = (zc.stype = 'fortress', zc.station = 4, z.stationGuns(zc).length), g5 = (zc.station = 5, z.stationGuns(zc).length);
+  const zf = z.fleetsAt('fed', zc.id).find((f) => f.guard == null), nb = z.neighbours(zc.id)[0];
+  zc.stype = 'shipyard'; z.move(zf.id, nb); const lslow = zf.lane.days; z.move(zf.id, zc.id); for (let i = 0; i < 80 && zf.at !== zc.id; i++) z.tick(0.1);
+  zc.stype = 'harbour'; z.move(zf.id, nb); const lquick = zf.lane ? zf.lane.days : 0;
+  if (!(d5 < d4) || !(g5 >= 2 * 3) || !(lquick < lslow * 0.6)) fault(`the great works: a destroyer ${d4} → ${d5} days, the bastion's guns ${g4} → ${g5}, a lane ${lslow.toFixed(2)} → ${lquick.toFixed(2)}`);
+  // (item 6) ships launched from a played station's slip: a fleet of ours at its world
+  const lf = z.launched(zc.id, ['fed_destroyer', 'fed_cruiser']); if (!lf || !lf.ships.some((s) => s.key === 'fed_cruiser') || lf.guard != null) fault('the slip’s ships did not come to the map');
+  say({ check: 'great works', slipDays: [d4, +d5.toFixed(1)], bastionGuns: [g4, g5], laneDays: [+lslow.toFixed(2), +lquick.toFixed(2)] });
+  say({ check: 'station types', capital: cap.stype, colony: col.stype, fortressGuard: [f3, h3], harbourPays: +(inc / inc2).toFixed(2), mendADay: [+slow.toFixed(3), +fast.toFixed(3)], refit: empty.stype });
 }
 
 // ---------------------------------------------------------------- the fleet cap holds at the yard

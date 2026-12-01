@@ -28,5 +28,17 @@ for (const lv of [1, 3, 5]) {
   console.log(JSON.stringify({ check: 'stand-in', level: lv, parts: parts.length, onTurningRims: bad }));
   if (bad) fault(`the level ${lv} stand-in has ${bad} part(s) on a turning rim that may not ride it`);
 }
+// (the station's guide, section 9 item 3: zero g is the rule) rooms that need gravity go only in a part that turns or rides one
+{
+  const g = new Station(8, 'sandbox'), mk = (type, host, port) => { const r = g.build(type, host, port, 0); if (!r.ok) fault(`${type} could not be built: ${r.why}`); const p = g.parts.get(r.id); if (p) { p.state = 'active'; p.prog = 1; } return r.id; };
+  const a1 = mk('core', 1, 1), still = mk('hab', a1, 2), l2 = mk('longcore', a1, 1), ring = mk('ring', l2, 1), riding = mk('hab', ring, 2);
+  const S = g.parts.get(still), R = g.parts.get(ring), H = g.parts.get(riding);
+  if (g.spins(S) || !g.spins(R) || !g.spins(H)) fault(`what spins: a hab on the spine ${g.spins(S)}, a ring ${g.spins(R)}, a hab on its rim ${g.spins(H)}`);
+  if (S.rooms.some((r) => C.rooms[r].spin) || !S.rooms.includes('bunks')) fault(`a hab on the still spine has rooms that need gravity: ${S.rooms.join(' ')}`);
+  if (!H.rooms.includes('quarters')) fault(`a hab riding the ring has no quarters: ${H.rooms.join(' ')}`);
+  const no = g.canRoom(still, 0, 'mess'), yes = g.canRoom(riding, 0, 'mess'), ok2 = g.canRoom(still, 0, 'workshop');
+  if (no.ok || !/gravity/.test(no.why) || !yes.ok || !ok2.ok) fault(`rooms: a mess on the spine ${no.ok} (${no.why}), on the rim ${yes.ok}, a workshop on the spine ${ok2.ok}`);
+  console.log(JSON.stringify({ check: 'zero g', stillHab: S.rooms.join(' '), ridingHab: H.rooms.join(' '), messOnSpine: no.why }));
+}
 console.log(faults.length ? `${faults.length} fault(s)` : 'no faults found');
 process.exit(faults.length ? 1 : 0);

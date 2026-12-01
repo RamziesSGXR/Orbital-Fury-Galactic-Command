@@ -20,10 +20,10 @@ export function installPlatform(Station) {
           const ok = parts.filter((p) => !p.fault).length / parts.length;
           ready = ok * crew; why = '';
           if (ok < 1) why = `${parts.length - Math.round(ok * parts.length)} of ${parts.length} in repair`;
-          if (crew < 1 && !why) why = !this.homes.gunner ? 'No crew room' : this.staff.gunner ? 'Short of crew: raise Gunnery\'s allotment' : 'No crew on duty';
+          if (crew < 1 && !why) why = !this.homes.gunner ? 'No crew room' : 'Short of crew: build more crew rooms';
           if (S.shells && !this.magN) { ready *= 0.5; why = why || 'No magazine'; }
-          if (S.shells && this.short.gunnery) { ready *= P.shortReady; why = why || 'Out of shells'; }
-          if (k === 'infantry' && this.short.medical) { ready *= 0.7; why = why || 'No medkits for the troopers'; }
+          if (S.shells && this.short.ammo) { ready *= P.shortReady; why = why || 'Out of shells'; }
+          if (k === 'infantry' && this.short.parts) { ready *= 0.7; why = why || 'No medical stores for the troopers'; }
           score += S.w * ready * (0.5 + 0.5 * n / S.max);
         }
         if (open) { want += S.w; got += S.w * ready; }

@@ -373,7 +373,7 @@ function showOver() {
   const lad = args.ladder, nx = lad && won ? LADDER[lad.i + 1] : null, ENAME = { foundry: 'the Foundry', talon: 'the Talon', molt: 'the Molt' };
   if (lad && won) markWon(lad.id);
   const ladLine = !lad ? '' : won ? `Set battle ${lad.i + 1} of ${LADDER.length} won.${nx ? ` Next: ${nx.name}, against ${ENAME[nx.enemy]}${nx.raid ? ', a raid on your station' : ''}.` : ' All the set battles are won: FLEET AGAINST FLEET and A RAID ON YOUR STATION are yours to play as you like.'}` : `Not this time. ${lad.lesson}`;
-  const btns = args.campaign ? '<button class="plate btn go" data-x="map">BACK TO THE MAP</button>'
+  const btns = args.campaign ? `<button class="plate btn go" data-x="map">BACK TO THE ${args.home || 'MAP'}</button>`     // (home: 'STATION', a raid on the station played alone)
     : lad && !won ? '<button class="plate btn go" data-x="retry">TRY AGAIN</button><button class="plate btn" data-x="menu">MAIN MENU</button>'
     : nx ? `<button class="plate btn go" data-x="next">NEXT: ${esc(nx.name)}</button><button class="plate btn" data-x="menu">MAIN MENU</button>`
     : '<button class="plate btn go" data-x="again">FIGHT AGAIN</button><button class="plate btn" data-x="menu">MAIN MENU</button>';
@@ -448,12 +448,12 @@ const mode = {
   async enter(a) {
     mode.off = false; hud.classList.remove('hidden'); $('th-stage').classList.add('sp'); ui.speeds = [1, 2, 4];
     $('th-kind').textContent = 'FLEET BATTLE';
-    if ((a.skirmish || a).campaign) { $('th-kind').textContent = 'FLEET BATTLE · THE WAR MAP'; $('th-leave').textContent = 'TO THE MAP'; }
+    if ((a.skirmish || a).campaign) { const home = (a.skirmish || a).home; $('th-kind').textContent = `FLEET BATTLE · THE ${home || 'WAR MAP'}`; $('th-leave').textContent = `TO THE ${home || 'MAP'}`; }
     view.resize(); await start(a.skirmish || a);
   },
   askLeave() {
     if (!b || b.over) return app.leavePost();
-    if (args && args.campaign) return app.confirm('Pull back to the map?', 'The fleet jumps out now: the ships still alive go back to the map, and the battle counts as lost.', 'PULL BACK', () => app.leavePost());
+    if (args && args.campaign) return app.confirm(args.home ? `Back to the ${args.home.toLowerCase()}?` : 'Pull back to the map?', args.home ? 'The guard jumps out now and the station is left to the raiders: the raid counts as lost.' : 'The fleet jumps out now: the ships still alive go back to the map, and the battle counts as lost.', 'PULL BACK', () => app.leavePost());
     const go = () => app.leavePost();
     if (app.confirm) app.confirm('Leave the battle?', 'The battle ends here and counts as lost.', 'LEAVE', go); else go();
   },

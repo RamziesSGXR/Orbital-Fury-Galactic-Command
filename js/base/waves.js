@@ -51,6 +51,11 @@ export const WAVE = {
   muster: 9,        // seconds for the troopers to run to their posts
   leave: 14,        // seconds a raider that got through spends wrecking before it makes off
   patch: 1.2,       // supplies a point of wall's hit points costs to patch afterwards
+  // (FOB Commander's guide, section 9 item 8: the waves, the rest; decided by the direction, the hub, 1 December 2026)
+  wire: { slow: 0.45, dps: 4 },     // barbed wire (the field works' WIRE): whoever crosses it goes at this share of their pace, and is cut
+  steal: 25,        // supplies each raider that gets through and away carries off from the depots
+  leapLate: 3,      // the Leapers wait to come down with the first of the rest at the wall, and this many seconds after
+  ruin: 1,          // a breach is left a ruin: the engineers close this many a watch (C.DAY), each for its patch's supplies
 };
 const N8 = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]];
 
@@ -107,7 +112,9 @@ export const Waves = {
     const hq = this.b.find(b => b.type === 'hq'), goal = hq ? [hq.x + Math.floor(hq.w / 2), hq.z + Math.floor(hq.d / 2)] : [N >> 1, N >> 1];
     // (a yaw is as the people's: atan2(dx, dz), a model facing +z)
     const w = this.wave = { r, W, goal, foes: [], hp: new Map(), breach: new Set(), t: 0, fieldT: 0, nid: 1, posts: new Map(), thp: new Map(), shots: [], dead: 0, through: 0, hits: 0, wallLost: 0, wounded: 0,
-      shields: [], drops: [], shells: [], booms: [], absorbed: 0, turned: 0, landed: 0 };     // (GC 0.98: booms are drained by the view)
+      shields: [], drops: [], shells: [], booms: [], absorbed: 0, turned: 0, landed: 0, wire: this.worksTiles ? this.worksTiles(['wire']) : new Set(), cut: 0 };     // (GC 0.98: booms are drained by the view; the wire's tiles)
+    // (the waves, the rest) the breaches left from the last wave are open still
+    for (const i of this.ruins || []) if (this.walls[i] === 1) { w.breach.add(i); w.hp.set(i, 0); }
     // (GC 0.98) the shields up when it comes: as charged as the power they get
     for (const b of this.b) if (b.type === 'shield' && b.done && !b.off) { const S = WAVE.shield, pw = Math.max(0, Math.min(1, this.work?.(b) ?? 1)); if (pw < 0.05) continue; w.shields.push({ id: b.id, x: b.x + b.w / 2, z: b.z + b.d / 2, r: S.r, max: S.max, ch: S.max * pw, pw, down: 0, flash: -9 }); }
     // where they come from: beyond what the base has built (its wall and its buildings), on the side named, in a few groups
@@ -122,7 +129,9 @@ export const Waves = {
       const g = n % groups, along = gc[g] + (this.rng.next() * 2 - 1) * 2.5, back = WAVE.out + this.rng.next() * 4 + g * 3;
       let x = side === 1 ? x1 + back : side === 3 ? x0 - back : cx + along, z = side === 0 ? z0 - back : side === 2 ? z1 + back : cz + along;
       x = Math.max(W[0] + 1, Math.min(W[2] - 2, x)); z = Math.max(W[1] + 1, Math.min(W[3] - 2, z));
-      const K = WAVE.kinds[k]; w.foes.push({ id: w.nid++, k, x, z, hp: K.hp, max: K.hp, st: 'move', yaw: 0, at: null, cd: 0, wreck: 0, seed: this.rng.next() * 6.28, delay: g * 4 + this.rng.next() * 1.5 });
+      // (the waves, the rest) a Leaper, the fastest, holds back to come over the wall as the rest reach it, not ahead of them
+      const K = WAVE.kinds[k], late = k === 'J' ? back * (1 / WAVE.kinds.L.sp - 1 / K.sp) + WAVE.leapLate : 0;
+      w.foes.push({ id: w.nid++, k, x, z, hp: K.hp, max: K.hp, st: 'move', yaw: 0, at: null, cd: 0, wreck: 0, seed: this.rng.next() * 6.28, delay: g * 4 + this.rng.next() * 1.5 + late });
     });
     // (GC 0.98.2) a warhead in the Missile Silo meets the wave as it forms: its biggest group, before it moves
     { const silo = this.b.find(b => b.type === 'silo' && b.done && !b.off && b.nukes > 0);
@@ -243,6 +252,9 @@ export const Waves = {
     for (const f of live) {
       if (f.delay > 0) { f.delay -= dt; continue; }
       const K = WAVE.kinds[f.k]; f.cd = Math.max(0, (f.cd || 0) - dt);
+      // (the waves, the rest) on the wire: slowed, and cut
+      const onWire = f.st !== 'leap' && f.st !== 'wreck' && w.wire.size && w.wire.has(Math.floor(f.z) * N + Math.floor(f.x)), sp = K.sp * (onWire ? WAVE.wire.slow : 1);
+      if (onWire) { f.hp -= WAVE.wire.dps * dt; w.cut += WAVE.wire.dps * dt; if (f.hp <= 0) { f.st = 'dead'; f.deadT = w.t; w.dead++; continue; } }
       if (f.st === 'leap') {     // (GC 0.98) over the wall, in an arc
         const L = f.lp; L.t = Math.min(1, L.t + dt / WAVE.leap.t); f.x = L.x0 + (L.x1 - L.x0) * L.t; f.z = L.z0 + (L.z1 - L.z0) * L.t; f.air = Math.sin(Math.PI * L.t);
         if (L.t >= 1) { f.st = 'move'; f.air = 0; w.leapt = (w.leapt || 0) + 1; }
@@ -268,17 +280,17 @@ export const Waves = {
         f.in = true;     // (once in, it stays in: on a tile's edge it went back and forth)
         const b = this.b.filter(o => o.done && o.type !== 'slab' && !B[o.type].fixed).sort((p, q) => Math.hypot(p.x - f.x, p.z - f.z) - Math.hypot(q.x - f.x, q.z - f.z))[0];
         if (b && Math.hypot(b.x + b.w / 2 - f.x, b.z + b.d / 2 - f.z) < Math.max(b.w, b.d) / 2 + 0.8) { f.st = 'wreck'; f.at = b.id; f.wreck = WAVE.leave; f.yaw = Math.atan2(b.x + b.w / 2 - f.x, b.z + b.d / 2 - f.z); continue; }
-        if (b) { this.waveWalk(f, b.x + b.w / 2, b.z + b.d / 2, K.sp * dt); continue; }
+        if (b) { this.waveWalk(f, b.x + b.w / 2, b.z + b.d / 2, sp * dt); continue; }
         f.st = 'gone'; w.through++; continue;
       }
       // the way in: down the field to the cheapest neighbour
       let best = null, bd = this.distAt(f.x, f.z);
       for (const [dx, dz] of N8) { const d = this.distAt(tx + dx + 0.5, tz + dz + 0.5); if (d < bd) { bd = d; best = [tx + dx, tz + dz]; } }
-      if (!best) { const [gx, gz] = w.goal; this.waveWalk(f, gx + 0.5, gz + 0.5, K.sp * dt); f.st = 'move'; continue; }     // (nowhere cheaper: straight for the goal)
+      if (!best) { const [gx, gz] = w.goal; this.waveWalk(f, gx + 0.5, gz + 0.5, sp * dt); f.st = 'move'; continue; }     // (nowhere cheaper: straight for the goal)
       const j = best[1] * N + best[0];
       if (this.walls[j] === 1 && !w.breach.has(j)) {     // the wall: batter it
         const near = Math.hypot(best[0] + 0.5 - f.x, best[1] + 0.5 - f.z);
-        if (near > 1.05) { this.waveWalk(f, best[0] + 0.5, best[1] + 0.5, K.sp * dt); continue; }
+        if (near > 1.05) { this.waveWalk(f, best[0] + 0.5, best[1] + 0.5, sp * dt); continue; }
         f.st = 'atk'; f.at = j; f.yaw = Math.atan2(best[0] + 0.5 - f.x, best[1] + 0.5 - f.z);
         if (f.k === 'J' && f.cd <= 0) {     // (GC 0.98) a Leaper vaults it, unless a shield is over where it would come down
           const ux = best[0] + 0.5 - f.x, uz = best[1] + 0.5 - f.z, L = Math.hypot(ux, uz) || 1, lx = best[0] + 0.5 + ux / L * WAVE.leap.over, lz = best[1] + 0.5 + uz / L * WAVE.leap.over, li = Math.floor(lz) * N + Math.floor(lx);
@@ -292,7 +304,7 @@ export const Waves = {
         continue;
       }
       f.st = 'move'; f.at = null;
-      this.waveWalk(f, best[0] + 0.5 + Math.sin(f.seed * 3.1) * 0.45, best[1] + 0.5 + Math.cos(f.seed * 2.3) * 0.45, K.sp * dt);
+      this.waveWalk(f, best[0] + 0.5 + Math.sin(f.seed * 3.1) * 0.45, best[1] + 0.5 + Math.cos(f.seed * 2.3) * 0.45, sp * dt);
     }
     // they keep apart a little (a crowd, not a file): each is pushed off any other closer than its size
     for (let a = 0; a < live.length; a++) { const f = live[a]; if (f.delay > 0 || f.st === 'dead') continue; const ra = WAVE.kinds[f.k].m * 0.16;
@@ -393,13 +405,28 @@ export const Waves = {
     const dx = tx - f.x, dz = tz - f.z, d = Math.hypot(dx, dz); if (d < 1e-4) return;
     const s = Math.min(d, step); f.x += dx / d * s; f.z += dz / d * s; f.yaw = Math.atan2(dx, dz); f.st = f.st === 'atk' ? 'move' : f.st;
   },
+  // (the waves, the rest) the engineers close the breaches a wave left, one a watch, for supplies; a breach whose wall was
+  // taken down is no longer one
+  ruinsStep(dt) {
+    if (!this.ruins || !this.ruins.length || this.wave) return;
+    this.ruins = this.ruins.filter((i) => this.walls[i] === 1); if (!this.ruins.length) return;
+    if ((this.ruinT = (this.ruinT || 0) + dt) < C.DAY / WAVE.ruin) return;
+    const i = this.ruins[0], cost = Math.round(this.wallMax(i) * WAVE.patch);
+    if (this.supplies < cost) return;     // (it waits for supplies)
+    this.ruinT = 0; this.ruins.shift(); this.spend('raid', cost); this.roadsV = (this.roadsV || 0) + 1;
+    this.events.push({ t: 'ruinClosed', i, left: this.ruins.length });
+    if (!this.ruins.length) this.say('def', 'The last breach in the wall is closed.');
+  },
   // ---------------------------------------------------------------- it is over
   waveEnd() {
     const w = this.wave, r = w.r, total = w.foes.length; this.wave = null; this.raid = null;
-    // the breaches and the battered wall are patched by the engineers, for supplies
-    let lost = 0; for (const [i, hp] of w.hp) lost += Math.max(0, this.wallMax(i) - hp);
+    // the battered wall is patched by the engineers, for supplies; (the waves, the rest) a breach is left a ruin, closed later
+    let lost = 0; for (const [i, hp] of w.hp) if (!w.breach.has(i)) lost += Math.max(0, this.wallMax(i) - hp);
+    this.ruins = [...new Set([...(this.ruins || []), ...[...w.breach].filter((i) => this.walls[i] === 1)])];
     const patch = Math.round(lost * WAVE.patch); if (patch) this.spend('raid', Math.min(patch, Math.max(0, this.supplies)));
     const through = w.through, killed = w.dead;
+    // (the waves, the rest) each that got through and away carried off what it could from the depots
+    const stolen = through ? Math.round(Math.min(Math.max(0, this.supplies), through * WAVE.steal)) : 0; if (stolen) this.spend('raid', stolen);
     let out, text;
     const shelter = this.has('shelter');
     if (!through) {
@@ -414,12 +441,15 @@ export const Waves = {
       for (const t of fit.slice(0, n)) { t.hurt = C.HEAL; t.state = 'hurt'; t.job = null; t.at = null; t.gate = null; }
       text = `The base was overrun: ${through} of ${total} got inside and tore into the buildings${n ? `; ${n} trooper${n > 1 ? 's' : ''} wounded` : ''}. A closed wall, turrets on it and troopers on its walkway hold them off (DEFENCE).`;
     }
+    if (stolen) text += ` They carried off ${stolen} supplies from the depots.`;
+    if (this.ruins.length) text += ` ${this.ruins.length} breach${this.ruins.length > 1 ? 'es are' : ' is'} left in the wall: the engineers close one a watch.`;
+    if (w.cut >= 20) text += ' The wire cut them up on the way in.';
     if (w.wounded) text += ` ${w.wounded} trooper${w.wounded > 1 ? 's were' : ' was'} wounded at the wall.`;
     if (w.fled) text += ` ${w.fled} withdrew when the attack stalled.`;
     if (w.turned) text += ` The shield turned ${w.turned} dropship${w.turned > 1 ? 's' : ''} away.`;
     else if (w.landed && w.drops.some(d => !d.div)) text += ` Dropships landed inside the wall: a Shield Generator keeps them out.`;
     if (w.absorbed) text += ` It took ${Math.round(w.absorbed)} points of fire.`;
-    this.lastRaid = { out, k: r.k, week: this.week, n: total, killed, through, breaches: w.breach.size, patch, wounded: w.wounded, drops: w.drops.length, turned: w.turned, absorbed: Math.round(w.absorbed), shelled: w.shelled || 0, leapt: w.leapt || 0 };
+    this.lastRaid = { out, k: r.k, week: this.week, n: total, killed, through, breaches: w.breach.size, patch, stolen, cut: Math.round(w.cut), wounded: w.wounded, drops: w.drops.length, turned: w.turned, absorbed: Math.round(w.absorbed), shelled: w.shelled || 0, leapt: w.leapt || 0 };
     this.say('def', text); this.events.push({ t: 'raid', out, text, wave: true }); this.events.push({ t: 'waveEnd', out }); this.roadsV = (this.roadsV || 0) + 1; this.recalc();
   },
 };

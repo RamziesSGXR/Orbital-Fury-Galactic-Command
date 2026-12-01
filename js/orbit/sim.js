@@ -11,18 +11,20 @@ import { installStory } from './story.js';
 import { installLedger } from './ledger.js';
 import { installMarket } from './market.js';
 import { solidOf, inSolid, inDeep } from './solid.js';
+import { SHIPS } from '../space/config.js';     // (the yard: the fleet battle's own ships)
+import { stationGuard } from '../space/station.js';
 
 const NAMES = ['Honest Work', 'Steady Progress', 'Fair Weather', 'Good Neighbors', 'Quiet Resolve', 'Open Skies', 'Sturdy Headlines',
   'Shared Prosperity', 'Cheerful Compliance', 'Sensible Shoes', 'Unanimous Consent', 'Bright Mornings', 'Fair Play', 'Civic Duty',
   'Common Sense', 'Rightful Order', 'Patient Thunder', 'Reliable Sources'];
 const WARSHIPS = ['FS Hammer of Justice', 'FS Fist of Steady Progress', 'FS Banner of Fair Play', 'FS Gavel of Civic Duty', 'FS Rampart of Victory', 'FS Pledge of Quiet Resolve'];
 const PROPAGANDA = [
-  'Every crate unloaded is a bullet delivered. Thank you, colonist.',
+  'Every crate unloaded is a bullet delivered. Thank you, spacer.',
   'A happy station is a compliant station.',
   'The Victory Contribution keeps the lights on. Literally.',
   'Remember: the hull is load-bearing. So is your loyalty.',
   'Today\'s mess special: Sponsor Loaf. Seconds are on brand.',
-  'Report unapproved goods to your nearest Brand Officer.',
+  'Report unapproved goods to your nearest security officer.',
   'The war is going well. Please continue to work.',
   'Space is cold. Brand is warm. Stay inside.',
 ];
@@ -79,7 +81,7 @@ export class Station {
     this.sandbox = mode === 'sandbox';
     this.t = 0;
     this.credits = this.sandbox ? C.sandbox.credits : C.start.credits;
-    this.tax = C.start.tax;
+    this.tax = C.start.tax; this.type = C.typeDefault; this.refit = null; this.work = null; this.great = null; this.guard = []; this.fleet = []; this.slip = null; this.guardT = 0;     // (the station's guide: its type, set by whoever founds it)
     this.tier = this.sandbox ? C.tiers.length - 1 : 0;
     this.radius = C.tiers[this.tier].radius;
     this.div = {};
@@ -200,7 +202,7 @@ export class Station {
     // Parts may nest (a ring inside a ring, a module in the open middle of a disc), but one hull may not run through another.
     const hit = this.clashWith(type, host, pl);
     if (hit) return { ok: false, why: `It would run into ${hit === host ? `${this.name(host)}, the part it joins` : this.name(hit)}`, turn: true };
-    if (this.credits < d.cost) return { ok: false, why: 'Not enough credits' };
+    if (this.credits < this.priceOf(type)) return { ok: false, why: 'Not enough credits' };
     return { ok: true, why: '' };
   }
   // WHAT GOES WHERE (C.joins): why this kind of part may not go on that port, or '' if it may. Nothing here depends on how the
@@ -220,6 +222,8 @@ export class Station {
   }
   // (GC 0.99.7) The turning part a new part on this port would ride with (a ring, drum or disc, by its rim, or anything already
   // riding one), or null. A part on a spine port of a turning part is on its axis: it does not ride it.
+  // (the station's guide, section 9 item 3) whether a part has gravity: it turns, or rides a turning part's rim
+  spins(p) { if (!p) return false; if (C.joins.turn.includes(p.type)) return true; const h = p.parent && this.parts.get(p.parent); return !!(h && this.turning(h, p.pport)); }
   turning(host, pi) {
     const T = C.joins.turn;
     if (T.includes(host.type) && this.port(host, pi).kind !== 'S') return host;
@@ -264,12 +268,97 @@ export class Station {
     const chk = this.canBuild(type, hostId, pi, rot);
     if (!chk.ok) return chk;
     const host = this.parts.get(hostId), pl = this.placement(type, host, pi, rot);
-    this._money(-C.parts[type].cost, 'build');
-    const p = this._make(type, host.id, pi, rot, pl.pos, pl.quat, pl.base, pl.join);
+    const paid = this.priceOf(type); this._money(-paid, 'build');
+    const p = this._make(type, host.id, pi, rot, pl.pos, pl.quat, pl.base, pl.join); p.paid = paid;
     if (type === 'billboard' && this.screenDefault) p.show = this.screenDefault;      // a new screen shows what the others were set to in the livery
     host.used.add(pi); host.kids.push(p.id);
     this.events.push({ type: 'build', part: p });
     return { ok: true, why: '', id: p.id };
+  }
+  // (the station's guide, section 9 item 2) the station's type: what a part costs here (another type's own part costs more)
+  typeOf() { return C.types[this.type] ? this.type : C.typeDefault; }
+  offType(type) { const T = this.typeOf(); return !C.types[T].own.includes(type) && Object.values(C.types).some((x) => x.own.includes(type)); }
+  priceOf(type) { const c = C.parts[type].cost; return this.offType(type) ? Math.round(c * C.typeOff) : c; }
+  // a refit to another type: credits by the station's level, and days; under way, it finishes by itself (refitTick)
+  canRefit(to) {
+    if (!C.types[to] || to === this.typeOf()) return { ok: false, why: '' };
+    if (this.refit) return { ok: false, why: `Already refitting as a ${C.types[this.refit.to].name}` };
+    const cost = C.refit.cost * (this.tier + 1);
+    if (!this.sandbox && this.credits < cost) return { ok: false, why: `It costs ${cost} CR`, cost };
+    return { ok: true, why: '', cost, days: C.refit.days };
+  }
+  startRefit(to) {
+    const q = this.canRefit(to); if (!q.ok) return q;
+    if (!this.sandbox) this._money(-q.cost, 'build');
+    this.refit = { to, left: C.refit.days * C.time.daySec };
+    this.say('office', `Refit ordered: the station becomes a ${C.types[to].name} in ${C.refit.days} days. The Head Office has noted the cost.`);
+    return q;
+  }
+  // (the station's guide, section 9 item 9) the great work: its type's, at CITADEL; under way it finishes by itself (greatTick)
+  canGreat() {
+    if (this.great) return { ok: false, why: 'Done' };
+    if (this.work) return { ok: false, why: 'Under way' };
+    if (this.refit) return { ok: false, why: 'Not while the station is refitting' };
+    if (this.tier < C.tiers.length - 1) return { ok: false, why: `At ${C.tiers[C.tiers.length - 1].name} status` };
+    const G = C.great[this.typeOf()];
+    if (!this.sandbox && this.credits < G.cost) return { ok: false, why: `It costs ${G.cost.toLocaleString('en-US')} CR`, cost: G.cost };
+    return { ok: true, why: '', cost: G.cost, days: G.days };
+  }
+  startGreat() {
+    const q = this.canGreat(); if (!q.ok) return q;
+    const G = C.great[this.typeOf()];
+    if (!this.sandbox) this._money(-q.cost, 'build');
+    this.work = { type: this.typeOf(), left: G.days * C.time.daySec, days: G.days };
+    this.say('office', `${G.name} is under way: ${G.days} days. The Head Office has asked to be told the moment it is done.`, { gold: true });
+    return q;
+  }
+  greatTick(dt) {
+    if (!this.work) return;
+    if (this.work.type !== this.typeOf()) { this.work = null; return; }     // (a refit stops it)
+    if ((this.work.left -= dt * (0.5 + 0.5 * this.eff)) > 0) return;     // (short of power, it goes slower)
+    this.great = this.work.type; this.work = null;
+    const G = C.great[this.great];
+    this.say('office', `${G.done} High Command sends its compliments, and the Head Office its invoice.`, { gold: true });
+    this.events.push({ type: 'great', what: this.great });
+  }
+  level() { return this.great ? 5 : Math.min(4, this.tier + 1); }
+  // (the station's guide, section 9 item 6) THE YARD: the guard it builds itself, and a Shipyard's slip
+  guardWant() { return stationGuard(this.level()); }
+  guardNext() { const have = [...(this.guard || [])]; for (const k of this.guardWant()) { const i = have.indexOf(k); if (i < 0) return k; have.splice(i, 1); } return null; }
+  canLay(cls) {
+    const S = C.yard.slip[cls], key = `fed_${cls}`; if (!S || !SHIPS[key]) return { ok: false, why: '' };
+    if (this.typeOf() !== 'shipyard') return { ok: false, why: 'Only a Shipyard has a slip' };
+    if (this.slip) return { ok: false, why: `The slip is busy with a ${SHIPS[`fed_${this.slip.cls}`].name.toLowerCase()}` };
+    if (this.level() < S.level) return { ok: false, why: `Needs a level ${S.level} station` };
+    if (this.crewN() < S.crew) return { ok: false, why: `Needs ${S.crew} crew on duty (${this.crewN()} now)` };
+    const cost = SHIPS[key].cost;
+    if (!this.sandbox && this.credits < cost) return { ok: false, why: `It costs ${cost} CR`, cost };
+    return { ok: true, why: '', cost, days: S.days };
+  }
+  layDown(cls) {
+    const q = this.canLay(cls); if (!q.ok) return q;
+    if (!this.sandbox) this._money(-q.cost, 'build');
+    this.slip = { cls, left: q.days * C.time.daySec, days: q.days };
+    this.say('office', `A ${SHIPS[`fed_${cls}`].name.toLowerCase()} is laid down on the slip: ${q.days} days. The Head Office would like it on budget.`);
+    return q;
+  }
+  yardTick(dt) {
+    if (!this.guard) this.guard = []; if (!this.fleet) this.fleet = [];
+    // the guard, a ship a day while no raid is on
+    if (!this.raid && this.guardNext()) { if ((this.guardT = (this.guardT || 0) + dt) >= C.yard.guardDays * C.time.daySec) { this.guardT = 0; const k = this.guardNext(); this.guard.push(k); this.events.push({ type: 'yard', what: k, guard: true }); } }
+    else this.guardT = 0;
+    // the slip, at a Shipyard (slower short of power)
+    if (this.slip && (this.slip.left -= dt * (0.5 + 0.5 * this.eff)) <= 0) {
+      const key = `fed_${this.slip.cls}`; this.fleet.push(key); this.slip = null;
+      this.say('office', `The ${SHIPS[key].name.toLowerCase()} is launched from the slip${this.noRaids ? ': she goes to the war' : ': she joins the station\'s own'}.`, { gold: true });
+      this.events.push({ type: 'yard', what: key, launched: true });
+    }
+  }
+  refitTick(dt) {
+    if (!this.refit || (this.refit.left -= dt) > 0) return;
+    this.type = this.refit.to; this.refit = null; this._refresh();
+    this.say('office', `Refit complete: the station is a ${C.types[this.type].name} now.`, { gold: true });
+    this.events.push({ type: 'refit', to: this.type });
   }
   canDemolish(id) {
     const p = this.parts.get(id);
@@ -283,7 +372,7 @@ export class Station {
     const chk = this.canDemolish(id);
     if (!chk.ok) return chk;
     const p = this.parts.get(id);
-    if (p.state === 'building') { this._money(this.def(p).cost, 'build'); this._remove(p); return chk; }
+    if (p.state === 'building') { this._money(p.paid ?? this.def(p).cost, 'build'); this._remove(p); return chk; }
     p.state = 'demolish'; p.prog = 0;
     this.events.push({ type: 'demolish', part: p });
     this._refresh();
@@ -297,6 +386,7 @@ export class Station {
     if (p.rooms[slot] === room) return { ok: false, why: 'Already that room' };
     if (!this.roomOpen(room)) return { ok: false, why: `Unlocks at ${C.tiers[r.tier].name}` };
     if (r.bay && !this.def(p).bay) return { ok: false, why: 'Only inside a Hangar or Drydock' };
+    if (r.spin && !this.spins(p)) return { ok: false, why: 'It needs gravity: only in a part that turns (a ring, a drum, the promenade disc) or rides one\'s rim' };
     if (this.credits < r.cost) return { ok: false, why: 'Not enough credits' };
     return { ok: true, why: '' };
   }
@@ -338,6 +428,8 @@ export class Station {
     const p = { id: this.nextId++, type, parent, pport, rot, pos, quat, n, join, used: new Set(parent && base >= 0 ? [base] : []), kids: [],
       state: 'building', prog: 0, seed: this.rng.next(), rooms: [...(C.parts[type].rooms || [])], marks: [], fault: false, fixer: 0 };
     this.parts.set(p.id, p);
+    // (the station's guide, section 9 item 3) a still part has no gravity: its rooms that need it are bunks or empty
+    if (p.rooms.length && !this.spins(p)) p.rooms = p.rooms.map((r) => (C.rooms[r] && C.rooms[r].spin ? (C.rooms[r].beds ? 'bunks' : 'empty') : r));
     return p;
   }
   _remove(p) {
@@ -389,7 +481,7 @@ export class Station {
 
   // ---------------------------------------------------------------- what the station adds up to
   _refresh() {
-    let sup = 0, dem = 0, beds = 0, leisure = 0, income = 0, defence = 0, food = 0, broadcast = 0, ops = 0;
+    let sup = 0, dem = 0, beds = 0, leisure = 0, income = 0, defence = 0, food = 0, ops = 0;
     const homes = {};
     let spires = 0, fuel = 0, refine = 0;
     this.cargoIds = new Set(); this.homeParts = {};
@@ -410,14 +502,14 @@ export class Station {
       for (const [role, n] of Object.entries(d.homes || {})) { homes[role] += n; this.homeParts[role].push(p.id); }
       for (const r of p.rooms) {
         const R = C.rooms[r];
-        leisure += R.leisure || 0; income += R.income || 0; defence += R.defence || 0; food += R.food || 0; broadcast += R.broadcast || 0;
+        leisure += R.leisure || 0; income += R.income || 0; defence += R.defence || 0; food += R.food || 0;
         if (R.traffic) ops++;
         if (R.cargo) this.cargoIds.add(p.id);
         for (const [role, n] of Object.entries(R.homes || {})) { homes[role] += n; if (!this.homeParts[role].includes(p.id)) this.homeParts[role].push(p.id); }
       }
     }
     this.supply = sup; this.demand = dem; this.eff = dem <= 0 ? 1 : Math.min(1, sup / dem);
-    this.capBeds = beds; this.leisure = leisure; this.income = income; this.defence = defence; this.food = food; this.broadcast = broadcast;
+    this.capBeds = beds; this.leisure = leisure; this.income = income; this.defence = defence; this.food = food;
     this.trafficMul = 1 + Math.min(0.4, spires) + 0.1 * Math.min(3, ops);
     this.fuelN = Math.min(3, fuel); this.refineN = Math.min(2, refine);
     this.homes = homes;
@@ -426,10 +518,12 @@ export class Station {
     for (const p of this.parts.values()) if (p.state === 'active') { if (this.def(p).sys) this.platformN++; if (p.rooms.some((r) => C.rooms[r].mag)) { this.magN++; mags.push(p.id); } }
     this.magNear = 0;
     if (mags.length) { const dm = this.distMap(mags); for (const p of this.parts.values()) if (p.state === 'active' && !this.def(p).sys && p.rooms.some((r) => C.rooms[r].beds) && (dm.get(p.id) ?? 99) <= C.platform.bedsNear) this.magNear++; }
-    for (const [role, k] of Object.entries(STAFF)) this.staff[role] = Math.min(homes[role], Math.floor(this.div[k].allot / C.div[k].per));
+    // (the station's guide, section 9 item 1: no weekly allotments) every place is filled, and draws its division's supply
+    for (const [role, k] of Object.entries(STAFF)) { this.staff[role] = homes[role]; this.div[k].allot = homes[role] * C.div[k].per; }
   }
   beds() { return this.capBeds; }
   residents() { let n = 0; for (const a of this.agents) if (a.role === 'resident') n++; return n; }
+  crewN() { let n = 0; for (const role of Object.keys(STAFF)) n += this.staff[role] || 0; return n; }     // (who eats the rations)
   berths(kind) {
     return this.list((d, p) => d.berth && (!d.berthRoom || this.has(p, d.berthRoom)) && (!kind || d.ships.includes(kind)) && !(this._shut && this._shut.has(p.id)));
   }
@@ -455,8 +549,7 @@ export class Station {
     if (this.div.medical.order.care === 'fees') s += 2 * this.staff.medic;
     return s;
   }
-  taxPerMin() { return this.residents() * this.tax * C.econ.taxPerPct; }
-  setTax(x) { this.tax = Math.max(0, Math.min(30, Math.round(x))); }
+  taxPerMin() { return 0; }     // (the station's guide, section 9 item 1: no colonists, no tax)
   // A VICTORY DAY: a day of flags, speeches and an open bar, paid for in credits. Morale goes up at once and wears off over a few
   // days. One a week at most.
   // A CONTRABAND AMNESTY: hand it in, no questions asked. Unrest is halved at once; it costs credits; one every few days.
@@ -476,7 +569,7 @@ export class Station {
   }
   canCelebrate() {
     const F = C.morale.festival, wait = (this.cheerT ?? -1e9) + F.every * C.time.daySec - this.t;
-    if (!this.residents()) return { ok: false, why: 'Nobody lives aboard yet' };
+    if (!this.crewN()) return { ok: false, why: 'Nobody is aboard yet' };
     if (wait > 0) return { ok: false, why: `The next can be held in ${Math.ceil(wait / C.time.daySec)} days` };
     if (!this.sandbox && this.credits < F.cost) return { ok: false, why: `It costs ${F.cost} CR` };
     return { ok: true, why: '' };
@@ -486,25 +579,19 @@ export class Station {
     const F = C.morale.festival;
     if (!this.sandbox) this._money(-F.cost, 'festival');
     this.cheer = F.gain; this.cheerT = this.t;
-    this.say('truth', `Victory Day is declared. Flags on every deck, speeches at noon, and the bar is open. Morale +${F.gain}, for a few days.`, { gold: true });
+    this.say('command', `Victory Day is declared. Flags on every deck, speeches at noon, and the bar is open. Morale +${F.gain}, for a few days.`, { gold: true });
     return chk;
   }
   setAllot(k, x) { this.div[k].allot = Math.max(0, Math.min(C.allotMax, Math.round(x))); this._refresh(); }
   setOrder(k, o, val) { this.div[k].order[o] = val; this._refresh(); this.events.push({ type: 'order', from: k, text: this.ack(k, o, val) }); }
-  broadcastBoost() {
-    const o = this.div.truth.order.broadcast;
-    if (o !== 'patriotic') return 0;
-    return Math.min(8, 2 + 2 * this.broadcast);
-  }
   moraleParts() {
     const M = C.morale, sh = this.div.supply.order.shift === 'double', care = this.div.medical.order.care;
-    const tax = this.tax > M.taxFree ? -(this.tax - M.taxFree) * M.taxPenalty : (M.taxFree - this.tax) * M.taxBonus;
     const faulty = [...this.parts.values()].filter((p) => p.fault && p.rooms.length).length;
     return {
-      base: M.base, tax, leisure: Math.max(-10, Math.min(M.leisureMax, this.leisure)), power: -M.power * (1 - this.eff),
+      base: M.base, leisure: Math.max(-10, Math.min(M.leisureMax, this.leisure)), power: -M.power * (1 - this.eff),
       unrest: -this.unrest, faults: -M.faulty * faulty, medical: this.staff.medic ? (care === 'free' ? 4 : -2) : 0,
-      broadcast: this.broadcastBoost(), shifts: sh ? -5 : 0, broke: this.credits < 0 ? -15 : 0, rations: this.short.rations ? -10 : 0, magazines: this.magNear ? -M.magazine : 0,
-      rationing: this.residents() && !this.short.rations ? M.ration[this.div.supply.order.rations || 'normal'][0] : 0, festival: this.cheer || 0,
+      shifts: sh ? -5 : 0, broke: this.credits < 0 ? -15 : 0, rations: this.short.rations ? -10 : 0, magazines: this.magNear ? -M.magazine : 0,
+      rationing: this.crewN() && !this.short.rations ? M.ration[this.div.supply.order.rations || 'normal'][0] : 0, festival: this.cheer || 0,
     };
   }
   // `line`: which line of the accounts it belongs on, where a category has several (trade: crates, docking, repairs, fines).
@@ -528,7 +615,7 @@ export class Station {
     const T = C.tiers[this.tier + 1];
     if (!T) return null;
     const n = T.needs, items = [];
-    if (n.residents) items.push({ label: 'Residents', have: this.residents(), need: n.residents });
+    if (n.crew) items.push({ label: 'Crew on duty', have: this.crewN(), need: n.crew });
     if (n.cap) items.push({ label: 'Capability', have: this.capability(), need: n.cap });
     if (n.crates) items.push({ label: 'Crates traded', have: this.stats.crates, need: n.crates });
     if (n.power) items.push({ label: 'Power supply', have: this.supply, need: n.power });
@@ -603,7 +690,7 @@ export class Station {
       out.security = { t: clamp(30 + 70 * cover - Math.min(20, this.unrest * 1.5)), why: cover < 1 ? `Only ${Math.round(cover * 100)}% of the docking bays are within reach of a Security Office.` : 'Smugglers keep getting through.' };
     }
     const bays = this._withRoom('medbay'), beds = act.filter((p) => p.rooms.some((r) => C.rooms[r].beds)).map((p) => p.id);
-    if (!this.residents()) out.medical = { t: 55, why: 'There is no one to look after yet.' };
+    if (!this.crewN()) out.medical = { t: 55, why: 'There is no one to look after yet.' };
     else if (!bays.length) out.medical = { t: 20, why: 'There is no Medbay.' };
     else {
       const dm = this.distMap(bays), d = avg(beds.map((b) => dm.get(b) ?? 60));
@@ -613,7 +700,7 @@ export class Station {
     const suites = this._withRoom('brass');
     if (!suites.length) out.command = { t: 25, why: 'There is no Brass Suite to receive visiting officers.' };
     else {
-      const dm = this.distMap(suites), d = dm.get(this.root) ?? 60, shortN = Object.values(this.short).filter(Boolean).length;
+      const dm = this.distMap(suites), d = dm.get(this.root) ?? 60, shortN = Object.keys(C.supplies).filter((t) => this.short[t]).length;
       out.command = { t: clamp(100 - d * 3 - Math.min(30, faults * 10) - shortN * 8), why: faults ? `${faults} part${faults > 1 ? 's are' : ' is'} out of order. Command likes everything working.` : shortN ? 'The stores are running short. Command likes them full.' : `The Brass Suite is ${Math.round(d)} units from Station Command.` };
     }
     const labs = this._withRoom('lab'), gear = act.filter((p) => !p.fault && ['spire', 'dish', 'dome', 'blister'].includes(p.type)).map((p) => p.id);
@@ -626,8 +713,7 @@ export class Station {
     out.gunnery = this._gunneryTarget();
     // A faction cannot be blamed for a room the Head Office has not allowed yet.
     for (const k of FACTIONS) if (!this.roomOpen(C.factions[k].room)) out[k] = { t: 55, why: `The Head Office has not yet allowed ${C.factions[k].ask.replace(/^an? /, '')}s.` };
-    for (const [role, k] of Object.entries(STAFF)) if (this.homes[role] > 0 && this.staff[role] === 0) { out[k].t = Math.max(5, out[k].t - 20); out[k].why = `There is no allotment to keep anyone on duty. ${out[k].why}`; }
-    for (const k of FACTIONS) if (this.short[k]) { out[k].t = Math.max(5, out[k].t - C.faction.short); out[k].why = `We are out of ${C.supplies[C.div[k].uses].name.toLowerCase()}. ${out[k].why}`; }
+    for (const k of FACTIONS) if (this.divShort(k)) { out[k].t = Math.max(5, out[k].t - C.faction.short); out[k].why = `We are out of ${C.supplies[C.div[k].uses].name.toLowerCase()}. ${out[k].why}`; }
     return out;
   }
   _factions(dt) {
@@ -650,8 +736,8 @@ export class Station {
   capability() {
     const K = C.capability, sat = FACTIONS.reduce((s, k) => s + this.sat[k], 0) / FACTIONS.length;
     const staff = Object.values(this.staff).reduce((s, x) => s + x, 0);
-    const raw = this.stats.crates * K.crate + this.stats.ships * K.ship + this.residents() * K.resident + this.defence * K.defence + (this.stats.repairs || 0) * K.repair + staff * K.staff
-      + this.stats.research * K.research + this.stats.raidsWon * K.raid + (this.stats.calls || 0) * K.call + this.platform().score * K.platform;
+    const raw = this.stats.crates * K.crate + this.stats.ships * K.ship + this.defence * K.defence + (this.stats.repairs || 0) * K.repair + staff * K.staff
+      + this.stats.research * K.research + this.stats.raidsWon * K.raid + (this.stats.calls || 0) * K.call + this.platform().score * K.platform + (this.great ? C.great[this.great].cap : 0);
     return Math.round(raw * (0.7 + 0.6 * sat / 100));
   }
   crew(k) { return this.agents.filter((a) => a.role === C.div[k].staff); }
@@ -668,7 +754,7 @@ export class Station {
       case 'leave': return 'leaving the station';
       case 'out': return 'out for a walk';
       case 'back': return 'heading home';
-      default: return a.role === 'resident' ? 'at home' : a.role === 'gunner' ? 'standing by for a call' : 'on station';
+      default: return a.role === 'resident' ? 'ashore on leave' : a.role === 'gunner' ? 'standing by for a call' : 'on station';
     }
   }
 
@@ -683,22 +769,21 @@ export class Station {
         if (p.prog >= 1) { p.state = 'active'; p.prog = 1; changed = true; this.events.push({ type: 'built', part: p }); }
       } else if (p.state === 'demolish') {
         p.prog += dt / C.demolish.sec;
-        if (p.prog >= 1) { this._money(Math.round(this.def(p).cost * C.demolish.refund), 'build'); this._remove(p); }
+        if (p.prog >= 1) { this._money(Math.round((p.paid ?? this.def(p).cost) * C.demolish.refund), 'build'); this._remove(p); }
       } else if (!p.fault && !STRUCTURAL.has(p.type) && this.rng.chance(dt / meanSec)) { this._fault(p); changed = true; }
     }
     if (changed) this._refresh();
     this._staff();
     this._ships(dt);
-    this._residents(dt);
+    this._residents(dt); this.refitTick(dt); this.greatTick(dt); this.yardTick(dt);
     for (const a of [...this.agents]) this._agent(a, dt);
     const k = dt / 60;
-    if (this.residents()) this._money(this.taxPerMin() * k, 'tax');
     const inc = this.incomePerMin(); if (inc) this._money(inc * k, 'income');
     const u = this.upkeep(); if (u) this._money(-u * k, 'upkeep');
     const w = this.wages(); if (w) this._money(-w * k, 'wages');
     const p = this.moraleParts(), target = Math.max(0, Math.min(100, Object.values(p).reduce((s, x) => s + x, 0)));
     this.morale += Math.max(-1.5 * dt, Math.min(1.5 * dt, target - this.morale));
-    // Unrest fades by itself, faster with Brand Officers on duty, and never runs past its ceiling.
+    // Unrest fades by itself, faster with security officers on duty, and never runs past its ceiling.
     this.unrest = Math.min(C.morale.unrestMax, Math.max(0, this.unrest - dt * C.morale.contraband / C.morale.unrestDecaySec * (1 + 0.25 * Math.min(4, this.staff.officer || 0))));
     if (this.cheer) this.cheer = Math.max(0, this.cheer - dt * C.morale.festival.gain / (C.morale.festival.days * C.time.daySec));      // a Victory Day wears off
     this._factions(dt);
@@ -709,7 +794,7 @@ export class Station {
     this._tiers();
     if ((this.timers.talk -= dt) <= 0) {
       this.timers.talk = 70 + this.rng.range(0, 40);
-      if (this.div.truth.order.broadcast !== 'silence') this.say('truth', this.rng.pick(PROPAGANDA), { dim: true });
+      this.say('office', this.rng.pick(PROPAGANDA), { dim: true });     // (the PA: the Publicity Office is gone, the company's own lines stay)
     }
   }
 
@@ -727,7 +812,7 @@ export class Station {
     const a = { id: this.nextId++, role, at, home, path: [], s: 0, wait: this.rng.range(0, 1), task: null, carry: false, ship: 0, seed: this.rng.next(), eva: false,
       name: `${this.rng.pick(FIRST)} ${this.rng.pick(LAST)}`, since: this.t, story: [], n: 0 };
     this.agents.push(a);
-    this.note(a, role === 'resident' ? 'Came aboard as a colonist.' : `Reported for duty with ${C.factions[STAFF[role]].who}.`);
+    this.note(a, role === 'resident' ? 'Came aboard on leave.' : `Reported for duty with ${C.factions[STAFF[role]].who}.`);
     return a;
   }
   // (GC 0.98.2) what a task holds, given back: a freighter's crate, a fault's engineer, a warship's hands
@@ -752,27 +837,24 @@ export class Station {
     }
     return out;
   }
+  // (the station's guide, section 9 item 1: no colonists) SPACERS ON LEAVE: put ashore by the ships that dock (C.ships.leave),
+  // they walk from their berth to the mess, the bars and the lounges and back, and go when their ship goes or their leave is up.
+  // They spend while they are aboard (incomePerMin). (An old save's residents are spacers too: their leave starts now.)
   _residents(dt) {
-    // Everyone with no bed (their room was changed or their part came down) finds a free one, or leaves.
-    const count = new Map();
-    let homeless = false;
+    void dt;
     for (const a of this.agents) {
       if (a.role !== 'resident' || a.leaving) continue;
-      const h = this.parts.get(a.home), beds = h && h.state === 'active' ? h.rooms.reduce((s, r) => s + (C.rooms[r].beds || 0), 0) : 0;
-      const n = (count.get(a.home) || 0) + 1; count.set(a.home, n);
-      if (n > beds) { a.homeless = true; homeless = true; }
+      if (a.until == null) a.until = this.t + C.ships.leaveSec;
+      const s = a.ship ? this.ships.find((x) => x.id === a.ship) : null;
+      if (this.t >= a.until || (a.ship && (!s || s.state === 'depart')) || !this.parts.get(a.home)) this._leave(a);
     }
-    if (homeless) {
-      const free = this.freeBeds();
-      for (const a of this.agents) if (a.homeless) { a.homeless = false; const f = free.shift(); if (f) a.home = f.id; else this._leave(a); }
-    }
-    if (this.morale < C.morale.leaveBelow && this.residents() > 0) {
-      if ((this.timers.leave -= dt) <= 0) {
-        this.timers.leave = C.morale.leaveSec;
-        const a = this.agents.find((x) => x.role === 'resident' && !x.leaving);
-        if (a) { this._leave(a); this.say('colonists', 'A colonist has asked to leave the station. This has been noted.', { warn: true }); }
-      }
-    } else this.timers.leave = C.morale.leaveSec;
+  }
+  // put spacers ashore at a berth for a while (or for as long as their ship stays)
+  ashore(p, n, ship = 0) {
+    if (this.morale < C.ships.shuttleMorale) return 0;
+    for (let i = 0; i < n; i++) { const a = this._spawn('resident', p.id, p.id); a.wait = i * 0.5; a.task = 'out'; a.ship = ship; a.until = this.t + C.ships.leaveSec * this.rng.range(0.7, 1.2); }
+    this.stats.ashore = (this.stats.ashore || 0) + n;
+    return n;
   }
   _leave(a) { a.leaving = true; a.path = []; a.wait = 0; a.task = null; }
 
@@ -924,12 +1006,7 @@ export class Station {
     const p = this.rng.pick(c); this._fault(p); this._refresh(); return p;
   }
   spawnShip(kind) { if (!this.berths(kind).length) return false; this._arrival(kind); return true; }
-  addColonists(n) {
-    const beds = this.freeBeds(), k = Math.min(n, beds.length);
-    for (let i = 0; i < k; i++) { const a = this._spawn('resident', this.root, beds[i].id); a.task = 'back'; a.wait = i * 0.2; }
-    this.stats.colonists += k;
-    return k;
-  }
+  addColonists(n) { const p = this.parts.get(this.root); return p ? this.ashore(p, n) : 0; }     // (the tests' way: spacers ashore)
   clearShips() { this.ships.length = 0; for (const a of this.agents) if (a.task === 'pick') { a.task = null; a.path = []; a.s = 0; } }
   cratesPerMin() { while (this.crateTimes.length && this.crateTimes[0] < this.t - 60) this.crateTimes.shift(); return this.crateTimes.length * 60 / Math.min(60, Math.max(1, this.t)); }
   avgBerth() { const b = this.berthTimes; return b.length ? b.reduce((x, y) => x + y, 0) / b.length : null; }
@@ -944,9 +1021,8 @@ export class Station {
         this.timers.freighter = this._freighterGap(rate);      // by the market's demand, not by how many berths there are
         this._arrival('freighter');
       }
-      const recruit = this.div.truth.order.broadcast === 'recruitment' ? 1.5 : 1;
-      if (this.berths('shuttle').length && mix !== 'freight' && this.freeBeds().length && this.morale >= S.shuttleMorale && !this.ships.some((s) => s.kind === 'shuttle' && s.state !== 'depart')) {
-        if ((this.timers.shuttle -= dt * recruit) <= 0) { this.timers.shuttle = S.shuttleSec * this.rng.range(0.8, 1.2); this._arrival('shuttle'); }
+      if (this.berths('shuttle').length && mix !== 'freight' && this.morale >= S.shuttleMorale && !this.ships.some((s) => s.kind === 'shuttle' && s.state !== 'depart')) {
+        if ((this.timers.shuttle -= dt) <= 0) { this.timers.shuttle = S.shuttleSec * this.rng.range(0.8, 1.2); this._arrival('shuttle'); }
       }
       if (this.berths('warship').length && mix === 'all' && !this.ships.some((s) => s.kind === 'warship' && s.state !== 'depart')) {
         if ((this.timers.warship -= dt) <= 0) { this.timers.warship = S.warshipSec * this.rng.range(0.8, 1.3); this._arrival('warship'); }
@@ -991,18 +1067,17 @@ export class Station {
     if (!p) { this._depart(s, true); return; }
     s.state = 'docked'; s.t = 0; s.lastDock = p.id; s.dockedAt = this.t;
     this._money(C.econ.dockFee + this.fuelN * C.parts.tanks.fuel, 'trade', 'docking');
-    if (s.kind === 'shuttle') {
-      const beds = this.freeBeds(), n = Math.min(C.ships.colonists, beds.length);
-      for (let i = 0; i < n; i++) { const a = this._spawn('resident', p.id, beds[i].id); a.wait = i * 0.5; a.task = 'back'; }
-      this.stats.colonists += n;
-      this.say('captain', n ? `${s.name} at ${this.name(p)}. ${n} colonists disembarking. Welcome aboard! Report for gratitude.` : `${s.name} at ${this.name(p)}, no one to drop off.`);
+    if (s.kind === 'shuttle') {     // (a liberty shuttle: spacers from the fleet, ashore for a while)
+      const n = this.ashore(p, C.ships.leave.shuttle);
+      this.say('captain', n ? `${s.name} at ${this.name(p)}. ${n} spacers on liberty, headed for your bar. They have been paid.` : `${s.name} at ${this.name(p)}, nobody wants shore leave here.`);
       return;
     }
-    if (s.kind === 'warship') { this.say('traffic', `${s.name} is in the drydock. Engineers to EVA stations.`); return; }
+    if (s.kind === 'warship') { this.ashore(p, C.ships.leave.warship, s.id); this.say('traffic', `${s.name} is in the drydock. Engineers to EVA stations; her crew to the mess.`); return; }
+    this.ashore(p, C.ships.leave.freighter, s.id);
     s.crates = this.def(p).crates || 6;
     s.manifest = this.manifest(s.crates);
     this.say(this.rng.chance(0.5) ? 'captain' : 'traffic', this.rng.chance(0.5) ? `${s.name}, clamps locked at ${this.name(p)}. ${s.crates} crates of victory for you.` : `${s.name} has docked at ${this.name(p)} with ${s.crates} crates.`);
-    // Brand Officers check freighters at bays near a Security Office.
+    // Security officers check freighters at bays near a Security Office.
     const every = this.div.security.order.checks === 'every';
     const post = this.staff.officer ? this.list((d, x) => this.has(x, 'secoffice')).find((o) => { const r = this.route(o.id, (x) => x.id === p.id); return r && this.walkDist(o.id, r) <= C.securityReach; }) : null;
     if (post && every) s.inspect = C.walk.inspectSec;
@@ -1017,7 +1092,7 @@ export class Station {
         if (off) { this._go(off, (x) => x.id === p.id, 'inspect'); this.note(off, `Seized unapproved goods from ${s.name}.`); }
       } else {
         this.stats.contraband++; this.unrest += C.morale.contraband;
-        this.say('security', `Unapproved goods from ${s.name} have reached the residents. ${post || scan ? 'Our checks missed it.' : 'Nothing watches that bay: a Customs Scanner or a Security Office nearby would.'}`, { warn: true });
+        this.say('security', `Unapproved goods from ${s.name} have reached the mess deck. ${post || scan ? 'Our checks missed it.' : 'Nothing watches that bay: a Customs Scanner or a Security Office nearby would.'}`, { warn: true });
       }
     }
   }
@@ -1036,12 +1111,11 @@ export class Station {
       case 'supply': { const b = this.busy('hauler'); return `Haulers on shift: ${st.hauler} of ${this.homes.hauler} places, ${b.busy} carrying right now. Crates this minute: ${this.cratesPerMin().toFixed(0)}. Ships waiting: ${this.ships.filter((s) => s.state === 'hold').length}. ${this.cargoIds.size ? 'Every crate accounted for, Commander.' : 'We have nowhere to put cargo. Build a Cargo Store.'}`; }
       case 'maintenance': return `Engineers on staff: ${st.engineer} of ${this.homes.engineer} places. Open faults: ${open.length}${open.length ? ` (${open.slice(0, 3).map((p) => this.name(p)).join(', ')})` : ''}. Faults fixed: ${this.stats.fixed || 0}. ${st.engineer ? 'Suits charged and ready.' : 'Give us a Workshop and an allotment of parts and we\'ll keep her flying.'}`;
       case 'security': return `Officers on duty: ${st.officer} of ${this.homes.officer} places. Smugglers caught: ${this.stats.caught}, slipped through: ${this.stats.contraband}. ${this.homes.officer ? 'Bays near a Security Office are watched.' : 'Without a Security Office, every bay is unwatched.'}`;
-      case 'medical': return `Medics: ${st.medic} of ${this.homes.medic} places. ${st.medic ? (this.div.medical.order.care === 'free' ? 'Free care for every colonist: morale is up.' : 'Fees are being collected at the door.') : 'No Medbay, no medics. Colonists are treating themselves.'}`;
+      case 'medical': return `Medics: ${st.medic} of ${this.homes.medic} places. ${st.medic ? (this.div.medical.order.care === 'free' ? 'Free care for the crew and anyone ashore: morale is up.' : 'Fees are being collected at the door.') : 'No Medbay, no medics. Colonists are treating themselves.'}`;
       case 'traffic': { const bf = this.berths('freighter').length; return `Berths: ${bf} for freighters, ${this.berths('shuttle').length} for shuttles, ${this.berths('warship').length} drydock. Ships served: ${this.stats.ships}, lost: ${this.stats.lost}. Average time at berth: ${this.avgBerth() == null ? 'no data yet' : this.avgBerth().toFixed(0) + ' s'}.`; }
       case 'command': return `Aides on staff: ${st.aide} of ${this.homes.aide} places. Open faults: ${open.length}. Stores running short: ${Object.entries(this.short).filter(([, x]) => x).map(([k2]) => k2).join(', ') || 'none'}. ${this.homes.aide ? 'The suite is ready for inspection at any hour.' : 'We have nowhere fit to receive the brass, Commander.'}`;
       case 'science': return `Scientists: ${st.scientist} of ${this.homes.scientist} places. Research logged: ${Math.floor(this.stats.research)}. ${this.homes.scientist ? 'Readings are coming in.' : 'Give us a Laboratory and we will tell you things about this planet you will wish you did not know.'}`;
       case 'gunnery': { const P = this.platform(); return `Gunners, pilots and troopers on duty: ${st.gunner} of ${this.homes.gunner} places. Platform readiness: ${Math.round(P.ready * 100)}%. Calls answered: ${this.stats.calls || 0}, missed: ${this.stats.missed || 0}. ${this.platformN ? (P.ready > 0.8 ? 'The troops below know we are here.' : 'We are not where the Head Office expects us to be, Commander.') : 'There is no gun on this station. Build a Ship Gun or an Orbital Battery.'}`; }
-      case 'truth': return this.div.truth.order.broadcast === 'silence' ? 'The Head Office is silent, by your order. Colonists are left alone with their thoughts.' : `Broadcasting ${this.div.truth.order.broadcast === 'patriotic' ? 'the Company Hour' : 'the Recruitment Drive'} on every screen. Morale from broadcasts: +${this.broadcastBoost().toFixed(0)}. Publicity Studios aboard: ${this.broadcast}.`;
     }
     return '';
   }
@@ -1051,10 +1125,9 @@ export class Station {
       rations: { normal: 'Standard rations for all hands.', double: 'Double rations. The mess will be a happier place, while the lockers last.', short: 'Short rations from today. Nobody will thank us for it.' },
       plan: { reactive: 'Understood. We fix what breaks.', preventive: 'Preventive maintenance schedule in effect.' },
       checks: { spot: 'Spot checks only. Faster, and riskier.', every: 'Every ship will be inspected. No exceptions.' },
-      care: { free: 'Free care for all colonists. Brand heals.', fees: 'Fees in effect. Payment before treatment.' },
-      mix: { all: 'Clearing all traffic to approach.', freight: 'Freighters only. Shuttles will be waved off.', colonists: 'Colonist shuttles only. Freighters will be waved off.' },
+      care: { free: 'Free care for all hands. Brand heals.', fees: 'Fees in effect. Payment before treatment.' },
+      mix: { all: 'Clearing all traffic to approach.', freight: 'Freighters only. Shuttles will be waved off.', colonists: 'Liberty shuttles only. Freighters will be waved off.' },
       rate: { low: 'Thinning the traffic.', normal: 'Normal traffic.', high: 'Opening the lanes. Expect a crowd.' },
-      broadcast: { patriotic: 'The Company Hour begins now.', recruitment: 'The Recruitment Drive is on every screen.', silence: 'Broadcasts suspended. This is highly irregular.' },
     };
     return (lines[o] && lines[o][val]) || 'Orders received.';
   }

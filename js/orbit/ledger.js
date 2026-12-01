@@ -4,8 +4,8 @@
 import { C } from './config.js';
 
 const sum = (xs) => xs.reduce((s, x) => s + x.v, 0);
-const MORALE = { base: 'A quiet station', tax: 'Colonist tax', leisure: 'Bars, markets and parks', power: 'Short of power', unrest: 'Unrest and contraband', faults: 'Faults in living quarters',
-  medical: 'Medical care', broadcast: 'Broadcasts', shifts: 'Double shifts', broke: 'The station is in debt', rations: 'No rations', magazines: 'Magazines beside the beds',
+const MORALE = { base: 'A quiet station', leisure: 'Bars, markets and parks', power: 'Short of power', unrest: 'Unrest and contraband', faults: 'Faults in living quarters',
+  medical: 'Medical care', shifts: 'Double shifts', broke: 'The station is in debt', rations: 'No rations', magazines: 'Magazines beside the beds',
   rationing: 'The rations order', festival: 'Victory Day' };
 
 export function installLedger(Station) {
@@ -31,10 +31,9 @@ export function installLedger(Station) {
       // ------------------------------------------------ credits, a minute
       const ins = [], outs = [];
       const cpm = this.cratesPerMin();
-      ins.push({ label: 'Crates unloaded', v: this.flow('crates'), note: `${cpm.toFixed(1)} a minute at ${this.crateFee()} CR each (market price ×${this.priceK().toFixed(2)})`, live: true });
+      ins.push({ label: 'Crates unloaded', v: this.flow('crates'), note: `${cpm.toFixed(1)} a minute at ${this.crateFee()} CR each`, live: true });
       ins.push({ label: 'Docking fees', v: this.flow('docking'), note: `${E.dockFee + this.fuelN * C.parts.tanks.fuel} CR a ship`, live: true });
       for (const [k, label] of [['repairs', 'Warships repaired'], ['fines', 'Smugglers fined']]) { const v = this.flow(k); if (v > 0.05) ins.push({ label, v, live: true }); }
-      ins.push({ label: 'Colonist tax', v: res ? this.taxPerMin() : 0, note: `${res} residents at ${this.tax}%` });
       ins.push(...this._group((p) => (p.fault || !res ? [] : p.rooms.filter((r) => C.rooms[r].income).map((r) => [C.rooms[r].name, C.rooms[r].income]))));
       if (this.div.medical.order.care === 'fees' && this.staff.medic) ins.push({ label: 'Medical fees', v: 2 * this.staff.medic, note: `${this.staff.medic} medics` });
       const mul = this.div.maintenance.order.plan === 'preventive' ? 1.2 : 1;
@@ -56,26 +55,26 @@ export function installLedger(Station) {
         make: this._group((p, d) => (d.pw < 0 ? [[d.name + (p.fault ? ' (broken down)' : ''), p.fault ? 0 : -d.pw]] : [])),
         use: this._group((p, d) => (d.pw > 0 ? [[d.name, -d.pw]] : [])) };
       // ------------------------------------------------ people
-      const S = C.ships, free = this.freeBeds().length, mix = this.div.traffic.order.mix;
-      const why = !this.berths('shuttle').length ? 'No berth a shuttle can use. Build a Docking Port, a Pylon, or a Hangar with a Shuttle Bay.'
-        : !free ? 'Every bed is taken. Fit Quarters into a Habitation Module, a Ring or a Drum.'
-          : this.morale < S.shuttleMorale ? `Morale is ${Math.round(this.morale)}. Colonists stop coming below ${S.shuttleMorale}.`
-            : mix === 'freight' ? 'Traffic Control is set to freighters only.' : `Shuttles bring ${S.colonists} colonists at a time while there are free beds.`;
-      const people = { residents: res, beds: this.beds(), free, why, leaving: this.morale < C.morale.leaveBelow,
+      // (the station's guide, section 9 item 1: no colonists) the crew, every place filled; spacers ashore from the ships docked
+      const S = C.ships, mix = this.div.traffic.order.mix;
+      const why = this.morale < S.shuttleMorale ? `Morale is ${Math.round(this.morale)}: below ${S.shuttleMorale} no ship puts its crew ashore here.`
+        : !this.berths('freighter').length && !this.berths('shuttle').length ? 'No berth: spacers come ashore from the ships that dock.'
+          : mix === 'freight' ? 'Traffic Control is set to freighters only: no liberty shuttles.' : `Each freighter puts ${S.leave.freighter} ashore, a warship ${S.leave.warship}, a liberty shuttle ${S.leave.shuttle}.`;
+      const people = { residents: res, crew: this.crewN(), ashore: res, beds: this.beds(), free: 0, why, leaving: false,
         staff: Object.keys(C.div).filter((k) => C.div[k].staff).map((k) => ({ k, label: C.div[k].short, on: this.staff[C.div[k].staff], places: this.homes[C.div[k].staff] })) };
       // ------------------------------------------------ morale
       const mp = this.moraleParts(), morale = { now: this.morale, target: Math.max(0, Math.min(100, Object.values(mp).reduce((s, x) => s + x, 0))),
         lines: Object.entries(mp).filter(([, v]) => Math.abs(v) > 0.05).map(([k, v]) => ({ label: MORALE[k] || k, v })), ways: this.moraleWays(mp), log: this.mlog || [] };
       // ------------------------------------------------ supplies, a week
-      const who = {}; for (const [k, d] of Object.entries(C.div)) if (d.uses) who[d.uses] = k;
       const supplies = Object.entries(C.supplies).map(([t, s]) => {
-        const need = this.weeklyNeed(t), have = this.sandbox ? Infinity : Math.floor(this.stock[t] || 0), k = who[t];
-        return { type: t, label: s.name, unit: s.unit, have, need, days: need > 0 ? have / (need / C.time.week) : Infinity, by: t === 'rations' ? `${res} residents` : k ? `${C.div[k].short}: ${this.staff[C.div[k].staff]} on duty` : '', short: !!this.short[k || 'rations'] };
+        const need = this.weeklyNeed(t), have = this.sandbox ? Infinity : Math.floor(this.stock[t] || 0), ks = Object.keys(C.div).filter((k) => C.div[k].uses === t && this.staff[C.div[k].staff]);
+        const by = [...(t === 'rations' && this.crewN() ? [`the crew, ${this.crewN()}`] : []), ...ks.map((k) => `${C.div[k].short}: ${this.staff[C.div[k].staff]} on duty`)].join(' · ');
+        return { type: t, label: s.name, unit: s.unit, have, need, days: need > 0 ? have / (need / C.time.week) : Infinity, by, short: !!this.short[t] };
       });
       const stores = { supplies, weekIn: this.weekIn || 0, lastWeek: (this.lastWeek && this.lastWeek.in) || 0, need: supplies.reduce((s, x) => s + x.need, 0), berths: this.berths('freighter').length, haulers: this.staff.hauler };
       // ------------------------------------------------ capability (the score)
       const K = C.capability, st = this.stats, staff = Object.values(this.staff).reduce((s, x) => s + x, 0), sat = Object.keys(C.factions).reduce((s, k) => s + this.sat[k], 0) / Object.keys(C.factions).length;
-      const lines = [['Crates traded', st.crates * K.crate], ['Ships served', st.ships * K.ship], ['Residents', res * K.resident], ['Defences', this.defence * K.defence], ['Warships repaired', (st.repairs || 0) * K.repair],
+      const lines = [['Crates traded', st.crates * K.crate], ['Ships served', st.ships * K.ship], ['Defences', this.defence * K.defence], ['Warships repaired', (st.repairs || 0) * K.repair],
         ['Staff on duty', staff * K.staff], ['Research', st.research * K.research], ['Raids beaten off', st.raidsWon * K.raid], ['Calls from the ground answered', (st.calls || 0) * K.call], ['The platform', this.platform().score * K.platform]]
         .filter(([, v]) => v > 0.05).map(([label, v]) => ({ label, v }));
       const cap = { now: this.capability(), lines, mood: 0.7 + 0.6 * sat / 100 };
@@ -95,8 +94,6 @@ export function installLedger(Station) {
       if (mp.broke) add('Get the station out of debt', -mp.broke, 'see CREDITS above');
       if (mp.rations) add('Get rations back into the lockers', -mp.rations, 'freighters bring them: a berth, haulers, a Cargo Store');
       if (mp.power < -0.5) add('Make enough power', -mp.power, 'a Solar Array or a Reactor Core');
-      if (this.tax > M.taxFree) add(`Lower the colonist tax to ${M.taxFree}% (now ${this.tax}%)`, (this.tax - M.taxFree) * M.taxPenalty, `−${Math.round(res * (this.tax - M.taxFree) * C.econ.taxPerPct)} CR a minute`, 'tax');
-      else if (this.tax > 0) add(`Lower the colonist tax (now ${this.tax}%)`, this.tax * M.taxBonus, `each point is +${M.taxBonus} morale and −${(res * C.econ.taxPerPct).toFixed(0)} CR a minute`);
       const F = M.festival, fc = this.canCelebrate();
       add(`Hold a Victory Day${fc.ok ? '' : ` (${fc.why.toLowerCase()})`}`, F.gain, `${F.cost} CR, wears off over ${F.days} days, one a week`, fc.ok ? 'festival' : null);
       const rat = o.supply.order.rations || 'normal';
@@ -105,8 +102,6 @@ export function installLedger(Station) {
       if (mp.shifts) add('Go back to normal shifts', -mp.shifts, 'haulers work at their usual pace', 'shift');
       if (this.staff.medic && o.medical.order.care !== 'free') add('Give free medical care', 6, '10 CR a minute, and the fees are lost', 'care');
       else if (!this.staff.medic) add('Put medics on duty and give free care', 4, 'a Medbay, medkits for Medical, then 10 CR a minute');
-      if (o.truth.order.broadcast !== 'patriotic') add('Broadcast the Company Hour', Math.min(8, 2 + 2 * this.broadcast), o.truth.order.broadcast === 'recruitment' ? 'shuttles come at their usual rate' : 'no cost', 'patriotic');
-      else if (this.broadcast < 3) add('Open another Publicity Studio', 2, 'each adds 2 to the Company Hour, up to +8');
       const room = M.leisureMax - Math.max(-10, this.leisure);
       if (room > 0) add('Build somewhere to spend an evening', Math.min(room, 3), `Victory Lounge +3, Mess Hall, Observation Lounge and Recreation Deck +2 each (now ${Math.round(this.leisure)} of ${M.leisureMax})`);
       const bunks = this.roomCount('bunks'); if (bunks) add(`Turn ${bunks > 1 ? `${bunks} Bunk Rooms` : 'the Bunk Room'} into Quarters`, bunks, 'half the beds');
@@ -116,7 +111,7 @@ export function installLedger(Station) {
         add(`Declare a contraband amnesty${am.ok ? '' : ` (${am.why.toLowerCase()})`}`, -mp.unrest / 2, `${C.morale.amnesty.cost} CR, halves the unrest at once`, am.ok ? 'amnesty' : null);
         if (!this.roomCount('customs')) add('Fit a Customs Scanner near the berths', -mp.unrest * 0.3, `${C.rooms.customs.cost} CR: stops 6 smuggled loads in 10 from then on, with no staff`);
         if (this.staff.officer && !every) add('Inspect every ship', -mp.unrest * 0.3, 'officers catch every smuggler at bays near them; unloading waits a little', 'checks');
-        else if (!this.staff.officer && this.partOpen && C.rooms.secoffice.tier <= this.tier) add('Put Brand Officers on duty', -mp.unrest * 0.3, 'a Security Office near the berths: they catch smugglers and calm the habs faster');
+        else if (!this.staff.officer && this.partOpen && C.rooms.secoffice.tier <= this.tier) add('Put security officers on duty', -mp.unrest * 0.3, 'a Security Office near the berths: they catch smugglers and calm the habs faster');
       }
       if (mp.magazines) add('Move the magazines away from the beds', -mp.magazines, 'or the beds away from the magazines');
       return out.filter((w) => w.gain > 0.4).sort((a, b) => (!!b.do - !!a.do) || b.gain - a.gain);
@@ -135,9 +130,9 @@ export function installLedger(Station) {
       if (c.net < -0.5 && (c.runway !== null && c.runway < 4 || this.credits < 0)) {
         const fix = !fb ? noDock || 'Build a Docking Port: trade is what pays for a station.'
           : c.idle.n ? `${c.idle.n} ${c.idle.n > 1 ? 'parts stand' : 'part stands'} empty or broken and still cost${c.idle.n > 1 ? '' : 's'} ${r1(c.idle.v)} CR a minute. Fit them out, mend them or take them down.`
-            : this.cratesPerMin() < 1 && this.staff.hauler < this.homes.hauler ? 'Freighters are not being unloaded fast enough: raise Supply\'s coffee to put more haulers on duty.'
+            : this.cratesPerMin() < 1 && this.homes.hauler < 2 ? 'Freighters are not being unloaded fast enough: a Cargo Store puts more haulers on duty.'
               : this.cratesPerMin() < 1 ? 'More trade is the cure: another Docking Port, or a Cargo Store nearer the berths.'
-                : L.people.residents && this.tax < 12 ? `Raise the colonist tax (now ${this.tax}%), or build a Market for them to spend in.` : 'Take down what the station does not need, or bring in more trade with another berth.';
+                : !this.income ? 'Build somewhere for spacers ashore to spend: a Mess Hall, a bar, a Market.' : 'Take down what the station does not need, or bring in more trade with another berth.';
         add('office', 'credits', this.credits < 0 ? `The station is ${r1(this.credits)} CR in debt and losing ${r1(c.net)} CR a minute.` : `The station is losing ${r1(c.net)} CR a minute: ${r1(c.income)} in, ${r1(c.spend)} out. The credits run out in ${c.runway < 1 ? 'under a day' : `${Math.round(c.runway)} days`}.`, fix, true);
       }
       else if (c.net < -0.5) add('office', 'net', `The station spends ${r1(c.net)} CR a minute more than it earns${c.runway !== null && c.runway < 40 ? `: the credits last ${Math.round(c.runway)} more days` : ''}.`, !fb ? noDock || 'Trade is what pays for a station: build a Docking Port and a Cargo Bay.' : c.idle.n ? `${c.idle.n} ${c.idle.n > 1 ? 'parts stand' : 'part stands'} empty or broken and cost ${r1(c.idle.v)} CR a minute.` : 'Build what earns before what costs: berths, cargo stores and residents pay; everything else is upkeep.');
@@ -152,24 +147,23 @@ export function installLedger(Station) {
       const sh = L.stores.supplies.filter((s) => s.short);
       if (sh.length) add('supply', 'supplies', `The stores are out of ${sh.map((s) => s.label.toLowerCase()).join(', ')}.`, !fb ? noDock || 'Supplies come by freighter: build a Docking Port.' : !this.cargoIds.size ? 'There is nowhere to put crates: fit a Cargo Store into a Cargo Bay.' : !this.staff.hauler ? 'There are no haulers on duty to unload: raise Supply\'s coffee.' : 'Freighters bring more of whatever is short. More berths and haulers bring it faster, or lower the allotments that draw on it.', true);
       // -- morale
-      if ((this.morale < C.ships.shuttleMorale + 10 || L.morale.target < C.ships.shuttleMorale + 5) && L.people.residents) {
+      if ((this.morale < C.ships.shuttleMorale + 10 || L.morale.target < C.ships.shuttleMorale + 5) && L.people.crew) {
         const worst = [...L.morale.lines].filter((x) => x.v < 0).sort((a, b) => a.v - b.v)[0], way = L.morale.ways[0];
-        add('colonists', 'morale', `Morale is ${Math.round(this.morale)}${L.morale.target < this.morale - 2 ? ` and falling towards ${Math.round(L.morale.target)}` : ''}. ${this.morale < C.morale.leaveBelow ? 'Residents are leaving.' : `Below ${C.ships.shuttleMorale} colonists stop coming; below ${C.morale.leaveBelow} residents leave.`}`,
+        add('colonists', 'morale', `Morale is ${Math.round(this.morale)}${L.morale.target < this.morale - 2 ? ` and falling towards ${Math.round(L.morale.target)}` : ''}. Below ${C.ships.shuttleMorale} no ship puts its crew ashore here.`,
           `${worst ? `The worst of it: ${worst.label.toLowerCase()} (${Math.round(worst.v)}). ` : ''}${way ? `Quickest help: ${way.label.toLowerCase()} (+${Math.round(way.gain)}).` : ''}`, true);
       }
       // -- a faction with places and nobody on duty
-      for (const s of L.people.staff) if (s.places > 0 && s.on === 0) { const d = C.div[s.k]; add(s.k, `staff-${s.k}`, `${d.name} has ${s.places} places and nobody on duty.`, `Raise its weekly ${C.supplies[d.uses].name.toLowerCase()} in the Commander's channel: ${d.per} ${C.supplies[d.uses].unit} keep one on duty.`); break; }
       // -- the next tier: what is still missing, and how to get it
       const n = this.next();
       if (n) for (const i of n.items) {
         if (i.ok) continue;
         const short = `${i.label}: ${Math.min(i.have, i.need)} of ${i.need}.`, pre = `For ${n.name} status`;
-        if (i.label === 'Residents') add('office', 'tier-residents', `${pre}: ${i.need} residents (now ${i.have}).`, L.people.free ? L.people.why : `There ${L.people.beds === 1 ? 'is' : 'are'} ${L.people.beds} bed${L.people.beds === 1 ? '' : 's'}. Fit Quarters into a Habitation Module: each room holds ${C.rooms.quarters.beds}.`);
-        else if (i.label === 'Capability') add('office', 'tier-cap', `${pre}: capability ${i.need} (now ${i.have}).`, 'Every crate, ship, resident, defence and member of staff adds to it, and happy factions multiply it.');
+        if (i.label === 'Crew on duty') add('office', 'tier-crew', `${pre}: ${i.need} crew on duty (now ${i.have}).`, 'Every place is filled: build the rooms the divisions work in (Workshops, Cargo Stores, Security Offices, Medbays, Gun Crew Rooms).');
+        else if (i.label === 'Capability') add('office', 'tier-cap', `${pre}: capability ${i.need} (now ${i.have}).`, 'Every crate, ship, defence and member of the crew adds to it, and happy factions multiply it.');
         else if (i.label === 'Power supply') add('office', 'tier-power', `${pre}: ${i.need} power made (now ${i.have}).`, 'Build Solar Arrays or a Reactor Core.');
         else if (i.label === 'Platform readiness') { const g = this._gunneryTarget(); add('gunnery', 'tier-ready', `${pre}: the platform ${i.need}% ready (now ${i.have}%).`, g.why); }
         else if (i.label === 'Crates traded') add('office', 'tier-crates', `${pre}: ${i.need} crates traded (now ${i.have}).`, fb ? 'Keep the berths busy: haulers and a Cargo Store nearby move crates faster.' : 'Build a Docking Port and a Cargo Bay.');
-        else if (i.label === 'Morale') add('office', 'tier-morale', `${pre}: morale ${i.need} (now ${i.have}).`, 'Bars, markets, parks and lower tax raise it.');
+        else if (i.label === 'Morale') add('office', 'tier-morale', `${pre}: morale ${i.need} (now ${i.have}).`, 'Bars, markets and parks raise it.');
         else add('office', `tier-${i.label}`, `${pre}: ${short}`, 'Paint the room into a part with a free slot (select the part, then EDIT ROOMS).');
       }
       return out;

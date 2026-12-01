@@ -863,6 +863,8 @@ button.twho:hover .twn small, button.twho.on .twn small { color: var(--amber); }
 #op .stores, #op .plat { margin: 8px 0; padding: 8px; background: rgba(0, 0, 0, 0.25); display: flex; flex-wrap: wrap; gap: 4px 12px; }
 #op .stores > b, #op .plat > b { flex: 1 0 100%; font: 600 11.5px var(--head); letter-spacing: 1.2px; } #op .stores em, #op .plat em { flex: 1 0 100%; color: var(--dim); font-style: normal; font-size: 12.5px; }
 #op .stores span i { font-style: normal; color: var(--dim); margin-right: 4px; }
+/* (the station's guide, section 9 item 1) the three supplies as bars: two weeks' need is full */
+#op .stores .sbar { flex: 1 0 100%; display: flex; align-items: center; gap: 6px; } #op .stores .sbar i { width: 92px; } #op .stores .sb { flex: 1; height: 6px; background: rgba(255, 255, 255, 0.08); } #op .stores .sb u { display: block; height: 100%; background: var(--green, #59ff8a); } #op .stores .sbar.warn .sb u { background: var(--amber); } #op .stores .sbar.bad .sb u { background: var(--red); }
 #op .ps { flex: 1 0 100%; display: grid; grid-template-columns: 1fr 40px 80px; gap: 8px; align-items: center; } #op .ps em { grid-column: 1 / -1; font-size: 12px; } #op .ps.off { opacity: 0.45; }
 #op .pb { height: 4px; background: var(--empty); } #op .pb i { display: block; height: 100%; background: currentColor; }
 /* the accounts */
@@ -1384,3 +1386,10 @@ body:has(#th-stage.sp.paused) .sp-clock { animation: sp-blink 1s steps(2) infini
 .bi-chips { display: flex; gap: 4px; padding: 4px 8px 0; } .bi-chips .btn.on { color: var(--amber); border-color: var(--amber-l); }
 /* (FOB Commander's guide, item 3: a leaner interface) one feed line at a time: the newest */
 #s-theatre.fob #th-feed > div:not(:last-child) { display: none; }
+/* (the station's guide, section 9 item 7) a raid on the station, arrived: the fight waits for you */
+.or-raid { max-width: 580px; } .or-raid .or-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } .or-raid ul { margin: 0; padding-left: 16px; } .or-raid li { margin: 3px 0; }
+@media (max-width: 560px) { .or-raid .or-sides { grid-template-columns: 1fr; } }
+/* (FOB Commander's guide, section 9 item 3) the slim top bar's clock: the next landing */
+.fnext { display: flex; flex-direction: column; justify-content: center; padding: 1px 10px; min-width: 120px; background: rgba(0, 0, 0, 0.35); border: 0; border-left: 2px solid var(--dim); color: var(--text); cursor: pointer; text-align: left; } .fnext span { font-size: 9px; letter-spacing: 1.8px; color: var(--dim); } .fnext b { font: 700 13px var(--head); letter-spacing: 0.5px; } .fnext.warn { border-left-color: var(--amber); } .fnext.warn b { color: var(--amber); } .fnext.bad { border-left-color: var(--red); } .fnext.bad b { color: var(--red); }
+/* (FOB Commander's guide, section 9 item 3) the task board only when something is waiting */
+#fb-orders.empty { display: none; }

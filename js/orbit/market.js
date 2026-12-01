@@ -30,12 +30,9 @@ export function installMarket(Station) {
       return m.seen.length * 60 / Math.min(win, Math.max(30, this.t));
     },
     // What a crate is worth now: the base fee (with refineries) times the market's price.
-    priceK() {
-      const M = C.market, d = this.tradeDemand().total, s = this.tradeSupply();
-      if (this.t < 60 || s < 0.5) return 1;      // nothing to judge by yet
-      return clamp(Math.pow(d / s, M.elastic), M.priceLo, M.priceHi);
-    },
-    crateFee() { return Math.round((C.econ.crateFee + this.refineN * C.parts.refinery.refine) * this.priceK() * 10) / 10; },
+    // (the station's guide, section 9 item 1: the market goes) a crate's fee does not move with supply and demand any more
+    priceK() { return 1; },
+    crateFee() { const T = C.types[this.typeOf ? this.typeOf() : 'harbour']; return Math.round((C.econ.crateFee + this.refineN * C.parts.refinery.refine) * this.priceK() * ((T && T.trade) || 1) * 10) / 10; },     // (a Harbour's trade pays the most)
     // How many seconds until the next freighter: the demand, asked up or down by Traffic Control.
     _freighterGap(rateK) {
       const d = this.tradeDemand().total * rateK, per = C.market.cratesPerShip;

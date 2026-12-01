@@ -251,7 +251,7 @@ function bind(canvasOnly = false) {     // (GC 0.78: canvasOnly, for a view buil
     if (a === 'rotate') rot = (rot + 1) % 4; else if (a === 'turnLeft') view.spin(-0.3); else if (a === 'turnRight') view.spin(0.3);
     else if (e.code === 'Escape' && hud && hud.offices() && hud.offices().isOpen()) { e.stopImmediatePropagation(); hud.offices().close(); }     // (GC 0.82)
     else if (e.code === 'Escape' && tool) { e.stopImmediatePropagation(); setTool(tool); } else if (a === 'pause') { e.preventDefault(); $('th-pause').click(); }
-    else if (a === 'offices') hud.offices().toggle(); else if (a === 'snap') hud.cycleSnap(); else if (a === 'slower' || a === 'faster') { const b = document.querySelector(`#fob [data-fb="${a === 'slower' ? 'slow' : 'fast'}"]`); if (b) b.click(); }     // (GC 0.81)
+    else if (a === 'offices') hud.offices().toggle(); else if (a && a.startsWith('lens')) hud.lensKey(a); else if (a === 'snap') hud.cycleSnap(); else if (a === 'slower' || a === 'faster') { const b = document.querySelector(`#fob [data-fb="${a === 'slower' ? 'slow' : 'fast'}"]`); if (b) b.click(); }     // (GC 0.81)
   }, true);
   window.addEventListener('keyup', (e) => held.delete(e.code));
   window.addEventListener('blur', () => held.clear());
@@ -310,6 +310,7 @@ const mode = {
       // the world's ground slots are sites on the land, one for each point of its size, placed once (js/base/sites.js)
       if (!sim.sites || !sim.sites.length) sim.sites = makeSites(sim, Math.max(1, W0.size || 2));
       holdSites(a.warmap.held | 0, a.warmap.heldBy); }     // (a world not yet pacified: its held sites, as the map has them)
+    sim.mapNext = a.warmap ? (a.warmap.next || { eta: null }) : null;     // (the slim top bar: the next landing the map saw coming at this world)
     // what the map built while the base was shut comes in as blueprints on its sites
     let delivered = 0; if (a.warmap && Array.isArray(a.warmap.slots)) delivered = deliverSlots(a.warmap.slots);
     // (the war map) a base you have played kept working while you were away, at its slower pace: those days run now

@@ -1,18 +1,22 @@
 // The station's story layer, mixed into Station (see the last line of sim.js). No DOM and no 3D.
 //   time      - station days and weeks
-//   supplies  - coffee, parts, ammunition and the rest arrive by the crate and are drawn a day at a time from weekly allotments
+//   supplies  - rations, spare parts and ammunition arrive by the crate and are drawn a day at a time by whoever is on duty
 //   requests  - what reaches the commander: a faction asking for a room, two factions wanting the same space, an allotment
 //               change, or a choice about named people. Small changes never ask: the faction just makes them.
-//   raids     - raiders test the hull from Garrison on
+//   raids     - raiders come from Garrison on; on arrival the fight waits for the commander: the fleet battle, or resolved
 //   wreck     - the Broken Station start
 //   save      - the whole station to and from plain JSON
 import { C } from './config.js';
 import { RNG } from './rng.js';
 import { v, q } from './math3.js';
+import { resolve as spaceResolve } from '../space/resolve.js';
+import { SHIPS } from '../space/config.js';
+import { stationGuard, stationPlatforms, raidBudget, raidFleet } from '../space/station.js';
+import { defShips, stationDefOf } from './defence.js';
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
-const SUPPLY_OF = {};      // supply type -> faction
-for (const [k, d] of Object.entries(C.div)) if (d.uses) SUPPLY_OF[d.uses] = k;
+const DIVS_OF = {};      // supply type -> the divisions that draw it
+for (const [k, d] of Object.entries(C.div)) if (d.uses) (DIVS_OF[d.uses] ||= []).push(k);
 
 // Choices about people. `need(st)` returns the cast (or null); `text(cast, st)` the line; `opts` the answers and what they do.
 // fx: goodwill by faction; morale: a one-off nudge to unrest (positive is bad); note: what goes in each person's story.
@@ -20,7 +24,7 @@ const DILEMMAS = [
   // Asked at any tier, as soon as smuggled goods have the habs restless (see _requests): unrest must always have a way down.
   { id: 'contraband', urgent: true,
     need: (st) => st.unrest >= 12 && st.residents() ? { a: st.someone('resident'), b: st.someone('officer') || st.someone('hauler') || st.someone('resident') } : null,
-    text: (c, st) => `Smuggled goods are all over the habs. Resident ${c.a.name} was found selling them from a bunk; ${c.b.name} brought it to your desk. How do we deal with it?`,
+    text: (c, st) => `Smuggled goods are all over the mess deck. ${c.a.name}, a spacer ashore on leave, was found selling them from a locker; ${c.b.name} brought it to your desk. How do we deal with it?`,
     opts: [
       { label: 'CRACK DOWN', fx: { security: 8, command: -3 }, unrest: -14, note: ['Lost a bunk full of goods in the crackdown.', 'Took part in the Commander\'s crackdown.'], say: ['security', 'Every bunk searched. The habs are quiet, and not happy about it.'] },
       { label: 'AMNESTY · 80 CR', fx: { security: -3, command: 2 }, unrest: -10, credits: -80, note: ['Handed it in under the amnesty.', 'Ran the amnesty bins.'], say: ['colonists', 'The amnesty bins filled in an hour. Nobody asked any questions.'] },
@@ -44,7 +48,7 @@ const DILEMMAS = [
     ] },
   { id: 'overtime',
     need: (st) => st.staff.medic && st.residents() > 6 ? { a: st.someone('medic'), b: st.someone('resident') } : null,
-    text: (c) => `Medic ${c.a.name} has worked three shifts straight looking after ${c.b.name} and the others on that deck, and will not stop unless ordered.`,
+    text: (c) => `Medic ${c.a.name} has worked three shifts straight patching up ${c.b.name} and the rest of a ship's crew ashore, and will not stop unless ordered.`,
     opts: [
       { label: 'ORDER REST', fx: { medical: 6, command: 2 }, unrest: 2, note: ['Was ordered to rest by the Commander.', 'Waited a day longer for the medic.'], say: ['medical', 'Standing down. Reluctantly.'] },
       { label: 'COMMEND AND CONTINUE', fx: { medical: -5, command: 3 }, unrest: -4, note: ['Was commended for three straight shifts.', 'Was looked after by a medic who would not go home.'], say: ['medical', 'Commendation received. Coffee would also be welcome.'] },
@@ -54,7 +58,7 @@ const DILEMMAS = [
     need: (st) => st.staff.scientist && st.staff.aide ? { a: st.someone('scientist'), b: st.someone('aide') } : null,
     text: (c) => `Scientist ${c.a.name} wants to publish readings that show the planet below is less pacified than the Head Office says. Aide ${c.b.name} wants the file sealed.`,
     opts: [
-      { label: 'SEAL IT', fx: { command: 10, science: -10 }, note: ['Had their readings sealed.', 'Sealed the readings, with the Commander\'s backing.'], say: ['truth', 'The planet is entirely pacified. It always has been.'] },
+      { label: 'SEAL IT', fx: { command: 10, science: -10 }, note: ['Had their readings sealed.', 'Sealed the readings, with the Commander\'s backing.'], say: ['command', 'The planet is entirely pacified. It always has been.'] },
       { label: 'PUBLISH', fx: { science: 12, command: -10 }, unrest: 5, research: 20, note: ['Published the readings.', 'Was overruled about the readings.'], say: ['science', 'Published. The Directorate thanks you. The Head Office may not.'] },
     ] },
   { id: 'inspection',
@@ -74,7 +78,7 @@ const DILEMMAS = [
     ] },
   { id: 'magazine',
     need: (st) => st.magNear && st.staff.gunner && st.residents() > 3 ? { a: st.someone('resident'), b: st.someone('gunner') } : null,
-    text: (c) => `${c.a.name} has asked to be moved: their bunk shares a deck with a magazine and they have stopped sleeping. Gunner ${c.b.name} says the bulkhead is rated for it.`,
+    text: (c) => `${c.a.name}, ashore on leave, will not drink in a mess that shares a deck with a magazine, and is telling everyone why. Gunner ${c.b.name} says the bulkhead is rated for it.`,
     opts: [
       { label: 'THE BULKHEAD IS RATED', fx: { gunnery: 6, medical: -4 }, unrest: 4, note: ['Was told the bulkhead is rated.', 'Was backed by the Commander about the magazine.'], say: ['colonists', 'Somebody has chalked "RATED" on the magazine door.'] },
       { label: 'FIND THEM ANOTHER BUNK', fx: { medical: 5, gunnery: -3 }, unrest: -3, note: ['Was moved away from the magazine.', 'Lost an argument about a bulkhead.'], say: ['medical', 'Moved, and asleep within the hour.'] },
@@ -94,7 +98,6 @@ export function installStory(Station) {
     _storyInit() {
       this.stock = {}; this.short = {}; this.owed = {};
       for (const k of Object.keys(C.supplies)) { this.stock[k] = this.sandbox ? 999 : C.supply.start; this.short[k] = false; this.owed[k] = 0; }
-      for (const k of Object.keys(C.div)) this.short[k] = false;
       this.day = 0; this.weekIn = 0; this.lastWeek = { in: 0, cap: 0 };
       this.raid = null; this.goal = null;
       this.timers.dilemma = this.rng.range(C.faction.dilemmaSec[0], C.faction.dilemmaSec[1]);
@@ -112,11 +115,15 @@ export function installStory(Station) {
     // ------------------------------------------------------------------------------------------------ supplies
     // Take `n` of a supply from the stores. False (and nothing taken) when there is not enough.
     take(type, n) { if (this.sandbox) return true; if ((this.stock[type] || 0) < n) return false; this.stock[type] -= n; return true; },
+    // a week of a supply: what the divisions that draw it use, and the crew's rations (by the rations order); ammunition for the guns
     weeklyNeed(type) {
-      if (type === 'rations') return this.residents() * C.supply.rationPerResident * C.morale.ration[this.div.supply.order.rations || 'normal'][1];
-      const k = SUPPLY_OF[type];
-      return k ? this.div[k].allot + (type === 'shells' && this.platformN ? 5 : 0) : 0;
+      let n = (DIVS_OF[type] || []).reduce((s, k) => s + (this.div[k] ? this.div[k].allot : 0), 0);
+      if (type === 'rations') n += this.crewN() * C.supply.rationPerCrew * C.morale.ration[this.div.supply.order.rations || 'normal'][1];
+      if (type === 'ammo' && this.platformN) n += 5;
+      return n;
     },
+    // a division going without: its supply is out
+    divShort(k) { const d = C.div[k]; return !!(d && d.uses && this.short[d.uses]); },
     // What a freighter brings: more of whatever the stores are shortest of, against a week's need.
     manifest(n) {
       const types = Object.keys(C.supplies), w = types.map((t) => Math.max(0.6, this.weeklyNeed(t) * 1.6 + 2 - (this.stock[t] || 0)));
@@ -127,8 +134,8 @@ export function installStory(Station) {
     _draw() {      // once a day
       if (this.sandbox) return;
       for (const type of Object.keys(C.supplies)) {
-        const k = SUPPLY_OF[type], staffed = type === 'rations' ? this.residents() > 0 : this.staff[C.div[k].staff] > 0;
-        this.owed[type] += staffed ? this.weeklyNeed(type) / C.time.week : 0;
+        const need = this.weeklyNeed(type), staffed = need > 0;
+        this.owed[type] += need / C.time.week;
         const want = Math.floor(this.owed[type]);
         if (want < 1) { if (!staffed) this._short(type, false); continue; }
         const got = Math.min(want, Math.floor(this.stock[type] || 0));
@@ -137,22 +144,20 @@ export function installStory(Station) {
       }
     },
     _short(type, on) {
-      const k = SUPPLY_OF[type] || 'rations';
-      if (this.short[k] === on) return;
-      this.short[k] = on;
-      const name = C.supplies[type].name.toLowerCase();
-      if (on) this.say(type === 'rations' ? 'colonists' : k, type === 'rations' ? 'The ration lockers are empty. People are going hungry, Commander.' : `We are out of ${name}, Commander. The stores have none to issue.`, { warn: true });
-      else if (this.t > 5) this.say(type === 'rations' ? 'colonists' : k, `${cap(name)} is back on the shelves.`, { dim: true });
+      if (this.short[type] === on) return;
+      this.short[type] = on;
+      const name = C.supplies[type].name.toLowerCase(), k = type === 'rations' ? 'supply' : (DIVS_OF[type] || ['supply'])[0];
+      if (on) this.say(k, type === 'rations' ? 'The ration lockers are empty. People are going hungry, Commander.' : `We are out of ${name}, Commander. The stores have none to issue.`, { warn: true });
+      else if (this.t > 5) this.say(k, `${cap(name)} ${name.endsWith('s') ? 'are' : 'is'} back on the shelves.`, { dim: true });
     },
     _weekly() {
       const capNow = this.capability(), gain = capNow - this.lastWeek.cap;
-      const shorts = Object.entries(this.short).filter(([, x]) => x).map(([k]) => k === 'rations' ? 'rations' : C.supplies[C.div[k].uses].name.toLowerCase());
+      const shorts = Object.entries(this.short).filter(([t, x]) => x && C.supplies[t]).map(([t]) => C.supplies[t].name.toLowerCase());
       if (!this.sandbox) this.say('office', `Week ${this.week() - 1} report. Capability ${capNow} (${gain >= 0 ? '+' : ''}${gain}). ${this.weekIn} crates into the stores. ${shorts.length ? `Short of: ${shorts.join(', ')}.` : 'No shortages.'}`, { gold: gain > 0 && !shorts.length });
       this.lastWeek = { in: this.weekIn, cap: capNow }; this.weekIn = 0;
       // and the one thing most worth doing next, so growing is never a guess
       if (!this.sandbox && !this._noAdvice) { const ask = this.asks().find((x) => !x.urgent); if (ask) this.say(ask.from === 'colonists' ? 'colonists' : ask.from, `Asked of you this week. ${ask.text} ${ask.why}`); }
       this.events.push({ type: 'week', week: this.week() });
-      if (!this.sandbox) this._allotAsk();
     },
     // A faction with more places than its allotment keeps on duty asks for more, at the start of a week.
     _allotAsk() {
@@ -188,7 +193,7 @@ export function installStory(Station) {
       let subjects;
       if (k === 'supply' || k === 'security') subjects = fb;
       else if (k === 'maintenance') subjects = act.filter((p) => !['command', 'core', 'longcore', 'junction', 'truss', 'node', 'tube'].includes(p.type)).map((p) => p.id);
-      else if (k === 'medical') subjects = this.residents() ? act.filter((p) => p.rooms.some((r) => C.rooms[r].beds)).map((p) => p.id) : [];
+      else if (k === 'medical') subjects = this.crewN() ? act.filter((p) => p.rooms.some((r) => C.rooms[r].beds)).map((p) => p.id) : [];
       else if (k === 'command') subjects = [this.root];
       else if (k === 'gunnery') subjects = act.filter((p) => C.parts[p.type].sys).map((p) => p.id);
       else subjects = act.filter((p) => ['spire', 'dish', 'dome', 'blister'].includes(p.type)).map((p) => p.id);
@@ -334,16 +339,41 @@ export function installStory(Station) {
 
     // ------------------------------------------------------------------------------------------------ raids
     // WHO RAIDS. `foe` ({ id, name, color }) is the enemy over this station, set by whoever runs it (in Galactic Command: the
-    // enemy of the system's own front). With none set they are nameless raiders.
-    raidStrength() { return C.raid.base + C.raid.perTier * this.tier; },
+    // enemy of the system's own front). With none set they are nameless raiders (flying the Foundry's hulls).
+    // (the station's guide, section 9 item 7: attacks go to FLEET BATTLE; decided by the direction, the hub, 1 December 2026)
+    // The warning stays. On arrival the raid waits for the commander: FIGHT IT opens the fleet battle with the station as
+    // built, its gun platforms and its guard of small ships against the raiders (js/space/station.js, the same as A RAID ON
+    // YOUR STATION); RESOLVE weighs the same fight (js/orbit/defence.js). What the raiders hit comes back as faults: the
+    // engineers' repair tasks. raid: { state: 'warn' | 'wait', t, seed, faction, level, ships: raider keys, n }
+    raidStrength() { return C.raid.base + C.raid.perTier * this.tier; },     // (the advice's yardstick: is the hull under-gunned)
     callRaid() { if (!this.raid) this._raidStart(); },
+    raidLevel() { return Math.max(1, Math.min(5, this.tier + 1)); },
+    raidFaction() { const id = this.foe && this.foe.id; return id && SHIPS[`${id}_corvette`] ? id : 'foundry'; },
+    // how hard: a share of the raid a station of its level holds half the time, growing with each raid driven off
+    raidK() { const R = C.raid; return Math.min(R.kMax, R.k + R.kStep * (this.stats.raidsWon || 0)); },
     _raidStart() {
-      const R = C.raid, s = Math.round(this.raidStrength() * this.rng.range(0.8, 1.3));
-      this.raid = { state: 'warn', t: 0, strength: s, seed: this.rng.next(), n: 3 + Math.min(5, Math.floor(s / 4)) };
-      this.say('security', `${this.foe ? this.foe.name : 'Raiders'} inbound, Commander: ${this.raid.n} ships, strength about ${s}. Our defence is ${this._defence()}. ${R.warnSec} seconds.`, { warn: true });
+      const R = C.raid, level = this.raidLevel(), faction = this.raidFaction(), seed = this.rng.next();
+      const ships = raidFleet(faction, Math.round(raidBudget(level) * this.raidK()), Math.floor(seed * 1e6));
+      this.raid = { state: 'warn', t: 0, seed, faction, level, ships, n: ships.length };
+      this.say('security', `${this.foe ? this.foe.name : 'Raiders'} inbound, Commander: ${this.raidWords()}. ${R.warnSec} seconds. When they arrive, the fight is yours.`, { warn: true });
       this.events.push({ type: 'raid', state: 'warn' });
     },
+    raidWords(keys = this.raid ? this.raid.ships : []) { const c = {}; for (const k of keys) { const n = SHIPS[k] ? SHIPS[k].name.toLowerCase() : k; c[n] = (c[n] || 0) + 1; } return Object.entries(c).map(([n, k]) => `${k} ${n}${k > 1 ? 's' : ''}`).join(', '); },
     _defence() { return Math.round(this.defence + this.staff.officer * 0.5); },
+    // what the station puts in the fight: its guard of small ships, its gun platforms, the parts that fight (by type)
+    // (item 6, the yard) the guard as built, and the station's own fleet from its slip
+    raidOurs() { const L = this.raid ? this.raid.level : this.raidLevel(); return { guard: [...(this.guard || [])], fleet: [...(this.fleet || [])], platforms: stationPlatforms(L).length, def: stationDefOf([...this.parts.values()]) }; },
+    // the resolve's two sides: the guard and the platforms as they are, the station's own defences weighed as ships
+    raidSides() {
+      const r = this.raid, O = this.raidOurs(), one = (key) => ({ key, hull: 1 });
+      return { a: { faction: 'fed', ships: [...O.guard, ...O.fleet, ...Array(O.platforms).fill('fed_platform'), ...defShips(O.def).map((c) => `fed_${c}`)].filter((k) => SHIPS[k]).map(one) }, b: { faction: r.faction, ships: r.ships.map(one) } };
+    },
+    // the chance of driving it off, resolved (n tries)
+    raidOdds(n = 9) {
+      if (!this.raid) return null; const X = this.raidSides(); let w = 0;
+      for (let i = 0; i < n; i++) if (spaceResolve({ seed: 7 + i * 7919 + Math.floor(this.raid.seed * 1e4), a: X.a, b: X.b }).winner === 'a') w++;
+      return w / n;
+    },
     _raids(dt) {
       const R = C.raid;
       if (!this.raid) {
@@ -352,22 +382,60 @@ export function installStory(Station) {
         return;
       }
       const r = this.raid; r.t += dt;
-      if (r.state === 'warn' && r.t >= R.warnSec) { r.state = 'fight'; r.t = 0; this.events.push({ type: 'raid', state: 'fight' }); }
-      else if (r.state === 'fight' && r.t >= R.fightSec) {
-        const def = this._defence(), hits = Math.max(0, Math.min(R.maxHits, Math.ceil((r.strength - def) / R.perHit)));
-        const targets = this.rng.shuffle(this._active().filter((p) => !p.fault && !['command', 'core', 'longcore', 'junction', 'truss', 'node', 'tube'].includes(p.type))).slice(0, hits);
-        for (const p of targets) { p.fault = true; this.stats.faults++; }
-        if (targets.length) {
-          this.stats.raidsLost++; this.unrest += 4 * targets.length; this._favor('security', -6); this._refresh();
-          this.say('security', `${this.foe ? this.foe.name : 'The raiders'} broke off. They hit ${targets.map((p) => this.name(p)).join(', ')}. We needed ${r.strength - def} more defence, Commander.`, { warn: true });
-        } else {
-          this.stats.raidsWon++; this._favor('security', 8);
-          this.say('security', `Raid driven off with no damage. Defence ${def} against ${r.strength}. The gun crews send their regards.`, { gold: true });
-          for (const a of this.agents) if (a.role === 'officer') this.note(a, 'Stood to during a raid that was driven off.');
-        }
-        this.events.push({ type: 'raid', state: 'over', hits: targets.map((p) => p.id) });
-        this.raid = null;
+      if (r.state === 'warn' && r.t >= R.warnSec) { r.state = 'wait'; r.t = 0; this.events.push({ type: 'raid', state: 'arrived' }); }
+      // ('wait': nothing more until the commander fights it or resolves it)
+    },
+    // RESOLVE: the fight weighed; lost, the raiders hit as many parts as their share of what they brought that is left
+    resolveRaid() {
+      const r = this.raid; if (!r || r.state !== 'wait') return null;
+      const X = this.raidSides(), res = spaceResolve({ seed: 1 + Math.floor(r.seed * 999983), a: X.a, b: X.b });
+      const val = (list) => list.reduce((a, s) => a + (SHIPS[s.key] ? SHIPS[s.key].cost : 0) * Math.max(0, s.hull == null ? 1 : s.hull), 0);
+      const won = res.winner === 'a', left = val((res.b && res.b.left) || []), had = Math.max(1, val(X.b.ships));
+      this.shipsLost((res.a && res.a.lost) || []);     // (the guard's and the fleet's losses: the guard is built again)
+      return this.raidOver(won, { hits: won ? 0 : Math.max(1, Math.min(C.raid.maxHits, Math.round(C.raid.maxHits * left / had + 0.5))) }, 'resolved');
+    },
+    // FIGHT IT: the fleet battle's result (its report's result: { winner: 'a' | 'b' | null, station: { parts: [{ id, hp }],
+    // lost, destroyed } }); the parts it shot away or left at under half are the station's faults
+    raidFought(result) {
+      const r = this.raid; if (!r || r.state !== 'wait') return null;
+      const S = result && result.station, lost = new Set((S && S.lost) || []), hit = [];
+      this.shipsLost((result && result.a && result.a.lost) || []);
+      if (S) for (const q of S.parts || []) { const p = this.parts.get(q.id); if (p && (lost.has(q.id) || q.hp < 0.5)) hit.push(p); }
+      return this.raidOver(!!result && result.winner === 'a', { parts: hit, destroyed: !!(S && S.destroyed) }, 'fought');
+    },
+    // ships of ours lost in a raid (keys, or { key }): off the guard first, then the fleet
+    shipsLost(list) {
+      for (const x of list) { const k = typeof x === 'string' ? x : x && x.key; if (!k || k === 'fed_platform' || k === 'fed_station') continue;
+        const i = (this.guard || []).indexOf(k); if (i >= 0) { this.guard.splice(i, 1); continue; } const j = (this.fleet || []).indexOf(k); if (j >= 0) this.fleet.splice(j, 1); }
+    },
+    raidOver(won, dmg, how) {
+      const r = this.raid; if (!r) return null;
+      const can = (p) => !p.fault && !['command', 'core', 'longcore', 'junction', 'truss', 'node', 'tube'].includes(p.type);
+      let targets = (dmg.parts || []).filter(can);
+      if (!won && dmg.destroyed) targets = [...new Set([...targets, ...this.rng.shuffle(this._active().filter(can)).slice(0, C.raid.maxHits * 2)])];     // (the station shot to pieces)
+      else if (!won && !targets.length) targets = this.rng.shuffle(this._active().filter(can)).slice(0, dmg.hits || 1);
+      for (const p of targets) { p.fault = true; this.stats.faults++; }
+      const who = this.foe ? this.foe.name : 'The raiders';
+      if (!won) {
+        this.stats.raidsLost++; this.unrest += 4 * targets.length; this._favor('security', -6); this._refresh();
+        this.say('security', `${who} got through${how === 'fought' ? '' : ' (resolved)'}. They hit ${targets.length ? targets.map((p) => this.name(p)).join(', ') : 'nothing that matters'}. The engineers have the repairs, Commander.`, { warn: true });
+      } else {
+        this.stats.raidsWon++; this._favor('security', 8);
+        if (targets.length) this._refresh();
+        this.say('security', `Raid driven off${how === 'fought' ? '' : ' (resolved)'}.${targets.length ? ` They hit ${targets.map((p) => this.name(p)).join(', ')} on the way: the engineers have the repairs.` : ' The gun crews send their regards.'}`, { gold: true });
+        for (const a of this.agents) if (a.role === 'officer') this.note(a, 'Stood to during a raid that was driven off.');
       }
+      this.events.push({ type: 'raid', state: 'over', won, how, hits: targets.map((p) => p.id) });
+      this.raid = null;
+      return { won, hits: targets.length };
+    },
+    // (the war map) what a fought battle over this station did to it, written into its save there (js/modes/warmap.js
+    // stationBack: part.hp, part.lost): the parts shot away or left at under half are faults now, repair tasks
+    takeDamage() {
+      let n = 0;
+      for (const p of this.parts.values()) { if ((p.lost || (p.hp != null && p.hp < 0.5)) && !p.fault && p.state === 'active') { p.fault = true; this.stats.faults++; n++; } delete p.lost; delete p.hp; }
+      if (n) { this._refresh(); this.say('security', `The battle over the station left ${n} part${n === 1 ? '' : 's'} dark. The engineers have the repairs, Commander.`, { warn: true }); }
+      return n;
     },
 
     // ------------------------------------------------------------------------------------------------ the daily round
@@ -378,7 +446,7 @@ export function installStory(Station) {
         this.day = day; this._draw(); this.events.push({ type: 'day', day });
         if (this.week() !== wk) this._weekly();
       }
-      if (this.staff.scientist) this.stats.research += dt / 60 * C.researchPerMin * this.staff.scientist * this.mood('scientist') * (this.short.science ? 0.4 : 1);
+      if (this.staff.scientist) this.stats.research += dt / 60 * C.researchPerMin * this.staff.scientist * this.mood('scientist') * (this.divShort('science') ? 0.4 : 1);
       this._raids(dt);
       if (this.goal && !this.goal.done) this._goal();
     },
@@ -407,7 +475,6 @@ export function installStory(Station) {
       for (const k of Object.keys(C.supplies)) this.stock[k] = 4;
       this.stock.parts = 8;
       this._refresh();
-      this.addColonists(4);
       const total = [...this.parts.values()].filter((p) => p.fault).length;
       this.goal = { kind: 'restore', total, done: false, empty: [...this.parts.values()].reduce((n, p) => n + p.rooms.filter((r) => r === 'empty').length, 0) };
       this.say('office', `Commander, welcome to what is left of this station. ${total} parts are dark, half the rooms are stripped, and the stores are nearly bare. Bring it back.`, { gold: true });
@@ -415,7 +482,7 @@ export function installStory(Station) {
     goalItems() {
       if (!this.goal) return [];
       const dark = [...this.parts.values()].filter((p) => p.fault).length, empty = [...this.parts.values()].reduce((s, p) => s + p.rooms.filter((r) => r === 'empty').length, 0);
-      return [{ label: 'Parts repaired', have: this.goal.total - Math.min(this.goal.total, dark), need: this.goal.total }, { label: 'Residents', have: this.residents(), need: 20 },
+      return [{ label: 'Parts repaired', have: this.goal.total - Math.min(this.goal.total, dark), need: this.goal.total }, { label: 'Crew on duty', have: this.crewN(), need: 12 },
         { label: 'Stripped rooms refitted', have: Math.max(0, this.goal.empty - empty), need: Math.min(8, this.goal.empty) }, { label: 'Power', have: Math.round(this.eff * 100), need: 100 }].map((i) => ({ ...i, ok: i.have >= i.need }));
     },
     _goal() {
@@ -443,6 +510,11 @@ export function installStory(Station) {
     const st = Object.create(Station.prototype);
     for (const [k, x] of Object.entries(data)) if (k !== 'v' && k !== 'rng') st[k] = dec(x);
     st.rng = new RNG(1); st.rng.s = data.rng; st.events = [];
+    // (the station's guide, section 9 item 1) a room that is no more (the Publicity Studio): the part's own room in its place
+    for (const [t, to] of Object.entries(C.fold)) if (st.stock && st.stock[t] != null) { st.stock[to] = (st.stock[to] || 0) + st.stock[t]; delete st.stock[t]; if (st.owed) delete st.owed[t]; }
+    if (st.short) for (const k of Object.keys(st.short)) if (!C.supplies[k]) delete st.short[k];
+    for (const t of Object.keys(C.supplies)) { st.stock[t] ??= 0; st.owed[t] ??= 0; st.short[t] ??= false; }
+    for (const p of st.parts.values()) if (Array.isArray(p.rooms)) p.rooms = p.rooms.map((r, i) => (C.rooms[r] ? r : (C.parts[p.type] && C.parts[p.type].rooms || [])[i])).filter((r) => C.rooms[r]);
     st._refresh();
     // (GC 0.98.2) a save stuck by a part demolished under someone (before the fix): let the fault and the freighter go
     for (const p of st.parts.values()) if (p.fixer && !st.agents.some((a) => a.id === p.fixer && a.task === 'fix' && a.target === p.id)) p.fixer = 0;

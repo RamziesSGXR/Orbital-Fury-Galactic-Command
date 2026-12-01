@@ -79,7 +79,8 @@ with sync_playwright() as pw:
     leave(); game('base')
     pg.click('[data-act=del][data-g=base][data-n="1"]'); pg.click('#modal [data-x=yes]'); pg.wait_for_timeout(300); assert 'Empty' in slot('base', 1) and 'Empty' not in slot('base', 0), 'deleting save 2 should leave save 1'
     # the station: nothing saved, so its card starts it. Its menu inside the game is the main menu's style, with tabs
-    game('orbit'); pg.wait_for_function("gc.state === 'orbit' && document.getElementById('trans').hidden", timeout=60000); pg.wait_for_timeout(1500)
+    game('orbit'); pg.wait_for_timeout(300); pg.evaluate("!document.getElementById('modal').hidden && !!document.querySelector('.or-setup [data-g=go]')") and pg.click('.or-setup [data-g=go]')     # (a new station alone is set up first: js/orbit/setup.js)
+    pg.wait_for_function("gc.state === 'orbit' && document.getElementById('trans').hidden", timeout=60000); pg.wait_for_timeout(1500)
     pg.keyboard.press('Escape'); pg.wait_for_selector('#m-tabs'); assert [b.inner_text() for b in pg.query_selector_all('#m-tabs button')] == ['GAME', 'OPTIONS', 'CONTROLS'], 'the menu inside a game has the same tabs'
     pg.click('#m-tabs [data-mtab=controls]'); assert 'green ring' in pg.inner_text('#menu'), "the station's controls are not on its menu"
     pg.click('#m-tabs [data-mtab=options]'); pg.click('#menu [data-act=o-set][data-k=hints][data-v=false]'); assert not pg.evaluate("gc.app.settings.hints"), 'HINTS OFF on the menu inside a game'
@@ -93,7 +94,7 @@ with sync_playwright() as pw:
     pg.click('#m-tabs [data-mtab=game]'); pg.click('#m-resume'); pg.wait_for_timeout(200); assert pg.evaluate("document.getElementById('menu').hidden"), 'RESUME closes the menu'
     leave()
     # HOME: JUMP IN goes back to the last game played; NEWS and LEARN MORE open
-    tab('home'); assert 'ORBITAL COMMANDER' in pg.inner_text('[data-act=jump]'), 'JUMP IN should name the last game played'
+    tab('home'); assert 'HIGH ORBIT' in pg.inner_text('[data-act=jump]'), 'JUMP IN should name the last game played'
     pg.click('[data-act=news]'); assert 'update' in pg.inner_text('#modal').lower(); pg.click('#modal [data-x=close]')
     pg.click('[data-act=credits]'); assert 'credits' in pg.inner_text('#modal').lower(); pg.click('#modal [data-x=close]')
     pg.click('[data-act=jump]'); pg.wait_for_function("gc.state === 'orbit' && document.getElementById('trans').hidden", timeout=60000); pg.wait_for_timeout(600); leave()

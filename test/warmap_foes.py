@@ -75,6 +75,7 @@ with sync_playwright() as pw:
     # station raid against the Talon (the station and its guard on our side)
     rw = pg.evaluate("""(() => { const g = gc.mode.war, w = g.worlds.find((x) => x.owner === 'fed' && !x.capital); w.station = 2;
       for (const f of g.fleetsAt('fed', w.id)) g.drop(f); for (const f of g.fleets.filter((x) => x.side !== 'fed' && x.at === w.id)) g.drop(f); for (const b of [...g.battles]) g.callOff(b.id) || (g.battles = g.battles.filter((x) => x !== b));
+      g.mkGuard(w, g.guardWant(w));     /* (the station's own guard, js/warmap/sim.js) */
       const f = g.mkFleet('talon', w.id, [{ key: 'talon_frigate', hull: 1, troops: 0 }, { key: 'talon_corvette', hull: 1, troops: 0 }, { key: 'talon_corvette', hull: 1, troops: 0 }]); f.raid = { to: w.id, stage: 'out' }; g.raidAt(f, w); return w.name; })()""")
     pg.wait_for_selector('#wm-battle .wm-bp', timeout=10000); pg.wait_for_timeout(600)
     bp = pg.inner_text('#wm-battle'); print('raid:', bp.replace('\n', ' ')[:220])

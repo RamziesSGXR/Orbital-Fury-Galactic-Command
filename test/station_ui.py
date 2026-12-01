@@ -1,5 +1,5 @@
 # (0.76) Orbital Commander's panels and cards, brought over from Super Orbital Simulator (js/modes/orbit-panels.js, orbit.js):
-# COMMANDER (the accounts, the tax, a division's order), UPGRADES, COMMS, the readouts' tips, a part's card and fitting out
+# COMMANDER (the accounts, a division's page and order; no tax or allotments since the station's guide), UPGRADES, COMMS, the readouts' tips, a part's card and fitting out
 # its rooms, a person's card, the views, the keys, and Esc stepping back one thing at a time. Opens the station on its own.
 #   python3 test/station_ui.py [shots-dir]       (a server on localhost:8080 serving the repo)
 import sys
@@ -17,7 +17,7 @@ with sync_playwright() as pw:
     pg = br.new_page(viewport={'width': 1600, 'height': 900}); pg.on('pageerror', lambda e: errs.append(str(e)))
     pg.goto(__import__('os').environ.get('BASE', 'http://localhost:8080').rstrip('/') + '/'); pg.evaluate("localStorage.clear(); localStorage.setItem('ofgc.guide.orbit','1')"); pg.reload(); pg.wait_for_timeout(1500)
     pg.click('#t-tabs [data-tab=play]'); pg.wait_for_timeout(300); pg.click('#t-page .gcard[data-g=orbit]'); pg.wait_for_timeout(800)
-    for sel in ['#f-go', '#modal [data-x=close]']:
+    for sel in ['#f-go', '#modal [data-x=close]', '.or-setup [data-g=go]']:     # (a new station alone is set up first: js/orbit/setup.js)
         if pg.evaluate(f"!!document.querySelector('{sel}') && document.querySelector('{sel}').offsetParent !== null"): pg.click(sel); pg.wait_for_timeout(500)
     pg.wait_for_function("gc.state === 'orbit' && document.getElementById('trans').hidden", timeout=120000); pg.wait_for_timeout(2500)
     S = lambda js: pg.evaluate(f"(() => {{ const st = gc.mode.station; return {js}; }})()")
@@ -29,19 +29,16 @@ with sync_playwright() as pw:
     check('STATION OVERVIEW' in pg.evaluate("document.getElementById('th-sel').textContent"), 'with nothing chosen, the card is the station overview')
     check(pg.evaluate("[...document.querySelectorAll('#th-stats [data-act]')].length") >= 7, 'the readouts on the top bar can be opened')
 
-    # COMMANDER: the accounts and the tax
+    # COMMANDER: the accounts (no tax: the station's guide, section 9 item 1)
     pg.keyboard.press('KeyO'); pg.wait_for_timeout(600)
     check(vis('#op-float') and vis('#op-lg'), 'O opens the Commander\'s channel on the accounts')
     check(pg.evaluate("document.querySelectorAll('#op-lg section').length") >= 6, 'the accounts have their sections')
-    pg.evaluate("(() => { const i = document.getElementById('op-tax'); i.value = 20; i.dispatchEvent(new Event('input', { bubbles: true })); })()"); pg.wait_for_timeout(200)
-    check(S('st.tax') == 20, 'the tax slider sets the tax')
+    check(not vis('#op-tax'), 'no colonist tax')
     # a division and an order
     pg.click('#op [data-dv=supply]'); pg.wait_for_timeout(500)
-    check(vis('#op-allot') and vis('#op-stores'), 'a division\'s page: its allotment and the stores')
+    check(not vis('#op-allot') and vis('#op-bn') and vis('#op-stores') and pg.evaluate("document.querySelectorAll('#op-stores .sbar').length") == 3, 'a division\'s page: who is on duty, and the stores as three bars')
     pg.click('#op [data-o=rations][data-v=double]'); pg.wait_for_timeout(200)
     check(S("st.div.supply.order.rations") == 'double', 'an order given there is given to the station')
-    pg.evaluate("(() => { const i = document.getElementById('op-allot'); i.value = 14; i.dispatchEvent(new Event('input', { bubbles: true })); })()"); pg.wait_for_timeout(200)
-    check(S('st.div.supply.allot') == 14, 'the allotment slider sets the allotment')
     if OUT: pg.screenshot(path=f'{OUT}/station-cmdr.png')
     pg.keyboard.press('KeyU'); pg.wait_for_timeout(500)
     check(pg.evaluate("document.querySelectorAll('#op .tier').length") >= 3, 'U opens the upgrade path, every tier')
@@ -66,7 +63,8 @@ with sync_playwright() as pw:
     pg.keyboard.press('KeyI'); pg.wait_for_timeout(600)
     check('FITTING OUT' in pg.evaluate("document.getElementById('th-sel').textContent") and pg.evaluate("document.querySelectorAll('#th-bar [data-or]').length") > 5, 'I fits out its rooms: the rooms in the tool bar')
     cr0, rooms0 = S('st.credits'), S('[...st.parts.values()].find(p => p.type === "command").rooms.slice()')
-    target = pg.evaluate("(() => { const p = [...gc.mode.station.parts.values()].find(p => p.type === 'command'); const R = ['mess', 'hydro', 'quarters', 'cargostore', 'workshop'].find(r => !p.rooms.includes(r) && gc.mode.station.roomOpen(r)); return R; })()")
+    target = pg.evaluate("(() => { const p = [...gc.mode.station.parts.values()].find(p => p.type === 'command'); const R = ['mess', 'hydro', 'quarters', 'cargostore', 'workshop'].find(r => !p.rooms.includes(r) && gc.mode.station.canRoom(p.id, 0, r).ok); return R; })()")     # (zero g: Station Command is still, so not a mess)
+    check(not S("st.canRoom([...st.parts.values()].find(p => p.type === 'command').id, 0, 'mess').ok"), 'zero g: no mess in Station Command, which does not turn')
     pg.click(f'#th-bar [data-or={target}]'); pg.wait_for_timeout(200); pg.click('#th-sel [data-os="0"]'); pg.wait_for_timeout(400)
     rooms1 = S('[...st.parts.values()].find(p => p.type === "command").rooms.slice()')
     check(rooms1[0] == target and S('st.credits') < cr0, f'picking a {target} and room 1 fits it, and it is paid for')

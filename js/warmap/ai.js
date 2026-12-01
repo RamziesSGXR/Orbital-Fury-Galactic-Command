@@ -30,7 +30,8 @@ function raids(g, me, A, main) {
   }
   if (mine.filter((f) => f.raid).length >= RAID.max || g.day < (A.raidAt ?? RAID.first) || !main || !idle(main)) return;
   const worth = val(g, main.ships), from = main.at;
-  const guard = (w) => val(g, g.hostileAt(me, w.id).filter((s) => SHIPS[s.key].cls !== 'transport'));
+  // (what is there besides the station's own guard: raidBudget already weighs that)
+  const guard = (w) => val(g, g.fleets.filter((f) => f.side !== me && f.at === w.id && f.guard == null).flatMap((f) => f.ships).filter((s) => SHIPS[s.key].cls !== 'transport'));
   const cands = g.worlds.filter((w) => w.owner && w.owner !== me && !g.battles.some((b) => b.world === w.id))
     .map((w) => ({ w, d: g.routeDays(from, w.id) * (w.owner === 'fed' ? 1 : AI.rivalFar) })).filter((x) => x.d <= RAID.reach)
     .map((x) => ({ ...x, need: (x.w.station > 0 ? raidBudget(x.w.station) * RAID.over : RAID.small) + guard(x.w) * 1.5, score: g.incomeOf(x.w) / (1 + x.d) }))

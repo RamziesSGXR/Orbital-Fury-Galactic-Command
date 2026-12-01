@@ -12,7 +12,7 @@ export function botThink(g, me = 'fed', o = {}) {
   // (step 5) research the next clearance when there are credits to spare
   if (!g.research && g.canResearch(me).ok && g.credits[me] >= g.canResearch(me).cost + 300) g.startResearch(me);
   if (o.passive) return;
-  const fleets = g.fleets.filter((f) => f.side === me).sort((a, b) => g.value(b.ships) - g.value(a.ships)), main = fleets[0];
+  const fleets = g.fleets.filter((f) => f.side === me && f.guard == null).sort((a, b) => g.value(b.ships) - g.value(a.ships)), main = fleets[0];
   if (!main) return;
   for (const f of fleets) {
     if (!idle(f)) continue;

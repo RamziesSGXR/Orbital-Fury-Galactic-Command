@@ -146,12 +146,30 @@ export function makeHud(o) {
   }
 
   // ---------------------------------------------------------------- the top bar: three big numbers, the readouts, the day
+  // the next landing: in the war, what the map saw coming at this world when the base was opened; alone, what Intelligence knows
+  function nextLanding(s) {
+    if (s.wave) return { text: 'NOW', tone: 'bad' };
+    if (s.mapNext) return s.mapNext.eta != null ? { text: `${s.mapNext.who} · ~${Math.max(1, Math.round(s.mapNext.eta))} DAY${Math.round(s.mapNext.eta) > 1 ? 'S' : ''} OUT`, tone: s.mapNext.eta < 2 ? 'bad' : 'warn' } : { text: 'NONE SEEN', tone: '' };
+    if (s.noRaids) return { text: 'QUIET', tone: '' };
+    const I = s.raidInfo ? s.raidInfo() : null;
+    if (I && I.known) return { text: String(I.when || '').toUpperCase(), tone: 'bad' };
+    return { text: `THREAT ${I ? I.threat : 0}%`, tone: I && I.threat > 60 ? 'warn' : '' };
+  }
+  // (FOB Commander's guide, section 9 item 3) the lenses on keys, one at a time: the people, supply, services, defence, the land
+  const LENS_KEYS = { lens1: 'hap', lens2: 'bud', lens3: 'eff', lens4: 'ops', lens5: 'land' }, LENS_NAMES = { hap: 'THE PEOPLE', bud: 'SUPPLY', eff: 'SERVICES', ops: 'DEFENCE', land: 'THE LAND' };
+  function lensKeyed(a) {
+    const k = LENS_KEYS[a]; if (!k) return;
+    if (k === 'land') { if (offices.isOpen()) offices.close(); setLens(lensKey === 'land' ? null : 'land'); audio.click(); }
+    else offices.toggle(k);
+    if (lensKey) o.ui.message(`LENS: ${LENS_NAMES[lensKey] || ''}`, 1200);
+  }
   function topBar() {
     $('th-stats').innerHTML = `<div class="fb-top">
       <button class="fbig sup" data-info="sup" data-fb="o:bud:budget"><b id="fr-sup">0</b><span>SUPPLIES</span><i id="fr-sup-d"></i></button>
       <button class="fbig cr" data-info="cr" data-fb="o:bud:budget"><b id="fr-cr">0</b><span>CREDITS</span><i id="fr-cr-d"></i></button>
       <button class="fbig debt" data-info="debt" data-fb="o:bud:loans"><b id="fr-debt">0</b><span>OWED</span><i id="fr-debt-d"></i></button>
-      <div class="fres">${[['troops', 'TROOPS', 'trp', 'pop'], ['morale', 'MORALE', 'mrl', 'hap'], ['power', 'POWER', 'pw', 'eff'], ['rations', 'RAT', 'rations', 'bud:trade'], ['fuel', 'FUEL', 'fuel', 'bud:trade'], ['ammo', 'AMMO', 'ammo', 'bud:trade'], ['ready', 'READY', 'ready', 'ops']].map(([k, n, id, t]) => `<span class="ri${t ? ' go' : ''}" data-info="${k}"${t ? ` data-fb="o:${t}"` : ''}><i>${n}</i><b id="fr-${id}"></b></span>`).join('')}</div>
+      <div class="fres">${[['troops', 'TROOPS', 'trp', 'pop'], ['morale', 'MORALE', 'mrl', 'hap'], ['power', 'POWER', 'pw', 'eff']].map(([k, n, id, t]) => `<span class="ri${t ? ' go' : ''}" data-info="${k}"${t ? ` data-fb="o:${t}"` : ''}><i>${n}</i><b id="fr-${id}"></b></span>`).join('')}</div>
+      <button class="fnext" id="fr-nextb" data-fb="o:ops" title="The next landing or raid, as far as the base can tell (DEFENCE, or key 4)"><span>NEXT LANDING</span><b id="fr-next">—</b></button>
       <button class="plate btn sm" id="fr-buy" data-fb="buy" title="Buy 100 supplies with credits">BUY SUPPLIES</button>
       <button class="fweek" data-info="week" data-fb="o:bud:budget"><b id="fw-title">DAY 1</b><span class="wbar"><span id="fw-fill"></span></span><span id="fw-rank"></span></button></div>`;
   }
@@ -169,8 +187,8 @@ export function makeHud(o) {
     set('fr-mrl', Math.round(s.morale) + (s.moraleTarget > s.morale + 1 ? '↑' : s.moraleTarget < s.morale - 1 ? '↓' : '')); $('fr-mrl').parentElement.classList.toggle('bad', s.morale < 40);
     set('fr-pw', `${s.power.made}/${s.power.used}`); $('fr-pw').parentElement.classList.toggle('bad', s.power.ratio < 1);
     for (const g of GKEYS) { const n = Math.floor(s.amount(g)), el = $('fr-' + g); if (!el) continue; set('fr-' + g, n); el.parentElement.classList.toggle('bad', use[g] > 0 && n < use[g] * 0.5); }
-    const ready = s.shippable().length, rec = s.troops.filter((t) => t.train < 100).length;
-    set('fr-ready', `${ready}/${rec}`);
+    // (FOB Commander's guide, section 9 item 3: a slim top bar, with the next landing's clock; the goods and the ready troops are the lenses' now)
+    { const nx = nextLanding(s); set('fr-next', nx.text); $('fr-nextb').className = `fnext ${nx.tone}`; }
     set('fw-title', `DAY ${s.time.cday || 1}`); $('fw-fill').style.width = (s.wt / C.WEEK * 100) + '%';
     set('fw-rank', s.campaign ? `${C.STAGES[s.stage || 0].name.toUpperCase()} · WAR CREDITS` : `${C.STAGES[s.stage || 0].name.toUpperCase()} · ALLOCATION IN ${dur(C.WEEK - s.wt).toUpperCase()}`);     // (no rank: no rival bases)
     // the clock
@@ -257,6 +275,7 @@ export function makeHud(o) {
     $('fb-n').textContent = items.length || '';
     const el = $('fb-body');
     if (h !== boardSig && !held(el)) { boardSig = h; el.innerHTML = h; }
+    { const pn = $('fb-orders'); if (pn) pn.classList.toggle('empty', !h); }     // (FOB Commander's guide, item 3: the task board only when something is waiting)
   }
 
   // ---------------------------------------------------------------- the build bar
@@ -513,6 +532,7 @@ export function makeHud(o) {
     if (k === 'eff') { if (!b.done) return GREY; if (b.dark) return '#ff4d3a'; if (b.dry || b.foul || (d.crew && b.crew < d.crew && !b.off)) return '#ffb648'; if (s.coverOf && Object.keys(s.coverOf(b)).length) return '#ffffff'; return d.pw < 0 || s.needsWater(b) || d.crew ? '#3fe07a' : GREY; }
     if (k === 'hap') { if (d.look) return b.seen ? '#7cf07a' : '#d8e07a'; if (d.beds) return b.noisy || b.hazard || b.dry || b.foul || b.smelly ? '#ff4d3a' : '#4fb4ff'; if (d.prop || d.mor) return '#c98bff'; return GREY; }
     if (k === 'ops') { if (d.watch || d.guns || d.squads) return '#ff6a4d'; if (d.slots || d.pad) return '#f5d547'; return GREY; }
+    if (k === 'land') { if (['lookout', 'patrol', 'shelter', 'turret', 'shield'].includes(b.type)) return '#ff6a4d'; if (s.sites && s.sites.some((q) => q.b === b.id || (b.x <= q.x && q.x < b.x + b.w && b.z <= q.z && q.z < b.z + b.d))) return '#f5d547'; return GREY; }     // (the strongpoints that take held sites; what stands on a site)
     return GREY;
   }
   function coverList(s) { const out = [], col = { pw: '#ffd23a', wa: '#4fb4ff', se: '#b08a4a', fu: '#c98bff' }; for (const b of s.b) if (b.done && !b.off) for (const [k, r] of Object.entries(s.coverOf(b))) out.push({ x: b.x + b.w / 2, z: b.z + b.d / 2, r, col: col[k] || '#ffffff', hq: b.type === 'hq' }); return out; }
@@ -670,5 +690,5 @@ export function makeHud(o) {
     view().zoneStrong = false;
   }
 
-  return { mount, show, reset, tick, layout, buildBar, selPanel, board, flash, pointerTip, placeCard, slabCard, cash, floatWorld, offices: () => offices, snap: () => snapMode, cycleSnap: () => { snapMode = SNAPS[(SNAPS.indexOf(snapMode) + 1) % SNAPS.length]; buildBar(true); }, group: () => group };
+  return { lensKey: lensKeyed, mount, show, reset, tick, layout, buildBar, selPanel, board, flash, pointerTip, placeCard, slabCard, cash, floatWorld, offices: () => offices, snap: () => snapMode, cycleSnap: () => { snapMode = SNAPS[(SNAPS.indexOf(snapMode) + 1) % SNAPS.length]; buildBar(true); }, group: () => group };
 }
