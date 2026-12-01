@@ -10,9 +10,11 @@
 //
 // Controls: left click selects (drag a box; shift adds; double click takes every ship of that kind), right click on an enemy
 // attacks, on one of ours escorts, on empty space moves at the same height; M (or MOVE) puts down the move disc: point on it,
-// hold shift and move the mouse for height, click to go. Drag with the right or middle button to turn the camera, the arrow
-// keys to pan, the wheel to zoom, F to focus, Tab to cycle, ctrl and a number to make a group, the number to pick it, Q W E R
-// the abilities, H hold, space pause, T the marks always on, Esc to cancel. By touch: tap to select, tap an enemy to attack,
+// hold shift and move the mouse for height, click to go. (GC 0.99.13, the controls every game shares, docs/FEEDBACK.md) W A S D
+// or the arrows move the view, the wheel zooms, the right or middle button held turns it; F focuses on the selection and what
+// it fights and follows it (a double click or Tab too) till the view is moved; 1 2 3 4 the abilities, ctrl and a number makes
+// a group, shift and the number picks it (twice: focus); H hold, space pause, T the marks always on, Esc cancels, then clears
+// the selection, then the menu. By touch: tap to select, tap an enemy to attack,
 // one finger turns the camera, two pan and zoom, press and hold then drag to box select, MOVE then a tap on the disc, the
 // height slider, GO. Nothing needs a hover.
 import { SpaceView, K } from '../space/view.js';
@@ -37,7 +39,8 @@ const GLYPH = { corvette: '◆', frigate: '▲', destroyer: '⬥', cruiser: '⬢
 const STPART = { gate: 'The jump gate', power: 'A power plant', artillery: 'A siege driver', turret: 'A gun', pd: 'Point defence', hangar: 'A hangar', dock: 'The dock', shieldgen: 'A shield crown', launcher: 'A spine launcher' };     // (GC 0.99.9: an enemy station's parts by what they are)
 const PART = { gate: 'JUMP GATE', power: 'POWER', dock: 'DOCKS', engine: 'ENGINES', turret: 'TURRETS', artillery: 'SIEGE DRIVERS', launcher: 'MISSILE CELLS', tube: 'TORPEDO TUBE', spinal: 'SPINAL DRIVER', pd: 'POINT DEFENCE', hangar: 'HANGARS', reactor: 'REACTOR', shieldgen: 'SHIELD GENERATOR' };
 const SHORT = { gate: 'GTE', power: 'PWR', dock: 'DCK', engine: 'ENG', turret: 'GUN', artillery: 'GUN', launcher: 'MSL', tube: 'TRP', spinal: 'GUN', pd: 'PD', hangar: 'HGR', reactor: 'RCT', shieldgen: 'SHD' };
-const ABKEYS = ['q', 'w', 'e', 'r'];
+const ABKEYS = ['1', '2', '3', '4'];     // (GC 0.99.13: no ability on W A S D, the view's keys in every game)
+const DIRS = { arrowup: 'up', w: 'up', arrowdown: 'down', s: 'down', arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right' };
 const ABSHORT = { pdBoost: 'PD+', salvo: 'SALVO', torpSpread: 'SPREAD', flank: 'FLANK', strike: 'STRIKE', brace: 'BRACE', overcharge: 'CHARGE', swarm: 'SWARM', mainBattery: 'BATTERY' };
 // the sides' colours and shapes (docs/vision/README.md, calls 1, 6 and 7)
 const FOE_COL = { foundry: '#ff6a4d', molt: '#ff9a3d', talon: '#b58cff' };
@@ -77,7 +80,7 @@ function buildHud() {
     <div id="sp-tip"></div>`;
   $('th-stage').appendChild(hud);
   hud.addEventListener('click', onHudClick);
-  hud.addEventListener('dblclick', (e) => { const r = e.target.closest('[data-ship]'); if (r) view.focus([+r.dataset.ship]); });
+  hud.addEventListener('dblclick', (e) => { const r = e.target.closest('[data-ship]'); if (r) view.focus([+r.dataset.ship], false, false, true); });
   $('sp-hval').addEventListener('input', () => { if (disc) { disc.height = disc.centre[1] + +$('sp-hval').value; $('sp-hnum').textContent = `${+$('sp-hval').value >= 0 ? '+' : ''}${$('sp-hval').value} m`; view.showMove(disc); } });
 }
 
@@ -145,7 +148,8 @@ function bindCanvas() {      // (the canvas's own: bound again when the view is 
 }
 function bindInput() {
   bindCanvas();
-  window.addEventListener('keydown', onKey); window.addEventListener('keyup', (e) => held.delete(e.key.toLowerCase()));
+  window.addEventListener('keydown', onKey); window.addEventListener('keyup', (e) => held.delete(DIRS[e.key.toLowerCase()]));
+  window.addEventListener('blur', () => held.clear());     // (a key let go while the window was not ours: the view stops)
   // (GC 0.99.9, found playing it through) Escape first cancels an order being given, then clears the selection, and only with
   // nothing to cancel opens the menu (it opened the menu, pausing the battle, every time a player cleared a selection)
   window.addEventListener('keydown', (e) => { if (mode.off || !b || e.key !== 'Escape' || !$('menu').hidden || !$('modal').hidden || !(tool || sel.size)) return; e.preventDefault(); e.stopPropagation(); if (tool) endTool(); else select([]); }, true);
@@ -179,16 +183,17 @@ function rightClick(x, y) {
 function onKey(e) {
   if (mode.off || !b) return; if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return; if (!$('modal').hidden || !$('menu').hidden) return;
   const k = e.key.toLowerCase();
-  if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) { held.add(k); e.preventDefault(); return; }
-  if (/^[0-9]$/.test(k)) { if (e.ctrlKey || e.metaKey) { groups[k] = [...sel]; call(`Group ${k}: ${sel.size} ship${sel.size === 1 ? '' : 's'}`, 'cmd'); e.preventDefault(); } else if (groups[k]) { const g = groups[k].filter((id) => { const s = ship(id); return s && !s.dead; }); if (g.length) { const again = [...sel].join() === g.join(); select(g); if (again) view.focus(g); } } drawHud(true); return; }
+  if (DIRS[k] && !e.ctrlKey && !e.metaKey && !e.altKey) { held.add(DIRS[k]); e.preventDefault(); return; }
+  const dg = /^(?:Digit|Numpad)([0-9])$/.exec(e.code || '');
+  if (dg && !e.ctrlKey && !e.metaKey && !e.shiftKey) { const n = +dg[1]; if (n >= 1 && n <= ABKEYS.length) useAbility(n - 1); e.preventDefault(); return; }
+  if (dg) { const k = dg[1]; e.preventDefault(); if (e.ctrlKey || e.metaKey) { groups[k] = [...sel]; call(`Group ${k}: ${sel.size} ship${sel.size === 1 ? '' : 's'}`, 'cmd'); } else if (groups[k]) { const g = groups[k].filter((id) => { const s = ship(id); return s && !s.dead; }); if (g.length) { const again = [...sel].join() === g.join(); select(g); if (again) view.focus(g, false, false, true); } } drawHud(true); return; }
   if (k === ' ') { $('th-pause').click(); e.preventDefault(); return; }
   if (k === 'escape') { if (tool) endTool(); else select([]); return; }
-  if (ABKEYS.includes(k)) return useAbility(ABKEYS.indexOf(k));
   if (k === 'm') return startMove();
   if (k === 'h') return orderSel({ k: 'hold' });
-  if (k === 'f') return view.focus(sel.size ? [...sel] : mine().map((s) => s.id), false, true);     // (GC 0.99.9: and what they are fighting)
+  if (k === 'f') return view.focus(sel.size ? [...sel] : mine().map((s) => s.id), false, true, true);     // (GC 0.99.9: and what they are fighting; GC 0.99.13: and follows them)
   if (k === 't') { tactical = !tactical; return; }
-  if (k === 'tab') { e.preventDefault(); const l = mine(); if (!l.length) return; const i = l.findIndex((s) => sel.has(s.id)); const n = l[(i + (e.shiftKey ? -1 : 1) + l.length) % l.length]; select([n.id]); view.focus([n.id]); return; }
+  if (k === 'tab') { e.preventDefault(); const l = mine(); if (!l.length) return; const i = l.findIndex((s) => sel.has(s.id)); const n = l[(i + (e.shiftKey ? -1 : 1) + l.length) % l.length]; select([n.id]); view.focus([n.id], false, false, true); return; }
 }
 
 // ---------------------------------------------------------------- the HUD
@@ -494,7 +499,7 @@ const mode = {
     if (!b) return;
     if (dt > 0 && !b.over) { try { b.step(Math.min(dt, 0.25)); } catch (err) { console.error(err); } }     // (the battle runs every step owed: a long frame is clamped here)
     hear(b.events); sound.update(b, b.events, view, real, { paused: !!ui.paused, tactical }); view.drain(b.events); b.events.length = 0;
-    if (held.size) { const h = (k) => (held.has(k) ? 1 : 0); view.pan(h('arrowright') - h('arrowleft'), h('arrowup') - h('arrowdown'), real); }
+    { const h = (k) => (held.has(k) ? 1 : 0); view.pan(h('right') - h('left'), h('up') - h('down'), real); }     // (GC 0.99.13: every frame: it eases in and out)
     view.sync(real, dt); view.render();
     if (!(view.q >= 3) || (mode._mk = !mode._mk)) drawMarks();     // (GC 0.99.12: at the lowest GRAPHICS level the marks every other frame)
     // paused: the frame says so (tinted, the clock blinking); the briefing goes once the battle begins

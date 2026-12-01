@@ -118,10 +118,12 @@ Select ships, or a group, and give them:
 
 - **Moving in 3D**, as Homeworld does it: a move order puts a disc at the selected ships' height; point where on it to
   go, then raise or lower the point for height, and confirm.
-- **Mouse and keyboard**: left click to select (drag a box for several); right click to move (hold shift while moving
-  the mouse to set the height) or attack; ctrl and a number to make a group, the number to pick it; space to pause; keys
-  for abilities; drag with the right or middle button to turn the camera, WASD to pan, the wheel to zoom; F to focus on
-  the selection; Tab to cycle ships; the tactical view on a key.
+- **Mouse and keyboard** (0.99.13: the controls every game shares, docs/FEEDBACK.md): left click to select (drag a box for
+  several); right click to move (hold shift while moving the mouse to set the height) or attack; W A S D or the arrows move
+  the view (as fast as it is far, easing in and out), the wheel zooms, the right or middle button held turns it; 1 2 3 4 the
+  abilities; ctrl and a number makes a group, shift and the number picks it; space pauses; Esc cancels, then clears the
+  selection, then opens the menu; F focuses on the selection and what it fights, and follows it till the view is moved (a
+  double click on a ship in the list, or Tab, too); the tactical view on T.
 - **Touch** (laptops, the Surface): tap to select; one finger dragged on empty space turns the camera, two fingers pan,
   pinch to zoom; press and drag to box select. With ships selected, tap an enemy to attack; for a move, tap MOVE, tap a
   point on the disc, then drag the height slider beside it and tap GO. The orders, abilities, stance, pause and pull
