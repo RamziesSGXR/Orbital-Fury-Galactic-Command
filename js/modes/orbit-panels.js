@@ -131,13 +131,15 @@ export function makePanels(o) {
     const S = st();
     $('op-fh').innerHTML = `<b>COMMANDER'S CHANNEL</b><span class="dim">orders and the accounts</span>`;
     const tabs = [`<button class="dt${div === 'ledger' ? ' on' : ''}" style="--c:#f5d547" data-dv="ledger">ACCOUNTS<small id="dt-ledger"></small></button>`]
-      .concat(C.divOrder.map((k) => `<button class="dt${k === div ? ' on' : ''}" style="--c:${C.div[k].col}" data-dv="${k}">${C.div[k].short}<small id="dt-${k}"></small></button>`)).join('');
+      .concat(C.deptOrder.map((d) => `<button class="dt${C.depts[d].divs.includes(div) ? ' on' : ''}" style="--c:${C.depts[d].col}" data-dv="${C.depts[d].divs[0]}">${C.depts[d].short}<small id="dt-${d}"></small></button>`)).join('');     // (the station's guide: four departments)
     let h = `<div class="cm-g"><div class="cm-tabs">${tabs}</div><div class="cm-main" id="op-main">`;
     if (div === 'ledger') {
       h += `<div class="dh" style="--c:#f5d547"><b>THE STATION'S ACCOUNTS</b></div><div class="lg" id="op-lg"></div>`;     // (the station's guide: no colonist tax)
       cmType = null;
     } else {
       const k = div, d = C.div[k], dv = S.div[k];
+      const dp = C.depts[S.deptOf(k)];     // (the department, and its divisions to choose between)
+      if (dp) h += `<div class="dh dp" style="--c:${dp.col}"><b>${dp.name}</b>${dp.divs.map((x) => `<button type="button" class="plate btn sm${x === k ? ' on' : ''}" data-dv="${x}">${esc(C.div[x].name.toUpperCase())}</button>`).join('')}</div>`;
       h += `<div class="dh" style="--c:${d.col}"><b>${esc(d.name.toUpperCase())}</b></div><div class="rep" id="op-rep"></div><div id="op-fac"></div>`;
       if (d.uses) h += `<div class="brow"><span class="bl">ON DUTY · ${C.supplies[d.uses].name.toUpperCase()}</span><span class="bv" id="op-bv"></span><span class="bn" id="op-bn"></span></div>`;     // (the station's guide: no allotments to set)
       if (k === 'supply') h += '<div class="stores" id="op-stores"></div>';
@@ -172,7 +174,7 @@ export function makePanels(o) {
   function cmdrText() {
     if (floatK !== 'cmdr') return;
     const S = st();
-    for (const k of C.divOrder) { const d = C.div[k], s = $(`dt-${k}`); if (s) s.textContent = d.staff ? `${S.staff[d.staff]}` : S.div.traffic.order.rate; }
+    for (const dd of C.deptOrder) { const s = $(`dt-${dd}`); if (s) { const m = S.deptMood(dd); s.textContent = m == null ? '' : `${Math.round(m)}`; } }     // (each department's mood)
     const dl = $('dt-ledger'); if (dl) { const v = S.ledger().credits.net; dl.textContent = `${v >= 0 ? '+' : '−'}${Math.abs(Math.round(v))}`; dl.style.color = v < -0.5 ? 'var(--red)' : ''; }
     if (div === 'ledger') {
       const box = $('op-lg'); if (box) { const html = ledgerPage(); if (html !== box._html) { box._html = html; box.innerHTML = html; } }

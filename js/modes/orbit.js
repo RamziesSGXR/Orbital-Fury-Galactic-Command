@@ -104,10 +104,18 @@ const LENSES = {
     of: (p) => (C.joins.turn.includes(p.type) ? '#9fd3ff' : st.spins(p) ? '#d8ecff' : '#5b6168') },
   defence: { name: 'DEFENCE', key: [['#ff6a4d', 'guns'], ['#5ad6e8', 'shields'], ['#f5d547', 'hangars and bays'], ['#c8ccc6', 'the guard\'s and the slip\'s docks']],
     of: (p) => { const F = { gunmount: 1, battery: 1, lance: 1, turret: 1, relay: 1 }[p.type] ? '#ff6a4d' : p.type === 'shield' ? '#5ad6e8' : ['hangar', 'dronebay', 'strikerhangar', 'dshipbay', 'barracks'].includes(p.type) ? '#f5d547' : p.type === 'drydock' ? '#c8ccc6' : null; return F; } },
+  wants: { name: 'THE DEPARTMENTS\' WANTS', key: C.deptOrder.map((d) => [C.depts[d].col, `${C.depts[d].name.toLowerCase()}: where it is worst served`]),
+    of: (p) => { const W = wantsMap(); return W.get(p.id) || null; } },
   traffic: { name: 'TRAFFIC', key: [['#ffb648', 'a berth in use'], ['#3fe07a', 'a berth free'], ['#e6eadc', 'cargo stores']],
     of: (p) => { const d = st.def(p); if (d.berth) return st.ships.some((s) => s.dock === p.id && s.state !== 'depart') ? '#ffb648' : '#3fe07a'; return st.cargoIds && st.cargoIds.has(p.id) ? '#e6eadc' : null; } },
 };
-let lens = null, lensT = 0;
+let lens = null, lensT = 0, wantsCache = null, wantsT = -1;
+// each department's divisions' worst-served part (story.js _needPoint), in its colour
+function wantsMap() {
+  if (wantsCache && wantsT === Math.floor(st.t)) return wantsCache;
+  const W = new Map(); for (const d of C.deptOrder) for (const k of C.depts[d].divs) { if (!C.factions[k]) continue; let w = null; try { w = st._needPoint(k); } catch { w = null; } if (w && w.part && !W.has(w.part)) W.set(w.part, C.depts[d].col); }
+  wantsCache = W; wantsT = Math.floor(st.t); return W;
+}
 function nextLens() {
   const keys = Object.keys(LENSES), i = lens ? keys.indexOf(lens) : -1; lens = i + 1 < keys.length ? keys[i + 1] : null; audio.click();
   if (lens && vmode !== 'hull') setView('hull');
@@ -263,7 +271,7 @@ function editCard() {
 function overCard() {
   const a = st.asks()[0], low = Object.keys(C.factions).filter((k) => st.roomOpen(C.factions[k].room));
   setCard(`<div class="ch"><b>STATION OVERVIEW · ${esc(C.tiers[st.tier].name.toUpperCase())}</b><span class="${a && a.urgent ? 'warn' : ''}">${st.requests.length ? `<b>${st.requests.length} on your desk.</b> ` : ''}${a ? `<b>${esc(a.text)}</b> <span class="dim">${esc(a.why)}</span>` : words('Pick a part below and tap a green ring to build it. Tap a part to fit out its rooms. The divisions do the rest.')}</span></div>`
-    + `<div class="stl moods">${low.map((k) => stat(esc(C.factions[k].who.toUpperCase()), Math.round(st.sat[k]), st.sat[k] < C.faction.low ? 'bad' : st.sat[k] >= 65 ? 'ok' : 'warn')).join('')}</div>`
+    + `<div class="stl moods">${C.deptOrder.map((d) => { const m = st.deptMood(d); return m == null ? '' : stat(C.depts[d].name, Math.round(m), m < C.faction.low ? 'bad' : m >= 65 ? 'ok' : 'warn'); }).join('')}</div>`     /* (the station's guide: four departments) */
     + `<div class="acts"><button class="plate btn sm" data-oc="acc">ACCOUNTS</button><button class="plate btn sm" data-oc="cmdr">ORDERS <small>O</small></button></div>`, 'over');
 }
 // ---------------------------------------------------------------- BUILD MODE: the card for the part in hand

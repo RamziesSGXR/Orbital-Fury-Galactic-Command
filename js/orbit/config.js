@@ -197,7 +197,18 @@ export const C = {
     traffic:     { name: 'Traffic Control', short: 'TRAFFIC', col: '#e6e6e6',
       orders: { mix: [['all', 'All traffic'], ['freight', 'Freighters only'], ['colonists', 'Liberty shuttles only']], rate: [['low', 'Light'], ['normal', 'Normal'], ['high', 'Heavy']] } },
   },
-  divOrder: ['supply', 'maintenance', 'security', 'medical', 'command', 'science', 'gunnery', 'traffic'],     // (the station's guide, section 9 item 1: the Publicity Office and its Studio are gone)
+  divOrder: ['supply', 'maintenance', 'security', 'medical', 'command', 'science', 'gunnery', 'traffic'],
+  // (the station's guide, section 9 item 5: four departments, folded from the seven divisions; decided by the direction, the
+  // hub, 1 December 2026) the Yard (engineers: building, repairs, research), the Docks (dockhands: cargo, traffic), the Guns
+  // (gunners, pilots, security), the Crew (medics, the mess, quarters, the office). Each is its divisions on the Commander's
+  // channel; its mood is theirs; its wants are a lens on the hull.
+  depts: {
+    yard: { name: 'THE YARD', short: 'YARD', divs: ['maintenance', 'science'], col: '#ffc340' },
+    docks: { name: 'THE DOCKS', short: 'DOCKS', divs: ['supply', 'traffic'], col: '#4db8ff' },
+    guns: { name: 'THE GUNS', short: 'GUNS', divs: ['gunnery', 'security'], col: '#ff6a4d' },
+    crew: { name: 'THE CREW', short: 'CREW', divs: ['medical', 'command'], col: '#9dffb8' },
+  },
+  deptOrder: ['yard', 'docks', 'guns', 'crew'],     // (the station's guide, section 9 item 1: the Publicity Office and its Studio are gone)
   // (the station's guide, section 9 item 2: decided by the direction, the hub, 1 December 2026) EVERY STATION IS BUILT FOR A
   // JOB, chosen when it is placed (alone, on its setup; in the war, when it is raised on the map) and changed only by a long,
   // costly refit. Any type builds any part; the parts that are another type's own cost `typeOff` times as much. A Harbour's

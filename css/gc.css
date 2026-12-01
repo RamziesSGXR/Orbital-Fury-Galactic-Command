@@ -1395,3 +1395,5 @@ body:has(#th-stage.sp.paused) .sp-clock { animation: sp-blink 1s steps(2) infini
 #fb-orders.empty { display: none; }
 /* (the station's guide, section 9 item 8) a lens on the hull: its legend, on the right */
 #or-lens { position: absolute; right: 12px; top: 64px; z-index: 6; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; min-width: 170px; } #or-lens b { font: 600 11.5px var(--head); letter-spacing: 1.2px; } #or-lens span { display: flex; align-items: center; gap: 6px; } #or-lens i { width: 12px; height: 12px; display: inline-block; border-radius: 2px; } #or-lens small { color: var(--dim); }
+/* (the station's guide, section 9 item 5) a department on the Commander's channel, and its divisions to choose between */
+#op .dh.dp { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; } #op .dh.dp .btn { font-size: 10px; padding: 2px 8px; } #op .dh.dp .btn.on { border-color: var(--c); color: var(--c); }

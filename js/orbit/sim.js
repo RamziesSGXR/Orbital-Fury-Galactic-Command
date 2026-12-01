@@ -851,6 +851,9 @@ export class Station {
     if (n) this.say('captain', `${n} new hand${n > 1 ? 's' : ''} off at ${this.name(p)}, reporting for duty.`);
     return n;
   }
+  // (the station's guide, item 5) a division's department, and a department's mood (its divisions' that are factions)
+  deptOf(k) { return C.deptOrder.find((d) => C.depts[d].divs.includes(k)) || null; }
+  deptMood(d) { const ks = C.depts[d].divs.filter((k) => C.factions[k] && this.sat[k] != null); return ks.length ? ks.reduce((s, k) => s + this.sat[k], 0) / ks.length : null; }
   watchNow() { return Math.floor(((this.t % C.time.daySec) / C.time.daySec) * C.watches) % C.watches; }
   aboard() { return this.agents.filter((a) => a.role !== 'resident').length; }
   _staff() {
