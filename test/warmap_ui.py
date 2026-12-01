@@ -89,7 +89,11 @@ with sync_playwright() as pw:
     pg.wait_for_selector('#wm-battle:not(.hidden) [data-act=fight]:not([disabled])', timeout=15000); pg.wait_for_timeout(600)
     want = G("const b = g.waiting(), S = g.sides(b); g.F(S.fed[0].fleet).ships[S.fed[0].i].hull = 0.6; S.fed[0].hull = 0.6; return { fed: S.fed.length, foundry: S.foe.length, hull: +(S.fed.reduce((a, s) => a + s.hull, 0)).toFixed(3), world: g.W(b.world).name };")
     pg.click('#wm-battle [data-act=fight]')
-    pg.wait_for_function("gc.state === 'space' && document.getElementById('trans').hidden && gc.mode.battle", timeout=90000); pg.wait_for_timeout(1500)
+    pg.wait_for_function("gc.state === 'space' && document.getElementById('trans').hidden && gc.mode.battle", timeout=90000)
+    # (the hub, 1 December 2026: a fixed wait was too short on a busy machine) wait for the fleets themselves, not a time
+    try: pg.wait_for_function(f"(() => {{ const b = gc.mode.battle, ship = (s) => s.cls !== 'station' && s.cls !== 'platform'; return b && b.ships.filter(s => s.side === 'a' && ship(s)).length === {want['fed']} && b.ships.filter(s => s.side === 'b' && ship(s)).length === {want['foundry']}; }})()", timeout=30000)
+    except Exception: pass     # (the assert below says what came in)
+    pg.wait_for_timeout(300)
     got = pg.evaluate("(() => { const b = gc.mode.battle; const ship = (s) => s.cls !== 'station' && s.cls !== 'platform', a = b.ships.filter(s => s.side === 'a' && ship(s)); return { fed: a.length, foundry: b.ships.filter(s => s.side === 'b' && ship(s)).length, hull: +(a.reduce((x, s) => x + s.hull / s.hullMax, 0)).toFixed(3), title: document.getElementById('th-where').innerText, leave: document.getElementById('th-leave').innerText }; })()")
     print('fight:', want, '->', got)
     assert got['fed'] == want['fed'] and got['foundry'] == want['foundry'], 'the fleet battle does not have the map\'s fleets'

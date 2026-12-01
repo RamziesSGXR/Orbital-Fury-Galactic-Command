@@ -220,6 +220,11 @@ export const C = {
   // crew for each part it hits, and the station shot to pieces kills `killed`; the wounded are off work for `days` station
   // days, half that in a Medbay with a medic on duty, and the dead are named in the log and on the station's roll
   wounds: { days: 3, medbay: 0.5, killed: 2 },
+  // (the station's guide, section 9 item 5: the crew's day) THREE WATCHES round the clock: every place is crewed by three, one
+  // on watch at a time (so the work done is as one a place), one off (the mess, the bar, the lounges, the gym: in spin), one
+  // asleep (quarters or bunks). Everyone aboard eats (`ration` a week each, by the rations order). New hands come aboard by
+  // the next ship to dock (a liberty shuttle or a freighter); with no berth, the Head Office's own runabout brings them.
+  watches: 3, ration: 0.2, offTo: ['mess', 'bar', 'lounge', 'gym'],
   // (the station's guide, section 9 item 9) LEVEL 5 AND THE GREAT WORKS: at CITADEL, each type's own, for credits and station
   // days. Done, the station is level 5; alone, it is the game won, and play carries on. In the war (js/warmap/sim.js): the
   // Shipyard's slip builds fleet ships faster, the bastion's guns are doubled, the jump gate halves the lanes from its world.

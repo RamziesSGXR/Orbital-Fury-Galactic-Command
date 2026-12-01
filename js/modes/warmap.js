@@ -371,7 +371,8 @@ function start(a) {
   if (a.mode === 'continue') { try { g = War.load(localStorage.getItem(SAVE_KEY)); } catch (err) { console.error(err); app.toast('The saved war could not be read. A new one begins.', 5000); } }
   if (!g) {
     try { for (const k of Object.keys(localStorage)) if (k.startsWith('ofgc.warmap.site.')) localStorage.removeItem(k); } catch { /* no storage */ }     // the last war's posts
-    g = new War({ seed: a.seed || 1 + Math.floor(Math.random() * 99991), level: a.level || 'normal', capital: a.capital || 'Solace', size: a.size || 'small', foes: a.foes });     // (step 5: the enemies chosen)
+    const qSeed = Number(new URLSearchParams(location.search).get('warseed')) || 0;     // (?warseed=: a new war the same every time, for a browser check)
+    g = new War({ seed: a.seed || qSeed || 1 + Math.floor(Math.random() * 99991), level: a.level || 'normal', capital: a.capital || 'Solace', size: a.size || 'small', foes: a.foes });     // (step 5: the enemies chosen)
   }
   for (const el of els.values()) el.remove(); els.clear();
   view.setWar(g); view.setColours(ownColour()); hud.style.setProperty('--wm-own', ownColour());

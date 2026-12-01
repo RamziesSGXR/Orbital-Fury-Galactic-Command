@@ -60,7 +60,7 @@ export function installLedger(Station) {
       const why = this.morale < S.shuttleMorale ? `Morale is ${Math.round(this.morale)}: below ${S.shuttleMorale} no ship puts its crew ashore here.`
         : !this.berths('freighter').length && !this.berths('shuttle').length ? 'No berth: spacers come ashore from the ships that dock.'
           : mix === 'freight' ? 'Traffic Control is set to freighters only: no liberty shuttles.' : `Each freighter puts ${S.leave.freighter} ashore, a warship ${S.leave.warship}, a liberty shuttle ${S.leave.shuttle}.`;
-      const people = { residents: res, crew: this.crewN(), ashore: res, beds: this.beds(), free: 0, why, leaving: false, wounded: this.wounded ? this.wounded() : 0, fallen: (this.fallen || []).slice(-8),
+      const people = { residents: res, crew: this.aboard ? this.aboard() : this.crewN(), onWatch: this.crewN(), ashore: res, beds: this.beds(), free: 0, why, leaving: false, wounded: this.wounded ? this.wounded() : 0, fallen: (this.fallen || []).slice(-8),
         staff: Object.keys(C.div).filter((k) => C.div[k].staff).map((k) => ({ k, label: C.div[k].short, on: this.staff[C.div[k].staff], places: this.homes[C.div[k].staff] })) };
       // ------------------------------------------------ morale
       const mp = this.moraleParts(), morale = { now: this.morale, target: Math.max(0, Math.min(100, Object.values(mp).reduce((s, x) => s + x, 0))),

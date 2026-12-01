@@ -223,7 +223,7 @@ export function makePanels(o) {
     }
     if (sec === 'people') {
       const p = L.people;
-      return `<b class="lh">PEOPLE · ${p.crew} crew<i class="${p.ashore ? 'up' : 'dim'}">${p.ashore} ashore on leave</i></b><p>${esc(p.why)}</p>`
+      return `<b class="lh">PEOPLE · ${p.crew} crew, ${p.onWatch} on watch<i class="${p.ashore ? 'up' : 'dim'}">${p.ashore} ashore on leave</i></b><p>${esc(p.why)} Three watches round the clock: one on, one off in the mess and the bars, one asleep.</p>`
         + `<div class="lsub">THE CREW, ON DUTY IN THE PLACES BUILT FOR THEM</div>${p.staff.filter((x) => full || x.places).map((x) => lrow(WHO(x.k), `${x.on}`, x.on ? 'up' : 'dim')).join('')}`
         + (p.wounded ? lrow('Wounded, off duty', `${p.wounded}`, 'down') : '')
         + (p.fallen.length ? `<div class="lsub">THE STATION'S ROLL</div><p>${p.fallen.map((f) => `${esc(f.name)}, ${esc((ROLE_ONE[f.role] || f.role).toLowerCase())}, ${esc(f.how)} on day ${f.day + 1}`).join('. ')}.</p>` : '')

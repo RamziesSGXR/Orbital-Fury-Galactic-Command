@@ -161,7 +161,7 @@ function stats() {
   const n = st.next(), mo = Math.round(st.morale);
   const rdy = Math.round(st.platform().ready * 100), mt = Object.values(st.moraleParts()).reduce((s, x) => s + x, 0), acc = (k) => ({ act: 'acc-' + READOUT[k], title: 'Where it comes from and goes: click for the accounts' });
   ui.stats([{ k: 'CREDITS', v: Math.round(st.credits).toLocaleString('en-US'), tone: st.credits < 0 ? 'r' : 'a', ...acc('CREDITS') }, { k: 'CAPABILITY', v: st.capability(), ...acc('CAPABILITY') }, { k: 'POWER', v: `${st.demand}/${st.supply}`, tone: st.eff < 1 ? 'r' : '', ...acc('POWER') },
-    { k: 'PEOPLE', v: `${st.crewN()}${st.residents() ? ` +${st.residents()}` : ''}`, ...acc('PEOPLE') }, { k: 'MORALE', v: `${mo}${mt > st.morale + 2 ? ' ▲' : mt < st.morale - 2 ? ' ▼' : ''}`, tone: mo < 35 ? 'r' : '', ...acc('MORALE') }, { k: 'READY', v: `${rdy}%`, tone: !st.platformN ? 'r' : '', ...acc('READY') },
+    { k: 'PEOPLE', v: `${st.aboard()}${st.residents() ? ` +${st.residents()}` : ''}`, ...acc('PEOPLE') }, { k: 'MORALE', v: `${mo}${mt > st.morale + 2 ? ' ▲' : mt < st.morale - 2 ? ' ▼' : ''}`, tone: mo < 35 ? 'r' : '', ...acc('MORALE') }, { k: 'READY', v: `${rdy}%`, tone: !st.platformN ? 'r' : '', ...acc('READY') },
     { k: `WEEK ${st.week()}`, v: `D${st.dow()}` }, { k: 'TIER', v: C.tiers[st.tier].name, act: 'upg', title: 'The upgrade path (U)' }]);
   let tip = '';
   if (tool) tip = hot ? '' : words(`${C.parts[tool].name}: tap a green ring to place it.`);
