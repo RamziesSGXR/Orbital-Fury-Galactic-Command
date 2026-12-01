@@ -372,6 +372,11 @@ export class View {
     return { hull: M.hull, line: M.hullLine, inner: inside ? M.inner : M.hidden, innerLine: inside ? M.innerLine : M.hidden, glow: M.glow, glass: M.glass, panel: M.panel, wire: M.wire, pod: M.pod, screen: M.screen }[role] || M[role] || M.inner;
   }
   _dress(obj, state, dim = false, edit = false, solid = false) { obj.traverse((o) => { if (o.userData.role) o.material = this.mat(o.userData.role, state, dim, edit, solid); }); }
+  // (the station's guide, section 9 item 8: lenses drawn on the station itself) a colour for each part (Map id -> '#hex'), or
+  // null: the hull of each part is painted its colour, and the parts the lens says nothing of go a dim grey
+  setLens(map) { this.lensMap = map || null; this._redress(); }
+  _lensMat(hex) { this._lensMats ||= new Map(); let m = this._lensMats.get(hex); if (!m) { m = new THREE.MeshStandardMaterial({ color: hex, emissive: hex, emissiveIntensity: 0.35, roughness: 0.6, metalness: 0.1 }); this._lensMats.set(hex, m); } return m; }
+  _lens(o, id) { const hex = this.lensMap.get(id) || '#3a3f44', m = this._lensMat(hex); o.traverse((x) => { const r = x.userData.role; if (r === 'hull' || r === 'trim' || r === 'pod') x.material = m; }); }
   _dressRoom(g, dim, edit = false) {
     const m = edit ? 'hull' : this.mode;
     g.traverse((o) => {
@@ -547,7 +552,7 @@ export class View {
   setOverlay(on) { this.overlay = on; this.grids.visible = on && this.mode === 'blueprint'; this.markers.visible = on; if (this.selLines) this.selLines.visible = on && !this.edit; if (this.editLbl) this.editLbl.visible = on; }
   _redress() {
     if (!this.partObjs) return;
-    for (const [id, o] of this.partObjs) { const p = this.st.parts.get(id); this._dress(o, p ? p.state : 'active', this._dim(id), this.edit === id); if (p) this._showOn(o, p); }
+    for (const [id, o] of this.partObjs) { const p = this.st.parts.get(id); this._dress(o, p ? p.state : 'active', this._dim(id), this.edit === id); if (p) this._showOn(o, p); if (this.lensMap && this.mode === 'hull' && !this.edit) this._lens(o, id); }
     for (const [id, r] of this.roomObjs) this._dressRoom(r.group, this._dim(id), this.edit === id);
     for (const o of this.shipObjs.values()) this._dress(o, 'active', !!this.edit, false, true);
     // The cut takes the hull and everything inside it that is nearer than the plane: decks, rooms, fittings and people.

@@ -349,7 +349,7 @@ export class Station {
     else this.guardT = 0;
     // the slip, at a Shipyard (slower short of power)
     if (this.slip && (this.slip.left -= dt * (0.5 + 0.5 * this.eff)) <= 0) {
-      const key = `fed_${this.slip.cls}`; this.fleet.push(key); this.slip = null;
+      const key = `fed_${this.slip.cls}`; this.fleet.push(key); this.slip = null; this.stats.launched = (this.stats.launched || 0) + 1;
       this.say('office', `The ${SHIPS[key].name.toLowerCase()} is launched from the slip${this.noRaids ? ': she goes to the war' : ': she joins the station\'s own'}.`, { gold: true });
       this.events.push({ type: 'yard', what: key, launched: true });
     }
@@ -775,6 +775,7 @@ export class Station {
   }
   crew(k) { return this.agents.filter((a) => a.role === C.div[k].staff); }
   doing(a) {
+    if (a.task === 'off') return 'off watch'; if (a.task === 'asleep') return 'asleep, off watch';     // (item 5: the watches)
     if (a.hurt > 0) return this._withRoom('medbay').includes(a.at) ? 'wounded, in the Medbay' : 'wounded, off duty';     // (item 5)
     if (a.eva) return a.task === 'drydock' ? 'on EVA, repairing a warship' : 'on EVA, repairing the hull';
     if (a.carry) return 'carrying a crate to a store';
@@ -809,6 +810,7 @@ export class Station {
     if (changed) this._refresh();
     this._staff();
     this._ships(dt);
+    this.started = true;
     this._residents(dt); this.refitTick(dt); this.greatTick(dt); this.yardTick(dt);
     for (const a of [...this.agents]) this._agent(a, dt);
     this._mend(dt);
@@ -834,13 +836,55 @@ export class Station {
   }
 
   // ---------------------------------------------------------------- staff and residents
+  // (the station's guide, item 5) the watch on now, 0 to 2, and everyone aboard (three to a place)
+  // new hands for the places that want them, off a ship at berth p (each to the watch with the fewest)
+  newHandsAboard(p) {
+    const due = this.newHands || {}; let n = 0;
+    for (const [role, k] of Object.entries(due)) {
+      if (!(k > 0)) continue; const homes = this.homeParts[role].map((id) => this.parts.get(id)).filter((x) => x); if (!homes.length) continue;
+      for (let i = 0; i < k; i++) {
+        const cnt = Array(C.watches).fill(0); for (const a of this.agents) if (a.role === role && a.watch != null) cnt[a.watch]++;
+        const h = homes[i % homes.length], a = this._spawn(role, p.id, h.id); a.watch = cnt.indexOf(Math.min(...cnt)); a.task = 'back'; n++;
+      }
+      due[role] = 0;
+    }
+    if (n) this.say('captain', `${n} new hand${n > 1 ? 's' : ''} off at ${this.name(p)}, reporting for duty.`);
+    return n;
+  }
+  // (the station's guide, section 9 item 8: the task board) THE TYPE'S GOALS, in order: the first two not yet done, with the
+  // next tier's first missing term, are the task board's three
+  goals() {
+    const n = (t) => [...this.parts.values()].filter((p) => p.type === t && p.state === 'active').length, G = {
+      shipyard: [['Build a Drydock', () => n('drydock') >= 1], ['Lay down a destroyer on the slip', () => !!this.slip || (this.fleet || []).length > 0 || this.stats.launched > 0],
+        ['Crew 24 on duty', () => this.crewN() >= 24], ['Lay down a cruiser', () => (this.slip && this.slip.cls === 'cruiser') || (this.fleet || []).includes('fed_cruiser')], ['Begin the capital ship', () => !!this.work || !!this.great]],
+      fortress: [['Build two Ship Guns', () => n('gunmount') >= 2], ['Raise a Shield Emitter', () => n('shield') >= 1], ['Drive off a raid', () => this.stats.raidsWon >= 1],
+        ['Build an Orbital Battery', () => n('battery') >= 1], ['Begin the bastion', () => !!this.work || !!this.great]],
+      harbour: [['Build two Docking Ports', () => this.berths('freighter').length >= 2], ['Serve 20 ships', () => this.stats.ships >= 20], ['Build a Refinery', () => n('refinery') >= 1],
+        ['Trade 300 crates', () => this.stats.crates >= 300], ['Begin the jump gate', () => !!this.work || !!this.great]],
+    }[this.typeOf()] || [];
+    const out = G.filter(([, ok]) => { try { return !ok(); } catch { return false; } }).slice(0, 2).map(([t]) => ({ text: t, kind: 'type' }));
+    const nx = this.next(); if (nx) { const i = nx.items.find((x) => !x.ok); if (i) out.push({ text: `${nx.name}: ${i.label} ${Math.min(i.have, i.need)} of ${i.need}`, kind: 'tier' }); }
+    return out.slice(0, 3);
+  }
+  // (the station's guide, item 5) a division's department, and a department's mood (its divisions' that are factions)
+  deptOf(k) { return C.deptOrder.find((d) => C.depts[d].divs.includes(k)) || null; }
+  deptMood(d) { const ks = C.depts[d].divs.filter((k) => C.factions[k] && this.sat[k] != null); return ks.length ? ks.reduce((s, k) => s + this.sat[k], 0) / ks.length : null; }
+  watchNow() { return Math.floor(((this.t % C.time.daySec) / C.time.daySec) * C.watches) % C.watches; }
+  aboard() { return this.agents.filter((a) => a.role !== 'resident').length; }
   _staff() {
+    const due = this.newHands ||= {};
     for (const role of Object.keys(STAFF)) {
-      const want = this.staff[role], have = this.agents.filter((a) => a.role === role);
+      const want = this.staff[role] * C.watches, have = this.agents.filter((a) => a.role === role);     // (three to a place: the watches)
       const homes = this.homeParts[role].map((id) => this.parts.get(id)).filter((x) => x);
       if (have.length > want) for (const a of have.sort((x, y) => (x.task ? 1 : 0) - (y.task ? 1 : 0)).slice(0, have.length - want)) this._drop(a);
-      else if (homes.length) for (let i = have.length; i < want; i++) { const h = homes[i % homes.length]; this._spawn(role, h.id, h.id); }
+      else if (homes.length) {
+        // new hands: at the start (or with no berth at all) at once; after that by the next ship to dock (newHands)
+        const now = !this.started || (!this.berths('shuttle').length && !this.berths('freighter').length), need = want - have.length;
+        if (now) for (let i = have.length; i < want; i++) { const h = homes[i % homes.length], a = this._spawn(role, h.id, h.id); a.watch = i % C.watches; }
+        else due[role] = need;
+      } else due[role] = 0;
       for (const a of this.agents) if (a.role === role && (!a.home || !this.parts.get(a.home))) a.home = homes.length ? homes[this.rng.int(homes.length)].id : this.root;
+      { let i = 0; for (const a of this.agents) if (a.role === role && a.watch == null) a.watch = i++ % C.watches; }     // (an old save's crew: into the watches)
     }
   }
   _spawn(role, at, home) {
@@ -921,8 +965,18 @@ export class Station {
     if (a.at === a.home) { a.task = null; a.wait = this.rng.range(idle[0], idle[1]); return; }
     if (!this._go(a, (x) => x.id === a.home, 'home')) { a.task = null; a.wait = 1.5; }
   }
+  // (the station's guide, item 5) off watch: the one after the watch on is off (somewhere to spend an evening, in spin),
+  // the one after that asleep (quarters or bunks); with nowhere for either, at their post
+  _offWatch(a) {
+    const off = (a.watch + 1) % C.watches === this.watchNow();
+    const spots = off ? this._withRoom('mess').concat(this._withRoom('bar'), this._withRoom('lounge'), this._withRoom('gym')) : this.list((d, p) => this.works(p) && p.rooms.some((r) => C.rooms[r].beds)).map((p) => p.id);
+    a.task = off ? 'off' : 'asleep';
+    if (spots.length && !spots.includes(a.at)) { const t = spots[(a.id * 7) % spots.length]; if (this._go(a, (p) => p.id === t, a.task)) return; }
+    a.wait = off ? this.rng.range(4, 9) : this.rng.range(8, 14);
+  }
   _think(a) {
     // (the station's guide, item 5) wounded: to a Medbay if there is one, and off work until mended
+    if (a.role !== 'resident' && a.watch != null && a.watch !== this.watchNow() && !(a.hurt > 0)) return this._offWatch(a);     // (the watches)
     if (a.hurt > 0) { const bay = this._withRoom('medbay'); if (bay.length && !bay.includes(a.at)) { if (this._go(a, (p) => bay.includes(p.id), 'medbay')) return; } a.task = 'hurt'; a.wait = 2; return; }
     if (a.role === 'hauler') return this._hauler(a);
     if (a.role === 'engineer') return this._engineer(a);
@@ -1103,6 +1157,7 @@ export class Station {
     const p = this.parts.get(s.dock);
     if (!p) { this._depart(s, true); return; }
     s.state = 'docked'; s.t = 0; s.lastDock = p.id; s.dockedAt = this.t;
+    if (s.kind !== 'warship') this.newHandsAboard(p);     // (item 5: new hands come by ship)
     this._money(C.econ.dockFee + this.fuelN * C.parts.tanks.fuel, 'trade', 'docking');
     if (s.kind === 'shuttle') {     // (a liberty shuttle: spacers from the fleet, ashore for a while)
       const n = this.ashore(p, C.ships.leave.shuttle);

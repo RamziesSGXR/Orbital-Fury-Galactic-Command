@@ -94,6 +94,50 @@ function fightRaid() {
     a: { faction: 'fed', ships: [...O.guard, ...O.fleet] }, b: { faction: r.faction, ships: r.ships } } });     // (the yard: the guard as built, the station's own fleet)
 }
 
+// ---------------------------------------------------------------- (the station's guide, section 9 item 8) LENSES on the hull
+// L steps through them, one at a time: what the joins carry (power, air, heat), what turns, the defences, the traffic. Each
+// paints the parts on the station itself, with a small legend; the rest go grey. Redrawn every second while on.
+const LENSES = {
+  joins: { name: 'THE JOINS', key: [['#3fe07a', 'power and air'], ['#ff4d3a', 'no power'], ['#4fb4ff', 'no air'], ['#ffb648', 'running hot'], ['#7a2a24', 'a fault']],
+    of: (p) => (p.state !== 'active' ? null : p.fault ? '#7a2a24' : p.dark === 'power' ? '#ff4d3a' : p.dark === 'air' ? '#4fb4ff' : st.hot && st.hot.has(p.id) ? '#ffb648' : '#3fe07a') },
+  spin: { name: 'SPIN', key: [['#9fd3ff', 'turns for gravity'], ['#d8ecff', 'rides a turning rim'], ['#5b6168', 'still: zero g']],
+    of: (p) => (C.joins.turn.includes(p.type) ? '#9fd3ff' : st.spins(p) ? '#d8ecff' : '#5b6168') },
+  defence: { name: 'DEFENCE', key: [['#ff6a4d', 'guns'], ['#5ad6e8', 'shields'], ['#f5d547', 'hangars and bays'], ['#c8ccc6', 'the guard\'s and the slip\'s docks']],
+    of: (p) => { const F = { gunmount: 1, battery: 1, lance: 1, turret: 1, relay: 1 }[p.type] ? '#ff6a4d' : p.type === 'shield' ? '#5ad6e8' : ['hangar', 'dronebay', 'strikerhangar', 'dshipbay', 'barracks'].includes(p.type) ? '#f5d547' : p.type === 'drydock' ? '#c8ccc6' : null; return F; } },
+  wants: { name: 'THE DEPARTMENTS\' WANTS', key: C.deptOrder.map((d) => [C.depts[d].col, `${C.depts[d].name.toLowerCase()}: where it is worst served`]),
+    of: (p) => { const W = wantsMap(); return W.get(p.id) || null; } },
+  traffic: { name: 'TRAFFIC', key: [['#ffb648', 'a berth in use'], ['#3fe07a', 'a berth free'], ['#e6eadc', 'cargo stores']],
+    of: (p) => { const d = st.def(p); if (d.berth) return st.ships.some((s) => s.dock === p.id && s.state !== 'depart') ? '#ffb648' : '#3fe07a'; return st.cargoIds && st.cargoIds.has(p.id) ? '#e6eadc' : null; } },
+};
+let lens = null, lensT = 0, wantsCache = null, wantsT = -1;
+// each department's divisions' worst-served part (story.js _needPoint), in its colour
+function wantsMap() {
+  if (wantsCache && wantsT === Math.floor(st.t)) return wantsCache;
+  const W = new Map(); for (const d of C.deptOrder) for (const k of C.depts[d].divs) { if (!C.factions[k]) continue; let w = null; try { w = st._needPoint(k); } catch { w = null; } if (w && w.part && !W.has(w.part)) W.set(w.part, C.depts[d].col); }
+  wantsCache = W; wantsT = Math.floor(st.t); return W;
+}
+function nextLens() {
+  const keys = Object.keys(LENSES), i = lens ? keys.indexOf(lens) : -1; lens = i + 1 < keys.length ? keys[i + 1] : null; audio.click();
+  if (lens && vmode !== 'hull') setView('hull');
+  drawLens(); if (lens) ui.message(`LENS: ${LENSES[lens].name}`, 1200);
+}
+// (the station's guide, section 9 item 8) THE TASK BOARD, top left: three short goals, from the station's type and its next tier
+let taskSig = '';
+function taskBoard() {
+  let el = $('or-tasks'); if (!el) { el = document.createElement('div'); el.id = 'or-tasks'; el.className = 'plate'; $('th-stage').appendChild(el); }
+  if (mode.off || app.tutorial) { el.hidden = true; return; }
+  const g = st.goals(), sig = g.map((x) => x.text).join('|'); if (sig === taskSig && !el.hidden) return; taskSig = sig;
+  el.hidden = !g.length;
+  el.innerHTML = `<b>${esc(C.types[st.typeOf()].name.toUpperCase())} · TASKS</b>${g.map((x) => `<span class="${x.kind}">${esc(x.text)}</span>`).join('')}`;
+}
+function drawLens() {
+  let el = $('or-lens'); if (!el) { el = document.createElement('div'); el.id = 'or-lens'; el.className = 'plate'; $('th-stage').appendChild(el); }
+  if (!lens || mode.off) { el.hidden = true; view.setLens(null); return; }
+  const L = LENSES[lens], map = new Map(); for (const p of st.parts.values()) { const c = L.of(p); if (c) map.set(p.id, c); }
+  view.setLens(map); el.hidden = false;
+  el.innerHTML = `<b>LENS · ${L.name}</b>${L.key.map(([c, t]) => `<span><i style="background:${c}"></i>${esc(t)}</span>`).join('')}<small>L: the next lens</small>`;
+}
+
 // ---------------------------------------------------------------- the shared frame
 function tabs() {
   $('th-tabs').innerHTML = C.groups.map((g) => `<button data-og="${g.id}" class="${g.id === group ? 'on' : ''}">${SHORT[g.id] || g.name}</button>`).join('') +
@@ -159,10 +203,14 @@ function editClick(x, y) {
 }
 function stats() {
   const n = st.next(), mo = Math.round(st.morale);
-  const rdy = Math.round(st.platform().ready * 100), mt = Object.values(st.moraleParts()).reduce((s, x) => s + x, 0), acc = (k) => ({ act: 'acc-' + READOUT[k], title: 'Where it comes from and goes: click for the accounts' });
-  ui.stats([{ k: 'CREDITS', v: Math.round(st.credits).toLocaleString('en-US'), tone: st.credits < 0 ? 'r' : 'a', ...acc('CREDITS') }, { k: 'CAPABILITY', v: st.capability(), ...acc('CAPABILITY') }, { k: 'POWER', v: `${st.demand}/${st.supply}`, tone: st.eff < 1 ? 'r' : '', ...acc('POWER') },
-    { k: 'PEOPLE', v: `${st.crewN()}${st.residents() ? ` +${st.residents()}` : ''}`, ...acc('PEOPLE') }, { k: 'MORALE', v: `${mo}${mt > st.morale + 2 ? ' ▲' : mt < st.morale - 2 ? ' ▼' : ''}`, tone: mo < 35 ? 'r' : '', ...acc('MORALE') }, { k: 'READY', v: `${rdy}%`, tone: !st.platformN ? 'r' : '', ...acc('READY') },
-    { k: `WEEK ${st.week()}`, v: `D${st.dow()}` }, { k: 'TIER', v: C.tiers[st.tier].name, act: 'upg', title: 'The upgrade path (U)' }]);
+  const mt = Object.values(st.moraleParts()).reduce((s, x) => s + x, 0), acc = (k) => ({ act: 'acc-' + READOUT[k], title: 'Where it comes from and goes: click for the accounts' });
+  // (the station's guide, section 9 item 8: a slim top bar) credits, crew, power, air, supplies, morale, the level
+  const noAir = [...st.parts.values()].filter((p) => p.dark === 'air').length, days = Object.keys(C.supplies).map((t) => { const w = st.weeklyNeed(t); return w > 0 ? (st.stock[t] || 0) / (w / C.time.week) : Infinity; }), low = Math.min(...days);
+  ui.stats([{ k: 'CREDITS', v: Math.round(st.credits).toLocaleString('en-US'), tone: st.credits < 0 ? 'r' : 'a', ...acc('CREDITS') },
+    { k: 'CREW', v: `${st.aboard()}${st.residents() ? ` +${st.residents()}` : ''}`, ...acc('CREW') }, { k: 'POWER', v: `${st.demand}/${st.supply}`, tone: st.eff < 1 ? 'r' : '', ...acc('POWER') },
+    { k: 'AIR', v: noAir ? `${noAir} CUT OFF` : 'GOOD', tone: noAir ? 'r' : '', ...acc('AIR') }, { k: 'SUPPLIES', v: low === Infinity ? '—' : low < 1 ? 'OUT' : `${Math.floor(low)} DAYS`, tone: low < 2 ? 'r' : '', ...acc('SUPPLIES') },
+    { k: 'MORALE', v: `${mo}${mt > st.morale + 2 ? ' ▲' : mt < st.morale - 2 ? ' ▼' : ''}`, tone: mo < 35 ? 'r' : '', ...acc('MORALE') },
+    { k: `LEVEL ${st.level()}`, v: C.tiers[st.tier].name, act: 'upg', title: `The upgrade path (U). Week ${st.week()}, day ${st.dow()}.` }]);
   let tip = '';
   if (tool) tip = hot ? '' : words(`${C.parts[tool].name}: tap a green ring to place it.`);
   else if (edit) tip = '';
@@ -232,7 +280,7 @@ function editCard() {
 function overCard() {
   const a = st.asks()[0], low = Object.keys(C.factions).filter((k) => st.roomOpen(C.factions[k].room));
   setCard(`<div class="ch"><b>STATION OVERVIEW · ${esc(C.tiers[st.tier].name.toUpperCase())}</b><span class="${a && a.urgent ? 'warn' : ''}">${st.requests.length ? `<b>${st.requests.length} on your desk.</b> ` : ''}${a ? `<b>${esc(a.text)}</b> <span class="dim">${esc(a.why)}</span>` : words('Pick a part below and tap a green ring to build it. Tap a part to fit out its rooms. The divisions do the rest.')}</span></div>`
-    + `<div class="stl moods">${low.map((k) => stat(esc(C.factions[k].who.toUpperCase()), Math.round(st.sat[k]), st.sat[k] < C.faction.low ? 'bad' : st.sat[k] >= 65 ? 'ok' : 'warn')).join('')}</div>`
+    + `<div class="stl moods">${C.deptOrder.map((d) => { const m = st.deptMood(d); return m == null ? '' : stat(C.depts[d].name, Math.round(m), m < C.faction.low ? 'bad' : m >= 65 ? 'ok' : 'warn'); }).join('')}</div>`     /* (the station's guide: four departments) */
     + `<div class="acts"><button class="plate btn sm" data-oc="acc">ACCOUNTS</button><button class="plate btn sm" data-oc="cmdr">ORDERS <small>O</small></button></div>`, 'over');
 }
 // ---------------------------------------------------------------- BUILD MODE: the card for the part in hand
@@ -282,7 +330,7 @@ function buildHot() {
   else { audio.deny(); app.toast(r.why || 'It will not fit there.'); }
 }
 function desk() {
-  const n = innerWidth < 640 ? 1 : 3, sig = st.requests.map((r) => r.id).join(',') + ':' + n;     // (GC 0.98.3) and the room it has: turning the phone shows more
+  const n = 1, sig = st.requests.map((r) => r.id).join(',') + ':' + n;     // (the station's guide, item 8: the desk, one matter at a time)
   if (sig === deskSig) return; deskSig = sig;
   const all = [...st.requests].sort((a, b) => (b.kind === 'dilemma') - (a.kind === 'dilemma')), more = all.length - n;     // a matter of people first: it is answered only here (on a phone it hid behind a request)
   $('th-desk').innerHTML = all.slice(0, n).map((r) => { const d = C.div[r.k] || { short: 'STATION' };
@@ -418,6 +466,7 @@ function bind() {
     if (dn && !edit) { const list = partsOf(group), t = list[+dn[2] - 1]; if (t) setTool(t); return; }
     if (FLY.has(a)) { held.add(a); e.preventDefault(); return; }
     if (a === 'rotate') turn(); else if (a === 'build' && tool && hot) { e.preventDefault(); buildHot(); } else if (a === 'pause') { e.preventDefault(); $('th-pause').click(); }
+    else if (a === 'lens') nextLens();
     else if (a === 'commander') P.cmdr(); else if (a === 'upgrades') P.upg(); else if (a === 'comms') P.comms(!P.commsOn);
     else if (a === 'fitout') { if (edit) endEdit(); else if (sel) startEdit(sel); }
     else if (a === 'demolish') demolish();
@@ -486,6 +535,7 @@ const mode = {
   report() { let net = 0; try { net = st.ledger().credits.net; } catch { /* no accounts yet */ } return { ...(args && args.warmap ? { credits: st.credits } : {}), profit: (st.t || 0) >= 60 ? net > 0.05 : null, net, level: st.level(), tier: C.tiers[st.tier].name, cap: st.capability(), def: stationDefOf([...st.parts.values()]), stype: st.typeOf(), built: args && args.warmap ? [...(st.fleet || [])] : [] }; },     // (built: the slip's ships, to the war)
   leave() {
     if (args && args.warmap && st) st.fleet = [];     // (the slip's ships have gone to the war: report() handed them over)
+    lens = null; { const el = $('or-lens'); if (el) el.hidden = true; } if (view) view.setLens(null); { const el = $('or-tasks'); if (el) el.hidden = true; } taskSig = '';
     mode.store(); mode.off = true; if (tut) tut.hide(); tut = null;
     { const m = $('modal'); if (m.querySelector('.or-raid')) { m.hidden = true; m.onclick = null; m.innerHTML = ''; } }     // (a raid left waiting asks again next time) tool = null; hot = null; hotFit = null; view.showPorts(null); view.setGhost(null, null, 0);
     if (edit) { view.editPart(null); edit = null; } person = 0; follow = 0; held.clear(); P.show(false); ui.speeds = [1, 2, 4]; $('th-sel').classList.remove('ocard'); $('th-desk').classList.remove('op-comms');
@@ -498,6 +548,7 @@ const mode = {
       if (n >= 24) acc = 0;
     }
     drain();
+    if ((lensT += real) > 1) { lensT = 0; if (lens) drawLens(); taskBoard(); }     // (a lens on: redrawn every second; the task board)
     view.sync(now, real);
     // (0.76) the camera: flown by the keys, or kept on the person being followed (a camera key lets go of them)
     if (held.size) { const h = (k) => (held.has(k) ? 1 : 0); view.fly(h('flyFwd') - h('flyBack'), h('flyRight') - h('flyLeft'), 0, h('turnRight') - h('turnLeft'), real); if (follow && ['flyFwd', 'flyBack', 'flyLeft', 'flyRight'].some((k) => held.has(k))) { follow = 0; selBar(); } }

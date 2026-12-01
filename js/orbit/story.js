@@ -118,7 +118,7 @@ export function installStory(Station) {
     // a week of a supply: what the divisions that draw it use, and the crew's rations (by the rations order); ammunition for the guns
     weeklyNeed(type) {
       let n = (DIVS_OF[type] || []).reduce((s, k) => s + (this.div[k] ? this.div[k].allot : 0), 0);
-      if (type === 'rations') n += this.crewN() * C.supply.rationPerCrew * C.morale.ration[this.div.supply.order.rations || 'normal'][1];
+      if (type === 'rations') n += (this.aboard ? this.aboard() : this.crewN()) * C.ration * C.morale.ration[this.div.supply.order.rations || 'normal'][1];
       if (type === 'ammo' && this.platformN) n += 5;
       return n;
     },

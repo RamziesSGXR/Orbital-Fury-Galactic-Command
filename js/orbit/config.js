@@ -197,7 +197,18 @@ export const C = {
     traffic:     { name: 'Traffic Control', short: 'TRAFFIC', col: '#e6e6e6',
       orders: { mix: [['all', 'All traffic'], ['freight', 'Freighters only'], ['colonists', 'Liberty shuttles only']], rate: [['low', 'Light'], ['normal', 'Normal'], ['high', 'Heavy']] } },
   },
-  divOrder: ['supply', 'maintenance', 'security', 'medical', 'command', 'science', 'gunnery', 'traffic'],     // (the station's guide, section 9 item 1: the Publicity Office and its Studio are gone)
+  divOrder: ['supply', 'maintenance', 'security', 'medical', 'command', 'science', 'gunnery', 'traffic'],
+  // (the station's guide, section 9 item 5: four departments, folded from the seven divisions; decided by the direction, the
+  // hub, 1 December 2026) the Yard (engineers: building, repairs, research), the Docks (dockhands: cargo, traffic), the Guns
+  // (gunners, pilots, security), the Crew (medics, the mess, quarters, the office). Each is its divisions on the Commander's
+  // channel; its mood is theirs; its wants are a lens on the hull.
+  depts: {
+    yard: { name: 'THE YARD', short: 'YARD', divs: ['maintenance', 'science'], col: '#ffc340' },
+    docks: { name: 'THE DOCKS', short: 'DOCKS', divs: ['supply', 'traffic'], col: '#4db8ff' },
+    guns: { name: 'THE GUNS', short: 'GUNS', divs: ['gunnery', 'security'], col: '#ff6a4d' },
+    crew: { name: 'THE CREW', short: 'CREW', divs: ['medical', 'command'], col: '#9dffb8' },
+  },
+  deptOrder: ['yard', 'docks', 'guns', 'crew'],     // (the station's guide, section 9 item 1: the Publicity Office and its Studio are gone)
   // (the station's guide, section 9 item 2: decided by the direction, the hub, 1 December 2026) EVERY STATION IS BUILT FOR A
   // JOB, chosen when it is placed (alone, on its setup; in the war, when it is raised on the map) and changed only by a long,
   // costly refit. Any type builds any part; the parts that are another type's own cost `typeOff` times as much. A Harbour's
@@ -220,6 +231,11 @@ export const C = {
   // crew for each part it hits, and the station shot to pieces kills `killed`; the wounded are off work for `days` station
   // days, half that in a Medbay with a medic on duty, and the dead are named in the log and on the station's roll
   wounds: { days: 3, medbay: 0.5, killed: 2 },
+  // (the station's guide, section 9 item 5: the crew's day) THREE WATCHES round the clock: every place is crewed by three, one
+  // on watch at a time (so the work done is as one a place), one off (the mess, the bar, the lounges, the gym: in spin), one
+  // asleep (quarters or bunks). Everyone aboard eats (`ration` a week each, by the rations order). New hands come aboard by
+  // the next ship to dock (a liberty shuttle or a freighter); with no berth, the Head Office's own runabout brings them.
+  watches: 3, ration: 0.2, offTo: ['mess', 'bar', 'lounge', 'gym'],
   // (the station's guide, section 9 item 9) LEVEL 5 AND THE GREAT WORKS: at CITADEL, each type's own, for credits and station
   // days. Done, the station is level 5; alone, it is the game won, and play carries on. In the war (js/warmap/sim.js): the
   // Shipyard's slip builds fleet ships faster, the bastion's guns are doubled, the jump gate halves the lanes from its world.
