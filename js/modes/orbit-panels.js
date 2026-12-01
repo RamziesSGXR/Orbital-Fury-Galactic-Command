@@ -44,7 +44,7 @@ const NUM = ['I', 'II', 'III', 'IV', 'V', 'VI'];
 const OUTCOME = { approved: 'APPROVED', denied: 'DENIED', expired: 'NO ANSWER', void: 'NO LONGER POSSIBLE' };
 const clock = (t) => `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 // the readouts on the top bar, by their label, and the section of the accounts each opens
-export const READOUT = { CREDITS: 'credits', CAPABILITY: 'cap', POWER: 'power', PEOPLE: 'people', MORALE: 'morale', READY: 'ready', SHIPS: 'trade' };
+export const READOUT = { CREDITS: 'credits', CAPABILITY: 'cap', POWER: 'power', PEOPLE: 'people', CREW: 'people', AIR: 'power', SUPPLIES: 'stores', MORALE: 'morale', READY: 'ready', SHIPS: 'trade' };
 
 export function makePanels(o) {
   const { audio, toast } = o, st = () => o.st(), view = () => o.view();
@@ -79,7 +79,7 @@ export function makePanels(o) {
   function show(on) { if (root) root.hidden = !on; if (!on) { hideTip(); clearBubbles(); } }
   function reset() {
     typing = []; cmType = null; facSig = ''; upgHTML = ''; div = 'ledger'; unread = 0; reqEls.clear(); log.length = 0;
-    $('op-list').innerHTML = ''; closeFloat(); comms(innerWidth >= 900, true); clearBubbles(); hideTip();
+    $('op-list').innerHTML = ''; closeFloat(); comms(false, true); clearBubbles(); hideTip();     // (the station's guide, item 8: one feed line; the log opens on C)
   }
   const WAYS = {
     festival: () => st().celebrate(), amnesty: () => st().amnesty(), checks: () => st().setOrder('security', 'checks', 'every'),

@@ -186,10 +186,14 @@ function editClick(x, y) {
 }
 function stats() {
   const n = st.next(), mo = Math.round(st.morale);
-  const rdy = Math.round(st.platform().ready * 100), mt = Object.values(st.moraleParts()).reduce((s, x) => s + x, 0), acc = (k) => ({ act: 'acc-' + READOUT[k], title: 'Where it comes from and goes: click for the accounts' });
-  ui.stats([{ k: 'CREDITS', v: Math.round(st.credits).toLocaleString('en-US'), tone: st.credits < 0 ? 'r' : 'a', ...acc('CREDITS') }, { k: 'CAPABILITY', v: st.capability(), ...acc('CAPABILITY') }, { k: 'POWER', v: `${st.demand}/${st.supply}`, tone: st.eff < 1 ? 'r' : '', ...acc('POWER') },
-    { k: 'PEOPLE', v: `${st.aboard()}${st.residents() ? ` +${st.residents()}` : ''}`, ...acc('PEOPLE') }, { k: 'MORALE', v: `${mo}${mt > st.morale + 2 ? ' ▲' : mt < st.morale - 2 ? ' ▼' : ''}`, tone: mo < 35 ? 'r' : '', ...acc('MORALE') }, { k: 'READY', v: `${rdy}%`, tone: !st.platformN ? 'r' : '', ...acc('READY') },
-    { k: `WEEK ${st.week()}`, v: `D${st.dow()}` }, { k: 'TIER', v: C.tiers[st.tier].name, act: 'upg', title: 'The upgrade path (U)' }]);
+  const mt = Object.values(st.moraleParts()).reduce((s, x) => s + x, 0), acc = (k) => ({ act: 'acc-' + READOUT[k], title: 'Where it comes from and goes: click for the accounts' });
+  // (the station's guide, section 9 item 8: a slim top bar) credits, crew, power, air, supplies, morale, the level
+  const noAir = [...st.parts.values()].filter((p) => p.dark === 'air').length, days = Object.keys(C.supplies).map((t) => { const w = st.weeklyNeed(t); return w > 0 ? (st.stock[t] || 0) / (w / C.time.week) : Infinity; }), low = Math.min(...days);
+  ui.stats([{ k: 'CREDITS', v: Math.round(st.credits).toLocaleString('en-US'), tone: st.credits < 0 ? 'r' : 'a', ...acc('CREDITS') },
+    { k: 'CREW', v: `${st.aboard()}${st.residents() ? ` +${st.residents()}` : ''}`, ...acc('CREW') }, { k: 'POWER', v: `${st.demand}/${st.supply}`, tone: st.eff < 1 ? 'r' : '', ...acc('POWER') },
+    { k: 'AIR', v: noAir ? `${noAir} CUT OFF` : 'GOOD', tone: noAir ? 'r' : '', ...acc('AIR') }, { k: 'SUPPLIES', v: low === Infinity ? '—' : low < 1 ? 'OUT' : `${Math.floor(low)} DAYS`, tone: low < 2 ? 'r' : '', ...acc('SUPPLIES') },
+    { k: 'MORALE', v: `${mo}${mt > st.morale + 2 ? ' ▲' : mt < st.morale - 2 ? ' ▼' : ''}`, tone: mo < 35 ? 'r' : '', ...acc('MORALE') },
+    { k: `LEVEL ${st.level()}`, v: C.tiers[st.tier].name, act: 'upg', title: `The upgrade path (U). Week ${st.week()}, day ${st.dow()}.` }]);
   let tip = '';
   if (tool) tip = hot ? '' : words(`${C.parts[tool].name}: tap a green ring to place it.`);
   else if (edit) tip = '';
@@ -309,7 +313,7 @@ function buildHot() {
   else { audio.deny(); app.toast(r.why || 'It will not fit there.'); }
 }
 function desk() {
-  const n = innerWidth < 640 ? 1 : 3, sig = st.requests.map((r) => r.id).join(',') + ':' + n;     // (GC 0.98.3) and the room it has: turning the phone shows more
+  const n = 1, sig = st.requests.map((r) => r.id).join(',') + ':' + n;     // (the station's guide, item 8: the desk, one matter at a time)
   if (sig === deskSig) return; deskSig = sig;
   const all = [...st.requests].sort((a, b) => (b.kind === 'dilemma') - (a.kind === 'dilemma')), more = all.length - n;     // a matter of people first: it is answered only here (on a phone it hid behind a request)
   $('th-desk').innerHTML = all.slice(0, n).map((r) => { const d = C.div[r.k] || { short: 'STATION' };
