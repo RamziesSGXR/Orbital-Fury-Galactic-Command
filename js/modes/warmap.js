@@ -20,7 +20,7 @@ import { vgHtml } from '../warmap/vgscreen.js';
 import { rename as vgRename, recruit as vgRecruit, teamsAt, handOff, canSend as vgCanSend, send as vgSendTeam, board as vgBoard, disembark as vgDisembark, raiseNew as vgRaise, fit as vgFit, canFit as vgCanFit } from '../warmap/vanguards.js';
 import { remember } from '../core/career.js';
 import { artStill } from '../core/lineart.js';
-import { guideNow, newGuide } from '../warmap/guide.js';     // (the guided opening of a first war)
+import { guideNow, newGuide, firstTarget } from '../warmap/guide.js';     // (the guided opening of a first war)
 
 let app, ui, audio, canvas, view = null, g = null, hud = null;
 let sel = null, fleet = null, tool = null, pick = new Set(), slot = null, battleOpen = null, odds = null, overShown = false;
@@ -67,7 +67,9 @@ function drawGuide() {
   const q = guideNow(g, { sel, fleet, battle: battleOpen, clear: clearOpen, vg: !!vg });
   guideHl = q && q.hl;
   const html = q ? `<i>${q.last ? 'THE GUIDE' : q.n ? `GUIDE ${q.n} OF ${q.of}` : 'GUIDE'}</i><p>${P.esc(q.text)}</p>${q.last ? '<button class="plate btn sm go" data-act="guide-ok">GOT IT</button>' : '<button class="plate btn sm" data-act="guide-off">SKIP THE GUIDE</button>'}` : '';
-  if (html !== guideSig) { guideSig = html; el.innerHTML = html; el.classList.toggle('hidden', !html); }
+  if (html !== guideSig) { guideSig = html; el.innerHTML = html; }
+  el.classList.toggle('hidden', !html || briefOpen);     // (the briefing says the first order itself)
+  hud.classList.toggle('opening', briefOpen);     // (FEEDBACK.md: fewer things on screen at the start; I'LL GIVE THE ORDERS gives the whole board at once)
   for (const x of hud.querySelectorAll('.wm-hl')) if (!guideHl || !guideHl.sel || !x.matches(guideHl.sel)) x.classList.remove('wm-hl');
   if (guideHl && guideHl.sel) for (const x of document.querySelectorAll(guideHl.sel)) x.classList.add('wm-hl');
 }
@@ -192,6 +194,7 @@ function drawMarks() {
     if (el._i !== m.inner) { el._i = m.inner; el.innerHTML = m.inner; }
     for (const k of ['world', 'fleet', 'battle', 'team']) { const v = m.data[k]; if (v == null) delete el.dataset[k]; else el.dataset[k] = v; }
     el.style.transform = `translate(${m.x | 0}px,${m.y | 0}px)`; seen.add(m.key);
+    if (m.w) { el.style.width = `${m.w | 0}px`; el.style.height = `${m.h | 0}px`; }     // (the selection's frame)
   }
   for (const [k, el] of els) if (!seen.has(k)) { el.remove(); els.delete(k); }
 }
@@ -327,6 +330,19 @@ function bindInput() {
   window.addEventListener('keydown', (e) => { if (mode.off || !vg || e.key !== 'Escape' || !$('menu').hidden || !$('modal').hidden) return; e.preventDefault(); e.stopPropagation(); closeVg(); }, true);
   window.addEventListener('resize', () => { if (view && !mode.off) view.resize(); });
 }
+// (FEEDBACK.md, the controls the same in every game) W A S D and the arrows move the view while held: each its drag on the board
+// (a drag moves the board with the hand, so the view goes the other way), at PAN_SPEED pixels a second
+const PAN = { w: [0, 1], arrowup: [0, 1], s: [0, -1], arrowdown: [0, -1], a: [1, 0], arrowleft: [1, 0], d: [-1, 0], arrowright: [-1, 0] }, PAN_SPEED = 900, held = new Set();
+const TURN = { q: 1, e: -1 }, TURN_SPEED = 1.4;     // (Q and E turn it, as on the base and the station)
+addEventListener('keyup', (e) => held.delete(e.key.toLowerCase())); addEventListener('blur', () => held.clear());
+// Esc (main.js asks the game first): what is in hand (a tool, the clearance panel), then the selection; false: open the menu
+function escape() {
+  if (!g || mode.off) return false;
+  if (tool) { tool = null; tip(''); drawPanels(true); return true; }
+  if (clearOpen) { clearOpen = false; drawPanels(true); return true; }
+  if (sel != null || fleet != null || pick.size) { sel = null; fleet = null; slot = null; pick = new Set(); tip(''); drawPanels(true); return true; }
+  return false;
+}
 function setSpeed(s) { ui.speed = s; $('th-speed').textContent = s + '×'; if (ui.paused) $('th-pause').click(); else audio.click(); }
 function onKey(e) {
   if (mode.off || !g) return; if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return; if (!$('modal').hidden || !$('menu').hidden) return;
@@ -334,7 +350,8 @@ function onKey(e) {
   if (vg) { if (k === 'v') closeVg(); if (k === ' ' || k === 'tab') e.preventDefault(); return; }     // (step 4) the Vanguards screen: the map waits under it
   if (battleOpen != null) { if (k === 'v') return battleAct('team'); if (k === 'r') battleAct('resolve'); else if (k === 'p') battleAct(g.B(battleOpen) && g.B(battleOpen).kind === 'land' ? 'calloff' : 'pull'); else if (k === 'f') battleAct('fight'); if (k === ' ') e.preventDefault(); return; }
   if (k === ' ') { e.preventDefault(); $('th-pause').click(); return; }
-  if (k === '1' || k === '2' || k === '3') return setSpeed(TIME.speeds[+k - 1]);
+  if (PAN[k] || TURN[k]) { e.preventDefault(); held.add(k); return; }     // (the view, moved in frame)
+  if (k === '[' || k === ']') { const i = Math.max(0, TIME.speeds.indexOf(ui.speed)); return setSpeed(TIME.speeds[Math.max(0, Math.min(TIME.speeds.length - 1, i + (k === ']' ? 1 : -1)))]); }     // (the war's speed: [ slower, ] faster)
   if (k === 'm') return act('send', {});
   if (k === 'tab') { e.preventDefault(); const l = g.fleets.filter((f) => f.side === 'fed' && f.guard == null); if (!l.length) return; const i = l.findIndex((f) => f.id === fleet); const n = l[(i + (e.shiftKey ? -1 : 1) + l.length) % l.length]; selectFleet(n.id); const p = view.fleetPos(g, n); view.focus(p.x, p.z, Math.max(view.zoom, 2)); return; }
   if (k === 'f' && sel != null) return swoop(sel);
@@ -345,7 +362,7 @@ function onKey(e) {
   if (sel == null) return;
   if (k === 'o') return openPost('orbit');
   if (k === 'b') return openPost('base');
-  if (k === 's') return act('raise', {});
+  if (k === 'r') return act('raise', {});
   if (k === 'l') return act('land', {});
   if (P.YARD_KEYS[k] && g.W(sel).owner === 'fed') return act('queue', { key: 'fed_' + P.YARD_KEYS[k] });
 }
@@ -380,10 +397,27 @@ function start(a) {
   view.fit(($('wm-list').getBoundingClientRect().width || 272) + 10);
   if (a.mode !== 'continue' || !g.guide) g.guide = g.guide || newGuide(g, a.mode !== 'continue' && !!a.guide);     // (a new war's guide: on if the setup asked)
   guideSig = ''; told = false; tip(g.guide.on ? '' : 'The war is running. Click a world for its panel. Click your fleet, then SEND and a world. Space pauses.');
-  if (ui.paused) $('th-pause').click();
+  if (a.mode === 'new') { if (!ui.paused) $('th-pause').click(); } else if (ui.paused) $('th-pause').click();     // (a new war waits under its briefing)
   drawPanels(true); $('wm-news').textContent = P.tickerLine(g, 0);
   store();
+  if (a.mode === 'new') openBrief();
 }
+// (FEEDBACK.md, 1 December 2026: "During initial campaign play it's unclear what is going on") THE OPENING'S BRIEFING: a new war
+// waits, paused, under one card that says who you are, what you hold, who is against you and where, what wins, and the first
+// order, with a button that gives it (the fleet sent to the nearest free world) and starts the clock. While it is up the side
+// list and the ticker keep back: the map and the card. I'LL GIVE THE ORDERS closes it on the whole board, the clock running.
+let briefOpen = false;
+function openBrief() {
+  const t = firstTarget(g); let el = $('wm-brief');
+  if (!el) { el = document.createElement('div'); el.id = 'wm-brief'; el.className = 'plate mbox'; hud.appendChild(el); }
+  el.innerHTML = P.brief(g, app.faction, t); el.hidden = false; briefOpen = true; hud.classList.add('opening');
+  el.onclick = (e) => {
+    const b = e.target.closest('[data-b]'); if (!b) return; audio.click();
+    if (b.dataset.b === 'go' && t) { const f = g.fleets.filter((x) => x.side === 'fed' && x.guard == null).sort((x, y) => g.value(y.ships) - g.value(x.ships))[0]; if (f) { selectFleet(f.id); send(t.id); sel = null; } }     // (the fleet's way drawn; the capital's panel not opened for it: the guide sends the player there next)
+    closeBrief();
+  };
+}
+function closeBrief() { const el = $('wm-brief'); if (el) el.hidden = true; briefOpen = false; if (ui.paused) $('th-pause').click(); drawGuide(); drawPanels(true); }
 
 // a post, opened from its world's panel: FOB Commander (the base) or the station game, on this world, with its own save;
 // the war's credits are its credits while you are there (one purse); the map waits, paused, and shows what changed after
@@ -491,11 +525,13 @@ const mode = {
     start(w);
   },
   askLeave() { store(); app.leavePost(); },
+  escape,
   report() { return { warmap: true }; },
   store,
   leave() { store(); if (vg) { vg = null; vgPaused = false; $('wm-vg').classList.add('hidden'); $('wm-vg').innerHTML = ''; } mode.off = true; hud.classList.add('hidden'); $('th-stage').classList.remove('wm', 'paused', 'alert', 'vgopen'); closeBattle(); $('modal').hidden = true; tool = null; },
   frame(dt, t, real) {
     if (!g) return; now += real;
+    if (held.size && battleOpen == null && !vg && $('menu').hidden) { let x = 0, y = 0, r = 0; for (const k of held) { if (PAN[k]) { x += PAN[k][0]; y += PAN[k][1]; } else if (TURN[k]) r += TURN[k]; } if (x || y) view.pan(x * PAN_SPEED * real, y * PAN_SPEED * real); if (r) view.turn(r * TURN_SPEED * real); }
     if (dt > 0 && !g.over) { g.step(dt / TIME.daySec); if (!told && g.day > 6) { told = true; tip(''); } }
     // what happened: a sound for each thing that matters
     for (const e of g.events) {

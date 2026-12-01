@@ -1,5 +1,5 @@
 # (step 5) The Molt and the Talon on the war map (js/warmap/setup.js THE ENEMY, sim.js, panels.js, view.js):
-#   python3 test/warmap_foes.py [out]   the setup: a small map takes one enemy, a medium one all three; a war against all
+#   python3 test/warmap_foes.py [out]   the setup: a new war opens on all three at every size (FEEDBACK.md: "the goal is all 3"), one or two the smaller war; a war against all
 #                                        three: three enemy capitals on the board in their own shapes, the clearance panel's
 #                                        intelligence on each; the Molt's infestation and its rising on a colony of ours;
 #                                        a Molt fleet over a world of ours (the battle panel names THE MOLT); the Talon
@@ -12,7 +12,7 @@ from playwright.sync_api import sync_playwright
 BASE = os.environ.get('BASE', 'http://localhost:8080').rstrip('/')
 out = sys.argv[1] if len(sys.argv) > 1 else '/tmp/shots'; os.makedirs(out, exist_ok=True)
 errs = []
-def war(pg): pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden && gc.mode.war", timeout=120000); pg.wait_for_timeout(1200)
+def war(pg): pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden && gc.mode.war", timeout=120000); pg.evaluate("(() => { const b = document.querySelector('#wm-brief:not([hidden]) [data-b=own]'); if (b) b.click(); })()"); pg.wait_for_timeout(1200)
 
 with sync_playwright() as pw:
     br = pw.chromium.launch(executable_path=os.environ.get('CHROME', '/usr/bin/google-chrome'), args=['--mute-audio', '--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
@@ -21,11 +21,13 @@ with sync_playwright() as pw:
     pg.goto(BASE + '/?seed=7'); pg.wait_for_timeout(500); pg.evaluate('localStorage.clear()'); pg.reload()
     pg.wait_for_function("gc.state === 'title'", timeout=20000); pg.wait_for_timeout(600)
     pg.click('#b-new'); pg.wait_for_function("gc.state === 'found'", timeout=10000); pg.click('#f-go'); pg.wait_for_selector('.wm-setup', timeout=10000)
-    # the setup: small takes one enemy (picking another swaps it); medium takes all three
+    # the setup: all three to begin with, at every size; one taken off makes the smaller war (a small map takes two)
     on = lambda: pg.evaluate("[...document.querySelectorAll('.wm-setup [data-g=foe].on')].map((b) => b.dataset.k)")
-    pg.click('.wm-setup [data-g=size][data-k=small]'); pg.click('.wm-setup [data-g=foe][data-k=molt]'); pg.wait_for_timeout(200)
-    assert on() == ['molt'], 'a small map took more than one enemy: %s' % on()
-    pg.click('.wm-setup [data-g=size][data-k=medium]'); pg.click('.wm-setup [data-g=foe][data-k=foundry]'); pg.click('.wm-setup [data-g=foe][data-k=talon]'); pg.wait_for_timeout(200)
+    pg.click('.wm-setup [data-g=size][data-k=small]'); pg.wait_for_timeout(200)
+    assert on() == ['foundry', 'molt', 'talon'], 'a new small war does not open on all three: %s' % on()
+    pg.click('.wm-setup [data-g=foe][data-k=foundry]'); pg.wait_for_timeout(200)
+    assert on() == ['molt', 'talon'], 'a small map did not take two enemies: %s' % on()
+    pg.click('.wm-setup [data-g=size][data-k=medium]'); pg.click('.wm-setup [data-g=foe][data-k=foundry]'); pg.wait_for_timeout(200)
     assert on() == ['foundry', 'molt', 'talon'], 'a medium map did not take all three: %s' % on()
     txt = pg.inner_text('.wm-setup'); assert 'Crucible' in txt and 'Seethe' in txt and 'Scald' in txt, 'the setup does not name the three capitals'
     pg.screenshot(path=f'{out}/foes-setup.png')

@@ -86,6 +86,7 @@ export class View {
     this.world.clear();
     this.chunks = new Map(); this.bm = new Map(); this.pm = new Map(); this.fm = new Map(); this.cm = []; this.vm = new Map(); this.smoke = []; this.roadsV = -1;
     this.ghostKey = ''; this.scrubKey = null; this.scrubM = null; this.zoneKey = null; this.zoneM = null; this.parcelKey = ''; this.parcelG = null;
+    this.lzKey = null; this.lzG = null; this.flagPlzKey = null; this.flagPlz = null;     // (the landing's crates and an old flag's plaza went with the old world too: a base opened again drew neither)
     this.slabG = null; this.rampM = null; this.rampKey = null; this.netM_sel = null; this.netM_lens = null;     // (GC 0.87, 0.88) gone with the old world
     this.buildGround();
     this.setFaction(sim.faction);
@@ -1045,7 +1046,8 @@ float tpGrain(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y
     const key = type + rot + JSON.stringify(spec);
     if (key !== this.ghostKey) {
       if (this.ghostG) this.world.remove(this.ghostG);
-      this.ghostG = buildModel(type, this.m, false, spec && { ...spec, wing: spec.wing ?? (dims(type, 0, spec.design)[0] - B[type].w) / 2 }); this.ghostKey = key;
+      // (a tent or a prefab is a model of its own size: without it the blueprint was a shape of NaNs, and only the footprint showed)
+      this.ghostG = buildModel(type, this.m, false, spec && { ...spec, ...(spec.std != null && spec.std < 2 ? { w: B[type].w, d: B[type].d } : {}), wing: spec.wing ?? (dims(type, 0, spec.design)[0] - B[type].w) / 2 }); this.ghostKey = key;
       // (GC 0.86) a blueprint: a faint wash and drafting lines, pale where it can go and red where it can't
       this.ghostMat ||= holoFill(BP.ok, 0.22); this.ghostEdge ||= holoEdge(BP.ok, 0.95);
       this.ghostG.traverse(o => { if (o.isMesh) { o.material = this.ghostMat; o.castShadow = false; } });
@@ -1188,7 +1190,7 @@ float tpGrain(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y
     for (const b of s.b) {
       let g = this.bm.get(b.id);
       const up = s.mounted?.(b) ? wallTop(s, b.x, b.z) : 0;     // (GC 0.96) a tower or a turret on the wall stands on its top
-      const key = `${b.std ?? ''}:${b.design || 0}:${(b.parts || []).join()}:${b.w}x${b.d}@${b.x},${b.z}${b.type === 'slab' ? `:${b.k}:${b.lv}` : ''}${up ? ':m' + up.toFixed(2) : ''}`;
+      const key = `${b.std ?? ''}:${b.design || 0}:${(b.parts || []).join()}:${b.w}x${b.d}@${b.x},${b.z}r${b.rot || 0}${b.type === 'slab' ? `:${b.k}:${b.lv}` : ''}${up ? ':m' + up.toFixed(2) : ''}`;
       if (g && g.userData.key !== key) { if (g.userData.ck) this.unbatch(g); this.world.remove(g); this.bm.delete(b.id); g = null; }   // refitted: build it again
       if (!g) {
         g = new THREE.Group(); g.userData.b = b.id; g.userData.key = key;

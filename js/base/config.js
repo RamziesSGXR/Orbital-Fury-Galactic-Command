@@ -64,7 +64,7 @@ export const C = {
   DEPLOY_PAY: 30,          // supplies for every trained trooper shipped to the front
   WEAR: 3, MAINT: 12, UNPAID: 22,                 // condition: lost every week, regained when paid, lost when unpaid
   REFUND: 0.5,
-  FLAGMOVE: 100,           // supplies to move the Head Office flag
+  POSTMOVE: 150,           // supplies to strike the Command Post and set it up somewhere else, once there is a base round it
   OVERFLOW: 4,              // recruits beyond the beds Head Office will still send
 };
 
@@ -199,13 +199,14 @@ export const EARLY = new Set([...FOUNDATION, 'gen', 'solar', 'potty', 'hab', 'ya
 // w x d is the footprint before rotation. pw: power made (+) or used (-). up: upkeep each week. crew: troops it needs to run.
 // mor: morale it adds. prop: propaganda it adds. needs: buildings that must stand first (the tech tree).
 export const B = {
-  hq:       { staff: 2, name: 'Command HQ', group: 'core', w: 3, d: 3, cost: 0, stdCost: 600, up: 0, pw: 6, beds: 8, unique: true, fixed: true, eat: 8, lifts: 1,
+  // the Command Post: the first thing set down, where the Commander chooses (land.js). The heart of the base and what a
+  // wave comes for. It is not built from the bar like the rest and cannot be demolished, but it can always be moved
+  hq:       { staff: 2, name: 'Command Post', group: 'core', w: 3, d: 3, cost: 0, stdCost: 600, up: 0, pw: 6, beds: 8, unique: true, fixed: true, eat: 8, lifts: 1,
               store: { rations: 40, fuel: 20, ammo: 20 },
-              desc: 'The heart of the faction: houses and feeds eight recruits (six while it is still tents), keeps a little of everything and a forklift. Upgrade it from its card.' },
-  seflag:   { name: 'Head Office Flag', group: 'core', w: 2, d: 2, cost: 0, up: 0, prop: 6, mor: 2, unique: true, fixed: true,
-              desc: 'Every base flies one, at its centre. It cannot be removed. Troops salute it, and medals are pinned beneath it.' },
-  // the Command Post: what the first dropship brings down, the HQ with its own landing pad beside it. Placed once, at the start
-  starter:  { name: 'Command Post', group: 'core', w: 6, d: 3, cost: 0, fixed: true, unique: true },
+              desc: 'The heart of the base, set down where you chose: houses and feeds eight (six while it is still tents), keeps a little of everything and a forklift. A wave comes for it. MOVE strikes it and sets it up somewhere else.' },
+  // (an old save's Head Office flag: no longer placed for anyone; it can be taken down)
+  seflag:   { name: 'Head Office Flag', group: 'core', w: 2, d: 2, cost: 0, up: 0, prop: 6, mor: 2, unique: true,
+              desc: 'A flag from an older posting. Troops salute it. It can be taken down.' },
   slab:     { name: 'Foundation', group: 'found', w: 1, d: 1, cost: 0, up: 0, slab: true },     // (GC 0.87) laid by FOUNDATIONS, any size
   pad:      { name: 'Landing Pad', group: 'core', w: 3, d: 3, cost: 300, up: 20, pw: -1, pad: true,
               desc: 'The supply dropship lands here every morning, and transports take trained troopers to the front every afternoon. More pads, bigger loads.' },

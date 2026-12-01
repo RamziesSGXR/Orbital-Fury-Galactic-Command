@@ -17,6 +17,7 @@ with sync_playwright() as pw:
     pid = 1     # (step 6: a test world of its own)
     pg.evaluate(f'gc.openGame("base")')
     pg.wait_for_function("gc.state === 'base' && document.getElementById('trans').hidden", timeout=120000)
+    pg.evaluate('gc.mode.settle()')     # (the landing: the Command Post and a pad set down for the check)
     pg.wait_for_timeout(1000)
     S = lambda js: pg.evaluate('(() => { const s = gc.mode.sim, v = gc.mode.view; ' + js + ' })()')
     # --- the bar

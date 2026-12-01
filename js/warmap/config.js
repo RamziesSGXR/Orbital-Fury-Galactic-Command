@@ -287,8 +287,17 @@ export const NAMES = ['Kessa', 'Varo', 'Halden', 'Merrow', 'Tessaly', 'Corran', 
 // (step 5) the map sizes: worlds, the half-width and half-depth of the board, the gap kept between worlds, the longest lane;
 // the Foundry's extra claiming columns; bonuses on the map
 export const MAPS = {
-  small: { name: 'SMALL', n: 12, text: 'Twelve worlds: an evening.' },
+  // (FEEDBACK.md, 1 December 2026: "the goal is all 3") a small war against one enemy is the classic twelve worlds; against two or three
+  // it is spread like the larger maps on a board of its own, `per` more worlds for each enemy past the first
+  small: { name: 'SMALL', n: 12, per: 4, hx: 64, hy: 44, gap: 14, lane: 28, bonuses: 4, text: 'Twelve worlds against one enemy, twenty against all three: an evening.' },
   medium: { name: 'MEDIUM', n: 24, hx: 74, hy: 50, gap: 15, lane: 30, columns: 1, bonuses: 5, text: 'About twenty-four worlds: a few evenings.' },
   large: { name: 'LARGE', n: 40, hx: 98, hy: 66, gap: 15, lane: 30, columns: 2, bonuses: 8, text: 'About forty worlds: a long campaign.' },
 };
 export const FOUNDRY_CAPITAL = 'Crucible';
+
+// (FEEDBACK.md, 1 December 2026: "the realistic scale for the campagin map can be done away with for visual ease") the board's
+// sizes, not to scale: a world's ball, and its orbit round it (a ring with room between: the world's station and its guard on
+// its top, the fleets there on its sides, ours to the west and the enemy's to the east), in map units; two near worlds' orbits
+// still clear each other (the map's gap eases to about 11)
+export const radiusOf = (w) => 2.0 + 0.4 * w.size;
+export const orbitOf = (w) => radiusOf(w) * 1.3 + 0.5;

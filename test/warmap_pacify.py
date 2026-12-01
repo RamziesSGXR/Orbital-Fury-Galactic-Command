@@ -20,7 +20,7 @@ with sync_playwright() as pw:
     pg.wait_for_function("gc.state === 'title'", timeout=20000); pg.wait_for_timeout(600)
     pg.click('#b-new'); pg.wait_for_function("gc.state === 'found'", timeout=10000); pg.click('#f-go'); pg.wait_for_selector('.wm-setup', timeout=10000)
     pg.click('.wm-setup [data-g=size][data-k=small]'); pg.click('.wm-setup [data-g=new]')
-    pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden && gc.mode.war", timeout=120000); pg.wait_for_timeout(1000)
+    pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden && gc.mode.war", timeout=120000); pg.evaluate("(() => { const b = document.querySelector('#wm-brief:not([hidden]) [data-b=own]'); if (b) b.click(); })()"); pg.wait_for_timeout(1000)
     pg.click('#th-pause'); pg.wait_for_timeout(200)
     # a Foundry colony taken in a landing (its size made 4, so it has room for a held site and a free one)
     W = pg.evaluate("""(() => { const g = gc.mode.war; g.ai.foundry.t = 1e9; for (const f of g.fleets.filter((x) => x.side === 'foundry')) g.drop(f);
@@ -36,6 +36,7 @@ with sync_playwright() as pw:
     # the base there: the same two sites held, marked; a Lookout Tower in reach of one takes it in half a day
     pg.click('#wm-world [data-act=post][data-kind=base]')
     pg.wait_for_function("gc.state === 'base' && document.getElementById('trans').hidden && gc.mode.sim", timeout=120000); pg.wait_for_timeout(2500)
+    pg.evaluate('gc.mode.settle()')     # (the landing: the Command Post and a pad set down, as a player would on a first visit)
     b = pg.evaluate("(() => { const s = gc.mode.sim; return { sites: s.sites.length, held: s.sites.filter((q) => q.held).map((q) => q.held) }; })()"); print('base:', b)
     assert b['sites'] == 4 and b['held'] == ['foundry', 'foundry'], 'the base does not have the held sites'
     pg.evaluate("(() => { gc.mode.view.zoomT = 46; })()"); pg.wait_for_timeout(2500); pg.screenshot(path=f'{out}/pacify-base.png'); pg.evaluate("(() => { gc.mode.view.zoomT = 16; })()")

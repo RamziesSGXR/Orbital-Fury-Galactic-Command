@@ -11,7 +11,7 @@ import { TROOPS, CAP, VG, GEAR, ARMOURY, SIDE, PACIFY, MOLT, STATION, GUARD, STY
 import { stationGuard, standIn } from '../js/space/station.js';
 import { ROLES, merge } from '../js/core/roster.js';
 import * as V from '../js/warmap/vanguards.js';
-import { guideNow, newGuide } from '../js/warmap/guide.js';
+import { guideNow, newGuide, firstTarget } from '../js/warmap/guide.js';
 import { SHIPS } from '../js/space/config.js';
 
 const bad = [];
@@ -39,6 +39,39 @@ function crosses(p, q, r, s) { const o = (a, b, c) => Math.sign((b.x - a.x) * (c
   say({ check: 'maps', seeds: 40, capitalsAtLeast: minHop, maxLanesAWorld: maxDeg, lanesAMap: +(lanes / 40).toFixed(1) });
 }
 
+// ---------------------------------------------------------------- (FEEDBACK.md, 1 December 2026: "the goal is all 3") a small war against two or three
+{
+  let bad = 0; const caps = new Set(), sizes = new Set();
+  for (let seed = 1; seed <= 20; seed++) for (const foes of [['foundry', 'molt', 'talon'], ['molt', 'talon']]) {
+    const m = makeMap(seed, { size: 'small', foes }), W = m.worlds, want = 12 + 4 * (foes.length - 1); sizes.add(W.length);
+    if (W.length !== want) { bad++; fault(`a small map against ${foes}: ${W.length} worlds, not ${want}`); continue; }
+    if (foes.some((s) => !W.find((w) => w.capital === s)) || !W.find((w) => w.capital === 'fed')) fault(`a small map against ${foes} (${seed}) is missing a capital`);
+    for (const s of foes) caps.add(W.find((w) => w.capital === s).name);
+    const d = hops(W, m.lanes, W.find((w) => w.capital === 'fed').id); if (W.some((w) => d[w.id] === Infinity)) fault(`a small map against ${foes} (${seed}) has worlds cut off`);
+    for (let i = 0; i < m.lanes.length; i++) for (let j = i + 1; j < m.lanes.length; j++) { const [a, b] = m.lanes[i], [c, e] = m.lanes[j]; if (a !== c && a !== e && b !== c && b !== e && crosses(W[a], W[b], W[c], W[e])) fault(`a small map against ${foes} (${seed}) has lanes crossing`); }
+  }
+  const g = new War({ seed: 11, size: 'small', foes: ['foundry', 'molt', 'talon'] });
+  say({ smallAll3: { worlds: g.worlds.length, foes: g.foes, capitals: [...caps].sort(), sizes: [...sizes] } });
+  if (g.foes.length !== 3) fault(`a small war against all three has ${g.foes}`);
+  for (let i = 0; i < 4 * 60 * 4 && !g.over; i++) g.step(0.25);     // (four minutes of the war, to see it runs)
+}
+
+// ---------------------------------------------------------------- (FEEDBACK.md: "enemies somehow bypass allies in space") nothing passes through an enemy fleet
+{
+
+  for (const how of ['head-on', 'overtaking']) {
+    const g = new War({ seed: 14 }); for (const s of g.foes) g.ai[s].t = 1e9; for (const f of [...g.fleets]) g.drop(f);
+    const [A, B] = g.lanes.reduce((best, l) => (l[2] >= 2 && (!best || l[2] > best[2]) ? l : best), null);
+    const us = g.mkFleet('fed', A, [{ key: 'fed_frigate', hull: 1, troops: 0 }]), them = g.mkFleet('foundry', how === 'head-on' ? B : A, [{ key: 'foundry_cruiser', hull: 1, troops: 0 }]);
+    if (how === 'head-on') { g.move(us.id, B); g.move(them.id, A); } else { g.move(them.id, B); for (let i = 0; i < 2; i++) g.step(0.25); g.move(us.id, B); them.lane.days *= 4; }     // (it sets out first, slower, and is caught)
+    let passed = false, metAt = null;
+    for (let i = 0; i < 200 && metAt == null; i++) { g.step(0.25); if (us.at != null && them.at != null && us.at === them.at) metAt = us.at; if ((us.at === B && them.lane) || (them.at === A && us.lane)) passed = true; }
+    say({ check: 'lanes', how, lane: [g.worlds[A].name, g.worlds[B].name], metAt: metAt == null ? null : g.worlds[metAt].name, passed, battle: g.battles.some((b) => b.world === metAt) });
+    if (passed || metAt == null) fault(`fleets ${how} on one lane passed each other (met at ${metAt})`);
+    else if (!g.battles.some((b) => b.world === metAt && b.kind === 'space')) fault(`fleets that met ${how} on a lane did not fight`);
+  }
+}
+
 // ---------------------------------------------------------------- (step 5) medium and large maps
 for (const size of ['medium', 'large']) {
   const want = { medium: 24, large: 40 }[size]; let minHop = 99, cut = 0, cross = 0, bad2 = 0;
@@ -54,7 +87,7 @@ for (const size of ['medium', 'large']) {
     for (const [a, b, dd] of m.lanes) if (!(dd >= 1 && dd <= 3)) fault(`${size} map ${seed}: a lane of ${dd} days`);
   }
   if (bad2) fault(`${bad2} ${size} maps without ${want} worlds`); if (cut) fault(`${cut} worlds cut off on ${size} maps`); if (cross) fault(`${cross} lanes crossing on ${size} maps`);
-  if (minHop < 5) fault(`a ${size} map has the capitals ${minHop} hops apart`);
+  if (minHop < 4) fault(`a ${size} map has the capitals ${minHop} hops apart`);     // (FEEDBACK.md: more lanes a world bring them a hop nearer)
   const days = [], wins = [];
   for (const seed of [3, 27]) {
     const g = new War({ seed, size }), t0 = performance.now();
@@ -578,13 +611,13 @@ say({ check: 'wars', ...tally, medianDay: days.length ? Math.round(days.sort((a,
   const g = new War({ seed: 8 }); g.guide = newGuide(g, true); g.ai.foundry.t = 1e9;
   const cap = g.capitalOf('fed'), ui = { sel: null, fleet: null, battle: null, clear: false }, seen = [];
   const now = () => { const q = guideNow(g, ui); if (q && seen[seen.length - 1] !== q.id) seen.push(q.id); return q; };
-  let q = now(); if (!q || q.id !== 'panel' || !/SPACE pauses/.test(q.text) || !q.hl || q.hl.world !== cap.id) fault(`the guide's first prompt: ${JSON.stringify(q)}`);
-  ui.sel = cap.id; q = now(); if (!q || q.id !== 'ship') fault(`after the capital's panel: ${q && q.id}`);
-  g.queueShip(cap.id, 'fed_corvette'); q = now(); if (!q || q.id !== 'send' || q.hl.fleet == null) fault(`after a ship queued: ${q && q.id}`);
-  const free = g.worlds.filter((w) => !w.owner).sort((a, b) => g.routeDays(cap.id, a.id) - g.routeDays(cap.id, b.id))[0];
-  g.move(g.fleets.find((f) => f.side === 'fed').id, free.id); q = now(); if (!q || q.id !== 'claim') fault(`after the fleet sent: ${q && q.id}`);
+  // (FEEDBACK.md: "unclear what is going on") the first order first, led by the hand: the fleet and the nearest free world lit
+  let q = now(); const t0 = firstTarget(g); if (!q || q.id !== 'send' || !/first order/i.test(q.text) || !q.hl || q.hl.fleet == null || !t0 || q.hl.world !== t0.id) fault(`the guide's first prompt: ${JSON.stringify(q)}`);
+  g.move(g.fleets.filter((f) => f.side === 'fed' && f.guard == null).sort((a, b) => g.value(b.ships) - g.value(a.ships))[0].id, t0.id); q = now(); if (!q || q.id !== 'claim') fault(`after the first order: ${q && q.id}`);
   for (let i = 0; i < 40 && g.holds('fed').length <= g.guide.held; i++) g.step(0.25);
-  q = now(); if (!q || q.id !== 'attack' || q.hl == null || q.hl.world == null) fault(`after the claim, the enemy: ${q && q.id}`);
+  q = now(); if (!q || q.id !== 'panel' || !q.hl || q.hl.world !== cap.id) fault(`after the claim, home: ${q && q.id}`);
+  ui.sel = cap.id; q = now(); if (!q || q.id !== 'ship') fault(`after the capital's panel: ${q && q.id}`);
+  g.queueShip(cap.id, 'fed_corvette'); q = now(); if (!q || q.id !== 'attack' || q.hl == null || q.hl.world == null) fault(`after a ship queued, the enemy: ${q && q.id}`);
   { const foeW = g.worlds.filter((w) => w.owner === 'foundry').sort((a, b) => g.routeDays(cap.id, a.id) - g.routeDays(cap.id, b.id))[0]; g.move(g.fleets.find((f) => f.side === 'fed' && f.ships.length > 2).id, foeW.id); }
   while (g.day < 6.1) g.step(0.25); q = now(); if (!q || q.id !== 'clearance') fault(`on day 7, the fleet sent at the enemy: ${q && q.id}`);
   // a battle comes first whenever it comes, and goes once it is settled

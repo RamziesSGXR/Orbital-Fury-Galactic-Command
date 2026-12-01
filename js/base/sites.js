@@ -16,7 +16,7 @@ const NEAR = 12, FAR = 34, FAR_DEPOSIT = 60, GAP = 10, FOOT = 2;     // tiles fr
 // n sites, as [{ i, x, z, kind }] (x, z: the tile at the site's middle), placed once when the base is founded in a campaign
 export function makeSites(sim, n) {
   const N = sim.N, T = sim.terr, H = sim.hgt, M = H ? Math.round(Math.sqrt(H.length)) : 0;
-  const hq = sim.b.find((b) => b.type === 'hq'), cx = hq ? hq.x + hq.w / 2 : N / 2, cz = hq ? hq.z + hq.d / 2 : N / 2;
+  const [cx, cz] = sim.heart ? sim.heart() : [N / 2, N / 2];     // (the landing: the sites are found round the landing zone, before there is a post)
   const h = (x, z) => (H ? H[Math.max(0, Math.min(M - 1, z)) * M + Math.max(0, Math.min(M - 1, x))] : 0);
   const open = (x, z) => { for (let j = -FOOT; j <= FOOT; j++) for (let i = -FOOT; i <= FOOT; i++) { const k = (z + j) * N + x + i, t = T ? T[k] : 0; if (t === GROUND.WATER || t === GROUND.ROCK || (sim.occ && sim.occ[k])) return false; } return true; };
   const cands = [];

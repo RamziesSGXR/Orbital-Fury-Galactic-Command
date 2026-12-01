@@ -19,8 +19,9 @@ with sync_playwright() as pw:
     pg.screenshot(path=f'{out}/warmap-play.png')
     pg.click('#t-page .gcard[data-g=war]'); pg.wait_for_function("gc.state === 'found' || !!document.querySelector('.wm-setup')", timeout=10000); pg.evaluate("gc.state") == 'found' and pg.click('#f-go'); pg.wait_for_selector('.wm-setup', timeout=10000)
     assert pg.locator('.wm-setup [data-g=continue]').count() == 0, 'CONTINUE with no war saved'
+    for f in ('molt', 'talon'): pg.click(f'.wm-setup [data-g=foe][data-k={f}]')     # (a new war is against all three: this test's is against the Foundry alone, the classic twelve worlds)
     pg.click('.wm-setup [data-g=new]')
-    pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden && gc.mode.war", timeout=90000); pg.wait_for_timeout(1500)
+    pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden && gc.mode.war", timeout=90000); pg.evaluate("(() => { const b = document.querySelector('#wm-brief:not([hidden]) [data-b=own]'); if (b) b.click(); })()"); pg.wait_for_timeout(1500)
     G = lambda js: pg.evaluate('(() => { const g = gc.mode.war, v = gc.mode.view; ' + js + ' })()')
     s0 = G("return { worlds: v.worlds.length, marks: document.querySelectorAll('#wm-marks .wm-wl').length, fleets: document.querySelectorAll('#wm-marks .wm-fc').length, list: document.querySelectorAll('#wm-list .wm-li, #wm-list .wm-lg').length, panel: document.querySelector('#wm-world h2') && document.querySelector('#wm-world h2').innerText, day: g.day, models: [...v.fleets.values()].filter(o => o.mesh).length };")
     print('start:', s0)
@@ -37,6 +38,20 @@ with sync_playwright() as pw:
     pg.screenshot(path=f'{out}/warmap-table.png'); G("v.fit(v.left); return 1;")
     # a frigate at the capital, from its panel
     cap = G("return g.capitalOf('fed').id;")
+    # (FEEDBACK.md: the controls the same in every game) W A S D and the arrows move the view, Q and E turn it, ] and [ the
+    # speed; Esc puts down the selection, then opens the menu, then resumes
+    at = lambda: G("return [+v.tx.toFixed(2), +v.tz.toFixed(2), +v.az.toFixed(2)];")
+    k0 = at(); pg.keyboard.down('d'); pg.wait_for_timeout(400); pg.keyboard.up('d'); k1 = at()
+    pg.keyboard.down('ArrowUp'); pg.wait_for_timeout(400); pg.keyboard.up('ArrowUp'); k2 = at()
+    pg.keyboard.down('q'); pg.wait_for_timeout(400); pg.keyboard.up('q'); k3 = at(); print('the view by the keys:', k0, k1, k2, k3)
+    assert k1[0] > k0[0] + 1 and k2[1] < k1[1] - 1 and abs(k3[2] - k2[2]) > 0.2, 'W A S D, the arrows or Q E do not move the view'
+    pg.keyboard.press(']'); sp = [pg.inner_text('#th-speed')]; pg.keyboard.press('['); sp.append(pg.inner_text('#th-speed')); print('speed by the keys:', sp)
+    assert sp == ['2×', '1×'], '] and [ do not change the speed'
+    G("v.az = -Math.PI / 2; v.fit(v.left); return 1;"); pg.wait_for_timeout(400)
+    G(f"document.querySelector('#wm-marks [data-world=\"{cap}\"]').dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, button: 0 }})); return 1;"); pg.wait_for_timeout(300)
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(250); e1 = pg.evaluate("[document.getElementById('wm-world').classList.contains('hidden'), document.getElementById('menu').hidden]")
+    pg.keyboard.press('Escape'); pg.wait_for_selector('#m-resume'); pg.keyboard.press('Escape'); pg.wait_for_timeout(250); print('Esc:', e1)
+    assert e1 == [True, True] and pg.evaluate("document.getElementById('menu').hidden"), 'Esc does not put down the selection, then open the menu, then resume'
     G(f"document.querySelector('#wm-marks [data-world=\"{cap}\"]').dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, button: 0 }})); return 1;"); pg.wait_for_timeout(400)
     y0 = G(f"return g.W({cap}).yard.length;")
     pg.click('#wm-world [data-act=queue][data-key=fed_frigate]'); pg.wait_for_timeout(300)
@@ -136,7 +151,7 @@ with sync_playwright() as pw:
     day = G('return g.day;')
     pg.click('#th-leave'); pg.wait_for_function("gc.state === 'title'", timeout=20000); pg.wait_for_timeout(300)
     pg.click('#t-tabs [data-tab=home]'); pg.wait_for_timeout(250); pg.click('#b-continue');     # (step 6: HOME's CONTINUE carries on the campaign)
-    pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden && gc.mode.war", timeout=60000); pg.wait_for_timeout(500)
+    pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden && gc.mode.war", timeout=60000); pg.evaluate("(() => { const b = document.querySelector('#wm-brief:not([hidden]) [data-b=own]'); if (b) b.click(); })()"); pg.wait_for_timeout(500)
     d3 = G('return g.day;'); print('continued at day', round(d3, 2), 'left at', round(day, 2))
     assert abs(d3 - day) < 1.5, 'CONTINUE did not bring the same war'
     # played out at speed: it ends, with VICTORY or DEFEAT, and MAIN MENU goes back

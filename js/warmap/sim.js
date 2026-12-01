@@ -48,10 +48,10 @@ export const theName = (s) => (SIDE[s] ? SIDE[s].name.replace(/^The /, 'the ') :
 export const adjOf = (s) => (SIDE[s] ? SIDE[s].adj : '');
 const cap1 = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 const listWords = (l) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`);
-// the enemies a war is against: valid, in order, at least one; a small map has room for one
-export function foesFor(list, size = 'small') {
+// the enemies a war is against: valid, in order, at least one; any map takes all three (FEEDBACK.md: "the goal is all 3")
+export function foesFor(list, size = 'small') {     // eslint-disable-line no-unused-vars
   const f = ENEMIES.filter((s) => (Array.isArray(list) ? list : ['foundry']).includes(s));
-  return (f.length ? f : ['foundry']).slice(0, size === 'small' ? 1 : 3);
+  return (f.length ? f : ['foundry']).slice(0, 3);
 }
 const ORD = (n) => n + (n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th');
 export const shipName = (key) => SHIPS[key] ? SHIPS[key].name : key;
@@ -259,7 +259,9 @@ export class War {
       for (const s of f.ships) if (s.hull < 1) s.hull = Math.min(1, s.hull + r);
     }
     // moving
-    for (const f of [...this.fleets]) if (f.lane && (f.lane.t += dt) >= f.lane.days) this.arrive(f);
+    for (const f of this.fleets) if (f.lane) f.lane.t += dt;
+    this.meetOnLanes();     // (FEEDBACK.md: nothing passes through an enemy fleet)
+    for (const f of [...this.fleets]) if (f.lane && f.lane.t >= f.lane.days) this.arrive(f);
     if (this.foes.includes('molt') && !this.out.molt) this.spread(dt);     // (step 5) the Molt's way
     this.pacify(dt);     // (the world's situation: worlds of ours not yet pacified are cleared, a site at a time)
     // taking unclaimed worlds; the enemies' landings
@@ -442,6 +444,26 @@ export class War {
     if (!f.path.length || f.at == null) return;
     const to = f.path.shift(), d = this.laneDays(f.at, to), gate = f.side === 'fed' && (this.greatOf(this.worlds[f.at]) === 'harbour' || this.greatOf(this.worlds[to]) === 'harbour') ? STYPE.great.gate : 1;     // (a jump gate of ours at either end)
     f.from = f.at; f.lane = { from: f.at, to, t: 0, days: d * gate / this.speedOf(f) }; f.at = null;
+  }
+  // (FEEDBACK.md, 1 December 2026: "enemies somehow bypass allies in space, if they're moving along the same supply line that
+  // shouldn't happen") NOTHING PASSES THROUGH AN ENEMY FLEET. Two fleets of sides at war on one lane meet, coming at each other
+  // or one catching the other up: both stop at the nearer end of the lane and fight it out in that orbit (a battle when we are
+  // one of them, a clash between enemies), as if they had arrived there together.
+  meetOnLanes() {
+    const lp = this._lp || (this._lp = new Map()), pos = (f) => Math.min(1, f.lane.t / f.lane.days), by = new Map();
+    for (const f of this.fleets) if (f.lane && f.ships.length) { const k = Math.min(f.lane.from, f.lane.to) * 4096 + Math.max(f.lane.from, f.lane.to); if (!by.has(k)) by.set(k, []); by.get(k).push(f); }     // (only fleets on one lane can meet)
+    for (const on of by.values()) if (on.length > 1 && new Set(on.map((f) => f.side)).size > 1) for (let i = 0; i < on.length; i++) for (let j = i + 1; j < on.length; j++) {
+      const a = on[i], b = on[j]; if (!a.lane || !b.lane || a.side === b.side) continue;     // (either may have met another this step)
+      const same = a.lane.from === b.lane.from && a.lane.to === b.lane.to, rev = a.lane.from === b.lane.to && a.lane.to === b.lane.from; if (!same && !rev) continue;
+      const pa = pos(a), pb = rev ? 1 - pos(b) : pos(b);     // (both measured from a's start)
+      const was = lp.get(a.id), wbs = lp.get(b.id), qa = was && was.l === `${a.lane.from}>${a.lane.to}` ? was.p : null, qb0 = wbs && wbs.l === `${b.lane.from}>${b.lane.to}` ? wbs.p : null, qb = qb0 == null ? null : rev ? 1 - qb0 : qb0;
+      const met = rev ? pa >= pb : Math.abs(pa - pb) < 0.01 || (qa != null && qb != null && Math.sign(qa - qb) !== Math.sign(pa - pb));
+      if (!met) continue;
+      const near = (pa + pb) / 2 < 0.5 ? a.lane.from : a.lane.to, from = a.lane.from === near ? a.lane.to : a.lane.from;
+      for (const f of [a, b]) { f.from = f.lane.from; f.at = near; f.lane = null; f.path = []; lp.delete(f.id); this.events.push({ t: 'arrive', fleet: f.id, world: near, side: f.side }); }
+      if (a.side === 'fed' || b.side === 'fed') { const [us, them] = a.side === 'fed' ? [a, b] : [b, a]; this.note(`${us.name} met ${them.name} on the lane from ${this.worlds[from].name}: neither passes the other. They fight it out over ${this.worlds[near].name}.`, { world: near, tone: 'bad' }); }
+    }
+    for (const f of this.fleets) if (f.lane) lp.set(f.id, { l: `${f.lane.from}>${f.lane.to}`, p: pos(f) }); else lp.delete(f.id);
   }
   arrive(f) {
     const w = f.lane.to; f.from = f.lane.from; f.at = w; f.lane = null;

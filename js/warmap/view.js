@@ -1,7 +1,7 @@
 // THE WAR MAP'S BOARD (docs/vision/war-map.md section 4): the war room's table zoomed until it fills the screen. Tilted,
 // from above (about 50 degrees, as the old map), turnable, zoomed from the whole small map down to one world. Worlds are
 // lit spheres in their type's colours (the station's planets, js/orbit/planets.js), with their atmosphere's rim; lanes
-// thin light; an owner's ring round each world; fleets are the fleet battle's own ship models, small (the fleet's biggest
+// thin light; an owner's ring round each world, its orbit; fleets are the fleet battle's own ship models, on that ring; none of it to scale (FEEDBACK.md, 1 December 2026) (the fleet's biggest
 // ship stands for it: docs/ASSETS.md); the enemies' fleets you can see heading somewhere are drawn ahead along their
 // lanes. What is read (names, counts, countdowns, the battle waiting) is HTML over this, placed with proj() (warmap/panels.js).
 // Map units: the rules' x and y are this scene's x and z; y is up.
@@ -9,12 +9,13 @@ import * as THREE from '../vendor/three.js';
 import { modelJSON, staticGeo } from '../model3d.js';
 import { paintWorld, WORLDS } from '../orbit/planets.js';
 import { SHIPS } from '../space/config.js';
-import { TYPES, NONE, SIDE } from './config.js';
+import { TYPES, NONE, SIDE, radiusOf, orbitOf } from './config.js';
 
 const EL = 50 * Math.PI / 180, FOV = 38, RIM = 74;
 const SHIP_LEN = { corvette: 1.15, frigate: 1.45, transport: 1.35, destroyer: 1.75, cruiser: 2.25, carrier: 2.35 };
+const SHIP_K = 1.5;     // (FEEDBACK.md: not to scale) the fleets' models half as big again
 const BOAT = 'fed_vanguard_boat', BOAT_LEN = 0.9;     // (a Vanguard team's own boat: the fleet session's model, smaller than a corvette)
-export const radiusOf = (w) => 1.45 + 0.4 * w.size;
+export { radiusOf, orbitOf };     // (the board's sizes: config.js)
 const rnd = (a) => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const V = new THREE.Vector3(), V2 = new THREE.Vector3();
 
@@ -119,8 +120,9 @@ export class WarView {
   }
   pick(x, y) {
     this.ray.setFromCamera({ x: x / this.w * 2 - 1, y: 1 - y / this.h * 2 }, this.camera);
-    const hits = this.ray.intersectObjects([...this.worlds.map((o) => o.hit), ...[...this.fleets.values()].map((o) => o.hit)], false);
-    return hits.length ? hits[0].object.userData.pick : null;
+    // (FEEDBACK.md: "hard to see what your selecting") a fleet before the world it is at: the fleets' marks first, then the worlds with their orbits
+    const f = this.ray.intersectObjects([...this.fleets.values()].map((o) => o.hit), false); if (f.length) return f[0].object.userData.pick;
+    const w = this.ray.intersectObjects(this.worlds.map((o) => o.hit), false); return w.length ? w[0].object.userData.pick : null;
   }
 
   // ---------------------------------------------------------------- a war to draw
@@ -140,14 +142,14 @@ export class WarView {
       const atmoC = WORLDS[paint] && WORLDS[paint].atmo ? WORLDS[paint].atmo : 0x8090a0;
       const atmo = new THREE.Mesh(new THREE.SphereGeometry(r * 1.12, 32, 20), new THREE.ShaderMaterial({ uniforms: { c: { value: new THREE.Color(atmoC) }, k: { value: 1 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, ...ATMO }));
       grp.add(atmo);
-      // the owner's ring, flat on the table, and the selection's
-      const ring = new THREE.Mesh(new THREE.RingGeometry(r * 1.42, r * 1.42 + 0.32, 72), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
+      // the owner's ring, flat on the table: the world's orbit (FEEDBACK.md: the orbit, the world and the ships told apart), and the selection's
+      const ro = orbitOf(w), ring = new THREE.Mesh(new THREE.RingGeometry(ro - 0.16, ro + 0.16, 96), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
       ring.rotation.x = -Math.PI / 2; ring.position.y = -0.05; grp.add(ring);
       const halo = new THREE.Mesh(new THREE.CircleGeometry(r * 2.4, 48), new THREE.MeshBasicMaterial({ map: this.dot, color: 0xffffff, transparent: true, opacity: 0.18, depthWrite: false, blending: THREE.AdditiveBlending }));
       halo.rotation.x = -Math.PI / 2; halo.position.y = -0.3; grp.add(halo);
-      const sel = new THREE.Mesh(new THREE.RingGeometry(r * 1.8, r * 1.8 + 0.18, 72), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
+      const sel = new THREE.Mesh(new THREE.RingGeometry(ro + 0.9, ro + 1.5, 96), new THREE.MeshBasicMaterial({ color: 0xf5d547, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
       sel.rotation.x = -Math.PI / 2; sel.visible = false; grp.add(sel);
-      const hit = new THREE.Mesh(new THREE.SphereGeometry(r * 1.6, 12, 8), new THREE.MeshBasicMaterial({ visible: false })); hit.userData.pick = { kind: 'world', id: w.id }; grp.add(hit);
+      const hit = new THREE.Mesh(new THREE.SphereGeometry(ro + 0.4, 12, 8), new THREE.MeshBasicMaterial({ visible: false })); hit.userData.pick = { kind: 'world', id: w.id }; grp.add(hit);
       const outline = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(r, 1)), new THREE.LineBasicMaterial({ color: 0x8b95a3, transparent: true, opacity: 0.32, depthWrite: false })); outline.visible = false; grp.add(outline);
       this.board.add(grp);
       this.worlds.push({ id: w.id, g: grp, ball, mat, atmo, ring, halo, sel, hit, outline, r, base: mat.color.clone() });
@@ -174,24 +176,25 @@ export class WarView {
   _model(o) {
     if (o.mesh) { o.g.remove(o.mesh); o.mesh = null; }
     const geo = this.geos.get(o.key); if (!geo) return;
-    const D = SHIPS[o.key], L = SHIP_LEN[D.cls] || 1.4, len = geo.boundingBox ? geo.boundingBox.max.z - geo.boundingBox.min.z : 1;
+    const D = SHIPS[o.key], L = (SHIP_LEN[D.cls] || 1.4) * SHIP_K, len = geo.boundingBox ? geo.boundingBox.max.z - geo.boundingBox.min.z : 1;
     const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.45 })); m.scale.setScalar(L / Math.max(1e-3, len));
     o.g.add(m); o.mesh = m;
   }
   _fleet(f) {
     let o = this.fleets.get(f.id); if (o) return o;
-    const g = new THREE.Group(), hit = new THREE.Mesh(new THREE.SphereGeometry(1.4, 10, 8), new THREE.MeshBasicMaterial({ visible: false }));
+    const g = new THREE.Group(), hit = new THREE.Mesh(new THREE.SphereGeometry(2.1, 10, 8), new THREE.MeshBasicMaterial({ visible: false }));
     hit.userData.pick = { kind: 'fleet', id: f.id }; g.add(hit);
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.dot, color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending })); glow.scale.setScalar(2.4); glow.position.y = -0.35; g.add(glow);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.dot, color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending })); glow.scale.setScalar(3.4); glow.position.y = -0.35; g.add(glow);
     o = { id: f.id, g, hit, glow, key: null, mesh: null, pos: new THREE.Vector3(), seen: true }; this.fleets.set(f.id, o); this.board.add(g); return o;
   }
   // where a fleet is on the board: in orbit (ours to the west of the world, theirs to the east), or on its lane
   fleetPos(g, f, out = new THREE.Vector3()) {
-    if (f.lane) { const a = g.worlds[f.lane.from], b = g.worlds[f.lane.to], t = Math.min(1, f.lane.t / f.lane.days), ra = radiusOf(a) * 1.4, rb = radiusOf(b) * 1.4, L = Math.hypot(b.x - a.x, b.y - a.y), u = ra / L + t * Math.max(0, 1 - (ra + rb) / L);
+    if (f.lane) { const a = g.worlds[f.lane.from], b = g.worlds[f.lane.to], t = Math.min(1, f.lane.t / f.lane.days), ra = orbitOf(a), rb = orbitOf(b), L = Math.hypot(b.x - a.x, b.y - a.y), u = ra / L + t * Math.max(0, 1 - (ra + rb) / L);
       return out.set(a.x + (b.x - a.x) * u, 1.2, a.y + (b.y - a.y) * u); }
-    const w = g.worlds[f.at], same = g.fleetsAt(f.side, f.at), k = same.indexOf(f), n = same.length, r = radiusOf(w) + 1.6;
-    const a = (f.side === 'fed' ? Math.PI : 0) + (k - (n - 1) / 2) * 0.62;
-    return out.set(w.x + Math.cos(a) * r, 1.0, w.y + Math.sin(a) * r * 0.9);
+    const w = g.worlds[f.at], guard = f.guard != null, same = g.fleetsAt(f.side, f.at).filter((x) => (x.guard != null) === guard), k = same.indexOf(f), n = same.length, r = orbitOf(w);
+    // on the orbit's ring, about 5 apart: a station's guard on its top by the station (ours to its west), the rest on the sides
+    const a = (guard ? -Math.PI / 2 + (f.side === 'fed' ? -0.55 : 0.55) : f.side === 'fed' ? Math.PI : 0) + (k - (n - 1) / 2) * Math.min(0.9, 5 / r);
+    return out.set(w.x + Math.cos(a) * r, 0.8, w.y + Math.sin(a) * r);
   }
   // each frame: the board follows the war (ui: { sel: worldId, fleet: fleetId, threatened: Set, now })
   sync(g, ui, real) {
@@ -202,7 +205,7 @@ export class WarView {
       o.ring.material.color.copy(c); o.ring.material.opacity = vis ? (owner ? 0.95 : 0.45) : 0.22;
       o.halo.material.color.copy(c); o.halo.material.opacity = vis ? (owner ? 0.22 : 0.08) : 0.04;
       o.ball.visible = vis; o.atmo.visible = vis; o.outline.visible = !vis; if (!vis) o.outline.rotation.y += real * 0.05;
-      o.sel.visible = ui.sel === o.id; if (o.sel.visible) o.sel.material.opacity = 0.6 + 0.3 * Math.sin(t * 3);
+      o.sel.visible = ui.sel === o.id; if (o.sel.visible) o.sel.material.opacity = 0.75 + 0.25 * Math.sin(t * 4);
       const thr = ui.threatened && ui.threatened.has(o.id); o.ring.scale.setScalar(thr ? 1 + 0.06 * (0.5 + 0.5 * Math.sin(t * 5)) : 1);
       o.ball.rotation.y += real * 0.03;
     }
@@ -229,7 +232,7 @@ export class WarView {
       if (!o) { const grp = new THREE.Group(), glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.dot, color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending })); glow.scale.setScalar(1.5); grp.add(glow); o = { g: grp, glow, mesh: null }; this.boats.set(t.id, o); this.board.add(grp); this.want([BOAT]); }
       const geo = this.geos.get(BOAT);
       if (!o.mesh && geo) { const len = geo.boundingBox ? geo.boundingBox.max.z - geo.boundingBox.min.z : 1; o.mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.45 })); o.mesh.scale.setScalar(BOAT_LEN / Math.max(1e-3, len)); o.g.add(o.mesh); }
-      const a = g.worlds[t.trip.from], b = g.worlds[t.trip.to], k = Math.max(0, Math.min(1, t.trip.t / t.trip.days)), ra = radiusOf(a) * 1.4, rb = radiusOf(b) * 1.4, L = Math.hypot(b.x - a.x, b.y - a.y) || 1, u = ra / L + Math.max(0, 1 - (ra + rb) / L) * k;
+      const a = g.worlds[t.trip.from], b = g.worlds[t.trip.to], k = Math.max(0, Math.min(1, t.trip.t / t.trip.days)), ra = orbitOf(a), rb = orbitOf(b), L = Math.hypot(b.x - a.x, b.y - a.y) || 1, u = ra / L + Math.max(0, 1 - (ra + rb) / L) * k;
       o.g.position.set(a.x + (b.x - a.x) * u, 1.2, a.y + (b.y - a.y) * u); o.g.rotation.y = Math.atan2(b.x - a.x, b.y - a.y); o.glow.material.color.copy(this.col.fed);
     }
     for (const [id, o] of this.boats) if (!boats.has(id)) { this.board.remove(o.g); this.boats.delete(id); }

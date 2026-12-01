@@ -11,6 +11,8 @@ const SHIFT = new Set(['gen', 'motorpool', 'pad', 'depot', 'medbay', 'mess', 'co
 const phaseAt = h => h < 6 || h >= 21 ? 'night' : h < 6.5 ? 'firstcall' : h < 7 ? 'reveille' : h < 8 ? 'pt' : h < 9 ? 'chow' : h < 11.5 ? 'work' : h < 13 ? 'mess' : h < 17 ? 'work' : h < 17.5 ? 'retreat' : 'evening';
 const watchPhase = (s, n) => n % 4 === 0 ? phaseAt((s.time.hour + 12) % 24) : s.time.phase;   // one in four stands the night watch
 const HOUSING = ['hq', 'hab', 'barracks', 'block'];
+// where the landing's crates stand, round the dropship
+const CRATES = [[-1.3, -0.6], [-1.3, -0.2], [-0.95, -0.6], [-1.3, 0.25], [1.3, -0.5], [1.3, -0.1], [1.65, -0.5], [-0.95, -0.2], [1.65, -0.1], [1.3, 0.3]];
 const VG_PER = 4;   // Vanguards thawed and walking about per Vanguard Barracks
 const EAT = ['mess', 'burger', 'chicken', 'cola'];
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -24,14 +26,16 @@ export class Life {
     this.hold = new Set();        // recruits still on the dropship
     this.ceremony = null; this.nextFake = -1; this.t = 0;
     this.gridKey = '';
-    // a new base: the first dropship brings everyone down onto the landing zone beside the HQ
-    if (sim.t < 1 && sim.b.some(b => b.type === 'hq') && !sim.lzLanded) {
-      // onto the Command Post's own pad, if it has one; otherwise beside the HQ
-      const ids = sim.troops.map(t => t.id), hq = sim.b.find(b => b.type === 'hq'), [cx, cz] = hq ? this.centre(hq) : [this.N / 2, this.N / 2];
-      const pad = sim.b.filter(b => b.type === 'pad').sort((p, q) => Math.hypot(...this.centre(p).map((v, i) => v - [cx, cz][i])) - Math.hypot(...this.centre(q).map((v, i) => v - [cx, cz][i])))[0];
+    // (the landing; docs/vision/fob-commander.md section 3a) a new base: the first dropship brings the landing party down
+    // onto the landing zone and sets its crates beside it. Nothing else is there. The crates stay until the Command Post
+    // has stood a while and the stock has been carried in
+    const lz = sim.lzAt ? [sim.lzAt[0] + 0.5, sim.lzAt[1] + 0.5] : null;
+    if (sim.t < 1 && !sim.lzLanded) {
+      const ids = sim.troops.map(t => t.id), [cx, cz] = sim.heart ? sim.heart() : [this.N / 2, this.N / 2];
+      const pad = sim.b.find(b => b.type === 'pad');
       for (const id of ids) this.hold.add(id);
-      this.landing = true; this.queue.push({ kind: 'landing', ids, at: pad ? this.centre(pad) : [cx + 4.5, cz + 2] });
-    }
+      sim.lzLanded = true; this.landing = true; this.queue.push({ kind: 'landing', ids, at: pad ? this.centre(pad) : lz || [cx + 4.5, cz + 2], crates: !pad });
+    } else if (sim.callIn && lz) { this.lzAt = lz; this.lzCrates = CRATES.map(([dx, dz]) => [lz[0] + dx, lz[1] + dz]); }     // (opened again before the Command Post is down)
   }
 
   // ---------------------------------------------------------------- walking
@@ -161,7 +165,7 @@ export class Life {
     if (f.kind === 'landing') {   // the detachment and the engineers jump down and fan out
       f.ids.forEach((id, i) => { this.hold.delete(id); if (s.troop(id) && !this.actors.has(id)) this.person(id, 'troop', f.lx - 0.8 + (i % 4) * 0.5, f.lz + 1.2 + Math.floor(i / 4) * 0.5); });
       this.landing = false; this.lzAt = [f.lx, f.lz];
-      if (f.crates) this.lzCrates = [[-1.3, -0.6], [-1.3, -0.2], [-0.95, -0.6], [-1.3, 0.25], [1.3, -0.5], [1.3, -0.1], [1.65, -0.5], [-0.95, -0.2]].map(([dx, dz]) => [f.lx + dx, f.lz + dz]);
+      if (f.crates) this.lzCrates = CRATES.map(([dx, dz]) => [f.lx + dx, f.lz + dz]);
     }
     if (f.kind === 'supply') f.ids.forEach((id, i) => {
       this.hold.delete(id);
@@ -233,14 +237,6 @@ export class Life {
     for (const [w, f] of opts) { r -= w; if (r <= 0) { f(); return; } }
   }
 
-  // the landing, before the clock starts: the first dropship comes down on the landing zone the moment it is marked,
-  // and the detachment and its crates wait there while the track, the Command Post and the flag go in
-  callInLand(x, z) {
-    const s = this.sim; if (s.lzLanded) return; s.lzLanded = true;
-    const ids = s.troops.map(t => t.id); for (const id of ids) this.hold.add(id);
-    this.landing = true; this.queue.push({ kind: 'landing', ids, at: [x + 0.5, z + 0.5], crates: true });
-  }
-  callInUpdate(dt) { this.t += dt; this.flightsUpdate(dt); }
   update(dt) {
     this.t += dt;
     const s = this.sim;
@@ -252,7 +248,7 @@ export class Life {
     const hq = s.b.find(b => b.type === 'hq');
     for (const t of s.troops) {
       if (t.state === 'patrol' || this.hold.has(t.id) || this.actors.has(t.id)) continue;
-      const [x, z] = hq ? this.doorOf(hq) : [this.N / 2, this.N / 2];
+      const [x, z] = hq ? this.doorOf(hq) : this.lzAt || s.heart();     // (the landing: no post yet, they stand by the crates)
       this.person(t.id, 'troop', x + rnd(-0.5, 0.5), z + rnd(0, 0.5));
     }
     this.extras(); this.engineers();
@@ -361,7 +357,7 @@ export class Life {
     if (!this.beds || this.beds.day !== s.time.day) this.beds = { day: s.time.day, used: new Map() };
     const U = this.beds.used, home = homes.find(b => (U.get(b.id) || 0) < s.cap(b, 'beds'));
     if (home) { U.set(home.id, (U.get(home.id) || 0) + 1); const [x, z] = this.doorOf(home); this.go(a, x, z, () => { a.act = 'inside'; a.hidden = true; }); return; }
-    const hq = s.b.find(b => b.type === 'hq') || s.b[0], [cx, cz] = this.centre(hq), ang = rnd(0, 6.28), [x, z] = this.near(cx + Math.cos(ang) * 4, cz + Math.sin(ang) * 4);
+    const hq = s.b.find(b => b.type === 'hq') || s.b[0], [cx, cz] = hq ? this.centre(hq) : s.heart(), ang = rnd(0, 6.28), [x, z] = this.near(cx + Math.cos(ang) * 4, cz + Math.sin(ang) * 4);
     this.go(a, x + rnd(0.2, 0.8), z + rnd(0.2, 0.8), () => { a.act = 'lie'; a.yaw = rnd(0, 6.28); });
   }
   toMess(a) {   // lunch: the mess first, then a franchise, then the vending machine, then nothing

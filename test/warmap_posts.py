@@ -17,7 +17,7 @@ with sync_playwright() as pw:
     pg.evaluate("localStorage.setItem('ofgc.solo.base', JSON.stringify({ mark: 'alone' })); localStorage.setItem('ofgc.solo.orbit', JSON.stringify({ mark: 'alone' }))")
     pg.click('#t-tabs [data-tab=play]'); pg.wait_for_timeout(300)
     pg.click('#t-page .gcard[data-g=war]'); pg.wait_for_function("gc.state === 'found' || !!document.querySelector('.wm-setup')", timeout=10000); pg.evaluate("gc.state") == 'found' and pg.click('#f-go'); pg.wait_for_selector('.wm-setup', timeout=10000); pg.click('.wm-setup [data-g=new]')
-    pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden && gc.mode.war", timeout=90000); pg.wait_for_timeout(1200)
+    pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden && gc.mode.war", timeout=90000); pg.evaluate("(() => { const b = document.querySelector('#wm-brief:not([hidden]) [data-b=own]'); if (b) b.click(); })()"); pg.wait_for_timeout(1200)
     G = lambda js: pg.evaluate('(() => { const g = gc.mode.war; ' + js + ' })()')
     cap = G("return g.capitalOf('fed').id;")
     pg.click('#th-pause'); pg.wait_for_timeout(200)     # paused, so the purse is read and passed at the same figure
@@ -28,6 +28,10 @@ with sync_playwright() as pw:
     wd = G(f"const w = g.W({cap}); return {{ name: w.name, type: w.type, size: w.size }};")
     pg.click('#wm-world [data-act=post][data-kind=base]')
     pg.wait_for_function("gc.state === 'base' && document.getElementById('trans').hidden && gc.mode.sim", timeout=90000); pg.wait_for_timeout(2500)
+    # (the landing) a base founded from the map begins as every base does: nothing placed, the Command Post in hand
+    ld = pg.evaluate("(() => { const s = gc.mode.sim; return { callIn: s.callIn, placed: s.b.filter(b => b.done).map(b => b.type) }; })()"); print('the landing, from the map:', ld)
+    assert ld['callIn'] == 'post' and not ld['placed'], 'a base founded from the map does not begin as a landing'
+    pg.evaluate('gc.mode.settle()')     # (the landing: the Command Post and a pad set down, as a player would on a first visit)
     b = pg.evaluate("(() => { const s = gc.mode.sim; return { credits: Math.floor(s.credits), noRaids: !!s.noRaids, raid: !!s.raid, leave: document.getElementById('th-leave').innerText, where: document.getElementById('th-where').innerText }; })()")
     print('base:', b, 'war credits', cr)
     assert abs(b['credits'] - cr) <= 1 and b['noRaids'] and not b['raid'], 'the base did not open on the war\'s purse, or keeps its own raids'

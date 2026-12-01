@@ -15,6 +15,7 @@ with sync_playwright() as pw:
     pid = 1     # (step 6: a test world of its own)
     pg.evaluate(f'gc.openGame("base")')
     pg.wait_for_function("gc.state === 'base' && document.getElementById('trans').hidden", timeout=120000)
+    pg.evaluate('gc.mode.settle()')     # (the landing: the Command Post and a pad set down for the check)
     pg.wait_for_timeout(3000)
     # the task board's orders on a first base, and the readouts at the top
     assert pg.evaluate("document.querySelector('#fb-body .tb-next').textContent.includes('Draw a road from the command post')"), 'no first order on the task board'
