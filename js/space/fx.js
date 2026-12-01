@@ -14,6 +14,7 @@ export const MAXH = 12, MAXD = 6;      // holes and dark parts a hull can show a
 
 export function hullMaterial(env, share = null) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.52, metalness: 0.5, envMap: env, envMapIntensity: 0.55 });
+  m.defines = { GC_NOGLOW: '' };     // (GC 0.99.13: it lights its own, dimmed by damage; not again by surface.js)
   const U = m.userData;
   if (share) for (const k of ['glow', 'burn', 'flick', 'holes', 'heat', 'dark']) U[k] = share.userData[k];
   else {
@@ -64,7 +65,7 @@ totalEmissiveRadiance += vec3(1.0, 0.4, 0.09) * (dHot * 2.4 + dPit * 0.5 + dSeam
 // one back
 export function hullTwin(m, env) {
   const t = m.isMeshStandardMaterial ? new THREE.MeshLambertMaterial({ vertexColors: true }) : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.52, metalness: 0.5, envMap: env, envMapIntensity: 0.55 });
-  t.userData = m.userData; t.onBeforeCompile = m.onBeforeCompile; t.side = m.side; t.customProgramCacheKey = () => (t.isMeshLambertMaterial ? 'sphull2L' : 'sphull2');
+  t.userData = m.userData; t.onBeforeCompile = m.onBeforeCompile; t.side = m.side; t.defines = { ...(m.defines || {}) }; t.customProgramCacheKey = () => (t.isMeshLambertMaterial ? 'sphull2L' : 'sphull2');
   return t;
 }
 

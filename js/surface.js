@@ -39,6 +39,16 @@ const RULES = [
   [KIND.fabric, /uniform|kit|armband|suit|coat|lining|strap|glove|c_cap|hivis|bag|flag|banner|leather|boots|jersey|cloth|canvas|tarp|tent|rope|sling/],
   [KIND.plain, /rubber|sole|tread|tyre|tire/],     // (GC 0.90: rubber is not painted, so it neither scratches nor chips)
 ];
+// (GC 0.99.13, Ramzies via the hub: "lit parts that glow, in every game") WHAT GIVES LIGHT, by the material's name: the role
+// every model builder (tools/blender) gives a lamp, a lit window or strip, a sign, a hot vent or engine, a glowing eye or gland.
+// Checked against every material in assets/models on 1 December 2026: it takes the 88 names that are lit in Blender (emit 0.5 or
+// more) and nothing else (bar a Molt sac lit at 0.4, a glow all the same); glass, visors and eyes that are only dark are left.
+// A Blender model's triangles of these carry it (model3d.js, aSurf + 128), and every lit material in every game adds their own
+// colour as light (below): they hold it at night and in the dark of the unseen, which darken only the colour a thing reflects.
+// A material that lights its own (the fleet's hulls: fleet3d.js, space/fx.js) says GC_NOGLOW; GC_GLOW sets how bright (1).
+export const LIGHT_RE = /glow|lamp|_lit|lit_|^lit|_hot|hot_|neon|_light|light_|beacon|ichor|amber|(molt|e_m|tl)_eye|^k_(pink|red)$|^s_(blue|red)$/i;
+export const isLight = (name) => LIGHT_RE.test(String(name || ''));
+export function noGlow(mat) { mat.defines = { ...(mat.defines || {}), GC_NOGLOW: '' }; mat.needsUpdate = true; return mat; }
 // (GC 0.90) a model whose material is only a colour for the game to tint (white) says what it is by its own name: a rock is rock
 const MODELS = [[KIND.soil, /crater/], [KIND.rock, /rock|spire|pillar|boulder/]];
 export function kindOf(name, model = '') {
@@ -113,6 +123,7 @@ function detailTex() {
 export const detail = { ready: false, tex: null };
 
 const C = THREE.ShaderChunk;
+const GLOW_OFF = (() => { try { return /[?&]glow=0/.test(location.search + (parent !== self ? parent.location.search : '')); } catch { return false; } })();     // (?glow=0: lit parts not lit, to compare)
 const OFF = (() => { try { return /[?&]surf=0/.test(location.search + (parent !== self ? parent.location.search : '')); } catch { return false; } })();     // (?surf=0: none of it, to compare or to rule it out)
 if (!C.__gcSurf && !OFF) {
   C.__gcSurf = true;
@@ -121,10 +132,10 @@ if (!C.__gcSurf && !OFF) {
   const LIT = '(defined( STANDARD ) || defined( LAMBERT ) || defined( PHONG )) && !defined( GC_NOSURF )';
   C.color_pars_vertex += `
 #if ${LIT}
-  varying vec3 vGcP; varying vec3 vGcN; varying float vGcK; varying float vGcH;
+  varying vec3 vGcP; varying vec3 vGcN; varying float vGcK; varying float vGcH; varying float vGcGlow;
   attribute float aSurf; attribute vec3 aRest;
 #endif`;
-  // aSurf: 0 when the geometry has none (it reads as 0); else 64 + (32 if it carries aRest) + its kind
+  // aSurf: 0 when the geometry has none (it reads as 0); else 64 + (32 if it carries aRest) + its kind, + 128 if it gives light
   C.begin_vertex += `
 #if ${LIT}
 {
@@ -134,8 +145,9 @@ if (!C.__gcSurf && !OFF) {
   #ifndef GC_SCALE
     #define GC_SCALE 1.0
   #endif
-  float gk = GC_KIND, gfile = 0.0;
-  if (aSurf > 63.5) { float a = aSurf - 64.0; gfile = 1.0; if (a > 31.5) { a -= 32.0; gfile = 2.0; } gk = a; }
+  float gk = GC_KIND, gfile = 0.0, gsa = aSurf;
+  vGcGlow = 0.0; if (gsa > 191.5) { gsa -= 128.0; vGcGlow = 1.0; }     // (GC 0.99.13: + 128, it gives light)
+  if (gsa > 63.5) { float a = gsa - 64.0; gfile = 1.0; if (a > 31.5) { a -= 32.0; gfile = 2.0; } gk = a; }
   vec3 gp = gfile > 1.5 ? aRest : position;
   mat4 gm = modelMatrix;
   #ifdef USE_INSTANCING
@@ -155,6 +167,9 @@ if (!C.__gcSurf && !OFF) {
 }
 #endif`;
   C.color_pars_fragment += `
+#if ${LIT}
+  varying float vGcGlow;
+#endif
 #if ${LIT} && defined( OPAQUE ) && !defined( USE_MAP )
   #define GC_ON
 #endif
@@ -295,6 +310,14 @@ if (!C.__gcSurf && !OFF) {
 #endif
 #ifdef GC_TEX
   roughnessFactor = clamp(roughnessFactor + gcRough, 0.04, 1.0);
+#endif`;
+  // (GC 0.99.13) what gives light gives it: its own colour (with a copy's tint: a ruin's lamps go dull), whatever falls on it
+  if (!GLOW_OFF) C.emissivemap_fragment += `
+#if ${LIT} && defined( USE_COLOR ) && !defined( GC_NOGLOW )
+  #ifndef GC_GLOW
+    #define GC_GLOW 1.0
+  #endif
+  totalEmissiveRadiance += vColor.rgb * vGcGlow * GC_GLOW;
 #endif`;
   // (GC 0.93) and as metallic: bare metal where the paint is chipped
   C.metalnessmap_fragment += `

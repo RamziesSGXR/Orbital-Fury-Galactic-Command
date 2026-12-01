@@ -1,7 +1,8 @@
 # (the ground fight's guide, item 5) Browser check of the cut-ins: a Vanguard goes down and for a few seconds a frame at the top
 # left shows their helmet camera (a second, small 3D picture from where they lie, towards the nearest enemy), with their call sign
 # and how long they have; it takes no clicks, the game goes on under it, it closes by itself; if they die while it plays the feed
-# goes to static; without the 3D view, their face. python3 test/cutin.py [out]  (BASE: the server, :8080 by default)
+# goes to static; without the 3D view, their face. The demolition charge's last seconds and its blast; the extraction's door camera,
+# which a downed Vanguard does not take the frame from. python3 test/cutin.py [out]  (BASE: the server, :8080 by default)
 import os, sys
 from playwright.sync_api import sync_playwright
 BASE = os.environ.get('BASE', 'http://localhost:8080'); out = sys.argv[1] if len(sys.argv) > 1 else '/tmp/shots'
@@ -64,6 +65,30 @@ with sync_playwright() as pw:
     print('flat view:', c4); pg.screenshot(path=f'{out}/cutin-3-flat.png', clip={'x': 0, 'y': 0, 'width': 420, 'height': 280})
     assert c4['shown'] and c4['flat'] and c4['face'], 'no face in the flat view'
     f.evaluate("__game.cam.g3d = true")
+    f.wait_for_function("document.getElementById('cutin').classList.contains('hidden')", timeout=30000)
+    # 5. the demolition charge: armed with 5 s to go, the frame opens 4 s before it blows, through the nearest Vanguard's helmet,
+    #    counting down; at the blast a flash, then it closes (the charge's own events, as ops.js sends them)
+    f.evaluate("(() => { const m = __game.mission, a = m.vgAlive.find((q) => !q.down && !q.dead); window.__hb = { x: a.x + 30, y: a.y + 6 }; m.emit('democharge_armed', { x: window.__hb.x, y: window.__hb.y, sec: 5 }); window.__hbAt = m.t + 5; })()")
+    f.wait_for_function("(() => { const el = document.getElementById('cutin'); return el && !el.classList.contains('hidden'); })()", timeout=20000)
+    c5 = f.evaluate(CI); print('charge:', {k: c5[k] for k in ('shown', 'tag', 'sub', 'spread')})
+    assert 'HELMET' in c5['tag'] and 'CHARGE' in c5['sub'] and c5['spread'] > 40, c5
+    pg.screenshot(path=f'{out}/cutin-4-charge.png', clip={'x': 0, 'y': 0, 'width': 420, 'height': 280})
+    f.wait_for_function("__game.mission.t >= window.__hbAt", timeout=30000)
+    f.evaluate("(() => { const m = __game.mission, h = window.__hb; m.emit('boom', { x: h.x, y: h.y, r: 48, dmg: 0, by: 'callin', nuke: true }); m.emit('democharge_boom', { x: h.x, y: h.y, r: 48, kind: '' }); })()")
+    f.wait_for_function("document.getElementById('cutin').classList.contains('boom')", timeout=10000)
+    f.evaluate("(() => { const c = __game.renderer.cut.cur; if (c) c.until += 4; })()")     # (held up a little longer for the picture)
+    pg.wait_for_timeout(300); pg.screenshot(path=f'{out}/cutin-4-blast.png', clip={'x': 0, 'y': 0, 'width': 420, 'height': 280})
+    print('the blast:', f.evaluate(CI)['sub'] == '')
+    f.wait_for_function("document.getElementById('cutin').classList.contains('hidden')", timeout=30000)
+    # 6. the extraction: the dropship's door camera as it lifts, how many are aboard; a downed Vanguard meanwhile does not take it
+    f.evaluate("(() => { const m = __game.mission, a = m.vgAlive[0]; m.emit('extract_away', { x: a.x, y: a.y, n: 4 }); })()")
+    f.wait_for_function("(() => { const el = document.getElementById('cutin'); return el && !el.classList.contains('hidden'); })()", timeout=20000)
+    f.evaluate("(async () => { const D = await import('./js/ground/sim/downed.js'), m = __game.mission, a = m.vgAlive.find((q) => !q.down && !q.dead); if (a) D.goDownVg(m, a, 'enemy', 'enemy'); })()")
+    pg.wait_for_timeout(1500)
+    c6 = f.evaluate(CI); print('door:', {k: c6[k] for k in ('shown', 'tag', 'sub', 'spread')})
+    assert c6['shown'] and 'DOOR' in c6['tag'] and '4' in c6['sub'] and c6['spread'] > 40, c6
+    pg.screenshot(path=f'{out}/cutin-5-door.png', clip={'x': 0, 'y': 0, 'width': 420, 'height': 280})
+    f.wait_for_function("document.getElementById('cutin').classList.contains('hidden')", timeout=40000)
     print('\n'.join(errs[:8]) if errs else 'no page errors'); br.close()
     assert not errs, 'page errors'
     print('cutin: OK')

@@ -46,7 +46,7 @@ def chevrons(name, r, z, n, h=0.025, w=0.12):
 def ship(fn):
     fn(); bpy.context.view_layer.update()
     o = export(MADE[-1], CUR, {'stand': (lambda: None)}, lod=0)
-    shutil.copy(o['path'], os.path.join(OUTDIR, MADE[-1] + '.json'))
+    if not o.get('skipped'): shutil.copy(o['path'], os.path.join(OUTDIR, MADE[-1] + '.json'))     # (GC_ONLY: the kit wrote nothing)
     return o
 
 # ---------------------------------------------------------------- the artillery
