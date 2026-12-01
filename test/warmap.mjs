@@ -470,6 +470,36 @@ say({ check: 'wars', ...tally, medianDay: days.length ? Math.round(days.sort((a,
   say({ check: 'enemies', alone, multi });
 }
 
+// ---------------------------------------------------------------- (step 5) the Molt's way: they spread, unless a world is garrisoned
+{
+  const g = new War({ seed: 4, foes: ['molt'] }); g.ai.molt.t = 1e9; for (const f of g.fleets.filter((x) => x.side === 'molt')) g.drop(f);
+  const run = (days) => { for (let q = 0; q < days * 4; q++) { g.step(0.25); while (g.waiting()) g.resolveBattle(g.waiting().id); } };
+  // an unclaimed world next to theirs: infested, then theirs
+  const free = g.worlds.find((w) => !w.owner && g.neighbours(w.id).some((j) => g.W(j).owner === 'molt'));
+  const eta = g.blightEta(free); run(Math.min(eta, 30) * 0.5);
+  if (!(free.blight > 0.2 && free.blight < 1) || free.owner) fault(`an unclaimed world next to the Molt: blight ${free.blight}, owner ${free.owner}`);
+  run(eta * 0.5 + 1); if (free.owner !== 'molt') fault(`the Molt did not spread to ${free.name} in ${eta.toFixed(1)} days`);
+  // a world of ours next to theirs, not garrisoned: infested; full, the tide rises (a landing of theirs that waits for us)
+  const mine = g.worlds.find((w) => w.owner === 'fed' && !w.capital);
+  const near = g.worlds.find((w) => w.owner === 'molt' && !w.capital); g.lanes.push([mine.id, near.id, 1]); g._init();     // (a lane to it, so it is next to them)
+  mine.slots = mine.slots.map(() => null); for (const f of g.fleetsAt('fed', mine.id)) for (const s of f.ships) s.troops = 0;
+  for (const t of g.teams) { t.fleet = null; t.world = g.capitalOf('fed').id; t.trip = null; }
+  mine.blight = 0.95; const b0 = g.battles.length; g.step(0.05 / (0.06 * g.moltNear(mine)) + 0.06);
+  const rb = g.battles.find((b) => b.world === mine.id && b.rise > 0);
+  if (!rb || rb.attacker !== 'molt' || mine.blight !== 0) fault(`the Molt did not rise on a world of ours: ${JSON.stringify(g.battles.slice(b0))}, blight ${mine.blight}`);
+  if (rb && !g.waiting()) fault('the rising is not waiting for us');
+  if (rb && !(g.landing(rb).rise > 0 && g.landing(rb).A >= g.landing(rb).rise)) fault('the rising has no strength');
+  if (rb) g.resolveBattle(rb.id);
+  // garrisoned (a barracks), it burns out; a Vanguard team on the ground garrisons too
+  const kept = mine.owner === 'fed'; if (!kept) g.take(mine, 'fed', 'landing');     // (taken back, to garrison it)
+  { mine.blight = 0.5; mine.slots[0] = 'barracks'; run(1); if (!(mine.blight < 0.45)) fault(`a garrisoned world did not burn the infestation out: ${mine.blight}`);
+    mine.slots[0] = null; const t = g.teams[0]; t.world = mine.id; if (!g.garrisoned(mine)) fault('a Vanguard team on the ground does not garrison a world'); }
+  // a save keeps it going the same
+  const h = War.load(JSON.stringify(g.save())); run(3); for (let q = 0; q < 12; q++) { h.step(0.25); while (h.waiting()) h.resolveBattle(h.waiting().id); }
+  if (JSON.stringify(h.worlds.map((w) => w.blight || 0)) !== JSON.stringify(g.worlds.map((w) => w.blight || 0))) fault('the infestation went its own way after a save');
+  say({ check: 'molt spread', spreadDays: +eta.toFixed(1), rose: !!rb, held: kept, molt: g.holds('molt').length });
+}
+
 // ---------------------------------------------------------------- the fleet cap holds at the yard
 {
   const g = new War({ seed: 8 }), cap = g.capitalOf('fed'); g.credits.fed = 1e6; cap.station = 5;

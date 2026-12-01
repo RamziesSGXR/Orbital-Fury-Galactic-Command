@@ -307,3 +307,6 @@
 .wm-fc.molt, .wm-fc.talon { border-color: var(--wm-foe); }
 .wm-fl.molt, .wm-fl.talon { border-left-color: var(--wm-foe); }
 .wm-foe-b.foundry.on { border-color: #ff6a4d; color: #ffb3a3; } .wm-foe-b.molt.on { border-color: #ff9a3d; color: #ffc896; } .wm-foe-b.talon.on { border-color: #b58cff; color: #d9c4ff; }
+/* (step 5) the Molt's infestation: on a world's label, in the world panel */
+.wm-wl em.bl { color: #ff9a3d; border-color: rgba(255, 154, 61, 0.5); }
+.wm-blight { margin: 4px 0; font-size: 12.5px; } .wm-blight.molt { color: #ffb26b; }

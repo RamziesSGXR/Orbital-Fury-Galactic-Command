@@ -175,6 +175,13 @@ export const ARMOURY = {
   land: { gear: 0.1, rank: 0.04 },
 };
 
+// (step 5) THE MOLT'S WAY: they spread. Every world next to one the Molt hold takes infestation, a little a day for each
+// such world (counting `most` at most), unless it is garrisoned: a capital, a barracks or defences on the ground, troops of
+// its owner aboard a fleet in its orbit, or (ours) a Vanguard team on the ground. A garrisoned world burns it out; one with
+// no Molt world next to it lets it fade. Full, it rises: an unclaimed world is the Molt's; on a world of ours the tide
+// comes up out of the ground (a landing that waits for you, fought in the ground fight), on another enemy's it is resolved.
+export const MOLT = { spread: 0.06, most: 2, cleanse: 0.15, fade: 0.05, rise: 12 };
+
 // moving: a lane takes `days` (1 to 3) at speed 1; a fleet goes at its slowest ship's pace
 export const SPEED = { cls: { corvette: 1.25, frigate: 1.1, transport: 0.95, destroyer: 1, cruiser: 0.85, carrier: 0.85 }, faction: { fed: 1, foundry: 0.85, molt: 1, talon: 1.3 } };
 // (step 3) a post you have played keeps running while you are away, at half its pace (Ramzies; DIRECTION rule 5): when it is

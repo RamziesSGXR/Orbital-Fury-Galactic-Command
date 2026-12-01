@@ -39,6 +39,26 @@ with sync_playwright() as pw:
     cl = pg.inner_text('#wm-world'); print('clearance:', cl.replace('\n', ' ')[:300])
     assert 'the Molt is at clearance' in cl and 'the Talon is at clearance' in cl and 'Molt hive world' in cl, 'the clearance panel does not cover each enemy'
     pg.keyboard.press('c'); pg.wait_for_timeout(200)
+    # the Molt's spread: a colony of ours next to a world of theirs, not garrisoned: infested (on its label, in WHAT'S
+    # COMING, in its panel); full, the Molt rise on it (a landing of theirs that waits for us), resolved
+    col = pg.evaluate("""(() => { const g = gc.mode.war; for (const s of g.foes) g.ai[s].t = 1e9;
+      const w = g.worlds.find((x) => x.owner === 'fed' && !x.capital && g.neighbours(x.id).some((j) => !g.W(j).owner && !g.W(j).capital));
+      const n = g.neighbours(w.id).find((j) => !g.W(j).owner && !g.W(j).capital); g.take(g.W(n), 'molt', 'spread');
+      w.slots = w.slots.map(() => null); for (const f of g.fleetsAt('fed', w.id)) for (const s of f.ships) s.troops = 0; for (const t of g.teams) if (t.world === w.id) t.world = g.capitalOf('fed').id;
+      w.blight = 0.4; g.see(); return { id: w.id, name: w.name }; })()""")
+    pg.evaluate(f"document.querySelector('#wm-marks [data-world=\"{col['id']}\"]').dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true }}))"); pg.wait_for_timeout(600)
+    assert '◍ 40%' in pg.inner_text(f"#wm-marks .wm-wl[data-world=\"{col['id']}\"]"), 'no infestation on the label'
+    assert 'The Molt → ' + col['name'] in pg.inner_text('#wm-list'), "the infestation is not in WHAT'S COMING"
+    assert 'Infested by the Molt: 40%' in pg.inner_text('#wm-world') and 'Garrison it' in pg.inner_text('#wm-world'), 'the world panel does not say it is infested'
+    pg.screenshot(path=f'{out}/foes-molt-infested.png')
+    pg.evaluate(f"(() => {{ const g = gc.mode.war, w = g.W({col['id']}); w.blight = 0.999; }})()")
+    if pg.evaluate("document.getElementById('th-pause').classList.contains('on')"): pg.click('#th-pause')
+    pg.wait_for_selector('#wm-battle .wm-bp', timeout=20000); pg.wait_for_timeout(600)
+    bp = pg.inner_text('#wm-battle'); print('rising:', bp.replace('\n', ' ')[:160])
+    assert 'THE MOLT RISING' in bp and 'RISING' in bp, 'the battle panel does not show the Molt rising'
+    pg.screenshot(path=f'{out}/foes-molt-rising.png')
+    pg.click('#wm-battle [data-act=resolve]'); pg.wait_for_timeout(1200)
+    if not pg.evaluate("document.getElementById('th-pause').classList.contains('on')"): pg.click('#th-pause')
     # a Molt fleet over a world of ours: the battle panel names the Molt; FIGHT IT takes it into the fleet battle
     w = pg.evaluate("""(() => { const g = gc.mode.war, cap = g.capitalOf('fed'); for (const s of g.foes) g.ai[s].t = 1e9;
       const f = g.mkFleet('molt', cap.id, [{ key: 'molt_frigate', hull: 1, troops: 0 }, { key: 'molt_corvette', hull: 1, troops: 0 }]); g.startBattle('space', cap.id, 'molt', 'molt'); return cap.name; })()""")

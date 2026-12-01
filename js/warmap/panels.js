@@ -6,7 +6,7 @@
 // the Talon), named by its own words (SIDE in config.js).
 // Plain HTML strings from the war's state; the mode (js/modes/warmap.js) puts them on screen and takes the clicks.
 import { SHIPS } from '../space/config.js';
-import { SIDE, NONE, TYPES, BONUS, STATION, CAP, BUILD_DAYS, GROUND, GROUND_LIST, CLASSES, TROOPS, CLEARANCE } from './config.js';
+import { SIDE, NONE, TYPES, BONUS, STATION, CAP, BUILD_DAYS, GROUND, GROUND_LIST, CLASSES, TROOPS, CLEARANCE, MOLT } from './config.js';
 import { countWords, shipName, theName, adjOf } from './sim.js';
 import { teamsWith, fitToFight, teamsAt, fitOf, tripEta, helpOf } from './vanguards.js';
 import { VG } from './config.js';
@@ -55,6 +55,8 @@ export function listItems(g) {
     const w = g.W(t.to), f = g.F(t.fleet);
     out.push({ cls: `${t.mine ? 'foe' : 'foe dim'} ${t.side}`, world: t.to, fleet: t.fleet, when: dShort(t.eta), eta: t.eta, head: `${adjOf(t.side)} fleet → ${w.name}`, text: `${countWords(f.ships.map((s) => s.key))}${t.mine ? ` · arrives in ${days(t.eta)}` : ''}` });
   }
+  // (step 5) the Molt's infestation on worlds of ours: when it rises, at the pace it is going
+  for (const w of g.worlds) if (w.owner === 'fed' && w.blight > 0) { const e = g.blightEta(w); if (e < Infinity) out.push({ cls: 'foe molt', world: w.id, when: dShort(e), eta: e, head: `The Molt → ${w.name}`, text: `infested ${Math.round(w.blight * 100)}%: garrison it` }); }
   for (const t of g.teams || []) if (t.trip) { const e = tripEta(g, t), w = g.W(t.trip.goal); out.push({ cls: 'own', world: w.id, when: dShort(e), eta: e, head: `Team ${t.n} ${t.name} → ${w.name}`, text: 'in its own boat' }); }     // (step 4, piece 3)
   for (const f of g.fleets) if (f.side === 'fed' && (f.lane || f.path.length)) { const w = g.W(g.goal(f)), e = g.eta(f); out.push({ cls: 'own', world: w.id, fleet: f.id, when: dShort(e), eta: e, head: `${f.name} → ${w.name}`, text: `${f.ships.length} ship${f.ships.length === 1 ? '' : 's'}` }); }
   for (const w of g.worlds) if (w.owner === 'fed') {
@@ -94,6 +96,10 @@ export function worldHtml(g, id, ui) {
     <p class="dim">${w.owner && vis ? `${mine ? '+' : ''}${Math.round(g.incomeOf(w))} credits a day${mine ? '' : ' to them'} · ` : ''}garrison ${vis ? Math.round(g.garrison(w)) : '?'}</p></div></div>`;
   if (w.key) h += `<p class="wm-forge">${w.keyTaken ? `A ${esc(keyOf(w).key)}: its secrets are ours.` : `A ${esc(keyOf(w).key)}: take it, and what it holds raises your clearance at once.`}</p>`;
   if (!vis) return h + `<p class="wm-fog">${w.seen ? `Last seen on day ${Math.floor(w.seen.day) + 1}: ${esc(ownerName(w.seen.owner).toLowerCase())}${w.seen.foe ? `, ${w.seen.foe} ${esc(adjOf(w.seen.foeSide || 'foundry'))} ship${w.seen.foe === 1 ? '' : 's'} in orbit` : ''}.` : 'Never seen.'} Send a ship to look.</p>`;
+  // (step 5) the Molt's infestation: how far it has got, and what stops it
+  if (w.blight > 0.005 && w.owner !== 'molt') { const e = g.blightEta(w), gar = w.owner && g.garrisoned(w);
+    h += `<p class="wm-blight molt">Infested by the Molt: ${Math.round(w.blight * 100)}%${gar ? ' · garrisoned: burning it out' : e < Infinity ? ` · it rises in ${esc(days(e))}` : ' · fading'}.${mine && !gar ? ' Garrison it: a barracks or defences on the ground, troops in orbit, or a Vanguard team.' : ''}</p>`; }
+  else if (mine && g.foes.includes('molt') && g.moltNear(w) && g.garrisoned(w)) h += '<p class="dim sm wm-blight">Next to the Molt, and garrisoned: their infestation cannot take hold here.</p>';
   if (w.claim) h += `<p class="wm-claim">${w.claim.side === 'fed' ? 'Claiming it' : `${esc(Cap(theName(w.claim.side)))} is claiming it`}: ${Math.round(w.claim.t / TROOPS.claim * 100)}%</p>`;
   const land = mine ? null : g.canLand(id);
   if (land && land.ok && g.shipsAt('fed', id).length) h += `<button class="plate btn go wm-landb" data-act="land">LAND AT ${esc(w.name.toUpperCase())} <kbd>L</kbd><small>${land.troops.toFixed(1)} companies aboard against a garrison of ${Math.round(g.garrison(w))}</small></button>`;
@@ -143,6 +149,7 @@ const HC = {
   space: ['"{w} is a quarterly target, Commander. Hit it." High Command', '"{Foe} is parked over {w}. That is unlicensed use of our orbit." High Command', '"Losses at {w} are pre-approved. Results are not." High Command'],
   landFed: ['"Boots on {w}. The board wants a flag in the next report." High Command', '"Orbit is ours. The ground is a separate line item. Take it." High Command'],
   landFoe: ['"{w} is a company asset. Assets do not fall." High Command', '"{Foe} is landing on {w}. Hold it, or file the loss yourself." High Command'],
+  rise: ['"Something is hatching under {w}. Pest control is now a military matter." High Command', '"The Molt are coming up through the floor at {w}. The lease does not cover this." High Command'],
 };
 const pickLine = (list, n) => list[n % list.length];
 function sideList(keys, side) {
@@ -155,8 +162,8 @@ function oddsWords(p, lost) {
 }
 export function battleHtml(g, b, odds, o = {}) {
   const w = g.W(b.world), land = b.kind === 'land', ours = land && b.attacker === 'fed';
-  const line = pickLine(land ? (ours ? HC.landFed : HC.landFoe) : HC.space, b.id).replace('{w}', w.name).replace('{Foe}', Cap(theName(b.foe)));
-  let h = `<div class="plate wm-bp"><p class="wm-hc">${esc(line)}</p><h2>${land ? 'LANDING' : 'BATTLE'} AT ${esc(w.name.toUpperCase())}</h2>`;
+  const line = pickLine(land ? (ours ? HC.landFed : b.rise ? HC.rise : HC.landFoe) : HC.space, b.id).replace('{w}', w.name).replace('{Foe}', Cap(theName(b.foe)));
+  let h = `<div class="plate wm-bp"><p class="wm-hc">${esc(line)}</p><h2>${land ? (b.rise ? 'THE MOLT RISING' : 'LANDING') : 'BATTLE'} AT ${esc(w.name.toUpperCase())}</h2>`;
   if (!land) {
     const S = g.sides(b), st = (side) => (w.owner === side && w.station > 0 ? `<li class="wm-stn">${shape(side)}<b>S${w.station}</b> ${side === 'fed' ? 'our' : 'their'} station, level ${w.station}</li>` : '');
     h += `<div class="wm-sides"><div><h4 class="own">YOURS</h4><ul>${sideList(S.fed.map((s) => s.key), 'fed')}${st('fed')}</ul><p class="dim sm">hulls ${Math.round(S.fed.reduce((a, s) => a + s.hull, 0) / Math.max(1, S.fed.length) * 100)}%</p></div>
@@ -167,7 +174,8 @@ export function battleHtml(g, b, odds, o = {}) {
     const vt = g.landTeam(b), can = att === 'fed' && g.teams ? teamsAt(g, b.world) : [], fit = fitOf(vt);
     const vgLi = vt ? `<li class="wm-vgli">${shape('fed')}<span><b>${fit.length}</b> Vanguards: Team ${vt.n} ${esc(vt.name)} <i>+${Math.round(L.vg)}</i><small>${esc(fit.map((m) => m.name).join(', '))}</small>${can.length ? '<button class="plate btn sm" data-act="team">CHANGE <kbd>V</kbd></button>' : ''}</span></li>`
       : can.length ? `<li class="wm-vgli dim">${shape('fed')}<span>No Vanguards: troops only<button class="plate btn sm" data-act="team">SEND A TEAM <kbd>V</kbd></button></span></li>` : '';
-    h += `<div class="wm-sides"><div><h4 class="${att === 'fed' ? 'own' : 'foe'}">GOING DOWN</h4><ul><li>${shape(att)}<b>${L.troops.toFixed(1)}</b> companies of ${att === 'fed' ? 'troops' : `${esc(adjOf(att))} troops`}</li><li>${shape(att)}the fleet overhead's guns: <b>+${Math.round(L.support)}</b></li>${att === 'fed' ? vgLi : ''}</ul><p class="dim sm">strength ${Math.round(L.A)}</p></div>
+    const going = b.rise ? `<li>${shape(att)}the Molt's tide, out of the infested ground: <b>+${Math.round(L.rise)}</b></li>` : '';
+    h += `<div class="wm-sides"><div class="${att}"><h4 class="${att === 'fed' ? 'own' : 'foe'}">${b.rise ? 'RISING' : 'GOING DOWN'}</h4><ul>${going}${L.troops > 0.05 || !b.rise ? `<li>${shape(att)}<b>${L.troops.toFixed(1)}</b> companies of ${att === 'fed' ? 'troops' : `${esc(adjOf(att))} troops`}</li><li>${shape(att)}the fleet overhead's guns: <b>+${Math.round(L.support)}</b></li>` : ''}${att === 'fed' ? vgLi : ''}</ul><p class="dim sm">strength ${Math.round(L.A)}</p></div>
       <div><h4 class="${att === 'fed' ? 'foe' : 'own'}">HOLDING ${esc(w.name.toUpperCase())}</h4><ul><li>${shape(w.owner)}garrison <b>${Math.round(L.D - (att === 'fed' ? 0 : L.vg))}</b></li>${att === 'fed' ? '' : vgLi}${w.slots.includes('defences') ? `<li>${shape(w.owner)}defences: ${w.slots.filter((k) => k === 'defences').length}</li>` : ''}${w.post && w.post.base && w.owner === 'fed' ? `<li>${shape(w.owner)}Fort ${esc(w.name)}: defence <b>${Math.round(w.post.base.def)}</b></li>` : ''}</ul><p class="dim sm">strength ${Math.round(L.D)}</p></div></div>`;
   }
   const p = odds ? odds.win : 0.5;
@@ -224,7 +232,7 @@ export function marks(g, view, ui) {
     const p = view.worldScreen(g, w.id); if (!p.in) continue;
     const vis = g.visible(w.id), owner = vis ? w.owner : w.seen ? w.seen.owner : null, r = view.ppu * (1.45 + 0.4 * w.size);
     const pips = vis && w.owner ? `${w.station ? `<em title="Station level ${w.station}">S${w.station}</em>` : ''}${w.slots.some(Boolean) ? `<em title="Built on the ground">${w.slots.filter(Boolean).length}/${w.size}</em>` : ''}` : '';
-    out.push({ key: 'w' + w.id, tag: 'button', cls: `wm-wl ${owner || 'none'}${vis ? '' : ' fog'}${ui.sel === w.id ? ' on' : ''}`, inner: `${shape(owner)}<b>${esc(w.name)}</b>${w.key && !w.keyTaken ? `<em class="forge" title="A ${esc(keyOf(w).key)}: take it for a clearance level">◆ ${keyOf(w).keyShort}</em>` : ''}${pips}${w.claim ? `<em class="cl">${Math.round(w.claim.t / TROOPS.claim * 100)}%</em>` : ''}`, x: p.x, y: p.y + r * 1.15 + 6, data: { world: w.id } });
+    out.push({ key: 'w' + w.id, tag: 'button', cls: `wm-wl ${owner || 'none'}${vis ? '' : ' fog'}${ui.sel === w.id ? ' on' : ''}`, inner: `${shape(owner)}<b>${esc(w.name)}</b>${w.key && !w.keyTaken ? `<em class="forge" title="A ${esc(keyOf(w).key)}: take it for a clearance level">◆ ${keyOf(w).keyShort}</em>` : ''}${pips}${w.claim ? `<em class="cl">${Math.round(w.claim.t / TROOPS.claim * 100)}%</em>` : ''}${vis && w.blight > 0.02 && w.owner !== 'molt' ? `<em class="bl" title="The Molt's infestation">◍ ${Math.round(w.blight * 100)}%</em>` : ''}`, x: p.x, y: p.y + r * 1.15 + 6, data: { world: w.id } });
     if (thr.has(w.id)) out.push({ key: 'c' + w.id, tag: 'span', cls: 'wm-cd', inner: dShort(thr.get(w.id)), x: p.x + r + 8, y: p.y - r - 6, data: {} });
     if (busy.has(w.id)) out.push({ key: 'b' + w.id, tag: 'button', cls: 'wm-bt', inner: '✕', x: p.x, y: p.y - r - 18, data: { world: w.id, battle: busy.get(w.id) } });
   }

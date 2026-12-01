@@ -24,15 +24,16 @@
 // Worlds: { id, name, x, y, type, size, bonus, owner: 'fed'|an enemy|null, capital: side|null, station: 0..5,
 //   sBuild: { to, left }|null, yard: [{ key, left }], slots: [kind|null] (size of them), gBuild: { slot, kind, left }|null,
 //   hurt (garrison lost, mending), claim: { side, t }|null, landT, seen: what you last saw there { day, owner, station, foe },
+//   blight: (step 5) the Molt's infestation, 0 to 1 (MOLT),
 //   post: { base, orbit }: what FOB Commander and the station game reported when last left (null: never opened) }
 // Fleets: { id, side, name, ships: [{ key, hull: 0..1, troops }], at: worldId|null, lane: { from, to, t, days }|null,
 //   path: [worldIds still to go], from: the world it last left }
 // Battles: { id, kind: 'space'|'land', world, attacker: side, foe: the enemy in it, def: (a landing) the side holding the
-//   world, day, seed }
+//   world, rise: (step 5, the Molt's tide coming up out of the ground) its strength, day, seed }
 import { rand } from '../space/util.js';
 import { SHIPS } from '../space/config.js';
 import { resolve as spaceResolve } from '../space/resolve.js';
-import { WM_VERSION, TIME, SIDE, ENEMIES, WORLD, BONUS, STATION, CAP, BUILD_DAYS, GROUND, TROOPS, SPEED, PULLBACK, LEVELS, START, AI, CLEARANCE, MAPS } from './config.js';
+import { WM_VERSION, TIME, SIDE, ENEMIES, WORLD, BONUS, STATION, CAP, BUILD_DAYS, GROUND, TROOPS, SPEED, PULLBACK, LEVELS, START, AI, CLEARANCE, MAPS, MOLT } from './config.js';
 import { makeMap } from './map.js';
 import { think } from './ai.js';
 import * as VGR from './vanguards.js';
@@ -207,7 +208,7 @@ export class War {
   // ---------------------------------------------------------------- time
   // the first battle waiting (one that has lost a side since it began is dropped: there is no one left to fight it)
   waiting() {
-    this.battles = this.battles.filter((b) => (b.kind === 'space' ? this.shipsAt('fed', b.world).length && this.shipsAt(b.foe, b.world).length : this.troopsOf(this.shipsAt(b.attacker, b.world)) > 0.05 && this.worlds[b.world].owner === b.def));
+    this.battles = this.battles.filter((b) => (b.kind === 'space' ? this.shipsAt('fed', b.world).length && this.shipsAt(b.foe, b.world).length : (b.rise > 0 || this.troopsOf(this.shipsAt(b.attacker, b.world)) > 0.05) && this.worlds[b.world].owner === b.def));
     return this.battles[0] || null;
   }
   // a fleet in orbit where a battle waits is held there until it is settled
@@ -242,6 +243,7 @@ export class War {
     }
     // moving
     for (const f of [...this.fleets]) if (f.lane && (f.lane.t += dt) >= f.lane.days) this.arrive(f);
+    if (this.foes.includes('molt') && !this.out.molt) this.spread(dt);     // (step 5) the Molt's way
     // taking unclaimed worlds; the enemies' landings
     for (const w of this.worlds) {
       // (step 5) enemies meeting in one orbit fight it out at once, resolved (never played), until one is left
@@ -269,6 +271,34 @@ export class War {
     VGR.tick(this, dt);     // (step 4) the Vanguards in repair
     for (const s of this.foes) { const A = this.ai[s]; if (!this.out[s] && (A.t -= dt) <= 0) { A.t = AI.think; think(this, s); } }
     this.see();
+  }
+
+  // ---------------------------------------------------------------- (step 5) the Molt's way: they spread
+  // a world the infestation cannot take hold on: a capital, a barracks or defences, its owner's troops in orbit, a team of ours
+  garrisoned(w) {
+    return !!w.owner && (!!w.capital || w.slots.includes('barracks') || w.slots.includes('defences') || this.troopsOf(this.shipsAt(w.owner, w.id)) > 0.05 || (w.owner === 'fed' && !!this.teams && VGR.waitingAt(this, w.id).length > 0));
+  }
+  // how many of the Molt's worlds touch it (counting MOLT.most at most), and the days until it rises at that pace
+  moltNear(w) { return Math.min(MOLT.most, this.neighbours(w.id).filter((j) => this.worlds[j].owner === 'molt').length); }
+  blightEta(w) { const n = this.moltNear(w); return n && !(w.owner && this.garrisoned(w)) && w.owner !== 'molt' ? Math.max(0, 1 - (w.blight || 0)) / (MOLT.spread * n) : Infinity; }
+  spread(dt) {
+    for (const w of this.worlds) {
+      if (w.owner === 'molt') { w.blight = 0; continue; }
+      const n = this.moltNear(w), b0 = w.blight || 0;
+      if (!n) { if (b0) w.blight = Math.max(0, b0 - MOLT.fade * dt); continue; }
+      if (w.owner && this.garrisoned(w)) { if (b0) w.blight = Math.max(0, b0 - MOLT.cleanse * dt); continue; }
+      w.blight = Math.min(1, b0 + MOLT.spread * n * dt);
+      if (w.blight >= 1 && !this.battles.some((b) => b.world === w.id)) this.rise(w);
+    }
+  }
+  // full: an unclaimed world is the Molt's; on ours the tide rises (a landing for you); on another enemy's it is resolved
+  rise(w) {
+    w.blight = 0;
+    if (!w.owner) return this.take(w, 'molt', 'spread');
+    if (w.owner === 'fed') { const b = this.startBattle('land', w.id, 'molt', 'molt'); if (b) b.rise = MOLT.rise; this.note(`The Molt is rising on ${w.name}: the infestation has hatched under it.`, { world: w.id, tone: 'bad', kind: 'land' }); return; }
+    const L = this.landingOf('molt', [], w, 0, 0, MOLT.rise);
+    if (rand(this) < L.p) this.take(w, 'molt', 'spread');
+    else { w.hurt = Math.min(this.garrison(w) - 1, w.hurt + L.A * 0.5); if (this._vis.has(w.id)) this.note(`The Molt rose on ${w.name}, ${theName(w.owner)}'s, and was put down.`, { world: w.id, tone: 'warn', kind: 'clash' }); }
   }
 
   // ---------------------------------------------------------------- fleets
@@ -377,7 +407,8 @@ export class War {
     this.events.push({ t: 'owner', world: w.id, side, was, posts });
     if (side === 'fed') this.note(how === 'claim' ? `${w.name} is ours: claimed.` : `${w.name} is ours: taken from ${theName(was)}.`, { world: w.id, tone: 'good', kind: 'taken' });
     else if (was === 'fed') { this.note(`${w.name} has fallen to ${theName(side)}.`, { world: w.id, tone: 'bad', kind: 'lost' }); if (this.teams) VGR.worldLost(this, w); }
-    else if (this._vis.has(w.id)) this.note(was ? `${cap1(theName(side))} has taken ${w.name} from ${theName(was)}.` : `${cap1(theName(side))} has claimed ${w.name}.`, { world: w.id, tone: 'warn', kind: 'claim' });
+    else if (this._vis.has(w.id)) this.note(how === 'spread' ? `${cap1(theName(side))} ${was ? `rose on ${w.name}, ${theName(was)}'s, and took it` : `has spread to ${w.name}`}.` : was ? `${cap1(theName(side))} has taken ${w.name} from ${theName(was)}.` : `${cap1(theName(side))} has claimed ${w.name}.`, { world: w.id, tone: 'warn', kind: 'claim' });
+    w.blight = 0;
     // (step 5) a Foundry forge taken: its plans raise our clearance at once (once a forge)
     if (w.key && side === 'fed' && !w.keyTaken) {
       w.keyTaken = true;
@@ -435,14 +466,15 @@ export class War {
   }
   // the landing's strengths: the troops going down and the fleet overhead's guns against the garrison
   // (step 4, piece 2) and the Vanguard team in it: going down with our troops, or holding the world with its garrison
-  landing(b) { const v = VGR.landStrength(this.landTeam(b)); return this.landingOf(b.attacker, this.shipsAt(b.attacker, b.world), this.worlds[b.world], b.attacker === 'fed' ? v : 0, b.attacker === 'fed' ? 0 : v); }
+  // (step 5) and the Molt's tide, rising out of the ground (b.rise)
+  landing(b) { const v = VGR.landStrength(this.landTeam(b)); return this.landingOf(b.attacker, this.shipsAt(b.attacker, b.world), this.worlds[b.world], b.attacker === 'fed' ? v : 0, b.attacker === 'fed' ? 0 : v, b.rise || 0); }
   // what these ships would bring down on world w (also how the Foundry and the test bot weigh a landing before they go);
-  // vgA, vgD: a Vanguard team's strength on either side
-  landingOf(att, ships, w, vgA = 0, vgD = 0) {
+  // vgA, vgD: a Vanguard team's strength on either side; rise: (step 5) the Molt's tide coming up out of the ground
+  landingOf(att, ships, w, vgA = 0, vgD = 0, rise = 0) {
     const troops = this.troopsOf(ships), warships = this.value(ships.filter((s) => isWarship(s.key) && !(TROOPS.carry[s.key] && att === 'fed')));
     const t = troops * TROOPS.company, support = Math.min(warships / TROOPS.support.per, TROOPS.support.max * t);
-    const A = t + support + vgA, D = this.garrison(w) + vgD;
-    return { troops, A, D, support, vg: vgA || vgD, p: A > 0 ? 1 / (1 + Math.pow(D / A, TROOPS.odds)) : 0 };
+    const A = t + support + vgA + rise, D = this.garrison(w) + vgD;
+    return { troops, A, D, support, rise, vg: vgA || vgD, p: A > 0 ? 1 / (1 + Math.pow(D / A, TROOPS.odds)) : 0 };
   }
   // (piece 2) a landing's Vanguard team: chosen when it begins (ours going down; ours holding a world without a base, where
   // the base's own wave is the fight), changed in the landing panel; null: troops only
@@ -540,11 +572,12 @@ export class War {
     this.events.push({ t: 'result', ...out });
     // fought, it says what the odds were if it had been resolved
     const fought = how === 'played' || how === 'wave', vs = fought && est != null ? ` Resolved, the odds were ${Math.round(est * 100)} in 100.` : '', at = how === 'wave' ? `The wave at Fort ${w.name}` : `The ground fight at ${w.name}`;
-    if (won) { this.take(w, att, 'landing'); if (fought) this.note(`${at}: ${att === 'fed' ? 'won' : how === 'wave' ? 'the base was overrun' : 'lost'}.${vs}`, { world: w.id, tone: att === 'fed' ? 'good' : 'bad', kind: 'land' }); }
+    if (b.rise) w.blight = 0;     // (the tide is spent, held or not)
+    if (won) { this.take(w, att, b.rise ? 'spread' : 'landing'); if (fought) this.note(`${at}: ${att === 'fed' ? 'won' : how === 'wave' ? 'the base was overrun' : 'lost'}.${vs}`, { world: w.id, tone: att === 'fed' ? 'good' : 'bad', kind: 'land' }); }
     else if (fought) { w.hurt = Math.min(this.garrison(w) - 1, w.hurt + L.A * 0.5); this.note(`${at}: ${att === 'fed' ? 'the landing was thrown back; the troops are lost' : 'held; their landing was thrown back'}.${vs}`, { world: w.id, tone: att === 'fed' ? 'bad' : 'good', kind: 'land' }); }
     else {
       w.hurt = Math.min(this.garrison(w) - 1, w.hurt + L.A * 0.5);
-      this.note(att === 'fed' ? `The landing at ${w.name} was thrown back${how === 'resolved' ? ' (resolved)' : ''}. The troops are lost.` : `${cap1(theName(att))}'s landing at ${w.name} was thrown back${how === 'resolved' ? ' (resolved)' : ''}.`, { world: w.id, tone: att === 'fed' ? 'bad' : 'good', kind: 'land' });
+      this.note(att === 'fed' ? `The landing at ${w.name} was thrown back${how === 'resolved' ? ' (resolved)' : ''}. The troops are lost.` : b.rise ? `The Molt's rising on ${w.name} was put down${how === 'resolved' ? ' (resolved)' : ''}.` : `${cap1(theName(att))}'s landing at ${w.name} was thrown back${how === 'resolved' ? ' (resolved)' : ''}.`, { world: w.id, tone: att === 'fed' ? 'bad' : 'good', kind: 'land' });
     }
     // (piece 2) the Vanguard team: as the ground fight gave it back, or resolved on the map (a fight left without a list:
     // nobody went down with it, nothing changes); ours won if we took the world, or held it
