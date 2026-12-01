@@ -39,6 +39,23 @@ function crosses(p, q, r, s) { const o = (a, b, c) => Math.sign((b.x - a.x) * (c
   say({ check: 'maps', seeds: 40, capitalsAtLeast: minHop, maxLanesAWorld: maxDeg, lanesAMap: +(lanes / 40).toFixed(1) });
 }
 
+// ---------------------------------------------------------------- (FEEDBACK.md, 1 December 2026: "the goal is all 3") a small war against two or three
+{
+  let bad = 0; const caps = new Set(), sizes = new Set();
+  for (let seed = 1; seed <= 20; seed++) for (const foes of [['foundry', 'molt', 'talon'], ['molt', 'talon']]) {
+    const m = makeMap(seed, { size: 'small', foes }), W = m.worlds, want = 12 + 4 * (foes.length - 1); sizes.add(W.length);
+    if (W.length !== want) { bad++; fault(`a small map against ${foes}: ${W.length} worlds, not ${want}`); continue; }
+    if (foes.some((s) => !W.find((w) => w.capital === s)) || !W.find((w) => w.capital === 'fed')) fault(`a small map against ${foes} (${seed}) is missing a capital`);
+    for (const s of foes) caps.add(W.find((w) => w.capital === s).name);
+    const d = hops(W, m.lanes, W.find((w) => w.capital === 'fed').id); if (W.some((w) => d[w.id] === Infinity)) fault(`a small map against ${foes} (${seed}) has worlds cut off`);
+    for (let i = 0; i < m.lanes.length; i++) for (let j = i + 1; j < m.lanes.length; j++) { const [a, b] = m.lanes[i], [c, e] = m.lanes[j]; if (a !== c && a !== e && b !== c && b !== e && crosses(W[a], W[b], W[c], W[e])) fault(`a small map against ${foes} (${seed}) has lanes crossing`); }
+  }
+  const g = new War({ seed: 11, size: 'small', foes: ['foundry', 'molt', 'talon'] });
+  say({ smallAll3: { worlds: g.worlds.length, foes: g.foes, capitals: [...caps].sort(), sizes: [...sizes] } });
+  if (g.foes.length !== 3) fault(`a small war against all three has ${g.foes}`);
+  for (let i = 0; i < 4 * 60 * 4 && !g.over; i++) g.step(0.25);     // (four minutes of the war, to see it runs)
+}
+
 // ---------------------------------------------------------------- (step 5) medium and large maps
 for (const size of ['medium', 'large']) {
   const want = { medium: 24, large: 40 }[size]; let minHop = 99, cut = 0, cross = 0, bad2 = 0;

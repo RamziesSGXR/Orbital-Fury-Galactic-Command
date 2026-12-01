@@ -31,6 +31,7 @@ export function hops(worlds, lanes, a) {
 export function makeMap(seed, { capital = 'Solace', size = 'small', foes = ['foundry'] } = {}) {
   foes = foes.filter((s) => SIDE[s] && s !== 'fed'); if (!foes.length) foes = ['foundry'];
   if (size === 'medium' || size === 'large') return makeBig(seed, size, capital, foes);
+  if (foes.length > 1) return makeBig(seed, 'small', capital, foes, { ...MAPS.small, n: MAPS.small.n + MAPS.small.per * (foes.length - 1) });     // (FEEDBACK.md: all three on a small map too)
   const foe = foes[0];
   const R = { rs: ((seed >>> 0) ^ 0x6a09e667) | 0 }, r = () => rand(R);
   const names = NAMES.slice(0, 20).filter((n) => n !== capital);     // (the first twenty: the small map draws as it always has) for (let i = names.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [names[i], names[j]] = [names[j], names[i]]; }
@@ -73,8 +74,8 @@ function lanesFor(worlds, maxLane) {
 // south-east) are the seats of the Molt and the Talon (seat: 'molt' | 'talon'): their capitals when they are in the war
 // and not the first enemy, else unclaimed. Two colonies by each capital; bonuses spread about; key worlds on each enemy's
 // side, CLEARANCE.keys shared among them (one each at least).
-function makeBig(seed, size, capital, foes) {
-  const S = MAPS[size], R = { rs: ((seed >>> 0) ^ 0x3c6ef372) | 0 }, r = () => rand(R);
+function makeBig(seed, size, capital, foes, S = MAPS[size]) {
+  const R = { rs: ((seed >>> 0) ^ 0x3c6ef372) | 0 }, r = () => rand(R);
   const names = NAMES.filter((n) => n !== capital); for (let i = names.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [names[i], names[j]] = [names[j], names[i]]; }
   const pts = [
     { x: -S.hx + 6, y: (r() - 0.5) * 8, owner: 'fed', cap: true },

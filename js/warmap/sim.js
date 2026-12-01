@@ -48,10 +48,10 @@ export const theName = (s) => (SIDE[s] ? SIDE[s].name.replace(/^The /, 'the ') :
 export const adjOf = (s) => (SIDE[s] ? SIDE[s].adj : '');
 const cap1 = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 const listWords = (l) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`);
-// the enemies a war is against: valid, in order, at least one; a small map has room for one
-export function foesFor(list, size = 'small') {
+// the enemies a war is against: valid, in order, at least one; any map takes all three (FEEDBACK.md: "the goal is all 3")
+export function foesFor(list, size = 'small') {     // eslint-disable-line no-unused-vars
   const f = ENEMIES.filter((s) => (Array.isArray(list) ? list : ['foundry']).includes(s));
-  return (f.length ? f : ['foundry']).slice(0, size === 'small' ? 1 : 3);
+  return (f.length ? f : ['foundry']).slice(0, 3);
 }
 const ORD = (n) => n + (n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th');
 export const shipName = (key) => SHIPS[key] ? SHIPS[key].name : key;
