@@ -349,7 +349,7 @@ export class Station {
     else this.guardT = 0;
     // the slip, at a Shipyard (slower short of power)
     if (this.slip && (this.slip.left -= dt * (0.5 + 0.5 * this.eff)) <= 0) {
-      const key = `fed_${this.slip.cls}`; this.fleet.push(key); this.slip = null;
+      const key = `fed_${this.slip.cls}`; this.fleet.push(key); this.slip = null; this.stats.launched = (this.stats.launched || 0) + 1;
       this.say('office', `The ${SHIPS[key].name.toLowerCase()} is launched from the slip${this.noRaids ? ': she goes to the war' : ': she joins the station\'s own'}.`, { gold: true });
       this.events.push({ type: 'yard', what: key, launched: true });
     }
@@ -850,6 +850,21 @@ export class Station {
     }
     if (n) this.say('captain', `${n} new hand${n > 1 ? 's' : ''} off at ${this.name(p)}, reporting for duty.`);
     return n;
+  }
+  // (the station's guide, section 9 item 8: the task board) THE TYPE'S GOALS, in order: the first two not yet done, with the
+  // next tier's first missing term, are the task board's three
+  goals() {
+    const n = (t) => [...this.parts.values()].filter((p) => p.type === t && p.state === 'active').length, G = {
+      shipyard: [['Build a Drydock', () => n('drydock') >= 1], ['Lay down a destroyer on the slip', () => !!this.slip || (this.fleet || []).length > 0 || this.stats.launched > 0],
+        ['Crew 24 on duty', () => this.crewN() >= 24], ['Lay down a cruiser', () => (this.slip && this.slip.cls === 'cruiser') || (this.fleet || []).includes('fed_cruiser')], ['Begin the capital ship', () => !!this.work || !!this.great]],
+      fortress: [['Build two Ship Guns', () => n('gunmount') >= 2], ['Raise a Shield Emitter', () => n('shield') >= 1], ['Drive off a raid', () => this.stats.raidsWon >= 1],
+        ['Build an Orbital Battery', () => n('battery') >= 1], ['Begin the bastion', () => !!this.work || !!this.great]],
+      harbour: [['Build two Docking Ports', () => this.berths('freighter').length >= 2], ['Serve 20 ships', () => this.stats.ships >= 20], ['Build a Refinery', () => n('refinery') >= 1],
+        ['Trade 300 crates', () => this.stats.crates >= 300], ['Begin the jump gate', () => !!this.work || !!this.great]],
+    }[this.typeOf()] || [];
+    const out = G.filter(([, ok]) => { try { return !ok(); } catch { return false; } }).slice(0, 2).map(([t]) => ({ text: t, kind: 'type' }));
+    const nx = this.next(); if (nx) { const i = nx.items.find((x) => !x.ok); if (i) out.push({ text: `${nx.name}: ${i.label} ${Math.min(i.have, i.need)} of ${i.need}`, kind: 'tier' }); }
+    return out.slice(0, 3);
   }
   // (the station's guide, item 5) a division's department, and a department's mood (its divisions' that are factions)
   deptOf(k) { return C.deptOrder.find((d) => C.depts[d].divs.includes(k)) || null; }

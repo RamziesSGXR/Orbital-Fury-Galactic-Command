@@ -121,6 +121,15 @@ function nextLens() {
   if (lens && vmode !== 'hull') setView('hull');
   drawLens(); if (lens) ui.message(`LENS: ${LENSES[lens].name}`, 1200);
 }
+// (the station's guide, section 9 item 8) THE TASK BOARD, top left: three short goals, from the station's type and its next tier
+let taskSig = '';
+function taskBoard() {
+  let el = $('or-tasks'); if (!el) { el = document.createElement('div'); el.id = 'or-tasks'; el.className = 'plate'; $('th-stage').appendChild(el); }
+  if (mode.off || app.tutorial) { el.hidden = true; return; }
+  const g = st.goals(), sig = g.map((x) => x.text).join('|'); if (sig === taskSig && !el.hidden) return; taskSig = sig;
+  el.hidden = !g.length;
+  el.innerHTML = `<b>${esc(C.types[st.typeOf()].name.toUpperCase())} · TASKS</b>${g.map((x) => `<span class="${x.kind}">${esc(x.text)}</span>`).join('')}`;
+}
 function drawLens() {
   let el = $('or-lens'); if (!el) { el = document.createElement('div'); el.id = 'or-lens'; el.className = 'plate'; $('th-stage').appendChild(el); }
   if (!lens || mode.off) { el.hidden = true; view.setLens(null); return; }
@@ -526,7 +535,7 @@ const mode = {
   report() { let net = 0; try { net = st.ledger().credits.net; } catch { /* no accounts yet */ } return { ...(args && args.warmap ? { credits: st.credits } : {}), profit: (st.t || 0) >= 60 ? net > 0.05 : null, net, level: st.level(), tier: C.tiers[st.tier].name, cap: st.capability(), def: stationDefOf([...st.parts.values()]), stype: st.typeOf(), built: args && args.warmap ? [...(st.fleet || [])] : [] }; },     // (built: the slip's ships, to the war)
   leave() {
     if (args && args.warmap && st) st.fleet = [];     // (the slip's ships have gone to the war: report() handed them over)
-    lens = null; { const el = $('or-lens'); if (el) el.hidden = true; } if (view) view.setLens(null);
+    lens = null; { const el = $('or-lens'); if (el) el.hidden = true; } if (view) view.setLens(null); { const el = $('or-tasks'); if (el) el.hidden = true; } taskSig = '';
     mode.store(); mode.off = true; if (tut) tut.hide(); tut = null;
     { const m = $('modal'); if (m.querySelector('.or-raid')) { m.hidden = true; m.onclick = null; m.innerHTML = ''; } }     // (a raid left waiting asks again next time) tool = null; hot = null; hotFit = null; view.showPorts(null); view.setGhost(null, null, 0);
     if (edit) { view.editPart(null); edit = null; } person = 0; follow = 0; held.clear(); P.show(false); ui.speeds = [1, 2, 4]; $('th-sel').classList.remove('ocard'); $('th-desk').classList.remove('op-comms');
@@ -539,7 +548,7 @@ const mode = {
       if (n >= 24) acc = 0;
     }
     drain();
-    if (lens && (lensT += real) > 1) { lensT = 0; drawLens(); }     // (a lens on: redrawn every second)
+    if ((lensT += real) > 1) { lensT = 0; if (lens) drawLens(); taskBoard(); }     // (a lens on: redrawn every second; the task board)
     view.sync(now, real);
     // (0.76) the camera: flown by the keys, or kept on the person being followed (a camera key lets go of them)
     if (held.size) { const h = (k) => (held.has(k) ? 1 : 0); view.fly(h('flyFwd') - h('flyBack'), h('flyRight') - h('flyLeft'), 0, h('turnRight') - h('turnLeft'), real); if (follow && ['flyFwd', 'flyBack', 'flyLeft', 'flyRight'].some((k) => held.has(k))) { follow = 0; selBar(); } }
