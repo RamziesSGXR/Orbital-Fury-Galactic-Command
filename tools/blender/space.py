@@ -1524,7 +1524,7 @@ def lineup(path):
 
 # ================================================================ BUILD, EXPORT, PICTURES
 TURRETS = [('sp_pd', t_pd), ('sp_fed_turret', t_fed_heavy), ('sp_fed_turret_light', t_fed_light), ('sp_foundry_turret', t_fd_heavy), ('sp_foundry_artillery', t_fd_artillery)] + ENEMY_TURRETS
-CRAFTS = [('sp_fed_fighter', c_fed_fighter), ('sp_fed_bomber', c_fed_bomber), ('sp_foundry_drone', c_fd_drone)] + ENEMY_CRAFTS
+CRAFTS = [('sp_fed_fighter', c_fed_fighter), ('sp_fed_bomber', c_fed_bomber), ('sp_foundry_drone', c_fd_drone), ('sp_fed_vanguard_boat', fed_vanguard_boat)] + ENEMY_CRAFTS     # (GC 0.99.9: the Vanguard boat, for the war map)
 SHIPLIST = [('fed_corvette', fed_corvette), ('fed_frigate', fed_frigate), ('fed_destroyer', fed_destroyer), ('fed_cruiser', fed_cruiser), ('fed_carrier', fed_carrier),
             ('fed_transport', fed_transport), ('fed_platform', fed_platform), ('foundry_corvette', fd_corvette), ('foundry_frigate', fd_frigate), ('foundry_destroyer', fd_destroyer),
             ('foundry_cruiser', fd_cruiser), ('foundry_carrier', fd_carrier), ('foundry_gunblock', fd_gunblock)] + ENEMY_SHIPS

@@ -397,3 +397,32 @@ def fed_platform():
     nav(sh, 0.0, hw + 0.05); octa(sh.lt, (0, -20.0, hh * 0.7), 0.25, F['lamp']); octa(sh.lt, (0, 18.2, 4.3), 0.25, F['lamp'])
     tw_finish(sh, LIFT)
     return sh.done()
+
+class _Boat(Ship):
+    """(GC 0.99.9) a small Federation hull with no entry in config.js (no parts, no place in the space battle): Ship's builders,
+    its sizes its own."""
+    def __init__(self, key, L, W, H):
+        self.S = {'key': key, 'L': L, 'W': W, 'H': H, 'parts': [], 'guns': [], 'faction': 'fed', 'cls': 'boat'}; self.name = 'sp_' + key; start(self.name)
+        self.L, self.W, self.H = L, W, H; self.mm = {}; self.mounts = []
+        self.sb = MB('structure'); self.pl = MB('plates', detail=True); self.dt = MB('detail', detail=True); self.lt = MB('lights', detail=True)
+        self.fr = MB('far', only='lod')
+def fed_vanguard_boat():
+    # (GC 0.99.9) the Vanguard team's own boat (the hub; the war map's team alone on a lane, faster than any fleet): keel and frame
+    # at a cutter's size, about 40 m. The bow cap; the cabin block for the five of them, armour-ringed, its lit window rows; the
+    # keel under it the drop capsule's bay (hatches, hazard stripes: they land from it); the frame with two tanks, an X of
+    # radiators and thruster blocks; a small crew drum for the trip; a drive too big for the boat (it is fast); the livery's marks.
+    sh = _Boat('fed_vanguard_boat', 40, 9, 9); H_ = 0.08; LIFT = H_ * 1.3 + 0.05
+    hw, hh, ch = 2.8, 2.9, 0.9
+    tw_bow(sh, -18.6, -15.5, hw, hh, ch, tip=0.45, ph=0.18, seed=91)
+    st_f = kf_fore(sh, -15.5, -3.5, hw, hh, ch, H_, LIFT, 92, ((-12.2, 0.6), (-5.2, 0.6)), deck=2.4, every=1.5, w=0.42, ht=0.3)
+    kf_keel(sh, -17.5, -2.5, -3.75, 1.9, 1.3, gun=False, ribs=5, seed=93)
+    kf_frame(sh, -3.5, 9.5, 1.5, 0.32)
+    for sx in (-1, 1): tank(sh, (sx * 2.2, -2.6, 0.0), (sx * 2.2, 6.4, 0.0), 0.95, 10)
+    kf_radiators(sh, 6.6, 1.5, 2.2, 1.9, 1.9, th=0.18, diag=True)
+    kf_rcs_frame(sh, (-3.0, 9.0), 1.5, 0.55)
+    kf_drum(sh, 9.5, 15.0, 3.2, 0.1, 94, sides=14, deck=2.4, rings=1)
+    kf_marks(sh, st_f, LIFT, -9.5, 0.9, -12.9, 1.1, -6.6, 0.75)
+    nav(sh, 13.6, 3.3); octa(sh.lt, (0, -18.5, 1.3), 0.15, F['lamp']); octa(sh.lt, (0, 14.8, 3.25), 0.15, F['lamp'])
+    tw_drive(sh, 15.0, 2.7, (1.35, 2.6, 3.4))
+    tw_finish(sh, LIFT)
+    sh.done()
