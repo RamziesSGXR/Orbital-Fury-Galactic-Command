@@ -402,10 +402,16 @@ export class SpaceView {
   }
   // the arrival: seconds of ships coming in on their burns before the battle opens (any order or the battle's start ends it)
   arrive(T = 5) { this.arriving = { t: 0, T }; }
-  focus(ids, snap = false) {
+  // fit (GC 0.99.9, found playing it through: F brought our ships back but not the enemy they were fighting): the ships and
+  // what they are fighting, the camera pulled out (never in) till all of it is on screen
+  focus(ids, snap = false, fit = false) {
     const list = this.b.ships.filter((s) => ids.includes(s.id) && !s.dead); if (!list.length) return;
-    const c = this._centre(list), off = c.clone().sub(this.controls.target);
-    this.focusTo = { to: c, off, t: snap ? 1 : 0 };
+    let all = list;
+    if (fit) { const foes = new Set(); for (const s of list) { const t = s.order && s.order.k === 'attack' ? s.order.target : s.tgt; if (t != null) foes.add(t); } all = list.concat(this.b.ships.filter((s) => foes.has(s.id) && !s.dead && !s.gone)); }
+    const c = this._centre(all), off = c.clone().sub(this.controls.target);
+    let dist = null;
+    if (fit) { let r = 0; for (const s of all) r = Math.max(r, Math.hypot(s.pos[0] * K - c.x, s.pos[1] * K - c.y, s.pos[2] * K - c.z)); const want = (r + 40) / Math.tan(this.camera.fov * Math.PI / 360) * 1.15, now = this.camera.position.distanceTo(this.controls.target); if (want > now) dist = Math.min(this.controls.maxDistance, want); }
+    this.focusTo = { to: c, off, t: snap ? 1 : 0, dist, d0: this.camera.position.distanceTo(this.controls.target) };
   }
   pan(dx, dz, real) {     // the keys: along the ground under the camera
     const f = new THREE.Vector3().subVectors(this.controls.target, this.camera.position); f.y = 0; if (f.lengthSq() < 1e-6) return; f.normalize();
@@ -611,7 +617,9 @@ export class SpaceView {
     const b = this.b; if (!b) return; const ft = Math.min(0.25, Math.max(0, dt));
     const A = this.arriving; if (A) { A.t += real; if (A.t >= A.T) this.arriving = null; }
     // the camera eases to a focus asked for
-    if (this.focusTo) { const f = this.focusTo; f.t = Math.min(1, f.t + real * 2.5); const k = f.t * f.t * (3 - 2 * f.t), at = this.controls.target.clone().lerp(f.to, k), d = at.clone().sub(this.controls.target); this.controls.target.copy(at); this.camera.position.add(d); if (f.t >= 1) this.focusTo = null; }
+    if (this.focusTo) { const f = this.focusTo; f.t = Math.min(1, f.t + real * 2.5); const k = f.t * f.t * (3 - 2 * f.t), at = this.controls.target.clone().lerp(f.to, k), d = at.clone().sub(this.controls.target); this.controls.target.copy(at); this.camera.position.add(d);
+      if (f.dist) { const dir = this.camera.position.clone().sub(at).normalize(); this.camera.position.copy(at).addScaledVector(dir, f.d0 + (f.dist - f.d0) * k); }
+      if (f.t >= 1) this.focusTo = null; }
     this.controls.update();
     this.ribbons.begin(this.camera, this.h); this.glows.begin(this.camera, this.h); this.gas.begin(this.camera, this.h); this._frame = (this._frame || 0) + 1;
     // the ships

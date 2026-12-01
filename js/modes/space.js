@@ -63,7 +63,7 @@ function ownColour() {
 
 function buildHud() {
   hud = document.createElement('div'); hud.id = 'sp-hud'; hud.className = 'hidden';
-  hud.innerHTML = `<div id="sp-left"><div id="sp-fleet" class="plate"></div><div id="sp-calls"></div></div><div id="sp-marks"></div><div id="sp-box" class="hidden"></div>
+  hud.innerHTML = `<div id="sp-marks"></div><div id="sp-left"><div id="sp-fleet" class="plate"></div><div id="sp-calls"></div></div><div id="sp-box" class="hidden"></div>
     <div id="sp-target" class="plate hidden"></div>
     <div id="sp-height" class="plate hidden"><b>HEIGHT</b><input id="sp-hval" type="range" min="-3000" max="3000" step="50" value="0"><span id="sp-hnum">0 m</span><button class="plate btn sm" data-sp="go">GO</button><button class="plate btn sm" data-sp="cancel">CANCEL</button></div>
     <div id="sp-orders" class="plate"></div>
@@ -93,7 +93,17 @@ function abilitiesOf(S) { return [...new Set(S.map((s) => SHIPS[s.key].ability).
 function tip(t) { const el = $('sp-tip'); if (el) { el.textContent = t; el.classList.toggle('hidden', !t); } }
 // (GC 0.99.2) a callout is written in the feed and, if it is a captain's (not your own order), spoken: `said` is the line
 // as a captain says it, `who` the ship whose captain says it (the flagship's voice when null), `pri` which goes first
-function call(text, tone = '', said = null, who = null, pri = 1) { calls.unshift({ text, tone, t: performance.now() }); calls.length = Math.min(calls.length, 5); drawCalls(); if (said && tone !== 'cmd' && sound) sound.say(said, who, pri); }
+function call(text, tone = '', said = null, who = null, pri = 1) { if (calls[0] && calls[0].text === text && performance.now() - calls[0].t < 6000) { calls[0].t = performance.now(); drawCalls(); return; }     // (GC 0.99.9: the same line again is not a second line)
+  calls.unshift({ text, tone, t: performance.now() }); calls.length = Math.min(calls.length, 5); drawCalls(); if (said && tone !== 'cmd' && sound) sound.say(said, who, pri); }
+// (GC 0.99.9) the same kind of news close together is one line ("The Picket 3-45, the Lancer 2-17 and 2 more are breaking up"),
+// so a big battle's feed reads instead of scrolling past (it could run to 14 lines in 14 seconds); said aloud once
+function theList(names, cap = true) { const l = names.slice(0, 3).map((n) => 'the ' + n); if (names.length > 3) l.push(`${names.length - 3} more`); const s = l.length < 2 ? l[0] : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1]; return cap ? s[0].toUpperCase() + s.slice(1) : s; }
+function callMany(key, name, one, many, tone, said, who, pri) {
+  const c = b && calls.find((x) => x.key === key && b.t - x.bt < 6);
+  if (!c) { call(one(name), tone, said, who, pri); Object.assign(calls[0], { key, names: [name], bt: b ? b.t : 0 }); return; }
+  if (!c.names.includes(name)) c.names.push(name);
+  c.text = many(c.names); c.t = performance.now(); c.bt = b.t; calls.splice(calls.indexOf(c), 1); calls.unshift(c); drawCalls();
+}
 function drawCalls() { const el = $('sp-calls'); if (!el) return; const now = performance.now(); el.innerHTML = calls.filter((c) => now - c.t < 14000).map((c, i) => `<div class="${c.tone}" style="opacity:${Math.max(0.35, 1 - i * 0.16)}">${esc(c.text)}</div>`).join(''); }
 
 // ---------------------------------------------------------------- pointer: mouse and touch
@@ -127,6 +137,9 @@ function bindInput() {
   };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', () => { if (down) clearTimeout(down.hold); down = null; view.controls.enabled = true; $('sp-box').classList.add('hidden'); });
   window.addEventListener('keydown', onKey); window.addEventListener('keyup', (e) => held.delete(e.key.toLowerCase()));
+  // (GC 0.99.9, found playing it through) Escape first cancels an order being given, then clears the selection, and only with
+  // nothing to cancel opens the menu (it opened the menu, pausing the battle, every time a player cleared a selection)
+  window.addEventListener('keydown', (e) => { if (mode.off || !b || e.key !== 'Escape' || !$('menu').hidden || !$('modal').hidden || !(tool || sel.size)) return; e.preventDefault(); e.stopPropagation(); if (tool) endTool(); else select([]); }, true);
   window.addEventListener('resize', () => { if (view && !mode.off) view.resize(); });
 }
 function leftClick(x, y, shift, touch) {
@@ -164,7 +177,7 @@ function onKey(e) {
   if (ABKEYS.includes(k)) return useAbility(ABKEYS.indexOf(k));
   if (k === 'm') return startMove();
   if (k === 'h') return orderSel({ k: 'hold' });
-  if (k === 'f') return view.focus(sel.size ? [...sel] : mine().map((s) => s.id));
+  if (k === 'f') return view.focus(sel.size ? [...sel] : mine().map((s) => s.id), false, true);     // (GC 0.99.9: and what they are fighting)
   if (k === 't') { tactical = !tactical; return; }
   if (k === 'tab') { e.preventDefault(); const l = mine(); if (!l.length) return; const i = l.findIndex((s) => sel.has(s.id)); const n = l[(i + (e.shiftKey ? -1 : 1) + l.length) % l.length]; select([n.id]); view.focus([n.id]); return; }
 }
@@ -299,8 +312,10 @@ function hear(events) {
       const what = { engine: 'Engines down', reactor: 'Reactor hit', shieldgen: 'Shield generator out', hangar: 'Hangar out', spinal: 'Spinal driver out', tube: 'Torpedo tube out' }[k];
       const theirs = { engine: 'Their engines are down', reactor: 'Their reactor is hit', shieldgen: 'Their shields are out', hangar: 'Their hangar is out', spinal: 'Their spinal gun is out', tube: 'Their torpedo tube is out' }[k];
       if (s.cls === 'station') { const id = (SHIPS[s.key].partIds || [])[e.part], lp = (SHIPS[s.key].layout || []).find((q) => q.id === id); call(`${lp ? PART_NAME(lp.type) : 'A part'} knocked out on the ${nameOf(s)}`, mineS ? 'bad' : 'good', 'Station, part down', null, 2); continue; }
-      if (what) call(`${what} on the ${nameOf(s)}`, mineS ? 'bad' : 'good', mineS ? `${nameOf(s)}, ${what.toLowerCase()}` : theirs, mineS ? s.id : null, mineS ? 2 : 1); }
-    else if (e.t === 'kill') { const s = ship(e.ship); if (s && s.side !== 'a' && dbf.crippled.has(s.id)) dbf.crippledKills++; if (s) call(s.side === 'a' ? `The ${nameOf(s)} is lost` : `The ${nameOf(s)} is breaking up`, s.side === 'a' ? 'bad' : 'good', s.side === 'a' ? `We've lost the ${nameOf(s)}` : 'Target destroyed', null, s.side === 'a' ? 3 : 2); }
+      // (GC 0.99.9) theirs only on a ship that matters now: the one you are after, or a big one (the rest are in the debrief)
+      const after = !mineS && (s.id === focusEnemy || /^(destroyer|cruiser|carrier)$/.test(s.cls) || mine().some((x) => x.order && x.order.k === 'attack' && x.order.target === s.id));
+      if (what && (mineS || after)) callMany(`part:${k}:${s.side}`, nameOf(s), (n) => `${what} on the ${n}`, (ns) => `${what} on ${theList(ns, false)}`, mineS ? 'bad' : 'good', mineS ? `${nameOf(s)}, ${what.toLowerCase()}` : theirs, mineS ? s.id : null, mineS ? 2 : 1); }
+    else if (e.t === 'kill') { const s = ship(e.ship); if (s && s.side !== 'a' && dbf.crippled.has(s.id)) dbf.crippledKills++; if (s) { const ours = s.side === 'a'; callMany(`kill:${s.side}`, nameOf(s), (n) => (ours ? `The ${n} is lost` : `The ${n} is breaking up`), (ns) => `${theList(ns)} ${ours ? 'are lost' : 'are breaking up'}`, ours ? 'bad' : 'good', ours ? `We've lost the ${nameOf(s)}` : 'Target destroyed', null, ours ? 3 : 2); } }
     else if (e.t === 'fire' && e.w === 'torpedo') { const s = ship(e.ship); if (s && s.side === 'a' && b.t - torpT > 8) { torpT = b.t; call('Torpedoes away', '', 'Torpedoes away', s.id); } }
     else if (e.t === 'jumpStart' && e.side === 'b') call(b.sides.b.late ? 'Our patrols are coming: the raiders are spinning up their jump drives' : 'They are spinning up their jump drives', 'good', 'They are running', null, 2);
     // (GC 0.99.8) the Molt's boarders and the Talon's beams and shields, called as they come
@@ -308,7 +323,7 @@ function hear(events) {
     else if (e.t === 'repelled') { const s = ship(e.ship); if (s && s.side === 'a') call(`Boarders thrown off the ${nameOf(s)}`, 'good', null, null, 1); }
     else if (e.t === 'cover') { const s = ship(e.ship); if (s && s.side === 'b' && !told.has('cover')) { told.add('cover'); call(`The ${nameOf(s)} is taking cover behind a wreck: come round it, or keep at the ones in the open`, '', 'They are hiding behind the wreck', null, 1); } }     // (GC 0.99.9)
     else if (e.t === 'taken') { const s = ship(e.ship); if (s && s.side === 'a') call(`The ${nameOf(s)} is taken: its crew is gone`, 'bad', `We've lost the ${nameOf(s)} to boarders`, null, 3); }
-    else if (e.t === 'hit' && e.shield && !told.has('strong')) { const s = ship(e.ship); if (s && s.side === 'b' && s.faction === 'talon') { told.add('strong'); call('Their shields take everything until they are down: aim at the shield generators', '', 'Their shields are holding', null, 1); } }
+    else if (e.t === 'hit' && e.shield && !told.has('strong')) { const s = ship(e.ship); if (s && s.side === 'b' && s.faction === 'talon') { told.add('strong'); call('Their shields take everything until they drop: keep every gun on one of them until it does', '', 'Their shields are holding', null, 1); } }     // (GC 0.99.9: aiming at the generator does nothing till the shield is down)
   }
   if (!told.has('smoke') && b.clouds && b.clouds.some((c) => c.side === 'b')) { told.add('smoke'); call('Spore smoke: our guns fire into it only close up, and missiles lose their lock in it', 'warn', 'Spore smoke ahead', null, 2); }
   if (!told.has('run')) { const r = b.ships.find((s) => s.side === 'b' && s.run && !s.dead); if (r) { told.add('run'); call(`The ${nameOf(r)} is breaking off to bring its shield back: let it go, and keep at the ones still fighting`, '', 'One of them is running', null, 1); } }
@@ -351,6 +366,8 @@ function showOver() {
   if (dbf.partsOut) well.push(`${dbf.partsOut} of their parts knocked out.`);
   if (won && !r.a.lost.length) well.push('Not a ship lost.');
   const line = raid ? (won ? (fled ? (b.sides.b.late ? 'The raiders ran out of time and jumped out before our patrols could reach them. The station is still yours.' : 'The raiders broke off and jumped out. The station is still yours.') : 'The raid is broken and the station still stands. The news will not mention it, which is how the station likes it.') : r.winner === 'b' ? 'The station is lost. The news will call it a regrettable incident in orbit.' : 'The raiders are still out there, and so is the station.')
+    : won && b.over.why === 'crippled' ? 'What is left of them drifts dead in space, no engines and no guns. The news will call it decisive, which for once it was.'
+    : !won && r.winner === 'b' && b.over.why === 'crippled' ? 'What is left of the fleet drifts dead in space. The news will call it a sacrifice, which is a word for it.'
     : won ? 'The enemy fleet is gone. The news will call it decisive, which for once it was.' : r.winner === 'b' ? (fled ? 'The fleet jumped out. The news will call it a repositioning.' : 'The fleet is lost. The news will call it a sacrifice, which is a word for it.') : 'Neither side could finish it.';
   // (GC 0.99.9) a set battle: won, it is marked and the next opens; lost, its lesson again; NEXT or TRY AGAIN
   const lad = args.ladder, nx = lad && won ? LADDER[lad.i + 1] : null, ENAME = { foundry: 'the Foundry', talon: 'the Talon', molt: 'the Molt' };

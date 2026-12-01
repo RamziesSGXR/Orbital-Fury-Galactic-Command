@@ -43,7 +43,7 @@
 //                       //   { k: 'stance', v: 'close'|'range'|'away' } { k: 'formation', v: 'wall'|'wedge'|'sphere'|'screen' } { k: 'ability' } (each ship's own ability)
 //                       //   wings take move, attack, escort and hold (hold: home to the hangar and stay there); null clears an order.
 //   b.pullBack(side)    // the jump count (BATTLE.jump seconds), then every ship of that side still alive leaves (craft out of their hangars are lost)
-//   b.over              // null | { winner: 'a'|'b'|null, why: 'destroyed'|'jumped'|'time' }
+//   b.over              // null | { winner: 'a'|'b'|null, why: 'destroyed'|'jumped'|'time'|'crippled' } ('crippled', GC 0.99.9: the loser left only hulks, b.hulk(s))
 //   b.result()          // { a: { lost: [keys], left: [{ key, hull: 0..1 }] }, b: { ... }, winner, t }
 //                       //   (with a station: station: { side, hull, parts, lost, destroyed, platforms?: { n, left } } (GC 0.99.9: its gun platforms))
 //   b.save() -> plain JSON; Battle.load(json) -> a Battle that continues exactly as the original would
@@ -530,16 +530,22 @@ export class Battle {
     // (GC 0.99.8) a raid is lost with the station, whatever of its guard is left
     if (this.raid && !this.ships.some((s) => s.side === 'a' && s.cls === 'station' && !s.dead)) { this.end('b', 'destroyed'); return; }
     let na = 0, nb = 0;
-    for (const s of this.ships) if (!s.dead && !s.gone && s.cls !== 'platform') { if (s.side === 'a') na++; else nb++; }     // (GC 0.99.9: gun platforms alone do not hold a battle open)
+    for (const s of this.ships) if (!s.dead && !s.gone && s.cls !== 'platform' && !this.hulk(s)) { if (s.side === 'a') na++; else nb++; }     // (GC 0.99.9: gun platforms and hulks alone do not hold a battle open)
     if (na && nb) { if (this.t >= K.limit) this.end(null, 'time'); return; }
     const winner = na ? 'a' : nb ? 'b' : null, loser = winner === 'a' ? 'b' : winner === 'b' ? 'a' : null;
-    const why = (loser ? this.sides[loser].jumped : this.sides.a.jumped || this.sides.b.jumped) ? 'jumped' : 'destroyed';
+    const why = (loser ? this.sides[loser].jumped : this.sides.a.jumped || this.sides.b.jumped) ? 'jumped' : loser && this.ships.some((s) => s.side === loser && !s.dead && !s.gone && this.hulk(s)) ? 'crippled' : 'destroyed';
     this.end(winner, why);
   }
+  // (GC 0.99.9, found playing it through: the last of a fleet hunted down for minutes, drifting kilometres apart) a hulk: its
+  // engines out, no working gun, no hangar still making craft: it can neither move nor fight, and is out of the fight. A side
+  // left with only hulks (and platforms) has lost ('crippled'); its hulks drift on, and count as lost (result).
+  hulk(s) { return s.cls !== 'station' && s.cls !== 'platform' && !engineOK(s) && !s.guns.some((g) => WEAPONS[g.w].kind !== 'pd' && gunLive(s, g)) && !(hangars(s).length && this.wings.some((w) => w.carrier === s.id)); }
   end(winner, why) { this.over = { winner, why }; this.events.push({ t: 'over', winner }); }
 
   result() {
-    const side = (k) => ({ lost: [...this.sides[k].lost], left: [...this.sides[k].left, ...this.ships.filter((s) => s.side === k && !s.dead && !s.gone).map((s) => ({ key: s.key, hull: Math.max(0, s.hull) / s.hullMax }))] });
+    const lostHulks = (k) => this.over && this.over.why === 'crippled' && this.over.winner && this.over.winner !== k;     // (GC 0.99.9: the beaten side's hulks are lost)
+    const side = (k) => { const alive = this.ships.filter((s) => s.side === k && !s.dead && !s.gone), hk = lostHulks(k) ? alive.filter((s) => this.hulk(s)) : [];
+      return { lost: [...this.sides[k].lost, ...hk.map((s) => s.key)], left: [...this.sides[k].left, ...alive.filter((s) => !hk.includes(s)).map((s) => ({ key: s.key, hull: Math.max(0, s.hull) / s.hullMax }))] }; };
     const out = { a: side('a'), b: side('b'), winner: this.over ? this.over.winner : null, t: this.t };
     // (GC 0.99.5) the station, for the map to write back into its save: its hull, each targetable part's hit points (0..1) by the
     // station game's part id, the parts destroyed, and whether it was destroyed

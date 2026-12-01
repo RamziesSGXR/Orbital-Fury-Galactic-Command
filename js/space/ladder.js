@@ -11,8 +11,8 @@ import { stationGuard, raidBudget, raidFleet } from './station.js';
 
 export const LADDER = [
   { id: 'foundry', name: 'FIRST CONTACT', enemy: 'foundry', seed: 1101, world: 'highlands', orbit: 'day',
-    lesson: 'The Foundry are all armour, thickest at the bow, and never run: come at them from the side, and knock out their engines first (click ENGINES on the target).',
-    a: ['fed_cruiser', 'fed_destroyer', 'fed_frigate', 'fed_frigate', 'fed_corvette', 'fed_corvette'],
+    lesson: 'The Foundry are all armour and never run: put every gun on the nearest of them and knock out its engines first (click ENGINES on the target), then the next.',
+    a: ['fed_cruiser', 'fed_destroyer', 'fed_frigate', 'fed_frigate', 'fed_corvette', 'fed_corvette', 'fed_corvette'],     /* (a corvette more: the first battle kinder to a player still learning the screen) */
     b: ['foundry_cruiser', 'foundry_destroyer', 'foundry_frigate', 'foundry_frigate', 'foundry_frigate', 'foundry_corvette'] },
   { id: 'talon', name: 'SHIELDS', enemy: 'talon', seed: 2204, world: 'ice', orbit: 'terminator',
     lesson: 'The Talon hide behind shields that stop everything until they drop, then break off to recharge: keep your fleet together, put every gun on the nearest of them, and let the ones that run go.',
@@ -22,8 +22,8 @@ export const LADDER = [
     lesson: 'The Molt hide in spore smoke and board your ships: guns only reach into the smoke close up, so close in with destroyers and corvettes, and turn point defence up (PD+) when the swarms come.',
     a: ['fed_destroyer', 'fed_destroyer', 'fed_destroyer', 'fed_frigate', 'fed_corvette', 'fed_corvette', 'fed_corvette', 'fed_corvette'],
     b: ['molt_carrier', 'molt_cruiser', 'molt_destroyer', 'molt_frigate', 'molt_frigate', 'molt_corvette', 'molt_corvette', 'molt_corvette'] },
-  { id: 'raid', name: 'HOLD THE STATION', enemy: 'talon', seed: 4409, world: 'mars', orbit: 'day', raid: true, level: 3, k: 1.45,
-    lesson: 'Your station cannot move or jump: give its guns a target, launch its squadron, keep the guard close, and hold until the patrols come.' },
+  { id: 'raid', name: 'HOLD THE STATION', enemy: 'foundry', seed: 4403, world: 'mars', orbit: 'day', raid: true, level: 3, k: 1.4,     /* (Foundry raiders: played through the screen, sending the guard after Talon raiders lost to them; the Foundry teach the station plainly) */
+    lesson: 'Your station cannot move or jump: put its guns, its squadron and its guard on the raider nearest it, one at a time, and hold until the patrols come.' },
 ];
 
 const KEY = 'ofgc.space.ladder';

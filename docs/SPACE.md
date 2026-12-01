@@ -181,6 +181,11 @@ They are platforms like our station's: fixed, they cannot jump, and they alone d
 **A fight gone quiet (0.99.9):** an AI side that has hurt no hull for `BATTLE.quiet` seconds (90) after it first did, and has
 no station there, pulls back, unless it never runs (the Foundry and the Molt) (a station it cannot hurt, an enemy that will not come out; a shield that soaks it all is no
 progress). Attacking a Talon spire no longer ends in a draw at the safety limit.
+**Hulks are out of the fight (0.99.9**, found playing it through: the last of a Foundry fleet hunted down for minutes,
+crippled ships drifting kilometres apart): a ship with its engines out, no working gun and no hangar still making craft can
+neither move nor fight, and does not hold a battle open. A side left with only hulks has lost ("crippled": the debrief says
+what is left of them drifts dead in space); its hulks drift on in the field and count as lost. One that can still fire, or
+still move, is still in it.
 
 ## The enemies
 
@@ -219,18 +224,23 @@ difficulty. Win and it pays into the STORE and CAREER like the other games. Or a
 shows a newcomer, a short ladder that teaches each enemy in turn and gives playing alone a reason to go on. Four battles in
 order, each the same battle every time (its fleets, world, light and seed set, at NORMAL), each opening when the one before
 it is won (kept in this browser):
-1. **First contact**, the Foundry: "come at them from the side, and knock out their engines first".
+1. **First contact**, the Foundry: "put every gun on the nearest of them and knock out its engines first (click ENGINES on
+   the target), then the next".
 2. **Shields**, the Talon: "keep your fleet together, put every gun on the nearest of them, and let the ones that run go".
 3. **Into the smoke**, the Molt: "close in with destroyers and corvettes, and turn point defence up (PD+) when the swarms
    come".
-4. **Hold the station**, a Talon raid: "give its guns a target, launch its squadron, keep the guard close, and hold until the
-   patrols come".
+4. **Hold the station**, a Foundry raid: "put its guns, its squadron and its guard on the raider nearest it, one at a time,
+   and hold until the patrols come".
 Each step's one plain line is said in the setup, the briefing and the first callout as it begins; lost, the debrief says it
 again with TRY AGAIN; won, NEXT opens the next. The battles are set so that an admiral who gives no orders loses and one who
-does what the line says wins (fitted with a script of each line, AI against AI, 13 battles a step: no orders 1, 1, 3 and 0
-won; the line 10, 12, 13 and 12; on each step's own seed, no orders loses and the line wins; the Talon's refit lighter when
-they took to hiding behind wrecks: no orders 3, the line 13). Fitting them showed the Talon's
-runners are better let go than chased (the whole fleet chasing splits it): the callout for one breaking off says so now.
+does what the line says wins, as the screen lets a player do it (0.99.9, played through: fitted with a script of each line
+giving its orders every 6 to 12 seconds, 13 battles a step: no orders 7, 3, 3 and 2 won; the line 11, 13, 13 and 11; on each
+step's own seed no orders loses and the line wins; and each won through the screen by a player doing what it says). Playing
+them through changed two: the Foundry's line was "come at them from the side", which is no one order on the screen (going
+after the weakest instead of the nearest lost too), and the first battle has a corvette more; the raid was a Talon raid,
+where sending the guard after the raiders lost to them, and is now Foundry raiders, who teach the station plainly. Fitting
+them showed the Talon's runners are better let go than chased (the whole fleet chasing splits it): the callout for one
+breaking off says so.
 
 ## Resolving it
 
