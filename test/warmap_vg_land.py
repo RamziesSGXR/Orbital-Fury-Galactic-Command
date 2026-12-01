@@ -5,7 +5,7 @@
 #                                          gets the team (the fit members, their names and roles); in the fight C is killed
 #                                          and B goes down; won, back on the map: the world is ours, C is on the memorial wall
 #                                          with the cause, B in repair with a scar (or on the wall, if not brought out), A and
-#                                          D back with a fight to their name, E (aboard: the fight takes four) unchanged; the
+#                                          D and E back with a fight to their name (the fight takes all five: 0.99.10); the
 #                                          log says it; the Vanguards screen shows it; a recruit for C's letter
 # A server serving the repo is expected at BASE (default http://localhost:8080). CHROME: the browser.
 import json, os, sys
@@ -74,7 +74,7 @@ with sync_playwright() as pw:
     if rb['B']['state'] == 'gone': assert 'B' not in by and any(x['name'] == W['members'][1]['name'] for x in st['wall']), 'B, not brought out, is not on the wall'
     else: assert by['B']['repair'] >= 5 and by['B']['scars'] == 1, 'B, brought out, is not in repair with a scar'
     assert by['A']['fights'] == 1 and by['D']['fights'] == 1 and by['A']['repair'] == 0, 'A and D came back without the fight to their name'
-    assert by['E']['fights'] == 0 and by['E']['xp'] == W['members'][4]['xp'], 'E, aboard, changed'
+    assert by['E']['fights'] == 1 and by['E']['repair'] == 0, 'E went down with the team (the frame of five: 0.99.10) and came back without the fight to their name'
     assert any('Team 1' in l and 'not brought out' in l for l in st['log']), 'the log does not say what became of the team'
     # the Vanguards screen: the vacant letter, and a recruit for it
     pg.evaluate("document.getElementById('th-pause').classList.contains('on') || document.getElementById('th-pause').click()"); pg.keyboard.press('v'); pg.wait_for_selector('#wm-vg .vg-pan', timeout=5000)
