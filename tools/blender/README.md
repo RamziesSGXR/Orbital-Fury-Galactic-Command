@@ -25,6 +25,19 @@ To run one: open Blender, then in its Python console
 
 (the kit's `ROOT` is `~/Documents/GalacticCommandAssets`; change it at the top of `gc_kit.py` if yours is elsewhere), then copy `export/*.json` into `assets/models/` and list the names in `assets/models/index.json`.
 
+**Rebuilding one model without touching the rest** (GC 0.99.13). Each script builds and writes every model it makes, and the
+same script in another Blender gives the same models a hair apart (an arm's angles solved a rounding off; a four-sided face split
+along the other diagonal), so copying everything back changes files nobody meant to. Two environment variables, read by the
+kit when it loads, keep a build to what was meant:
+
+- `GC_ONLY=soldier,vanguard`: `export()` writes only these. The rest are still built (the scene and its pictures are as before)
+  but not written, and `enemy.py`'s and `fleet.py`'s extra copies are skipped for them. (`space.py` has its own `--only`.)
+- `GC_GAME_MODELS=<the repository>\assets\models`: a model whose new file differs from the game's copy only by rounding (every
+  packed place within one step of 65535, the box within a hundred-thousandth, everything else the same) is written as the
+  game's file, byte for byte. A real change (a new triangle split, a part moved) is written as built.
+
+Within one Blender a script builds the same files every time.
+
 ## The file
 
 `assets/models/<name>.json` (version 2): `nv` vertices, `nt` triangles, `tris` (uint16, base64), `cols` (one sRGB colour for each triangle, uint8), `min` and `size` (the box the vertices are packed into), `frames` (for each frame name, every vertex's place as uint16), `pal` and `mi` (the names of the model's materials and which one each triangle wears, so the game can dress a named part in other colours), `lod` (the same model again in about a third of the triangles: small parts left out, the rest cut down), and optionally `fit` (the measure that is sized to the unit in the game; without it, the largest dimension).

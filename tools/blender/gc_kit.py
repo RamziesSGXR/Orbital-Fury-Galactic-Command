@@ -8,6 +8,19 @@ from mathutils import Vector, Matrix, noise
 
 ROOT = os.path.join(os.path.expanduser('~'), 'Documents', 'GalacticCommandAssets')
 PRE = ''     # put before every joint's name, so several creatures can live in one file
+# (GC 0.99.13) REBUILDING ONE MODEL WITHOUT TOUCHING THE REST. A script builds every model it makes, and each is written out;
+# two settings (environment variables, read when the kit is loaded) keep a build to what was meant:
+#   GC_ONLY=soldier,vanguard    export() writes only these; the rest are still built (the scene and the pictures are as
+#                               before) but not written
+#   GC_GAME_MODELS=<the game's assets\models>   a model whose new file differs from the game's only by rounding (every
+#                               packed place within one step of 65535 of it, everything else the same) is written as the
+#                               game's file, byte for byte, so copying export\ into the game changes nothing that did not change
+# Why (1 December 2026): within one Blender the build is the same every time, but the same script in another Blender gives
+# the same models a hair apart. people.py in Blender 5.3 put six of its ten people one step off in some poses (an arm's angles
+# solved a rounding apart); world.py split some four-sided faces of two trees along the other diagonal, and moved the corners
+# of the spire rock's rounded blob. The first is caught here; the others are real changes in the file and are written.
+EXPORT_ONLY = set(filter(None, os.environ.get('GC_ONLY', '').split(',')))
+GAME_MODELS = os.environ.get('GC_GAME_MODELS', '')
 
 def wipe():
     for o in list(bpy.data.objects): bpy.data.objects.remove(o, do_unlink=True)
@@ -231,6 +244,8 @@ def _pack(parts, mats_at, pal):
 def export(name, collection, frames, extra=None, lod=0.34):
     """frames: {name: a function that poses the creature}. Writes export/<name>.json: triangles and colours once, every vertex's place per
     frame, the names of its materials (so the game can dress a part in other colours), and a lighter copy of the whole thing (lod)."""
+    if EXPORT_ONLY and name not in EXPORT_ONLY:     # (GC_ONLY: not one of those asked for; built, not written)
+        return {'path': None, 'skipped': True, 'kept': False, 'verts': 0, 'tris': 0, 'lod_tris': 0, 'frames': len(frames), 'bytes': 0, 'size': [0, 0, 0]}
     objs = [o for o in collection.all_objects if o.type == 'MESH']
     mats_at = {}
     for fn, pose in frames.items():
@@ -241,9 +256,36 @@ def export(name, collection, frames, extra=None, lod=0.34):
         out['lod'] = _pack(_light(objs, lod, max(out['size'])), mats_at, pal)
     out['pal'] = pal
     if extra: out.update(extra)
-    p = os.path.join(ROOT, 'export', name + '.json')
-    with open(p, 'w') as f: json.dump(out, f, separators=(',', ':'))
-    return {'path': p, 'verts': out['nv'], 'tris': out['nt'], 'lod_tris': out['lod']['nt'] if lod else 0, 'frames': len(frames), 'bytes': os.path.getsize(p), 'size': [round(v, 2) for v in out['size']]}
+    p = os.path.join(ROOT, 'export', name + '.json'); kept = False
+    ref = os.path.join(GAME_MODELS, name + '.json') if GAME_MODELS else ''
+    if ref and os.path.exists(ref):
+        with open(ref, 'rb') as f: raw = f.read()
+        try: kept = _rounding_only(json.loads(raw.decode('utf-8')), json.loads(json.dumps(out)))
+        except Exception: kept = False
+    if kept:
+        with open(p, 'wb') as f: f.write(raw)
+    else:
+        with open(p, 'w') as f: json.dump(out, f, separators=(',', ':'))
+    return {'path': p, 'kept': kept, 'verts': out['nv'], 'tris': out['nt'], 'lod_tris': out['lod']['nt'] if lod else 0, 'frames': len(frames), 'bytes': os.path.getsize(p), 'size': [round(v, 2) for v in out['size']]}
+def _rounding_only(a, b):
+    """Two model files the same but for rounding: the same fields, the same triangles, colours and materials, the box within a
+    hundred-thousandth, and every packed place of every frame (and of the lighter copy's) within one step."""
+    if set(a) != set(b): return False
+    for k in a:
+        if k == 'lod':
+            if not _rounding_only(a[k], b[k]): return False
+        elif k in ('min', 'size'):
+            if len(a[k]) != len(b[k]) or any(abs(x - y) > 1e-5 for x, y in zip(a[k], b[k])): return False
+        elif k == 'frames':
+            if set(a[k]) != set(b[k]): return False
+            for f in a[k]:
+                if a[k][f] == b[k][f]: continue
+                x, y = base64.b64decode(a[k][f]), base64.b64decode(b[k][f])
+                if len(x) != len(y): return False
+                n = len(x) // 2
+                if any(abs(p - q) > 1 for p, q in zip(struct.unpack('<%dH' % n, x), struct.unpack('<%dH' % n, y))): return False
+        elif a[k] != b[k]: return False
+    return True
 
 def rest(j):
     """Remember how every joint under j stands now: that is its rest."""

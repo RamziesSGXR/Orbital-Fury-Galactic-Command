@@ -148,7 +148,7 @@ def ship(fn, **kw):
     fr = ruin(**rk)
     o = export(MADE[-1], CUR, fr, {'fit': fit} if fit else None, lod=0)
     fr['stand'](); bpy.context.view_layer.update()
-    shutil.copy(o['path'], os.path.join(OUTDIR, MADE[-1] + '.json'))
+    if not o.get('skipped'): shutil.copy(o['path'], os.path.join(OUTDIR, MADE[-1] + '.json'))     # (GC_ONLY: the kit wrote nothing)
     return o
 def how(**kw):
     def wrap(fn): fn.ruin = kw; return fn
