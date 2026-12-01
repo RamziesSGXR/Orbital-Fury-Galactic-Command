@@ -21,7 +21,7 @@
 import { career } from './career.js';
 
 const KEY = 'ofgc.roster';
-export const SLOTS = ['A', 'B', 'C', 'D'];
+export const SLOTS = ['A', 'B', 'C', 'D', 'E'];     // (the ground fight's guide, item 2) the team of five, as in the war
 
 export const ROLES = {
   rifle:    { name: 'Rifleman', tag: 'RFL', cost: 0, icon: 'rifle', line: 'The service rifle and the standard kit: four stims, six grenades and the Hand Cannon.', fx: {} },

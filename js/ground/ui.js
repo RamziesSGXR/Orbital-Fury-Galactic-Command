@@ -2034,7 +2034,7 @@ export function renderLiveArmory(root, opts) {
 export function buildNames(names) {
   const body = $('names-body'); body.innerHTML = '';
   body.appendChild(el('div', 'nrow nhead', `<b></b><span>${t('names.ship')}</span><span>${t('names.vg')}</span>`));
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < LETTERS.length; i++) {
     const r = el('div', 'nrow'); r.style.setProperty('--tc', TEAM_COLOR[i]);
     r.innerHTML = `<b>${LETTERS[i]}</b><input class="nship" maxlength="${MAX_NAME}" placeholder="${esc(t('names.randomShip'))}" spellcheck="false" autocomplete="off"><input class="nvg" maxlength="${MAX_NAME}" placeholder="${esc(t('names.auto', { l: LETTERS[i] }))}" spellcheck="false" autocomplete="off">`;
     r.querySelector('.nship').value = names.ships[i] || ''; r.querySelector('.nvg').value = names.vg[i] || '';
@@ -2065,8 +2065,8 @@ function deathList(res) {
 let debLivery = null;
 export const setDebriefLivery = (l) => { debLivery = l || null; };
 function debriefTop(info, res) {
-  const face = vanguardFace(debLivery), col = { back: '#9dffb8', wounded: '#ffd24a', gone: '#ff8a6a' }, s = res.stats || {};
-  $('d-team').innerHTML = (res.team || []).map((q) => `<div class="dt ${q.state}"><img alt="" src="${face}"><b>${esc(q.name || q.code)}</b><span style="color:${col[q.state]}">${esc(t('deb.x.' + q.state))}</span>${q.state === 'gone' && q.cause ? `<i>${esc(q.cause)}</i>` : q.downs ? `<i>${esc(t('deb.downs', { n: q.downs }))}</i>` : ''}</div>`).join('');
+  const face = (q) => vanguardFace(debLivery, 160, q.trooper ? 'troop' : 'vg'), col = { back: '#9dffb8', wounded: '#ffd24a', gone: '#ff8a6a' }, s = res.stats || {};     // (troops only: a sergeant's face is a trooper's)
+  $('d-team').innerHTML = (res.team || []).map((q) => `<div class="dt ${q.state}"><img alt="" src="${face(q)}"><b>${esc(q.name || q.code)}</b><span style="color:${col[q.state]}">${esc(t('deb.x.' + q.state))}</span>${q.state === 'gone' && q.cause ? `<i>${esc(q.cause)}</i>` : q.downs ? `<i>${esc(t('deb.downs', { n: q.downs }))}</i>` : ''}</div>`).join('');
   $('d-facts').innerHTML = [
     t(res.objDone ? 'deb.f.objDone' : 'deb.f.objNot'),
     t('deb.f.troops', { n: s.lostS || 0 }),

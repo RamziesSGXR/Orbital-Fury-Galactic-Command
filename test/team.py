@@ -34,14 +34,14 @@ with sync_playwright() as pw:
     assert f.evaluate("__game.state") == 'play', 'the mission did not start'
     pg.keyboard.press('Enter')
     f.wait_for_function("__game.mission.vgAlive.length === 3 && __game.mission.t > __game.mission.dropAt + 3", timeout=120000)
-    # 1. three groups for three members, in the order of their letters (B, C, E), with their names and their roles; the fourth stays aboard
+    # 1. three groups for three members, in the order of their letters (B, C, E), with their names and their roles; the other two stay aboard
     st = f.evaluate("""(() => { const m = __game.mission; return { vg: m.teams.map((t) => t.vg ? { name: t.vg.name, role: t.vg.vr, hp: t.vg.maxHp, medic: t.vg.medic } : null),
       absent: m.teams.map((t) => !!t.absent), pods: m.pods.filter((p) => p.type === 'H').length, rows: [...document.querySelectorAll('#hdrows .hr')].map((r) => r.textContent) }; })()""")
     print('in:', json.dumps(st))
-    assert [v and v['name'] for v in st['vg']] == ['Okafor', 'Lindqvist', 'Vasquez', None], 'the members by letter, their own names'
+    assert [v and v['name'] for v in st['vg']] == ['Okafor', 'Lindqvist', 'Vasquez', None, None], 'the members by letter, their own names'
     assert [v and v['role'] for v in st['vg'][:3]] == ['medic', 'rifle', 'gunner'] and st['vg'][0]['medic'] == 16, 'their roles and gear'
-    assert st['absent'] == [False, False, False, True] and st['pods'] == 0, 'the empty slot stays aboard; nobody drops in for it'
-    assert 'ABOARD' in st['rows'][3], 'the team panel shows the empty slot aboard'
+    assert st['absent'] == [False, False, False, True, True] and st['pods'] == 0, 'the empty slots stay aboard; nobody drops in for them'
+    assert 'ABOARD' in st['rows'][3] and 'ABOARD' in st['rows'][4], 'the team panel shows the empty slots aboard'
     pg.screenshot(path=f'{out}/team-1-in.png')
     # 2. the fight: Vasquez (E) kills two with her own fire; Okafor (B) goes down; Lindqvist (C) is killed
     k = f.evaluate("""(async () => { const m = __game.mission, K = await import('./js/ground/sim/combat.js');

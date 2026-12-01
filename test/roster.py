@@ -26,7 +26,7 @@ with sync_playwright() as pw:
     fits = lambda: pg.evaluate("(() => { const p = document.getElementById('t-page'); return p.scrollHeight <= p.clientHeight + 1 && document.documentElement.scrollHeight <= innerHeight; })()")
     pg.click('#t-tabs [data-tab=store]'); pg.wait_for_timeout(300)
     assert bal() == 2660, f'the credits come from the career: {bal()}'
-    assert pg.evaluate("document.querySelectorAll('.vcard').length") == 4 and fits(), 'four Vanguards, and the roster fits without scrolling'
+    assert pg.evaluate("document.querySelectorAll('.vcard').length") == 5 and fits(), 'five Vanguards (the frame of five), and the roster fits without scrolling'
     assert pg.evaluate("[...document.querySelectorAll('.vpick .chip:not(.lock)')].map((b) => b.dataset.id).join()") == 'rifle,none', 'only the Rifleman and no act to begin with'
     # a locked role on the roster leads to its shelf
     pg.click('.vpick .chip.lock[data-id=marksman]'); pg.wait_for_timeout(200)
@@ -56,7 +56,7 @@ with sync_playwright() as pw:
     pg.click('[data-st=give][data-kind=role][data-id=medic]'); pg.wait_for_timeout(150)
     pg.click('[data-st=give][data-kind=persona][data-id=prepper]'); pg.wait_for_timeout(150)
     r = pg.evaluate("JSON.parse(localStorage.getItem('ofgc.roster'))")
-    assert [s['role'] for s in r['slots']] == ['marksman', 'medic', 'rifle', 'rifle'] and [s['persona'] for s in r['slots']] == ['believer', 'prepper', 'none', 'none'], r
+    assert [s['role'] for s in r['slots']] == ['marksman', 'medic', 'rifle', 'rifle', 'rifle'] and [s['persona'] for s in r['slots']] == ['believer', 'prepper', 'none', 'none', 'none'], r
     assert pg.evaluate("JSON.parse(localStorage.getItem('ofs.names')).vg[0]") == 'HAWK', 'the name is the ground fight\'s own'
     assert pg.inner_text('.vcard[data-i="1"] em') == 'Combat medic' and pg.is_visible('.stdet .sfx li') and fits(), 'the card and the details show it'
     pg.wait_for_timeout(800); pg.screenshot(path=f'{out}/roster-2-roster.png')
@@ -80,7 +80,7 @@ with sync_playwright() as pw:
       return { a: o(by(0)), b: o(by(1)), c: o(by(2)), roster: m.roster && m.roster.map((s) => s.role + '/' + s.persona) }; })()""")
     print(v)
     a, b, c = v['a'], v['b'], v['c']
-    assert v['roster'] == ['marksman/believer', 'medic/prepper', 'rifle/none', 'rifle/none'], v['roster']
+    assert v['roster'] == ['marksman/believer', 'medic/prepper', 'rifle/none', 'rifle/none', 'rifle/none'], v['roster']
     assert f.evaluate("__game.mission.vg.lives") == 0, 'no lives (piece 4)'
     assert a['name'] == 'HAWK' and a['vr'] == 'marksman' and a['tag'] == 'MRK' and a['gun']['range'] == 1.4 and a.get('aud') is None and a.get('pay') is None, a     # (no viewers, piece 1; no insurance, piece 4)
     assert b['vr'] == 'medic' and b['stimMax'] == 7 and b['stims'] == 7 and b['gren'] == 7 and b['medic'] > 0, b

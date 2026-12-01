@@ -16,10 +16,11 @@ export function shipNames(rng, n = 4) {
   return out;
 }
 
-export const LETTERS = ['A', 'B', 'C', 'D'];
+// (the ground fight's guide, item 2: the frame of five) the team is five, A to E: every member the war map sends goes down
+export const LETTERS = ['A', 'B', 'C', 'D', 'E'];
 // (the ground fight's guide, piece 2) every Vanguard wears our side's colour (data/side.js setOwn fills this), told apart by
 // letter and name; no colour each, and never the yellow that means "act now"
-export const TEAM_COLOR = ['#7fe9e0', '#7fe9e0', '#7fe9e0', '#7fe9e0'];
+export const TEAM_COLOR = ['#7fe9e0', '#7fe9e0', '#7fe9e0', '#7fe9e0', '#7fe9e0'];
 
 const SURNAMES = ['HOLLIS', 'KESSLER', 'MARLOWE', 'OKAFOR', 'BRANDT', 'VASQUEZ', 'TANAKA', 'LINDQVIST', 'REYES', 'DURAN', 'IBARRA', 'NOVAK',
   'WHITAKER', 'CASTELLAN', 'PETROV', 'ADEYEMI', 'MOREAU', 'SATO', 'QUINN', 'BARLOW', 'FONTAINE', 'KOWALSKI', 'ABARA', 'THORNE', 'DELACROIX',

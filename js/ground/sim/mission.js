@@ -1,6 +1,6 @@
 // One mission = one game loop on one map. DOM-free and deterministic for a given seed.
 // The player runs the ship: a UAV scan, orbital call-ins from the armory, and Infantry pods and orders.
-// The four Vanguards (one per call-in group) fight on their own and are reinforced automatically from a pool of lives.
+// The five Vanguards (one per call-in group; the frame of five) fight on their own and are reinforced automatically from a pool of lives.
 import { buildCostMul } from '../data/perks.js';
 import { solids, keepOut } from './solids.js';
 import { setupSite, updateSite, costSiteMul } from './sites.js';
@@ -1159,7 +1159,7 @@ export class Mission {
     }
   }
 
-  // The four Vanguards come back by themselves, one pod per missing group, each costing one life.
+  // The Vanguards come back by themselves, one pod per missing group, each costing one life.
   _podSpot() {
     const rng = this.rng;
     if (this.vgAlive.length) {
