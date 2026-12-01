@@ -317,10 +317,28 @@ export class Fx3D {
       };
       m.customProgramCacheKey = () => 'gcpuff';
       this.puff = inst(quad, m, N); this.puff.renderOrder = 3; }
+    // fire clouds (GC 0.99.13): an explosion's fire as soft glowing clouds (the smoke's clouds, added to the light), not hard balls
+    { const quad = new THREE.PlaneGeometry(2, 2), N = 260; this.fbA = new THREE.InstancedBufferAttribute(new Float32Array(N * 3), 3); this.fbA.setUsage(THREE.DynamicDrawUsage); quad.setAttribute('aFx', this.fbA);
+      const tC = this.smokeU.tCloud, m = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+      m.onBeforeCompile = (sh) => {
+        sh.uniforms.tCloud = tC;
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aFx; varying vec3 vFx; varying vec2 vQ;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFx = aFx; vQ = position.xy;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFx; varying vec2 vQ; uniform sampler2D tCloud;')
+          .replace('#include <color_fragment>', `#include <color_fragment>
+  { float r2 = dot(vQ, vQ); if (r2 > 1.0) discard;
+    float cr = cos(vFx.y), sr = sin(vFx.y); vec2 rq = vec2(cr * vQ.x - sr * vQ.y, sr * vQ.x + cr * vQ.y);
+    float a = texture2D(tCloud, (rq * 0.5 + 0.5) * 0.5 + vec2(mod(vFx.z, 2.0), floor(vFx.z / 2.0)) * 0.5).a;
+    float core = 1.0 - sqrt(r2);
+    diffuseColor.rgb *= a * (0.55 + 0.9 * core) * vFx.x; }`);
+      };
+      m.customProgramCacheKey = () => 'gcfirepuff';
+      this.firePuff = inst(quad, m, N); this.firePuff.renderOrder = 5; }
     // flames (GC 0.99.13): tongues of fire, turned to the eye, flickering; added light, drawn with depth
     { const fl = new THREE.PlaneGeometry(1, 2); fl.translate(0, 1, 0);
       this.flame = inst(fl, new THREE.MeshBasicMaterial({ color: 0xffffff, map: flameTex(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), 120); this.flame.renderOrder = 4; }
-    this.blast = inst(new THREE.IcosahedronGeometry(1, 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), 96); this.blast.renderOrder = 5;
+    this.blast = inst(new THREE.IcosahedronGeometry(1, 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), 240); this.blast.renderOrder = 5;
+    // (GC 0.99.13) what a blast throws: chunks of earth, stone and metal, lit, turning as they fly
+    this.chunk = inst(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff }), 400);
     this.dir = new THREE.Vector3(); this.a = new THREE.Vector3(); this.b = new THREE.Vector3(); this.z = new THREE.Vector3(0, 0, 1); this.yv = new THREE.Vector3(0, 1, 0); this.qInv = new THREE.Quaternion();
     // (GC 0.41) rings: zones, ranges and selections as lines of light just off the ground. Each ring is a run of thin bars that
     // follow the land; a bar has its own colour and its own strength (an attribute, since an instance's colour has no alpha).
@@ -373,16 +391,30 @@ export class Fx3D {
     let j = 0;
     for (const s of o.strobes || []) { if (j >= 256) break; Q.identity(); P.set(s.x, ground(s.x, s.y) + s.h, s.y); S.setScalar(s.r || 0.7); this.strobe.setMatrixAt(j++, M4.compose(P, Q, S)); }
     this.strobe.count = j; if (j) this.strobe.instanceMatrix.needsUpdate = true;
-    let w = 0;
+    // (GC 0.99.13) fire as glowing clouds, turned to the eye: the old blasts [{ x, y, r, p, col }] and an explosion's fireballs
+    // [{ x, y, up, r, heat (1 white-hot to 0 a dull red), a (0 to 1), seed }]
+    let w = 0; const FA = this.fbA.array;
+    const put = (x, y3, z, r, h, a, sd, col) => {
+      if (w >= 259 || !o.eye || !(r > 0) || !(a > 0.004)) return; const hv = Math.sin(sd * 12.9898 + 78.233) * 43758.5453, hh = hv - Math.floor(hv);
+      P.set(x, y3, z); S.set(r, r, r); this.firePuff.setMatrixAt(w, M4.compose(P, o.eye, S));
+      COL.setRGB(0.55 + 0.45 * h, 0.12 + 0.78 * h * h, 0.02 + 0.6 * h * h * h); if (col) COL.lerp(TMP.set(col), 0.35); this.firePuff.setColorAt(w, COL);
+      FA[w * 3] = Math.min(1.6, a); FA[w * 3 + 1] = hh * 6.283; FA[w * 3 + 2] = Math.floor(hh * 4) % 4; w++;
+    };
     for (const s of o.blasts || []) {
-      if (w >= 95) break; const p = s.p, g0 = 1 - (1 - Math.min(1, p * 2.4)) ** 2, R = s.r * (0.4 + 0.7 * g0), fade = p < 0.4 ? 1 : Math.max(0, (1 - p) / 0.6);
-      const gy = ground(s.x, s.y) + R * 0.5 + s.r * 0.9 * p;
-      // the fire: a wide dull ball, and a small white-hot heart that goes out first
-      Q.identity(); P.set(s.x, gy, s.y); S.set(R, R * (1 + 0.35 * p), R); this.blast.setMatrixAt(w, M4.compose(P, Q, S));
-      COL.setRGB(0.75 * fade, (0.36 - 0.22 * p) * fade, 0.05 * fade); if (s.col) COL.lerp(TMP.set(s.col).multiplyScalar(0.6 * fade), 0.5); this.blast.setColorAt(w++, COL);
-      const hf = Math.max(0, 1 - p * 2.2); if (hf > 0 && w < 96) { S.setScalar(R * (0.35 + 0.3 * hf)); P.y = gy - R * 0.1; this.blast.setMatrixAt(w, M4.compose(P, Q, S)); COL.setRGB(hf, 0.9 * hf, 0.6 * hf); this.blast.setColorAt(w++, COL); }
+      const p = s.p, g0 = 1 - (1 - Math.min(1, p * 2.4)) ** 2, R = s.r * (0.4 + 0.7 * g0), fade = p < 0.4 ? 1 : Math.max(0, (1 - p) / 0.6), gy = ground(s.x, s.y) + R * 0.5 + s.r * 0.9 * p;
+      put(s.x, gy, s.y, R * 1.3, 1 - p * 1.3, fade, s.x * 0.37 + s.y * 0.11, s.col || null);
+      const hf = Math.max(0, 1 - p * 2.2); if (hf > 0) put(s.x, gy - R * 0.1, s.y, R * (0.45 + 0.3 * hf), 1, hf, s.x * 0.21 + 3, null);
     }
-    this.blast.count = w; if (w) { this.blast.instanceMatrix.needsUpdate = true; if (this.blast.instanceColor) this.blast.instanceColor.needsUpdate = true; }
+    for (const s of o.fireballs || []) put(s.x, ground(s.x, s.y) + s.up, s.y, s.r * 1.35, Math.max(0, Math.min(1, s.heat)), Math.max(0, s.a), s.seed ?? (s.x * 0.37 + s.y * 0.11), null);
+    this.firePuff.count = w; if (w) { this.firePuff.instanceMatrix.needsUpdate = true; if (this.firePuff.instanceColor) this.firePuff.instanceColor.needsUpdate = true; this.fbA.needsUpdate = true; }
+    this.blast.count = 0;
+    // chunks: [{ x, y, up, s, ax, ay, az, col }]
+    let cn = 0;
+    for (const s of o.chunks || []) {
+      if (cn >= 400) break; this.e3 = this.e3 || new THREE.Euler(); this.e3.set(s.ax, s.ay, s.az); Q.setFromEuler(this.e3);
+      P.set(s.x, ground(s.x, s.y) + s.up + s.s * 0.5, s.y); S.set(s.s, s.s * 0.7, s.s * 0.85); this.chunk.setMatrixAt(cn, M4.compose(P, Q, S)); COL.set(s.col || '#3a342e'); this.chunk.setColorAt(cn++, COL);
+    }
+    this.chunk.count = cn; if (cn) { this.chunk.instanceMatrix.needsUpdate = true; if (this.chunk.instanceColor) this.chunk.instanceColor.needsUpdate = true; }
     // bolts: [{ x, y, x2, y2 (tail to head, on the map), w (metres), col, up, up2 }]   orbs: [{ x, y, up, r, col }]   domes: [{ x, y, r, k (0 to 1, how bright) }]
     let bn = 0;
     for (const s of o.bolts || []) {
@@ -441,6 +473,6 @@ export class Fx3D {
       }
     }
     this.ring.count = rn; if (rn) { this.ring.instanceMatrix.needsUpdate = true; this.ringA.needsUpdate = true; if (this.ring.instanceColor) this.ring.instanceColor.needsUpdate = true; }
-    this.n = { drops: n, shells: k, strobes: j, blasts: w, bolts: bn, orbs: on, domes: dn, puffs: pn, flames: fn, rings: rn };
+    this.n = { drops: n, shells: k, strobes: j, blasts: w, bolts: bn, orbs: on, domes: dn, puffs: pn, flames: fn, chunks: this.chunk.count, rings: rn };
   }
 }

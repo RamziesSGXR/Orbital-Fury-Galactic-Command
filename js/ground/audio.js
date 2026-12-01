@@ -119,13 +119,19 @@ export class Audio {
     this._pan = pan; S.f(this, v * (S.vol || 1)); this._pan = 0;
   }
 
+  // (GC 0.99.13, Ramzies: "Would love more realistic explosions") the sound as the picture: sized by what blew up (r, metres), and
+  // duller the further off it is (v: its top goes first). The crack of it, the body of the blast and the thump under it; a big one
+  // rolls on after, and what it threw comes down a moment later, a patter of pieces landing
   boom(r, v = 1, pan = 0) {
     if (!this.ctx) return;
     if (r < 3) return;
-    const big = Math.min(1, r / 30);
+    const big = Math.min(1, r / 30), far = 0.45 + 0.55 * Math.min(1, v);
     this._pan = pan * (1 - big * 0.5);
-    this._noise(0.35 + big * 0.9, 1400 - big * 700, 60, (0.25 + big * 0.55) * v);
-    if (r >= 8) this._tone(90 - big * 30, 28, 0.5 + big * 0.7, (0.35 + big * 0.35) * v);
+    this._noise(0.07, 5200 * far, 1600, (0.14 + big * 0.2) * v, 'bandpass', 0.9);
+    this._noise(0.35 + big * 0.9, (1400 - big * 700) * far, 60, (0.25 + big * 0.55) * v);
+    this._tone(90 - big * 30, 28, 0.3 + big * 0.9, (r >= 8 ? 0.35 + big * 0.35 : 0.2) * v);
+    if (r >= 8 && this._ok('boomroll', 0.35)) this._noise(1.4 + big * 2.6, 320 * far, 35, (0.1 + big * 0.25) * v, 'lowpass', 0.7, 0.18);
+    if (r >= 5 && this._ok('boomfall', 0.3)) { const n = Math.min(6, 2 + Math.round(r / 5)); for (let i = 0; i < n; i++) this._noise(0.05 + Math.random() * 0.05, 2400 * far + Math.random() * 1200, 600, (0.03 + big * 0.04) * v, 'bandpass', 2.5, 0.55 + Math.random() * (0.6 + big * 0.8)); }
     this._pan = 0;
   }
   // ---- reinforcements, each faction its own way in
@@ -177,7 +183,7 @@ export class Audio {
   beam() { if (!this._ok('beam', 0.3)) return; this._tone(220, 880, 0.5, 0.14, 'sawtooth'); this._noise(0.4, 2400, 300, 0.18, 'bandpass', 2); }
   // (0.40) the nuke leaving the launch site: a long rising roar
   nukeLaunch() { if (!this.ctx) return; this._noise(3.4, 180, 1400, 0.38, 'bandpass', 0.7); this._tone(48, 90, 3, 0.3); this._tone(96, 160, 2.6, 0.08, 'sawtooth'); }
-  nukeBlast() { if (!this.ctx) return; this._noise(3.2, 1500, 30, 0.95); this._tone(60, 22, 2.8, 0.9); this._tone(120, 30, 1.8, 0.5, 'sawtooth'); }
+  nukeBlast() { if (!this.ctx) return; this._noise(0.12, 5000, 1500, 0.4, 'bandpass', 0.9); this._noise(3.2, 1500, 30, 0.95); this._tone(60, 22, 2.8, 0.9); this._tone(120, 30, 1.8, 0.5, 'sawtooth'); this._noise(6, 260, 28, 0.32, 'lowpass', 0.7, 0.5); for (let i = 0; i < 6; i++) this._noise(0.08, 2200 + Math.random() * 1400, 600, 0.06, 'bandpass', 2.5, 1.4 + Math.random() * 2.2); }     // (GC 0.99.13: the crack, the roll after and the pieces coming down)
   click() { this._ui(() => { if (!this.ctx) return; this._tone(900, 700, 0.04, 0.08, 'square'); }); }
   // (0.19) The Mars cinematics: a long low swell under a line of text, a heavy hit, and the hiss and crack of a glassing beam.
   cineSwell(sec = 6) { if (!this.ctx) return; this._tone(41, 55, sec, 0.22, 'sine'); this._tone(82, 98, sec, 0.06, 'triangle'); this._noise(sec, 180, 60, 0.08, 'lowpass', 0.5); }
