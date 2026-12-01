@@ -1,18 +1,20 @@
 # Orbital Fury: Galactic Command
 
-**Prototype 0.99.** One war, run from four posts, in one game.
+**Prototype 0.99.9.** One war, five games, in one.
 
-You found a command (a name, a livery: emblem and colours) and hold the centre of the galaxy against three enemies. Everything in
-the war is yours to run, and each part changes the others:
+You found a command (a name, a livery: emblem and colours) and take worlds back from the enemy. The **Galactic Campaign**
+joins five games into one war, and each of them can also be played on its own from the PLAY tab:
 
-| Post | What you do there | What it does for the war |
+| Game | What you do there | What it is in the war |
 |---|---|---|
-| **The war room** | The galaxy map. One decision on each front a round: attack, defend or hold. | Where the war is won or lost. |
-| **The ground** | When fleets meet, take the fight down to the planet and cover the landing from orbit with the ship's guns. | Win and the system is yours; lives left decide how much of the fleet survives. |
-| **The station** | Found a station over a system you hold and lay it out; its people do the rest. | +2 hit points to the system for each tier, and ships cost 1 less fuel there. |
-| **The base** | Found a base on the system's key world: roads, zones, and buildings that grow along them. | +35% output from the system for each charter. |
+| **The Galactic Campaign** (the war map) | Worlds on lanes, in real time with pause: build, send your fleets, take worlds. | The war itself. Every battle stops the map: fight it or resolve it. |
+| **Fleet Battle** | Command a fleet in orbit, in full 3D, against the Foundry, the Talon or the Molt. | Every fight in orbit. |
+| **Orbital Fury** (the ground) | Cover your Vanguards' landing from orbit with the guns of the fleet overhead. | Every landing you make. |
+| **FOB Commander** (the base) | Roads, zones and buildings on a world's own ground; hold the wall when a wave comes. | Your bases. An enemy landing on one is its wave. |
+| **Orbital Commander** (the station) | Build a station part by part and house its people. | Your stations. A battle over one has the station in the fight. |
 
-A system that falls takes its station and its base with it.
+Everything can be played or resolved, and nothing has to be played to win. On the map the enemy is the Foundry for now;
+the Molt and the Talon can already be fought in orbit and on the ground, and take their seats on the map later.
 
 ## Play it on Windows (a desktop, a laptop, a Surface)
 
@@ -26,6 +28,56 @@ work: tap, drag and pinch. `INSTALL.bat -Remove` takes it away again.
 `dist\GalacticCommandLatest.exe` (with the C# compiler that comes with Windows) and puts **Galactic Command (latest)** on
 the desktop. That plays whatever is in this folder when you open it, with nothing cached, so every change is there the
 next time; it keeps its own saves (port 8775), apart from the installed game's.
+
+## What's new in 0.99.9: the new campaign
+
+The campaign is rebuilt as players asked for it (docs/CAMPAIGN.md): one war on a map in real time, where every battle
+is a real fight you can play. The old campaign (its rounds, card battles, ratings and network) is retired, and saves of
+it are deleted.
+
+- **The Galactic Campaign is the war map.** Worlds joined by lanes, in real time with pause. Worlds pay credits, the one
+  currency; ships, posts and stations are built from a world's panel; fleets travel the lanes. When fleets meet, or you
+  land, the map stops: FIGHT IT (the fleet battle, the ground fight) or RESOLVE it. Small, medium and large maps;
+  clearance levels 1 to 5 open ships, buildings and gear.
+- **Bases and stations on the map.** A base is FOB Commander on that world's own ground, paid from the war's purse (no
+  loans, market or rivals inside a war); a Foundry landing on it is a wave to hold. A station over a world is in the
+  fleet battle fought there. Posts you have played run at half pace while you are away.
+- **The Vanguards.** Every war starts with a team of five aboard your first fleet: a rifleman, heavy weapons, a medic,
+  an engineer and a marksman, each with a name you can change. V opens their screen: a card for each member, and the
+  memorial wall. A landing takes the team down with the troops: fight it and they are your squad on the ground. Downed
+  and brought out, a member comes back scarred and spends days in repair; not brought out, they are gone, and the wall
+  keeps their name. Empty places are filled with raw recruits. A team can go aboard another fleet, onto the ground at
+  a world of yours (building there goes half again as fast), or off in its own fast boat; a bigger fleet lets you
+  raise more teams. Their armoury comes next.
+- **Fleet battle: three enemies that fight nothing alike.** The Talon hide behind strong violet shields that take
+  everything until they are down, strike with beams, and break off to recharge: run them down, and knock out their
+  shield generators. The Molt come wrapped in spore smoke that guns can only fire into close up and missiles cannot
+  lock through, and their swarms board your ships: a ship whose crew loses is lost. The Foundry stays all armour.
+  Each has a station you can attack, and there is a new way to play: **a raid on your station**, with only the station,
+  its squadron and a small guard against raiders sized to it.
+- **Fleet battle, the rest**: sound; radio calls as babble with the line on screen (no spoken words in any game); the
+  light by where in the orbit you fight (day side, terminator, the world's shadow); fleets that arrive and jump out; a
+  briefing and a debrief.
+- **A new Federation fleet, "keel and frame"**: an armoured gunship forward, an open girder frame behind it carrying
+  tanks, reactor and radiators, the crew in a drum aft. The cruiser's belly turret is now a keel gun: it hits hard but
+  fires only where the bow points.
+- **One model for one thing, one look for each side.** A ship is the same model in the fleet battle, on the war map,
+  behind the menu, at the station's yard and in the ground fight's drop. The Foundry's troops, buildings, jammer and
+  dropship are rebuilt as its ships are (girder frames, black slabs, bolted red iron); the Talon's troops in patched
+  bronze with their crescent; the Molt's troops and buildings in dark chitin, bone and a sickly green glow.
+- **The ground fight**: the fleet overhead is the gunner's arsenal; the drop from orbit and a debrief that goes back to
+  the map; a gunner's console with only what the gunner needs; Vanguards who go down are got up by a teammate or carried
+  out, not replaced from a pool of lives; six world types from one list; each side's colour and shape on every mark.
+  The WATCHING meter and the rest of publicity are gone.
+- **The station**: the hull paint is a choice of five real paints, with your colours on the bands, nameplate and
+  emblem; rings and drums turn for one g, and the docking ring stays still.
+- **The menu's new look, "the contractor's terminal"**: glass panels over your fleet holding station above a world,
+  live in 3D in your livery. HOME is the campaign as the contract in hand, with the FRONT ticker running your war's
+  own news.
+- **The STORE**: the war chest, the Network deal and the reserve contracts are retired, each paid back once.
+- **Play the latest build on Windows**: `tools\app\latest\build.ps1` puts **Galactic Command (latest)** on the desktop.
+- Still to come: the Vanguards' armoury, the Molt and the Talon as sides on the map, satellites round a station, and
+  rounds of bug fixes across every game.
 
 ## What's new in 0.99: the fleet battle
 
@@ -50,7 +102,8 @@ in real time with pause and full 3D movement, the Federation against the Foundry
 - **The end**: who won, what each side lost, and the news's view of it. The rules run headless and are tested
   (test/space.mjs: battles to the end, the counters, a save in the middle, the resolve against play); the game from the
   menu is test/space_ui.py.
-- Still to come in it: the Molt and the Talon, sound, the station in the fight, and the campaign map that sends fleets here.
+- (All of what was still to come in it then, the Molt and the Talon, sound, the station in the fight and the campaign
+  map that sends fleets here, is in 0.99.9.)
 
 ## What's new in 0.98.3: the second round of fixes
 
@@ -851,70 +904,68 @@ the south), named in the warning and flying that enemy's colour. An enemy the wa
 ## Play
 
 Open `index.html` through any web server (`npm start`, then http://localhost:8080). There is nothing to build.
-On GitHub Pages, serve the repository root from `main`. It runs on a computer or a phone. Add `?seed=7` for the same war
-every time.
+On GitHub Pages, serve the repository root from `main`. It is made for a desktop or a laptop, with a mouse and keyboard
+or a touch screen; phones are not supported.
 
 ## How it is put together
 
-This is one application with one save, one faction and one interface, not four games behind a menu.
+One application, one faction and one interface: five games that hand each other what they need.
 
-- `js/main.js` is the spine: the title, founding a command, the campaign save, the menu, and the passage between places.
-- `js/galaxy/` is the war room (from Super Galactic Strategy). `screen.js` is its interface; `sim.js` holds the rules,
-  including what a station and a base are worth and how a ground battle settles a fleet battle (`battleResolve`).
-- `js/modes/` holds the three theatres. Each one fills the same frame (`#s-theatre`: the command bar, the world, the tool
-  bar, the desk) and reports back to the map:
-  - `ground.js` hosts Orbital Fury whole (`ground.html`, `js/ground/`, `css/fury.css`): its armoury, briefing, mission and debrief.
-    A small adapter at the top of `js/ground/main.js` (`GCX`) starts the one mission the war room chose, with the campaign's
-    armoury and credits, and hands the result back. Its title, saved operations and Discord feed are not part of this game.
-  - `orbit.js` runs Super Orbital Simulator's station (`js/orbit/`). It reports the station's tier. Its panels, brought over
-    from the standalone game in 0.76, are in `orbit-panels.js`: COMMS (C), the Commander's channel with the accounts, the tax and
-    each division's orders (O), the upgrade path (U), the top bar's readouts (hover: where it comes from; click: the accounts),
-    speech bubbles. `orbit.js` has the card for a part, a person or the station, fitting out rooms (I), the views and the keys.
-  - `base.js` runs FOB Super Commander's base (`js/base/`). It reports the base's charter.
-- `js/core/logo.js` is the crest maker shared by every post. `css/gc.css` is the one stylesheet.
-- `js/core/roster.js` keeps the STORE's command credits, the Vanguard roster and the upgrades; `js/core/store-ui.js` is the
-  STORE tab. The ground fight reads the roster as each mission starts (`squad()`, then `applyRoster` in `js/ground/sim/vanguard.js`).
-- The theatres are loaded the first time they are entered, so the game opens quickly.
+- `js/main.js` is the spine: the title, founding a command, the menu, the saves, and the passage between games.
+  `window.gc.openGame(kind, o)` opens any game directly (the tests use it).
+- `js/core/` is what every game shares: `game.js` (the version, the sides' colours, names), `sides.js` (each side's
+  colour and shape), `worlds.js` (the six world types), `livery.js` and `logo.js` (your colours and crest), `voice.js`
+  (the babbled radio voice), `roster.js` and `store-ui.js` (the STORE), `career.js` (the career and the memorial wall),
+  `fleetbg.js` and `front.js` (the fleet behind the menu and its news ticker).
+- `js/warmap/` is the Galactic Campaign: `sim.js` the rules, `ai.js` the enemy, `vanguards.js` the teams, `view.js`,
+  `panels.js` and `vgscreen.js` what you see. `js/modes/warmap.js` runs it and opens the other games for its battles.
+- `js/space/` is the fleet battle: `sim.js` and `combat.js` the rules, `config.js` every ship and weapon, `enemies.js`
+  the Molt's and the Talon's own ways, `station.js` stations in the fight, `resolve.js` a battle settled without playing
+  it, `view.js` and `sound.js`. `js/modes/space.js` is its screen.
+- `js/fleet3d.js` reads a ship by its class name for any game: one model for one thing (docs/ASSETS.md).
+- `js/modes/ground.js` hosts Orbital Fury (`ground.html`, `js/ground/`, `css/fury.css`); `js/modes/orbit.js` runs the
+  station (`js/orbit/`); `js/modes/base.js` runs FOB Commander (`js/base/`).
+- The models are made in Blender by the scripts in `tools/blender/` and kept in `assets/models/`.
+- Each game is loaded the first time it is entered, so the menu opens quickly. `css/gc.css` is the one stylesheet.
+
+The design is in `docs/`: DIRECTION.md (the working order), CAMPAIGN.md (the campaign), SPACE.md (the fleet battle),
+ASSETS.md (every model, and each side's design language) and `docs/vision/` (a guide for each game).
 
 ## What the war runs on
 
-- **Three products:** fuel (from the biomass of the east), ammunition (from the metals of the west) and tech (from the bio-tech of the south). Deposits, wins and special sites on a front deal in that front's product.
-- **Troops:** one number, trained by bases. **Ships:** built at the headquarters and over stations.
-- **Credits:** the war chest. Ground battles and posts in profit pay into it. It buys from the armoury and from the market.
-- **The market:** buy and sell the three products for credits. Buying pushes a price up, selling pushes it down, and prices drift back.
-- **Ratings:** the brand's standing and the fleet's morale.
-- **Armoury rank:** one for every station tier and base charter that is linked to the capital and in profit.
+- **Credits, and only credits.** Worlds pay them; ships, troops, buildings, research and Vanguard gear cost them.
+- **Fleets** move along the lanes; ships are built at the station over a world, and its level decides which classes.
+- **Clearance**, 1 to 5, raised by research at a lab: each level opens ship classes, buildings and gear.
+- **Vanguard teams**: five to a team, one team for every 10 points of ships in service.
 
 ## Saving
 
-The campaign is kept in the browser (`ofgc.campaign`). Each station and base keeps its own state under
-`ofgc.site.<orbit|base>.<system>`, so one large base cannot crowd out the rest.
+Everything is kept in the browser. The campaign is `ofgc.warmap`, and each base and station in it keeps its own state
+under `ofgc.warmap.site.*`. The games played alone keep their own saves, apart from the campaign's. The desktop
+"latest" build keeps its saves apart from the installed game's.
 
 ## Checks
 
-With `npm start` running: `python3 test/shell.py` plays from the title through a ground battle and back at phone and
-desktop size; `python3 test/sites.py orbit` and `python3 test/sites.py base` found a station and a base, leave, and
-come back to them.
+With the game served on :8080: `bash test/all.sh` runs every check, one line each, or one group at a time:
+`bash test/all.sh menu|warmap|ground|base|station|space|whole`.
 
-- `python3 test/joins.py` checks the station's build mode: what joins to what, that nothing is built through anything else, and that a click or a tap builds on the port it is over.
-- `python3 test/orbit.py` checks the ground battle's circling view: that it turns, and that the pointer still lands where the ground is drawn.
-- `python3 test/tutorial.py` plays the guided opening from start to finish (about three minutes).
-- `python3 test/map.py` checks the map's desk controls.
-- `python3 test/fleets.py` checks the opening choices and the Fleet Office.
-- `python3 test/armoury.py` checks the armoury, the chest and that they survive a reload (needs `npm start`).
-- `python3 test/base_fixes.py` checks FOB Commander's feedback fixes: wire on walls, the numbers after the main menu, a dropped 3D view coming back, crews, and a building's card.
-- `python3 test/base_offices.py` checks FOB Commander's Offices: every page from the dock with its measure, every page fitting 1280 x 720 without scrolling, the big numbers, Esc and O, and the market, a commitment, a loan, sending an operation and grading a file from the task board; milestones in place of research; beauty by the bunks and not in an Industry zone; the reason at the pointer.
-- `python3 test/roster.py` checks the STORE: credits from the career, buying roles, personalities and an upgrade, giving them to the Vanguards, and a fight on the ground where they carry them.
-- `python3 test/base_ui.py` checks the base's controls: dragging the ground, roads keeping to the tiles and joining where they cross, the task board's orders, the build bar's cards, the readouts' breakdowns, the building card and the command post's orders, a request answered from the task board, and the clock.
+- **menu**: the menu and its tabs, HOME and the FRONT ticker, the fleet behind the menu, the saves, the STORE.
+- **warmap**: the campaign's rules headless (whole wars played by a bot), then from the menu: the map, posts, map sizes,
+  the Vanguards' screen, a landing fought through the ground fight and back, teams on the map.
+- **ground**: whole missions won and lost, the field, each enemy, allies, the air, the views, the six worlds, Vanguards
+  downed and got up, a team sent from the map.
+- **base** and **station**: FOB Commander's waves, buildings, walls, offices and controls; the station's sites, people,
+  joins and its screen.
+- **space** and **whole**: the fleet battle from the menu; its rules headless (battles to the end against each enemy,
+  every mechanic, saves, the resolve against play); every game opened in turn; the station's turning rims.
 
 ## Not in this version
 
-- 3D units on the ground: the land, rocks, trees and buildings are 3D, but the squad, the infantry and the enemy are still flat pictures lying on it.
-- One look across the posts: the ground battle still wears Orbital Fury's own style.
-- Fleet mechanics beyond the three fleet upgrades; supply lines that change what a system pays.
-- Most of the station's and the base's deeper panels (rooms inside parts, the ledger, research, patrols, landscaping).
-- The tutorial for the station and the ground (the base has a short guide on a first base), music, French and Spanish.
-- The setting's look: the wording is now the game's own (a private fleet that is its own brand, against the Molt, the Foundry and the Talon), but the lizard riders are still drawn and fought as the old third enemy.
+- The Vanguards' armoury (gear fitted member by member), and ranks that change how a member fights.
+- The Molt and the Talon as sides on the war map, each with its own way of war.
+- Satellites round a station; a raid on a station sent from the map.
+- FOB Commander's own rework: enemy-held sites, the lab as a building, publicity out of the base played alone.
+- Music, a tutorial for the new campaign, controller support, French and Spanish.
 
 ## Credits
 
