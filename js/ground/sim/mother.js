@@ -76,7 +76,7 @@ export function stepMother(m, d, dt) {
     if (d.fallT >= K.crashSec) {
       damageArea(m, d.x, d.y, K.crashR, K.crashDmg, ALL, 'callin', 'none', '');
       m.emit('boom', { x: d.x, y: d.y, r: K.crashR, dmg: K.crashDmg, by: 'callin', big: true });
-      m.motherWrecks.push({ x: d.x, y: d.y, yaw: d.yaw, born: t, r: K.r });
+      m.motherWrecks.push({ x: d.x, y: d.y, yaw: d.face ?? d.yaw, born: t, r: K.r });     // (it lies the way it flew: the carrier's heading)
       d.dead = true;
       return true;
     }
