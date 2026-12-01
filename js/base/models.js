@@ -23,7 +23,7 @@ export function makeMats(f) {
     water: std('#2a6d8f', { metalness: 0.5, roughness: 0.08 }), bronze: std('#8a6a3a', { metalness: 0.65, roughness: 0.35 }), gold: std('#d8b04a', { metalness: 0.8, roughness: 0.3 }),
     stone: std('#3b3d40'), e710: std('#1a1420', { metalness: 0.6, roughness: 0.15 }), rubber: std('#151515'),
     glowY: std('#3a2a00', { emissive: '#ffb020', emissiveIntensity: 1.4 }), glowB: std('#002033', { emissive: '#4db8ff', emissiveIntensity: 1.2 }),
-    glowG: std('#002a10', { emissive: '#59ff8a', emissiveIntensity: 1.3 }), glowC: std('#002a30', { emissive: '#5ad6e8', emissiveIntensity: 1.35 }),     // (FOB Commander's guide, item 7: the cyan light strips set into the plate) glowR: std('#300', { emissive: '#ff3a2a', emissiveIntensity: 1.3 }),
+    glowG: std('#002a10', { emissive: '#59ff8a', emissiveIntensity: 1.3 }), glowC: std('#002a30', { emissive: '#5ad6e8', emissiveIntensity: 1.35 }), glowR: std('#300', { emissive: '#ff3a2a', emissiveIntensity: 1.3 }),     // (FOB Commander's guide, item 7: glowC, the cyan light strips set into the plate. glowR, the red lights, was lost behind that comment from d3808b1: a building switched off or out of power had no lamp material and the base's view stopped drawing)
     cola: std('#b01f24'), colaFace: std('#ffffff', { emissive: '#ffffff', emissiveIntensity: 0.55 }),
     logo: std('#ffffff', { map: logo, transparent: true, alphaTest: 0.05, side: THREE.DoubleSide, roughness: 0.9 }),
     logoLit: std('#ffffff', { map: logo, emissiveMap: logo, emissive: '#ffffff', emissiveIntensity: 0.6, transparent: true, alphaTest: 0.05 }),
