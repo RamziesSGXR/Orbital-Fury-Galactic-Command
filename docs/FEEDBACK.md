@@ -12,9 +12,9 @@ It outranks the vision guides where they differ: a guide is a plan, this is what
 
 | What he said | Who | Where it stands |
 |---|---|---|
-| "The custom livery system somehow got dropped - don't like that" | hub | open |
-| "can you move menus to be more center and have them all match we seem to have tons of menus when they could be the same everywhere or at least nearly the same" (picture: the ground fight's pause menu at the top left) | war map session (the menu is its work), each game adopts | open |
-| "we need simlar controls no matter what your doing as well, like moving the camera with wasd" | hub sets the standard (below), each session applies it | open |
+| "The custom livery system somehow got dropped - don't like that" | hub | on main, eca77e3: LIVERY a main-menu tab again and in every game's menu; the war map wears it |
+| "can you move menus to be more center and have them all match we seem to have tons of menus when they could be the same everywhere or at least nearly the same" (picture: the ground fight's pause menu at the top left) | war map session (the menu is its work), each game adopts | on main, 2e4dd3c and dd9e809: one centred menu (RESUME, the game's page, SETTINGS, HELP, LIVERY, SAVE, MAIN MENU, the way out) in the war map, the base, the station, the fleet battle and the ground fight; PAUSED on the frame for all |
+| "we need simlar controls no matter what your doing as well, like moving the camera with wasd" | hub sets the standard (below), each session applies it | on main for the war map (6ec4489), the fleet battle (8b272fd) and the ground fight (dd9e809); FOB with its piece 7; the station open |
 
 **The controls, the same in every game** (the standard each game is brought to):
 - **W A S D** and the arrow keys move the view. The mouse wheel zooms. Holding the right or middle button turns it.
@@ -48,19 +48,19 @@ the start. At lease when it comes to resource gathering rts, but it's a wave as 
 | What he said | Who | Where it stands |
 |---|---|---|
 | "We still start with everything including the flag. I hate that. YOu even put it back to where I can't move it." | FOB session | on main, 17e780a: a base begins with a landing, nothing placed; the Command Post in hand, R turns it, MOVE takes it elsewhere; the flag gone |
-| "Let's remove the roads mechanic it isn't helping and let's make the foundations 4 types, dirt, gravel, concrete, and let's say reinforced concrete, you build them out and then can place the right buildings on them, no need for the zone types, like living and logigistics and such." | FOB session | open |
-| "for some reason transformers and power grids are back, we don't need those. Let's just use the \"logic\" that the foundations transfer power to whaterver is on them." | FOB session | open |
-| "I think it might be best to move to more free form placement" / "We lost the manual abilty to rotate buildings." | FOB session | open |
-| "We still have green highlights where to place things and it's messing with the foundations." | FOB session | open |
-| "When starting a new FOB base, the UI has too many parts to it, and information is scatted across the screen. We should also gray out things that can't be built yet, and allow for things to be unlocked in an order." | FOB session | open |
-| "THere are these werid suggested locations for things when you start and it doens't make visual sense and can't get rid of them." (the SITE 1, 2, 3 marks) | FOB session | open |
-| "Roads don't link to each other when built next to each other." | FOB session | goes with the roads |
-| "Moral and Propaganda and happiness should be all one thing" | FOB session | open |
-| "Turrets walls and towers are unclear how they're placed and work." / "Turrents seem to break" | FOB session | open (some of the breaking was models not read: fixed, b95e3ec) |
-| "The cargo ship pelican thing that flys in, it's model breaks,l kinf of looks like the old model and the new model are there at the same time overlapping." | FOB session | open |
-| "I can't tell when it's paused as things freeze" | FOB session, to the standard above | open |
-| "Citizens and everyone acts like normal rather then attacking enemies or taking cover." | FOB session | open |
-| "Photo mode is gone I'd like it back" | FOB session | open |
+| "Let's remove the roads mechanic it isn't helping and let's make the foundations 4 types, dirt, gravel, concrete, and let's say reinforced concrete, you build them out and then can place the right buildings on them, no need for the zone types, like living and logigistics and such." | FOB session | on main, 1aaeef8: no roads or zone types; four foundations (dirt, gravel, concrete, reinforced), dragged anywhere, each building with a least kind |
+| "for some reason transformers and power grids are back, we don't need those. Let's just use the \"logic\" that the foundations transfer power to whaterver is on them." | FOB session | on main, 1aaeef8: no networks; whatever stands on a foundation draws on the one supply |
+| "I think it might be best to move to more free form placement" / "We lost the manual abilty to rotate buildings." | FOB session | on main, e608ff4: anywhere on a foundation, R turns what is in hand |
+| "We still have green highlights where to place things and it's messing with the foundations." | FOB session | on main, 1aaeef8: no green cells |
+| "When starting a new FOB base, the UI has too many parts to it, and information is scatted across the screen. We should also gray out things that can't be built yet, and allow for things to be unlocked in an order." | FOB session: pieces 4 (the unlock order, greyed out) and 7 (one screen) | open |
+| "THere are these werid suggested locations for things when you start and it doens't make visual sense and can't get rid of them." (the SITE 1, 2, 3 marks) | FOB session | on main, e608ff4: no SITE marks alone; in a campaign only on the LAND view or with a slot building in hand |
+| "Roads don't link to each other when built next to each other." | FOB session | gone with the roads, 1aaeef8 |
+| "Moral and Propaganda and happiness should be all one thing" | FOB session: piece 6 | open |
+| "Turrets walls and towers are unclear how they're placed and work." / "Turrents seem to break" | FOB session: piece 5 (reach rings, why a turret is silent) | open (some of the breaking was models not read: fixed, b95e3ec) |
+| "The cargo ship pelican thing that flys in, it's model breaks,l kinf of looks like the old model and the new model are there at the same time overlapping." | FOB session | on main, e608ff4: the new model alone |
+| "I can't tell when it's paused as things freeze" | FOB session, to the standard above | on main, 2e4dd3c: PAUSED on an amber frame in every game, the base included |
+| "Citizens and everyone acts like normal rather then attacking enemies or taking cover." | FOB session: piece 5 | open |
+| "Photo mode is gone I'd like it back" | FOB session: piece 8 | open |
 
 ### The fleet battle
 
@@ -75,11 +75,11 @@ the start. At lease when it comes to resource gathering rts, but it's a wave as 
 
 | What he said | Who | Where it stands |
 |---|---|---|
-| "Units still refier to stims which are a helldivers thing we should have medpacks" | ground fight | open |
-| "Would love more realistic explsions" | ground fight | open |
-| "Helmet cam is cloo but glitches out all the time" | ground fight | open |
-| "Ground fight still has lots of 2d effects like smoke with the bots that look odd" | ground fight | open |
-| "enemies and allies don't seem to path around buildings, they just walk through them and walls and objects somtimes" | ground fight | open |
+| "Units still refier to stims which are a helldivers thing we should have medpacks" | ground fight | on main, bc27c27 |
+| "Would love more realistic explsions" | ground fight | on main, cf0c2fc |
+| "Helmet cam is cloo but glitches out all the time" | ground fight | on main, 747c7fe |
+| "Ground fight still has lots of 2d effects like smoke with the bots that look odd" | ground fight | on main, 068e0a5 |
+| "enemies and allies don't seem to path around buildings, they just walk through them and walls and objects somtimes" | ground fight | on main, ef7910a |
 
 ## 1 December 2026: the direction checked against the build
 
