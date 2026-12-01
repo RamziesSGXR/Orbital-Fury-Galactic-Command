@@ -34,6 +34,7 @@ const platformsOf = (st) => (b ? b.ships.filter((s) => s.side === st.side && s.c
 const ship = (id) => b && b.ships.find((s) => s.id === id);
 const nameOf = (s) => (s ? names.get(s.id) || SHIPS[s.key].name : '');
 const GLYPH = { corvette: '◆', frigate: '▲', destroyer: '⬥', cruiser: '⬢', carrier: '▬', transport: '■', station: '✦', platform: '◇' };
+const STPART = { power: 'A power plant', artillery: 'A siege driver', turret: 'A gun', pd: 'Point defence', hangar: 'A hangar', dock: 'The dock', shieldgen: 'A shield crown', launcher: 'A spine launcher' };     // (GC 0.99.9: an enemy station's parts by what they are)
 const PART = { power: 'POWER', dock: 'DOCKS', engine: 'ENGINES', turret: 'TURRETS', artillery: 'SIEGE DRIVERS', launcher: 'MISSILE CELLS', tube: 'TORPEDO TUBE', spinal: 'SPINAL DRIVER', pd: 'POINT DEFENCE', hangar: 'HANGARS', reactor: 'REACTOR', shieldgen: 'SHIELD GENERATOR' };
 const SHORT = { power: 'PWR', dock: 'DCK', engine: 'ENG', turret: 'GUN', artillery: 'GUN', launcher: 'MSL', tube: 'TRP', spinal: 'GUN', pd: 'PD', hangar: 'HGR', reactor: 'RCT', shieldgen: 'SHD' };
 const ABKEYS = ['q', 'w', 'e', 'r'];
@@ -97,10 +98,10 @@ function call(text, tone = '', said = null, who = null, pri = 1) { if (calls[0] 
   calls.unshift({ text, tone, t: performance.now() }); calls.length = Math.min(calls.length, 5); drawCalls(); if (said && tone !== 'cmd' && sound) sound.say(said, who, pri); }
 // (GC 0.99.9) the same kind of news close together is one line ("The Picket 3-45, the Lancer 2-17 and 2 more are breaking up"),
 // so a big battle's feed reads instead of scrolling past (it could run to 14 lines in 14 seconds); said aloud once
-function theList(names, cap = true) { const l = names.slice(0, 3).map((n) => 'the ' + n); if (names.length > 3) l.push(`${names.length - 3} more`); const s = l.length < 2 ? l[0] : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1]; return cap ? s[0].toUpperCase() + s.slice(1) : s; }
+function theList(names, cap = true) { const l = names.slice(-3).map((n) => 'the ' + n); if (names.length > 3) l.push(`${names.length - 3} more`); const s = l.length < 2 ? l[0] : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1]; return cap ? s[0].toUpperCase() + s.slice(1) : s; }     // (the latest three, then how many before them)
 function callMany(key, name, one, many, tone, said, who, pri) {
-  const c = b && calls.find((x) => x.key === key && b.t - x.bt < 6);
-  if (!c) { call(one(name), tone, said, who, pri); Object.assign(calls[0], { key, names: [name], bt: b ? b.t : 0 }); return; }
+  const c = b && calls.find((x) => x.key === key && b.t - x.bt < 6 && b.t - x.bt0 < 10);     // (a line gathers for ten seconds at most, then a new one starts)
+  if (!c) { call(one(name), tone, said, who, pri); Object.assign(calls[0], { key, names: [name], bt: b ? b.t : 0, bt0: b ? b.t : 0 }); return; }
   if (!c.names.includes(name)) c.names.push(name);
   c.text = many(c.names); c.t = performance.now(); c.bt = b.t; calls.splice(calls.indexOf(c), 1); calls.unshift(c); drawCalls();
 }
@@ -326,7 +327,7 @@ function hear(events) {
     if (e.t === 'partDown') { const s = ship(e.ship); if (!s) continue; const k = SHIPS[s.key].parts[e.part] && SHIPS[s.key].parts[e.part].kind, mineS = s.side === 'a'; if (!mineS) { dbf.partsOut++; dbf.crippled.add(s.id); }
       const what = { engine: 'Engines down', reactor: 'Reactor hit', shieldgen: 'Shield generator out', hangar: 'Hangar out', spinal: 'Spinal driver out', tube: 'Torpedo tube out' }[k];
       const theirs = { engine: 'Their engines are down', reactor: 'Their reactor is hit', shieldgen: 'Their shields are out', hangar: 'Their hangar is out', spinal: 'Their spinal gun is out', tube: 'Their torpedo tube is out' }[k];
-      if (s.cls === 'station') { const id = (SHIPS[s.key].partIds || [])[e.part], lp = (SHIPS[s.key].layout || []).find((q) => q.id === id); call(`${lp ? PART_NAME(lp.type) : 'A part'} knocked out on the ${nameOf(s)}`, mineS ? 'bad' : 'good', 'Station, part down', null, 2); continue; }
+      if (s.cls === 'station') { const id = (SHIPS[s.key].partIds || [])[e.part], lp = (SHIPS[s.key].layout || []).find((q) => q.id === id); call(`${lp ? PART_NAME(lp.type) : STPART[k] || 'A part'} knocked out on the ${nameOf(s)}`, mineS ? 'bad' : 'good', 'Station, part down', null, 2); continue; }
       // (GC 0.99.9) theirs only on a ship that matters now: the one you are after, or a big one (the rest are in the debrief)
       const after = !mineS && (s.id === focusEnemy || /^(destroyer|cruiser|carrier)$/.test(s.cls) || mine().some((x) => x.order && x.order.k === 'attack' && x.order.target === s.id));
       if (what && (mineS || after)) callMany(`part:${k}:${s.side}`, nameOf(s), (n) => `${what} on the ${n}`, (ns) => `${what} on ${theList(ns, false)}`, mineS ? 'bad' : 'good', mineS ? `${nameOf(s)}, ${what.toLowerCase()}` : theirs, mineS ? s.id : null, mineS ? 2 : 1); }
