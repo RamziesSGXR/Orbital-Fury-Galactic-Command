@@ -42,12 +42,12 @@ export function updateForward(m, dt) {
     if (!asmLive(m) && gunsLive(m) >= A.after && n >= k.party + 1 && t >= (m.asmAt ?? 0)) {     // an assembler, the forward base's heart
       m.asmAt = t + A.everySite;
       const p = { id: 'fwd' + m.nextId++, kind: 'asm', x: g.cx, y: g.cy, r: A.r, hp: A.hp, maxHp: A.hp, build: 0, face, hurtAt: -9, dead: false, makeAt: 0, made: [] };
-      m.fwd.push(p); m.emit('fwd_build', { x: p.x, y: p.y, kind: 'asm' });
+      m.fwd.push(p); clearGround(m, p.x, p.y, p.r); m.emit('fwd_build', { x: p.x, y: p.y, kind: 'asm' });
       if (m.visLevel(p.x, p.y) > 0) m.notice(tr('n.asmBuild'), 'bad');
       continue;
     }
     const p = { id: 'fwd' + m.nextId++, kind: 'gun', x: g.cx, y: g.cy, r: k.r, hp: k.hp, maxHp: k.hp, build: 0, face, turret: true, hurtAt: -9, firedAt: -9, dead: false };
-    m.fwd.push(p); walls(m, p);
+    m.fwd.push(p); clearGround(m, p.x, p.y, p.r); walls(m, p);
     m.emit('fwd_build', { x: p.x, y: p.y });
     if (m.visLevel(p.x, p.y) > 0) m.notice(tr('n.fwdBuild'), 'bad');
     if (gunsLive(m) >= k.max) break;
@@ -62,6 +62,7 @@ function walls(m, p) {
     if (!m.terrain.isLand(x, y) || m.terrain.blocked(x, y)) continue;
     const pieces = [-1, 0, 1].map((i) => ({ x: x + ux * i * W.len / 3, y: y + uy * i * W.len / 3 }));
     m.fwd.push({ id: 'fwd' + m.nextId++, kind: 'wall', x, y, r: W.len / 2, pr: W.thick, pieces, rot: Math.atan2(uy, ux), hp: W.hp, maxHp: W.hp, build: 0, hurtAt: -9, dead: false, of: p.id });
+    for (const q of pieces) clearGround(m, q.x, q.y, W.thick);
   }
 }
 // an assembler at work: a pair of the Foundry's lights out of it, hunting (never more than asm.out of its making alive)
@@ -72,6 +73,20 @@ function assemble(m, p) {
   const g = spawnGroup(m, p.x + Math.cos(p.face) * (p.r + 3), p.y + Math.sin(p.face) * (p.r + 3), 'hunt', { kinds: Array(A.pair).fill('L') });
   p.made.push(...g.members); p.n = (p.n || 0) + g.members.length;     // (n: all it has made)
   m.emit('asm_make', { x: p.x, y: p.y });
+}
+// (GC 0.99.13) what is put up is set down clear: whoever stands on its ground (the party that builds it, anyone near) steps out to
+// its edge as it is assembled, so nobody is left inside a building
+function clearGround(m, x, y, r) {
+  const R2 = (r + 0.6) ** 2;
+  const out = (u) => {
+    if (u.dead || u.fly || u.air) return;
+    const dx = u.x - x, dy = u.y - y, d2 = dx * dx + dy * dy; if (d2 >= R2) return;
+    const d = Math.sqrt(d2) || 1, ux = d2 > 1e-6 ? dx / d : 1, uy = d2 > 1e-6 ? dy / d : 0, nx = x + ux * (r + 0.7), ny = y + uy * (r + 0.7);
+    if (!m.terrain.blocked(nx, ny)) { u.x = nx; u.y = ny; }
+  };
+  for (const e of m.enemies) out(e);
+  for (const a of m.alive) if (!a.mounted) out(a);
+  for (const c of m.civs) out(c);
 }
 // a hit on a post: half-built, it takes it doubled; at no health it is down, and lies there
 export function hurtFwd(m, p, dmg, by) {

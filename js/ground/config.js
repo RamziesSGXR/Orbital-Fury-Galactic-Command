@@ -7,7 +7,7 @@ export const CONFIG = {
   // (0.62) Solid things (sim/solids.js): nobody walks through a boulder, a tree trunk or a building; they go round. rock: how much
   // of a rock's radius is solid, for rocks of rockMin metres and up; trunk: a tree's trunk as a share of its crown, between
   // trunkMin and trunkMax metres; base: how much of an enemy building's radius is solid. A mover held up for giveTicks steps
-  // without making giveDist metres is let through for thruSec seconds.
+  // without making giveDist metres plans its route again (GC 0.99.13: it used to be let through for thruSec seconds).
   // (0.62.10) Height you can see. size: how much bigger a thing is drawn on the highest ground, and smaller in the deepest
   // hollow, than at the middle height (the gunship looks straight down, so high ground is nearer). terrace: the ground is cut
   // into `bands` steps for the eye only; the edge of each is lit on the sun's side (lit) and shaded on the other (shade), over

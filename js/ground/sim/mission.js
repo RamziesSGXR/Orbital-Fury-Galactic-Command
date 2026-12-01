@@ -2,7 +2,7 @@
 // The player runs the ship: a UAV scan, orbital call-ins from the armory, and Infantry pods and orders.
 // The five Vanguards (one per call-in group; the frame of five) fight on their own and are reinforced automatically from a pool of lives.
 import { buildCostMul } from '../data/perks.js';
-import { solids, keepOut } from './solids.js';
+import { solids, keepOut, clearSpot } from './solids.js';
 import { setupSite, updateSite, costSiteMul } from './sites.js';
 import { addSpawners, hitSpawners, liveSpawners } from './spawners.js';
 import { initAlert, updateAlert, alertRaise, alertClear } from './alert.js';
@@ -908,6 +908,7 @@ export class Mission {
     const base = ALLY[type];
     let ax = x + jx, ay = y + jy;
     if (this.terrain.blocked(ax, ay)) { const l = this.terrain.nearestLand(ax, ay); ax = l.x; ay = l.y; }   // never lands in deep water
+    if (C.solids.on && !o.inside) { const c = clearSpot(this, ax, ay); if (!this.terrain.blocked(c.x, c.y)) { ax = c.x; ay = c.y; } }     // (GC 0.99.13) nor on a building
     const a = {
       id: this.nextId++, type, x: ax, y: ay, ox, oy, fx, fy, hp: base.hp, maxHp: base.hp, dead: false, atk: rng.next(),
       r: base.r, sight: 0, vision: 0, zone: 0, home: { x, y }, wx: x, wy: y, wT: 0,
@@ -1339,6 +1340,7 @@ export class Mission {
   _snap() {
     for (const e of this.enemies) { e.px = e.x; e.py = e.y; }
     for (const a of this.alive) { a.px = a.x; a.py = a.y; }
+    for (const c of this.civs) { c.px = c.x; c.py = c.y; }     // (GC 0.99.13: civilians kept out of what is solid too)
     for (const g of this.groups) { g.pcx = g.cx; g.pcy = g.cy; }
     const sq = this.squad; sq.pax = sq.ax; sq.pay = sq.ay;
     for (const q of this.infantry.squads) { q.pax = q.ax; q.pay = q.ay; }
@@ -1447,12 +1449,13 @@ export class Mission {
     // the circle there left squads stuck against its edge, so a Vanguard pulling back is kept off the edge instead: vanguard.js)
     for (const a of this.alive) if (!a.mounted) {
       go(a.px, a.py, a.x, a.y, a.type === 'H' && jump ? 0 : 1);
-      if (solid && !(a.type === 'H' && jump) && !a.inside && !inDanger(this, a.px, a.py)) {     // (0.62.8: nobody is held at a wall with a blast coming: he runs straight out)
+      if (solid && !(a.type === 'H' && jump) && !a.inside) {     // (GC 0.99.13, Ramzies: nobody through a building, not even running from a blast: he goes round it)
         const own = a.post || (a.type === 'S' && a.sq >= 0 && this.infantry.squads[a.sq] && this.infantry.squads[a.sq].order.post) || null;
         if (keepOut(this, a, a.px, a.py, R, own) && tr.blocked(R.x, R.y)) { R.x = a.px; R.y = a.py; }
       }
       a.x = inX(R.x); a.y = inY(R.y);
     }
+    if (solid) for (const c of this.civs) if (!c.dead && !c.safe && c.px !== undefined) { R.x = c.x; R.y = c.y; if (keepOut(this, c, c.px, c.py, R, null) && tr.blocked(R.x, R.y)) { R.x = c.px; R.y = c.py; } c.x = inX(R.x); c.y = inY(R.y); }     // (GC 0.99.13) civilians too
     for (const g of this.groups) { go(g.pcx, g.pcy, g.cx, g.cy, 1); g.cx = inX(R.x); g.cy = inY(R.y); }
     const sq = this.squad;
     go(sq.pax, sq.pay, sq.ax, sq.ay, jump ? 0 : sq.mounted ? 0.5 : 1); sq.ax = inX(R.x); sq.ay = inY(R.y);

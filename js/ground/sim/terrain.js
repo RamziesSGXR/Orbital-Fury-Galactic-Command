@@ -15,6 +15,14 @@ const NAVC = K.navCell, NV = Math.round(SIZE / NAVC), SUB = Math.round(NAVC / CE
 export const FIRM = 0, MUD = 1, SOFT = 2;
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+// (GC 0.99.13) squared distances: a point (px, py) from the segment (ax, ay)-(bx, by); one segment from another (0 if they cross)
+function segPt2(ax, ay, bx, by, px, py) { const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy, u = L2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L2)) : 0, qx = ax + dx * u - px, qy = ay + dy * u - py; return qx * qx + qy * qy; }
+function segSeg2(ax, ay, bx, by, cx, cy, dx, dy) {
+  const o = (px, py, qx, qy, rx, ry) => (qx - px) * (ry - py) - (qy - py) * (rx - px);
+  const d1 = o(ax, ay, bx, by, cx, cy), d2 = o(ax, ay, bx, by, dx, dy), d3 = o(cx, cy, dx, dy, ax, ay), d4 = o(cx, cy, dx, dy, bx, by);
+  if (((d1 > 0) !== (d2 > 0)) && ((d3 > 0) !== (d4 > 0))) return 0;
+  return Math.min(segPt2(ax, ay, bx, by, cx, cy), segPt2(ax, ay, bx, by, dx, dy), segPt2(cx, cy, dx, dy, ax, ay), segPt2(cx, cy, dx, dy, bx, by));
+}
 const c01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const smooth = (a, b, x) => { const t = c01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 
@@ -364,8 +372,12 @@ export class Terrain {
     if (!this.blocked(x0, y1)) return { x: x0, y: y1 };
     return { x: x0, y: y0 };
   }
-  lineClear(x1, y1, x2, y2, step = 4) {
+  // solid: (GC 0.99.13) for steering, what stands on the ground blocks the way too (setSolids): the line against each building and
+  // wall as it is (a body's clearance round it), not against the cells, which a line can pass between a round building's corners.
+  // One the start or the goal is in or at (a mover at its edge, a goal by or in it) does not count.
+  lineClear(x1, y1, x2, y2, step = 4, solid = false) {
     const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy), n = Math.ceil(L / step);
+    if (solid && this._navC && L > 0.5 && !this._lineSolidClear(x1, y1, x2, y2)) return false;
     // the first stride too, a metre at a time: a mover on the very edge of the water must not be told the way is open when its
     // next step is into it
     if (L > 0) for (let k = 1; k <= 3; k++) { const u = Math.min(1, k / L); if (this.spd[this._i(x1 + dx * u, y1 + dy * u)] === 0) return false; }
@@ -454,6 +466,57 @@ export class Terrain {
     this._deckSave = null; this.decks = [];
     this._reroute();
   }
+  // (GC 0.99.13, Ramzies: "enemies and allies don't seem to path around buildings, they just walk through them and walls and
+  // objects") WHAT STANDS ON THE GROUND, FOR ROUTES. Until now routes went round deep water only, and a building was something a
+  // mover walked into and slid along (solids.js), let through when it could not get round. Now the mission's buildings, big rocks
+  // and walls (solids.js hands them over whenever they change) are cells that routes go round, on both grids, laid over the
+  // water's: the ground is shared between missions on one seed, so this is each mission's own and never changes the water.
+  //   circles [{ x, y, r }] (a fine cell is shut if its middle is within r + pad; a coarse one if the circle covers its middle well
+  //   inside), segs [{ x1, y1, x2, y2, w }] (walls: fine cells whose middle is within w / 2 + pad), gates [{ x, y }] (a way through a
+  //   wall: its fine cell left open).
+  setSolids(circles, segs = [], gates = []) {
+    const F = this._fine, G = this._coarse, pad = 1.0;
+    const sf = F.sol && F.sol.length === F.W * F.W ? F.sol.fill(0) : new Uint8Array(F.W * F.W);
+    const sc = G.sol && G.sol.length === G.W * G.W ? G.sol.fill(0) : new Uint8Array(G.W * G.W);
+    const cells = (Gr, x0, y0, x1, y1, fn) => {
+      const cs = Gr.cs, W = Gr.W, i0 = clamp(Math.floor(x0 / cs), 0, W - 1), i1 = clamp(Math.floor(x1 / cs), 0, W - 1), j0 = clamp(Math.floor(y0 / cs), 0, W - 1), j1 = clamp(Math.floor(y1 / cs), 0, W - 1);
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) fn(j * W + i, (i + 0.5) * cs, (j + 0.5) * cs);
+    };
+    for (const c of circles) {
+      const R = c.r + pad;
+      cells(F, c.x - R, c.y - R, c.x + R, c.y + R, (k, cx, cy) => { if ((cx - c.x) ** 2 + (cy - c.y) ** 2 <= R * R) sf[k] = 1; });
+      const Rc = c.r - G.cs * 0.3;
+      if (Rc > 0) cells(G, c.x - c.r, c.y - c.r, c.x + c.r, c.y + c.r, (k, cx, cy) => { if ((cx - c.x) ** 2 + (cy - c.y) ** 2 <= Rc * Rc) sc[k] = 1; });
+    }
+    for (const s of segs) {
+      const h = (s.w || 1) / 2 + pad, dx = s.x2 - s.x1, dy = s.y2 - s.y1, L2 = dx * dx + dy * dy || 1;
+      cells(F, Math.min(s.x1, s.x2) - h, Math.min(s.y1, s.y2) - h, Math.max(s.x1, s.x2) + h, Math.max(s.y1, s.y2) + h, (k, cx, cy) => {
+        const u = Math.max(0, Math.min(1, ((cx - s.x1) * dx + (cy - s.y1) * dy) / L2)), px = s.x1 + dx * u - cx, py = s.y1 + dy * u - cy;
+        if (px * px + py * py <= h * h) sf[k] = 1;
+      });
+    }
+    for (const g of gates) { sf[this._i(g.x, g.y)] = 0; sc[clamp((g.y / G.cs) | 0, 0, G.W - 1) * G.W + clamp((g.x / G.cs) | 0, 0, G.W - 1)] = 0; }
+    F.sol = sf; G.sol = sc; this.sol8 = sf; this._navC = circles; this._navS = segs;
+    this.routeGen = (this.routeGen || 0) + 1;
+    if (this._pcC) { this._pcC.clear(); this._pcF.clear(); }
+  }
+  // the line (x1, y1)-(x2, y2) clear of every building and wall by CLR metres, but those the start or the goal stands in or at
+  _lineSolidClear(x1, y1, x2, y2) {
+    const CLR = 1.2, bx0 = Math.min(x1, x2), bx1 = Math.max(x1, x2), by0 = Math.min(y1, y2), by1 = Math.max(y1, y2);
+    for (const c of this._navC) {
+      const R = c.r + CLR;
+      if (c.x + R < bx0 || c.x - R > bx1 || c.y + R < by0 || c.y - R > by1) continue;
+      if ((x1 - c.x) ** 2 + (y1 - c.y) ** 2 < R * R || (x2 - c.x) ** 2 + (y2 - c.y) ** 2 < R * R) continue;
+      if (segPt2(x1, y1, x2, y2, c.x, c.y) < R * R) return false;
+    }
+    for (const s of this._navS) {
+      const R = (s.w || 1) / 2 + CLR;
+      if (Math.max(s.x1, s.x2) + R < bx0 || Math.min(s.x1, s.x2) - R > bx1 || Math.max(s.y1, s.y2) + R < by0 || Math.min(s.y1, s.y2) - R > by1) continue;
+      if (segPt2(s.x1, s.y1, s.x2, s.y2, x1, y1) < R * R || segPt2(s.x1, s.y1, s.x2, s.y2, x2, y2) < R * R) continue;
+      if (segSeg2(x1, y1, x2, y2, s.x1, s.y1, s.x2, s.y2) < R * R) return false;
+    }
+    return true;
+  }
   _reroute() {
     this.routeGen = (this.routeGen || 0) + 1;     // (0.62.17) for those who keep route lengths of their own (the planner's walks)
     if (this._pcC) { this._pcC.clear(); this._pcF.clear(); }
@@ -461,15 +524,15 @@ export class Terrain {
     if (this.bnd) this.ac = this._aoMain(this.bnd);
   }
   _openNear(G, x, y) {
-    const { W, cs, cost } = G;
+    const { W, cs, cost } = G, sol = G.sol;
     const ci = clamp((x / cs) | 0, 0, W - 1), cj = clamp((y / cs) | 0, 0, W - 1);
-    if (cost[cj * W + ci]) return cj * W + ci;
+    if (cost[cj * W + ci] && !(sol && sol[cj * W + ci])) return cj * W + ci;
     for (let r = 1; r <= 8; r++) {
       let best = -1, bd = Infinity;
       for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
         if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue;
         const i = ci + di, j = cj + dj;
-        if (i < 0 || j < 0 || i >= W || j >= W || !cost[j * W + i]) continue;
+        if (i < 0 || j < 0 || i >= W || j >= W || !cost[j * W + i] || (sol && sol[j * W + i])) continue;
         const dd = (((i + 0.5) * cs - x) ** 2) + (((j + 0.5) * cs - y) ** 2);
         if (dd < bd) { bd = dd; best = j * W + i; }
       }
@@ -518,7 +581,7 @@ export class Terrain {
   _astar(G, x1, y1, x2, y2) {
     const s = this._openNear(G, x1, y1), g = this._openNear(G, x2, y2);
     if (s < 0 || g < 0) return null;
-    const { W, cost, g: Gc, from, stamp, closed, heap, hf } = G, run = ++G.run, B = this.bnd;
+    const { W, cost, g: Gc, from, stamp, closed, heap, hf } = G, run = ++G.run, B = this.bnd, sol = G.sol;
     const i0 = B ? Math.max(0, Math.ceil(B.x0 / G.cs - 0.5)) : 0, i1 = B ? Math.min(W - 1, Math.floor(B.x1 / G.cs - 0.5)) : W - 1;
     const j0 = B ? Math.max(0, Math.ceil(B.y0 / G.cs - 0.5)) : 0, j1 = B ? Math.min(W - 1, Math.floor(B.y1 / G.cs - 0.5)) : W - 1;
     let hn = 0;
@@ -556,9 +619,9 @@ export class Terrain {
         const ii = i + di, jj = j + dj;
         if (ii < 0 || jj < 0 || ii >= W || jj >= W) continue;
         const nb = jj * W + ii;
-        if (!cost[nb]) continue;
+        if (!cost[nb] || (sol && sol[nb] && nb !== g)) continue;     // (GC 0.99.13: and round what stands on the ground)
         if ((ii < i0 || jj < j0 || ii > i1 || jj > j1) && nb !== g) continue;      // outside the area of operations
-        if (di && dj && (!cost[j * W + ii] || !cost[jj * W + i])) continue;       // no cutting a corner of the water
+        if (di && dj && (!cost[j * W + ii] || !cost[jj * W + i] || (sol && (sol[j * W + ii] || sol[jj * W + i])))) continue;       // no cutting a corner of the water (or of a building)
         const ng = gk + (di && dj ? Math.SQRT2 : 1) * (cost[nb] + cost[k]) * 0.5;
         if (stamp[nb] === run && ng >= Gc[nb]) continue;
         stamp[nb] = run; Gc[nb] = ng; from[nb] = k; push(nb, ng + hh(nb));
@@ -624,7 +687,7 @@ export class Terrain {
     let at = { x: x1, y: y1 }, i = 0;
     while (i < pts.length) {
       let far = i;
-      for (let j = pts.length - 1; j > i; j--) if (this.lineClear(at.x, at.y, pts[j].x, pts[j].y, 3)) { far = j; break; }
+      for (let j = pts.length - 1; j > i; j--) if (this.lineClear(at.x, at.y, pts[j].x, pts[j].y, 3, true)) { far = j; break; }
       out.push(pts[far]); at = pts[far]; i = far + 1;
     }
     return out;
@@ -648,7 +711,7 @@ export function steer(tr, o, x, y, gx, gy, t) {
   // Is the straight way dry? Checked a few times a second, and again when the goal moves.
   let c = o.nvc;
   if (!c) c = o.nvc = { t: -1, gx: 0, gy: 0, clear: false };
-  if (t - c.t > 0.25 || t < c.t || Math.abs(c.gx - gx) + Math.abs(c.gy - gy) > 3) { c.clear = tr.lineClear(x, y, gx, gy, 4); c.t = t; c.gx = gx; c.gy = gy; }
+  if (t - c.t > 0.25 || t < c.t || Math.abs(c.gx - gx) + Math.abs(c.gy - gy) > 3) { c.clear = tr.lineClear(x, y, gx, gy, 4, true); c.t = t; c.gx = gx; c.gy = gy; }
   if (c.clear) { if (o.nv) o.nv = null; OUT.x = gx; OUT.y = gy; return OUT; }
   let nv = o.nv;
   if (!nv || Math.hypot(nv.gx - gx, nv.gy - gy) > 40 || t - nv.at > 5 || t < nv.at) {
@@ -669,14 +732,14 @@ export function steer(tr, o, x, y, gx, gy, t) {
   const pts = nv.pts;
   // on to the next corner once this one is reached, or once the next one can be seen straight from here (0.53.2: near a corner
   // but not on it, the next leg from where the mover stands may clip the water the route was laid round: then it goes on to it)
-  while (nv.i < pts.length - 1 && (Math.hypot(pts[nv.i].x - x, pts[nv.i].y - y) < 1.5 || tr.lineClear(x, y, pts[nv.i + 1].x, pts[nv.i + 1].y, 4))) nv.i++;
+  while (nv.i < pts.length - 1 && (Math.hypot(pts[nv.i].x - x, pts[nv.i].y - y) < 1.5 || tr.lineClear(x, y, pts[nv.i + 1].x, pts[nv.i + 1].y, 4, true))) nv.i++;
   // a corner the mover is close to but cannot get any closer to (it lies past the edge of the map, or on a shore it is held off)
   // counts as reached after a moment, so nobody stands next to it for ever
   const dc = Math.hypot(pts[nv.i].x - x, pts[nv.i].y - y);
   if (nv.bi !== nv.i || dc < nv.best - 0.5 || t < nv.bt) { nv.bi = nv.i; nv.best = dc; nv.bt = t; }
   else if (dc < 14 && t - nv.bt > 1.5 && nv.i < pts.length - 1) { nv.i++; nv.bi = nv.i; nv.best = Math.hypot(pts[nv.i].x - x, pts[nv.i].y - y); nv.bt = t; }
   // the corner cannot be reached from here after all (the route was planned on a coarser grid): plan again from where we stand
-  if (!tr.lineClear(x, y, pts[nv.i].x, pts[nv.i].y, 4) && t - nv.at > 0.4) {
+  if (!tr.lineClear(x, y, pts[nv.i].x, pts[nv.i].y, 4, true) && t - nv.at > 0.4) {
     const p2 = tr.path(x, y, gx, gy, !!nv.fine || nv.stuck > 1);      // (0.53.2: again and again: on the 8 m grid, cell by cell)
     if (p2 !== undefined) {
       nv = o.nv = { gx, gy, at: t, pts: p2, i: 0, stuck: (nv.stuck || 0) + 1, fine: !!nv.fine || nv.stuck > 1 };
