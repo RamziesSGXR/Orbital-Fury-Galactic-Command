@@ -13,7 +13,7 @@
 // fx, read by the ground fight (ground/sim/mission.js addAlly, enemies.js, vanguard.js):
 //   gun { dmg, every, range, acc }  the rifle: damage a shot, seconds between shots, reach and accuracy, as multipliers
 //   hp, armor, speed, sight         health, damage taken, speed and sight, as multipliers
-//   stims, gren                     more stims and grenades carried (and restocked)
+//   stims, gren                     more medpacks and grenades carried (and restocked) (GC 0.99.13: the field keeps its old name)
 //   grenDmg, bld                    grenade damage; damage to buildings
 //   heal, healR                     a medic: health a second given to the most hurt ally within healR metres
 //   cheer, cheerR                   Infantry within cheerR metres fight this much harder
@@ -24,12 +24,12 @@ const KEY = 'ofgc.roster';
 export const SLOTS = ['A', 'B', 'C', 'D', 'E'];     // (the ground fight's guide, item 2) the team of five, as in the war
 
 export const ROLES = {
-  rifle:    { name: 'Rifleman', tag: 'RFL', cost: 0, icon: 'rifle', line: 'The service rifle and the standard kit: four stims, six grenades and the Hand Cannon.', fx: {} },
+  rifle:    { name: 'Rifleman', tag: 'RFL', cost: 0, icon: 'rifle', line: 'The service rifle and the standard kit: four medpacks, six grenades and the Hand Cannon.', fx: {} },
   marksman: { name: 'Marksman', tag: 'MRK', cost: 500, icon: 'scope', line: 'A long rifle. Slower, but each shot lands harder and farther off, and they see further.',
     fx: { gun: { dmg: 2.3, every: 2, range: 1.4, acc: 1.08 }, sight: 1.15 } },
   gunner:   { name: 'Machine gunner', tag: 'MG', cost: 550, icon: 'mg', line: 'A belt-fed gun and heavier plate. Lighter rounds, far more of them; a step slower.',
     fx: { gun: { dmg: 0.5, every: 0.42, range: 0.9, acc: 0.9 }, hp: 1.25, speed: 0.92 } },
-  medic:    { name: 'Combat medic', tag: 'MED', cost: 700, icon: 'medic', line: 'Patches up whoever is worst hurt close by, Vanguard or Infantry, and carries two more stims.',
+  medic:    { name: 'Combat medic', tag: 'MED', cost: 700, icon: 'medic', line: 'Patches up whoever is worst hurt close by, Vanguard or Infantry, and carries two more medpacks.',
     fx: { gun: { dmg: 0.9 }, stims: 2, heal: 16, healR: 24 } },
   sapper:   { name: 'Sapper', tag: 'SAP', cost: 600, icon: 'charge', line: 'Two more grenades and heavier ones, and a knack for bringing buildings down.',
     fx: { gren: 2, grenDmg: 1.3, bld: 1.5 } },
@@ -42,7 +42,7 @@ export const PERSONAS = {
     fx: { gun: { dmg: 1.05 }, nerve: 0.6 } },
   stoic:      { name: 'The Stoic', tag: 'STOIC', cost: 400, icon: 'shield', line: 'Says nothing, shrugs off what would floor anyone else.',
     fx: { armor: 0.88 } },
-  prepper:    { name: 'The Prepper', tag: 'PREP', cost: 350, icon: 'crate', line: 'Packs for the end of the world: a stim and a grenade more than anyone else.',
+  prepper:    { name: 'The Prepper', tag: 'PREP', cost: 350, icon: 'crate', line: 'Packs for the end of the world: a medpack and a grenade more than anyone else.',
     fx: { stims: 1, gren: 1 } },
   comedian:   { name: 'The Comedian', tag: 'JOKE', cost: 450, icon: 'mic', line: 'Keeps the troopers laughing: Infantry close by fight harder.',
     fx: { cheer: 1.12, cheerR: 30 } },
@@ -147,7 +147,7 @@ export function fxLines(fx) {
   if (fx.armor) L.push([`${pc(2 - fx.armor)} toughness`, fx.armor < 1]);
   if (fx.speed) L.push([`${pc(fx.speed)} speed`, fx.speed > 1]);
   if (fx.sight) L.push([`${pc(fx.sight)} sight`, fx.sight > 1]);
-  if (fx.stims) L.push([`+${fx.stims} stim${fx.stims > 1 ? 's' : ''}`, true]);
+  if (fx.stims) L.push([`+${fx.stims} medpack${fx.stims > 1 ? 's' : ''}`, true]);
   if (fx.gren) L.push([`+${fx.gren} grenade${fx.gren > 1 ? 's' : ''}`, true]);
   if (fx.grenDmg) L.push([`${pc(fx.grenDmg)} grenade damage`, true]);
   if (fx.bld) L.push([`${pc(fx.bld)} against buildings`, true]);
