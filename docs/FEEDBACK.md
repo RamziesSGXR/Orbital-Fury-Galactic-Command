@@ -146,7 +146,7 @@ sound, was not checked). What it found, most important first in each group. The 
 | "COLLECTION is to go inside CAREER ... its models brought up to date" | Still its own tab; no ships or people in it; a building group still called Publicity | war map session (menus) | open |
 | CAREER: "progress across the campaign and every mini-game in one place" | Panels for the ground, the base and the station; the war map writes only the wall, the fleet battle nothing; old labels ("ranked first", "in profit") | war map session (menus), fleet battle | open |
 | "the adverts on the loading screens, the recruiting posters, the descriptions of the gear" | Adverts on HOME only | war map session (menus) | open |
-| Old models and code "to go" | Four old warship models, the old turret prop, the station's old saves file and an unused spoken announcer are still in the folder | hub | open |
+| Old models and code "to go" | Four old warship models, the old turret prop, the station's old saves file and an unused spoken announcer are still in the folder | hub; FOB session for the announcer | the station's old saves file is deleted. The five old models are still listed in assets/models/index.json and built by tools/blender/world.py, so they go together with those entries, in a quiet moment |
 
 Confirmed built, so the list above is not everything: the old campaign gone; real time with pause; credits only with a
 fleet cap; every fight played or resolved; the Vanguards' gear, rank, scars, repair and wall between the map and the
