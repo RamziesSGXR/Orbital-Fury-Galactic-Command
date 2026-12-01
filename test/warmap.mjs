@@ -56,6 +56,22 @@ function crosses(p, q, r, s) { const o = (a, b, c) => Math.sign((b.x - a.x) * (c
   for (let i = 0; i < 4 * 60 * 4 && !g.over; i++) g.step(0.25);     // (four minutes of the war, to see it runs)
 }
 
+// ---------------------------------------------------------------- (FEEDBACK.md: "enemies somehow bypass allies in space") nothing passes through an enemy fleet
+{
+
+  for (const how of ['head-on', 'overtaking']) {
+    const g = new War({ seed: 14 }); for (const s of g.foes) g.ai[s].t = 1e9; for (const f of [...g.fleets]) g.drop(f);
+    const [A, B] = g.lanes.reduce((best, l) => (l[2] >= 2 && (!best || l[2] > best[2]) ? l : best), null);
+    const us = g.mkFleet('fed', A, [{ key: 'fed_frigate', hull: 1, troops: 0 }]), them = g.mkFleet('foundry', how === 'head-on' ? B : A, [{ key: 'foundry_cruiser', hull: 1, troops: 0 }]);
+    if (how === 'head-on') { g.move(us.id, B); g.move(them.id, A); } else { g.move(them.id, B); for (let i = 0; i < 2; i++) g.step(0.25); g.move(us.id, B); them.lane.days *= 4; }     // (it sets out first, slower, and is caught)
+    let passed = false, metAt = null;
+    for (let i = 0; i < 200 && metAt == null; i++) { g.step(0.25); if (us.at != null && them.at != null && us.at === them.at) metAt = us.at; if ((us.at === B && them.lane) || (them.at === A && us.lane)) passed = true; }
+    say({ check: 'lanes', how, lane: [g.worlds[A].name, g.worlds[B].name], metAt: metAt == null ? null : g.worlds[metAt].name, passed, battle: g.battles.some((b) => b.world === metAt) });
+    if (passed || metAt == null) fault(`fleets ${how} on one lane passed each other (met at ${metAt})`);
+    else if (!g.battles.some((b) => b.world === metAt && b.kind === 'space')) fault(`fleets that met ${how} on a lane did not fight`);
+  }
+}
+
 // ---------------------------------------------------------------- (step 5) medium and large maps
 for (const size of ['medium', 'large']) {
   const want = { medium: 24, large: 40 }[size]; let minHop = 99, cut = 0, cross = 0, bad2 = 0;
