@@ -194,6 +194,7 @@ function drawMarks() {
     if (el._i !== m.inner) { el._i = m.inner; el.innerHTML = m.inner; }
     for (const k of ['world', 'fleet', 'battle', 'team']) { const v = m.data[k]; if (v == null) delete el.dataset[k]; else el.dataset[k] = v; }
     el.style.transform = `translate(${m.x | 0}px,${m.y | 0}px)`; seen.add(m.key);
+    if (m.w) { el.style.width = `${m.w | 0}px`; el.style.height = `${m.h | 0}px`; }     // (the selection's frame)
   }
   for (const [k, el] of els) if (!seen.has(k)) { el.remove(); els.delete(k); }
 }

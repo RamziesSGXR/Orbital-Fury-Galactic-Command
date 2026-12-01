@@ -294,3 +294,10 @@ export const MAPS = {
   large: { name: 'LARGE', n: 40, hx: 98, hy: 66, gap: 15, lane: 30, columns: 2, bonuses: 8, text: 'About forty worlds: a long campaign.' },
 };
 export const FOUNDRY_CAPITAL = 'Crucible';
+
+// (FEEDBACK.md, 1 December 2026: "the realistic scale for the campagin map can be done away with for visual ease") the board's
+// sizes, not to scale: a world's ball, and its orbit round it (a ring with room between: the world's station and its guard on
+// its top, the fleets there on its sides, ours to the west and the enemy's to the east), in map units; two near worlds' orbits
+// still clear each other (the map's gap eases to about 11)
+export const radiusOf = (w) => 2.0 + 0.4 * w.size;
+export const orbitOf = (w) => radiusOf(w) * 1.3 + 0.5;

@@ -9,7 +9,7 @@ import { SHIPS } from '../space/config.js';
 import { SIDE, NONE, TYPES, BONUS, STATION, CAP, BUILD_DAYS, GROUND, GROUND_LIST, CLASSES, TROOPS, CLEARANCE, MOLT, PACIFY, GUARD, STYPE } from './config.js';
 import { countWords, shipName, theName, adjOf } from './sim.js';
 import { teamsWith, fitToFight, teamsAt, fitOf, tripEta, helpOf } from './vanguards.js';
-import { VG } from './config.js';
+import { VG, radiusOf, orbitOf } from './config.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const SHAPE_SVG = {
@@ -21,6 +21,7 @@ const SHAPE_SVG = {
 };
 const Cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 const keyOf = (w) => SIDE[w.keyOf || 'foundry'];
+const STATION_SVG = '<svg viewBox="0 0 22 22" aria-hidden="true"><path d="M11 2.5 18.4 6.75 18.4 15.25 11 19.5 3.6 15.25 3.6 6.75Z"/><circle cx="11" cy="11" r="3"/></svg>';     // (a station on the board: a hexagon, its hub)
 export const shape = (side, cls = '') => `<svg class="wm-sh ${side || 'none'} ${cls}" viewBox="0 0 22 22">${SHAPE_SVG[side ? SIDE[side].shape : 'none']}</svg>`;
 export const days = (d) => (d < 0.95 ? 'under a day' : `${Math.round(d)} day${Math.round(d) === 1 ? '' : 's'}`);
 const dShort = (d) => (d < 0.95 ? '<1d' : `${Math.round(d)}d`);
@@ -268,17 +269,22 @@ export function marks(g, view, ui) {
   for (const t of g.threats()) if (t.mine) thr.set(t.to, Math.min(thr.get(t.to) ?? 99, t.eta));
   for (const w of g.worlds) {
     const p = view.worldScreen(g, w.id); if (!p.in) continue;
-    const vis = g.visible(w.id), owner = vis ? w.owner : w.seen ? w.seen.owner : w.capital && w.capital !== 'fed' ? w.capital : null, r = view.ppu * (1.45 + 0.4 * w.size);     // (FEEDBACK.md: the enemies' capitals are known from the start)
-    const pips = vis && w.owner ? `${w.station ? `<em title="Station level ${w.station}">S${w.station}</em>` : ''}${w.slots.some(Boolean) ? `<em title="Built on the ground">${w.slots.filter(Boolean).length}/${w.size}</em>` : ''}` : '';
-    out.push({ key: 'w' + w.id, tag: 'button', cls: `wm-wl ${owner || 'none'}${vis ? '' : ' fog'}${ui.sel === w.id ? ' on' : ''}`, inner: `${shape(owner)}<b>${esc(w.name)}</b>${w.key && !w.keyTaken ? `<em class="forge" title="A ${esc(keyOf(w).key)}: take it for a clearance level">◆ ${keyOf(w).keyShort}</em>` : ''}${pips}${w.claim && vis ? `<em class="cl ${w.claim.side}" title="${esc(w.claim.side === 'fed' ? 'Claiming it' : `${Cap(theName(w.claim.side))} is claiming it`)}">${Math.round(w.claim.t / TROOPS.claim * 100)}%</em>` : ''}${vis && w.blight > 0.02 && w.owner !== 'molt' ? `<em class="bl" title="The Molt's infestation">◍ ${Math.round(w.blight * 100)}%</em>` : ''}${w.owner === 'fed' && w.held > 0 ? `<em class="hd" title="Not pacified: sites held by remnants">⚑${w.held}</em>` : ''}`, x: p.x, y: p.y + r * 1.15 + 6, data: { world: w.id } });
-    if (thr.has(w.id)) out.push({ key: 'c' + w.id, tag: 'span', cls: 'wm-cd', inner: dShort(thr.get(w.id)), x: p.x + r + 8, y: p.y - r - 6, data: {} });
-    if (busy.has(w.id)) out.push({ key: 'b' + w.id, tag: 'button', cls: 'wm-bt', inner: '✕', x: p.x, y: p.y - r - 18, data: { world: w.id, battle: busy.get(w.id) } });
+    const vis = g.visible(w.id), owner = vis ? w.owner : w.seen ? w.seen.owner : w.capital && w.capital !== 'fed' ? w.capital : null, r = view.ppu * radiusOf(w), ro = view.ppu * orbitOf(w);     // (FEEDBACK.md: the enemies' capitals are known from the start)
+    const pips = vis && w.owner ? `${w.slots.some(Boolean) ? `<em title="Built on the ground">${w.slots.filter(Boolean).length}/${w.size}</em>` : ''}` : '';
+    out.push({ key: 'w' + w.id, tag: 'button', cls: `wm-wl ${owner || 'none'}${vis ? '' : ' fog'}${ui.sel === w.id ? ' on' : ''}`, inner: `${shape(owner)}<b>${esc(w.name)}</b>${w.key && !w.keyTaken ? `<em class="forge" title="A ${esc(keyOf(w).key)}: take it for a clearance level">◆ ${keyOf(w).keyShort}</em>` : ''}${pips}${w.claim && vis ? `<em class="cl ${w.claim.side}" title="${esc(w.claim.side === 'fed' ? 'Claiming it' : `${Cap(theName(w.claim.side))} is claiming it`)}">${Math.round(w.claim.t / TROOPS.claim * 100)}%</em>` : ''}${vis && w.blight > 0.02 && w.owner !== 'molt' ? `<em class="bl" title="The Molt's infestation">◍ ${Math.round(w.blight * 100)}%</em>` : ''}${w.owner === 'fed' && w.held > 0 ? `<em class="hd" title="Not pacified: sites held by remnants">⚑${w.held}</em>` : ''}`, x: p.x, y: p.y + ro * 0.8 + 5, data: { world: w.id } });     // (below its orbit)
+    // (FEEDBACK.md: "hard to see what your selecting for orbits or planet or ship") the station, its own mark on the orbit's top
+    if (vis && w.owner && w.station) { const gd = g.fleets.find((f) => f.guard != null && f.at === w.id && f.side === w.owner), n = gd ? gd.ships.length : 0;     // (its guard in the same mark: it stays with it)
+      out.push({ key: 's' + w.id, tag: 'button', cls: `wm-st ${w.owner}${ui.sel === w.id ? ' on' : ''}`, inner: `${STATION_SVG}<b>${w.station}</b>${n ? `<i>${shape(w.owner)}${n}</i>` : ''}<span class="tip">Station level ${w.station}${n ? `, its guard ${n} ship${n === 1 ? '' : 's'}` : ''}</span>`, x: p.x, y: p.y - ro * 0.78, data: { world: w.id } }); }
+    if (thr.has(w.id)) out.push({ key: 'c' + w.id, tag: 'span', cls: 'wm-cd', inner: dShort(thr.get(w.id)), x: p.x + ro + 10, y: p.y - ro * 0.5, data: {} });
+    if (busy.has(w.id)) out.push({ key: 'b' + w.id, tag: 'button', cls: 'wm-bt', inner: '✕', x: p.x, y: p.y - ro * 0.78 - 30, data: { world: w.id, battle: busy.get(w.id) } });     // (above the station)
   }
   for (const f of g.fleets) {
     if (!g.fleetSeen(f)) continue; const p = view.fleetScreen(f.id); if (!p || !p.in) continue;
+    if (f.guard != null && g.W(f.at).station && g.visible(f.at)) continue;     // (B5: a station's guard is counted on the station's mark)
     const tr = g.troopsOf(f.ships);
     const vgs = f.side === 'fed' && g.teams ? teamsWith(g, f.id).length : 0;     // (a team aboard: a V on its fleet's mark)
-    out.push({ key: 'f' + f.id, tag: 'button', cls: `wm-fc ${f.side}${f.guard != null ? ' guard' : ''}${ui.fleet === f.id ? ' on' : ''}`, inner: `${shape(f.side)}<b>${f.ships.length}</b>${tr > 0.05 ? '<i title="Troops aboard">▾</i>' : ''}${vgs ? `<em title="Vanguards aboard">V${vgs > 1 ? vgs : ''}</em>` : ''}`, x: p.x, y: p.y, data: { fleet: f.id } });
+    const orb = f.lane ? '' : f.guard != null ? '' : f.side === 'fed' ? ' orb w' : ' orb e';     // (B5: in orbit, its chip beside it, out from the world)
+    out.push({ key: 'f' + f.id, tag: 'button', cls: `wm-fc ${f.side}${f.guard != null ? ' guard' : ''}${orb}${ui.fleet === f.id ? ' on' : ''}`, inner: `${shape(f.side)}<b>${f.ships.length}</b>${tr > 0.05 ? '<i title="Troops aboard">▾</i>' : ''}${vgs ? `<em title="Vanguards aboard">V${vgs > 1 ? vgs : ''}</em>` : ''}`, x: p.x, y: p.y, data: { fleet: f.id } });
   }
   // (step 4, piece 3) a team not aboard a fleet: its badge (V, its five pips, its name), on the ground by its world or in its
   // own boat along the lane; it opens the Vanguards screen
@@ -287,9 +293,16 @@ export function marks(g, view, ui) {
     let x, y;
     if (t.trip) { const s = view.boatScreen && view.boatScreen(t.id);     // (above its boat, once the board draws it)
       if (s && s.in) { x = s.x; y = s.y - 16; } else { const a = view.worldScreen(g, t.trip.from), b = view.worldScreen(g, t.trip.to), k = Math.max(0, Math.min(1, t.trip.t / t.trip.days)); if (!a.in && !b.in) continue; x = a.x + (b.x - a.x) * k; y = a.y + (b.y - a.y) * k; } }
-    else { if (t.world == null) continue; const w = g.W(t.world), p = view.worldScreen(g, w.id); if (!p.in) continue; const r = view.ppu * (1.45 + 0.4 * w.size); x = p.x - r - 10; y = p.y - r - 8; }
+    else { if (t.world == null) continue; const w = g.W(t.world), p = view.worldScreen(g, w.id); if (!p.in) continue; const ro = view.ppu * orbitOf(w); x = p.x - ro * 0.72; y = p.y + ro * 0.55; }     // (on the ground: under its world's fleets, over its name)
     const pips = ['A', 'B', 'C', 'D', 'E'].slice(0, VG.size).map((L) => { const m = t.members.find((q) => q.letter === L); return `<i class="${!m ? 'v' : fitToFight(m) ? '' : 'w'}"></i>`; }).join('');
     out.push({ key: 't' + t.id, tag: 'button', cls: `wm-tm${t.trip ? ' boat' : ''}`, inner: `<em>V</em><span class="vg-pips">${pips}</span><b>${esc(t.name)}</b>`, x, y, data: { team: t.id } });
   }
+  // (FEEDBACK.md: "hard to see what your selecting") the selection, framed in amber so it cannot be missed: the fleet's mark, or the
+  // world with its orbit (w, h: the frame's size)
+  const sf = ui.fleet != null && g.F(ui.fleet), fp = sf && g.fleetSeen(sf) && view.fleetScreen(sf.id);
+  if (fp && fp.in) { const side = sf.lane || sf.guard != null ? 0 : sf.side === 'fed' ? -1 : 1;     // (round the chip beside it in orbit, or above it on a lane)
+    out.push({ key: 'sel', tag: 'span', cls: 'wm-sel fleet', inner: '', x: fp.x + side * 38, y: side ? fp.y : fp.y - 14, w: side ? 108 : 100, h: side ? 50 : 74, data: {} }); }
+  else if (ui.sel != null && g.W(ui.sel)) { const w = g.W(ui.sel), p = view.worldScreen(g, w.id), ro = view.ppu * orbitOf(w);
+    if (p.in) out.push({ key: 'sel', tag: 'span', cls: 'wm-sel', inner: '', x: p.x, y: p.y, w: ro * 2 + 30, h: ro * 1.6 + 30, data: {} }); }
   return out;
 }
