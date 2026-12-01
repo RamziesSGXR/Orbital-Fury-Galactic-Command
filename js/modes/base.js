@@ -40,8 +40,9 @@ const SLOT_OF = { barracks: 'barracks', mine: 'mine', extractor: 'mine', turret:
 const siteHolds = (q) => (q.held ? null : sim.b.find((b) => SLOT_OF[b.type] && Math.hypot(b.x + b.w / 2 - q.x - 0.5, b.z + b.d / 2 - q.z - 0.5) <= 5) || null);     // (a held site holds nothing of ours)
 // (the war map: the world's situation) a world not yet pacified: some of its sites held by what is left of an enemy (the
 // map's count, its farthest sites). Nothing of ours counts there; a strongpoint built in reach of one (a Lookout Tower, a
-// Patrol Office, an Underground Bunker, a turret or a Shield Generator) takes it in half a day (HOLD), and it is free to build on. What is still held goes back to the map, which is pacified when none is.
-const HOLD = { reach: 14, take: C.WEEK / 2, types: ['lookout', 'patrol', 'shelter', 'turret', 'shield'] }, HELD_BY = { foundry: 'FOUNDRY', molt: 'MOLT', talon: 'TALON' };
+// Patrol Office, an Underground Bunker, a turret or a Shield Generator) takes it in half a day (HOLD), and it is free to build on;
+// the base's propaganda takes them too, slower (at most half a strongpoint's pace, with the propaganda index full). What is still held goes back to the map, which is pacified when none is.
+const HOLD = { reach: 14, take: C.WEEK / 2, prop: 0.5, types: ['lookout', 'patrol', 'shelter', 'turret', 'shield'] }, HELD_BY = { foundry: 'FOUNDRY', molt: 'MOLT', talon: 'TALON' };
 const HELD_COL = { foundry: '#ff6a4d', molt: '#ff9a3d', talon: '#b58cff' };
 const hqAt = () => { const hq = sim.b.find((b) => b.type === 'hq'); return hq ? [hq.x + hq.w / 2, hq.z + hq.d / 2] : [sim.N / 2, sim.N / 2]; };
 function holdSites(n, side) {
@@ -51,18 +52,19 @@ function holdSites(n, side) {
   for (const q of S.filter((x) => !x.held && !siteHolds(x)).sort((a, b) => far(b) - far(a))) { if (have.length >= n) break; q.held = side || 'foundry'; q.take = 0; have.push(q); }
 }
 const inReach = (q) => sim.b.some((b) => b.done && HOLD.types.includes(b.type) && Math.hypot(b.x + b.w / 2 - q.x - 0.5, b.z + b.d / 2 - q.z - 0.5) <= HOLD.reach);
+const propPace = () => Math.max(0, Math.min(1, (sim.prop || 0) / 100)) * HOLD.prop;     // (propaganda pacifies: banners, loudspeakers, monuments)
 let siteT = null;
 function takeSites() {
   if (!sim || !sim.campaign || !sim.sites) return;
   const t = sim.t; if (siteT == null) { siteT = t; return; } const d = t - siteT; siteT = t; if (!(d > 0)) return;
-  let took = 0;
-  for (const q of sim.sites) if (q.held) { if (!inReach(q)) { q.take = Math.max(0, (q.take || 0) - d * 0.25); continue; } if ((q.take = (q.take || 0) + d) >= HOLD.take) { q.held = null; q.take = 0; took++; } }
+  let took = 0; const pr = propPace();
+  for (const q of sim.sites) if (q.held) { const r = (inReach(q) ? 1 : 0) + pr; if (!r) { q.take = Math.max(0, (q.take || 0) - d * 0.25); continue; } if ((q.take = (q.take || 0) + d * r) >= HOLD.take) { q.held = null; q.take = 0; took++; } }
   if (took) { ui.feed(`OPERATIONS: ${took > 1 ? `${took} sites` : 'A site'} taken back from the remnants, free to build on.`, 'radio'); audio.ready(); view.showSites(siteMarks()); }
 }
 // what stands on each site, as the map's slot kinds (null: nothing)
 const siteSlots = () => (sim.sites || []).map((q) => { const b = siteHolds(q); return b ? SLOT_OF[b.type] : null; });
 // the sites as the view marks them: where, what kind, and what stands on each (js/base/sites.js)
-const siteMarks = () => (sim.sites || []).map((q) => { if (q.held) return { ...q, col: HELD_COL[q.held] || '#ff6a4d', label: `HELD BY ${HELD_BY[q.held] || 'ENEMY'} REMNANTS`, built: inReach(q) ? `being taken: ${Math.round((q.take || 0) / HOLD.take * 100)}%` : 'a strongpoint in reach takes it: a Lookout Tower, a Patrol Office, a bunker' };
+const siteMarks = () => (sim.sites || []).map((q) => { if (q.held) return { ...q, col: HELD_COL[q.held] || '#ff6a4d', label: `HELD BY ${HELD_BY[q.held] || 'ENEMY'} REMNANTS`, built: inReach(q) || propPace() > 0.01 ? `being taken${inReach(q) ? '' : ' by propaganda'}: ${Math.round((q.take || 0) / HOLD.take * 100)}%` : 'a strongpoint in reach takes it: a Lookout Tower, a Patrol Office, a bunker; propaganda, slower' };
   const b = siteHolds(q); return { ...q, col: SITE_KINDS[q.kind].col, label: SITE_KINDS[q.kind].name.toUpperCase(), built: b ? `${B[b.type].name}${b.done ? '' : ' · being built'}` : null }; });
 // a slot built on the map and not yet in the base arrives as a blueprint on the best free site for it (paid already: the
 // base's crews build it; Ramzies). A mine goes on a deposit (an ore field takes an Ore Mine, a seep a Biofuel Extractor),

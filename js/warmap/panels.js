@@ -125,7 +125,7 @@ export function worldHtml(g, id, ui) {
   // (the world's situation) not pacified: what is held, what it costs, and what clears it
   const held = mine && w.held > 0;
   if (held) { const r = g.sweepRate(w), e = g.sweepEta(w);
-    h += `<p class="wm-unrest">Not pacified: ${w.held} of its ${w.size} sites held by ${esc(theName(w.heldBy))}'s remnants, and it pays ${Math.round(PACIFY.pays * 100)}% of its income. A site cleared in ${esc(days(e))}${r <= PACIFY.base ? ': faster with a barracks here, a Vanguard team on the ground, or a strongpoint in reach of one in the base (a Lookout Tower will do)' : ''}.</p>`; }
+    h += `<p class="wm-unrest">Not pacified: ${w.held} of its ${w.size} sites held by ${esc(theName(w.heldBy))}'s remnants, and it pays ${Math.round(PACIFY.pays * 100)}% of its income. A site cleared in ${esc(days(e))}${r <= PACIFY.base ? ': faster with a barracks here, a Vanguard team on the ground, or in the base a strongpoint in reach of one (a Lookout Tower will do) or propaganda' : ''}.</p>`; }
   h += `<section class="wm-half"><h4>GROUND</h4><div class="wm-slots">${w.slots.map((k, i) => {
     if (k) return `<span class="wm-slot on" title="${esc(GROUND[k].text)}">${esc(GROUND[k].short)}</span>`;
     if (held && i >= g.freeSlots(w)) return `<span class="wm-slot held ${w.heldBy || ''}" title="Held by ${esc(theName(w.heldBy))}'s remnants">⚑</span>`;
