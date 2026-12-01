@@ -56,10 +56,10 @@ the start. At lease when it comes to resource gathering rts, but it's a wave as 
 | "THere are these werid suggested locations for things when you start and it doens't make visual sense and can't get rid of them." (the SITE 1, 2, 3 marks) | FOB session | on main, e608ff4: no SITE marks alone; in a campaign only on the LAND view or with a slot building in hand |
 | "Roads don't link to each other when built next to each other." | FOB session | gone with the roads, 1aaeef8 |
 | "Moral and Propaganda and happiness should be all one thing" | FOB session: piece 6 | open |
-| "Turrets walls and towers are unclear how they're placed and work." / "Turrents seem to break" | FOB session: piece 5 (reach rings, why a turret is silent) | open (some of the breaking was models not read: fixed, b95e3ec) |
+| "Turrets walls and towers are unclear how they're placed and work." / "Turrents seem to break" | FOB session | on main, f0ced55: every defence shows its reach as a ring (placing, selected, all guns while DEFEND is open; bigger on the wall; the Mortar Pit's too-close ring); a gun that cannot fire is marked Silent with why. Models not read: fixed, b95e3ec |
 | "The cargo ship pelican thing that flys in, it's model breaks,l kinf of looks like the old model and the new model are there at the same time overlapping." | FOB session | on main, e608ff4: the new model alone |
 | "I can't tell when it's paused as things freeze" | FOB session, to the standard above | on main, 2e4dd3c: PAUSED on an amber frame in every game, the base included |
-| "Citizens and everyone acts like normal rather then attacking enemies or taking cover." | FOB session: piece 5 | open |
+| "Citizens and everyone acts like normal rather then attacking enemies or taking cover." | FOB session | on main, f0ced55: in a wave troopers stand to at the wall, everyone else takes cover in the Underground Bunker or under the nearest roof |
 | "Photo mode is gone I'd like it back" | FOB session: piece 8 | open |
 
 ### The fleet battle
