@@ -10,6 +10,7 @@ import { softNear, baseNear } from './pois.js';
 import { bark } from './chatter.js';
 import { dropNear } from './reinforce.js';
 import { turretStep } from './eturret.js';
+import { fwdNear, hurtFwd } from './forward.js';
 import { claim, claimedBy } from './vanguard.js';
 
 const DIRS = ['e', 'ne', 'n', 'nw', 'w', 'sw', 's', 'se'];
@@ -102,9 +103,15 @@ export function updateAllies(m, dt) {
           }
         } else {
           // No enemy: shoot a point of interest or a breach that is close.
-          const soft = !e && !breakIt && softNear(m, a.x, a.y, 30);
+          const fw = !e && !breakIt ? fwdNear(m, a.x, a.y, C.structure.range) : null;     // (item 7) a Foundry forward post close by: shoot it down
+          const soft = !e && !breakIt && !fw && softNear(m, a.x, a.y, 30);
           const bs = breakIt ? tb : !e && !soft ? baseNear(m, a.x, a.y, C.structure.range, H ? m.squad && m.squad.base : null) : null;     // (0.53.4: the base the squad is after first)
-          if (soft) {
+          if (fw) {
+            a.atk += G.burst;
+            const hit = m.rng.next() < G.acc;
+            m.emit('tracer', { x: a.x, y: a.y, tx: fw.x, ty: fw.y, s: 'a', hit, big: false, fl: 0, snd: H ? 'rifle' : 'smg' });
+            if (hit) hurtFwd(m, fw, G.dmg * (a.dmgMul || 1) * (a.bldMul || 1) * (H ? C.structure.rifleH : C.structure.rifleS), 'squad');
+          } else if (soft) {
             a.atk += G.burst;
             const dmg = G.dmg * (a.dmgMul || 1) * (a.bldMul || 1) * (soft.kind === 'hole' ? C.reinf.bugs.rifle : P.rifleMul) * (m.rng.next() < G.acc ? 1 : 0);   // a burrow wants explosives
             m.emit('tracer', { x: a.x, y: a.y, tx: soft.x, ty: soft.y, s: 'a', hit: true, big: false, fl: 0, snd: H ? 'rifle' : 'smg' });

@@ -472,6 +472,10 @@ export const CONFIG = {
                 fac: { bugs: { min: 3, max: 8, hp: 360, gap: 17, size: [18, 40] }, lizards: { shield: 240, regen: 50, regenDelay: 5 }, bots: { turrets: [1, 2], turretHp: 650 } } } },
   // (0.55) enemy turrets (sim/eturret.js): a bot base's and those on a Siege Walker's back
   eturret:  { range: 58, every: 1.25, dmg: 10, acc: 0.55, r: 3.2, turn: 3 },
+  // (the ground fight's guide, item 7) the Foundry's forward posts (sim/forward.js): at most max standing; a hunting party of at least
+  // party, between near and far metres from its quarry and gap from any other post, puts one up every everySec; it takes buildSec to
+  // go up (and takes hits doubled meanwhile), then fires as a base's turret does (range, dmgMul of its damage)
+  forward:  { max: 4, everySec: 75, party: 3, near: 70, far: 240, gap: 60, r: 3.2, hp: 650, buildSec: 12, range: 58, dmgMul: 1 },
   // The big base for the destroy-the-citadel objective.
   // Objective sites under siege (objectives.js siege): while the squad works an objective the enemy calls backup every `every`
   // seconds, down to `minEvery`, with up to `extra` more groups, over rampSec seconds at the site. A call waits (capWait s) while

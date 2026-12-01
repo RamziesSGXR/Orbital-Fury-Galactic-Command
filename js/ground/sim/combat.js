@@ -8,6 +8,7 @@ import { crewCover } from './posts.js';
 import { alertGroup, noise } from './enemies.js';
 import { medicNear, goDown } from './infantry.js';
 import { goDownVg, hurtDowned } from './downed.js';
+import { hurtFwd } from './forward.js';
 
 // ---------- hits from behind and critical hits ----------
 // The multiplier for one hit on tgt coming from (fx, fy): more from behind (the back of every unit is its weak side, and a heavy's
@@ -177,6 +178,7 @@ export function damageArea(m, x, y, rad, dmg, mult, by = 'player', friendly = tr
     } else ffBlast(m, x, y, rad, dmg, mult, by, above ? undefined : fx, above ? undefined : fy);
   }
   const sm = by === 'callin' || by === 'squad' ? C.structure.callinMul : 1;   // anything the squad calls hits structures harder
+  for (const p of m.fwd || []) if (!p.dead && Math.hypot(p.x - x, p.y - y) <= rad + p.r) hurtFwd(m, p, dmg * mult.B * sm, by);     // (item 7) the Foundry's forward posts
   for (const b of m.bases) {
     if (b.destroyed) continue;
     if (Math.hypot(b.x - x, b.y - y) <= rad + b.r) m.damageBase(b, dmg * mult.B * sm, by, above ? undefined : fx, above ? undefined : fy, { x, y, rad });     // (0.49: where it hit, for a cluster's spawners)
