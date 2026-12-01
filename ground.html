@@ -110,18 +110,15 @@ body.photo #showui { display: none !important; }</style>
     <div id="squads" class="panel">
       <button class="sqb" data-sq="-1"><span class="n" data-t="hud.all">ALL</span><span class="s">0</span></button>
       <span class="sqbs"><!-- S1 to S9: only the squads with troops in them (ui.js) --></span>
-      <button class="sqa" data-a="draw"><span class="k">R</span><i class="gl">✎</i><span class="n" data-t="hud.draw">DRAW</span></button>
       <button class="sqa" data-a="disband"><span class="k">DEL</span><i class="gl">⊘</i><span class="n" data-t="hud.disband">DISBAND</span></button>
       <button class="sqa" data-a="merge"><i class="gl">⧉</i><span class="n" data-t="hud.merge">MERGE</span></button>
     </div>
     <div id="orders" class="panel">
       <button class="ord" data-o="infantry"><span class="k" data-k="infantry">G</span><span class="n" data-t="hud.infantryDrop">INFANTRY DROP</span><span class="s">--</span></button>
       <button class="ord" data-o="pickup"><span class="k" data-k="pickup">⇧G</span><span class="n" data-t="hud.pickup">PICKUP</span><span class="s">--</span></button>
-      <button class="ord" data-o="auto"><span class="k" data-k="auto">X</span><span class="n" data-t="hud.auto">AUTO</span><span class="s">--</span></button>
-      <button class="ord" data-o="move"><span class="k" data-k="move">V</span><span class="n" data-t="hud.move">MOVE</span><span class="s">--</span></button>
-      <button class="ord" data-o="protect"><span class="k" data-k="protect">Z</span><span class="n" data-t="hud.protect">PROTECT</span><span class="s">--</span></button>
-      <button class="ord" data-o="attack"><span class="k" data-k="attack">N</span><span class="n" data-t="hud.attack">ATTACK</span><span class="s">--</span></button>
-      <button class="ord" data-o="escort"><span class="k" data-k="escort">C</span><span class="n" data-t="hud.escort">ESCORT</span><span class="s">--</span></button>
+      <button class="ord" data-o="move"><span class="k" data-k="move">⇧V</span><span class="n" data-t="hud.move">MOVE</span><span class="s">--</span></button>
+      <button class="ord" data-o="protect"><span class="k" data-k="protect">⇧Z</span><span class="n" data-t="hud.protect">PROTECT</span><span class="s">--</span></button>
+      <button class="ord" data-o="escort"><span class="k" data-k="escort">⇧C</span><span class="n" data-t="hud.escort">ESCORT</span><span class="s">--</span></button>
     </div>
     <button id="btn-tac" class="tacb" type="button" data-tt="hud.tacTitle"><span class="n" data-t="tac.title">TACTICAL BUILD</span><kbd data-k="map">TAB</kbd></button>
     <!-- the tactical build screen: the Vanguards and the Infantry squads fold away into these two drop menus -->
@@ -149,7 +146,6 @@ body.photo #showui { display: none !important; }</style>
         <div class="tc-sec tc-b"><div id="tc-list" class="tc-list"></div><div class="tc-l" data-t="tac.build">BUILD</div><div class="tc-grid tac-build"></div></div>
         <div class="tc-sec tc-s"><div class="tc-l" data-t="tac.ship">SHIP WEAPONS</div><div class="tc-grid tac-ship"></div><p class="fine" data-t="tac.shipHint"></p></div>
         <div class="tc-sec tc-a"><p class="fine" data-t="arm.noteLive"></p><div id="tc-arm"></div></div>
-        <div class="tc-sec tc-f"><div class="tc-l" data-t="tac.form">FORMATION</div><div class="tc-grid tac-form"></div></div>
       </div>
     </div>
     <!-- (the old tutorial's card) -->

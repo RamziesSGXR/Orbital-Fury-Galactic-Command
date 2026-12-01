@@ -11,7 +11,7 @@ import { makeBot, botStep, botShop } from './sim/bot.js';
 import { Renderer } from './render/renderer.js';
 import { buildTerrain } from './render/terrain.js';
 import { Input } from './input.js';
-import { setKey, resetKeys, isDefault, onKeysChange, label as keyLabel, canBind, keyLabel as codeLabel, KEYSLOT, SLOTKEY } from './keys.js';
+import { setKey, resetKeys, isDefault, onKeysChange, label as keyLabel, canBind, keyLabel as codeLabel, KEYSLOT, SLOTKEY, TROOP_KEY } from './keys.js';
 import { Audio } from './audio.js';
 import { soundSources, resetScape } from './soundscape.js';
 import { Music } from './music.js';
@@ -356,7 +356,6 @@ const input = new Input(canvas, $('minimap'), cam, {
   tap: (type, x, y) => tapAt(type, x, y),
   tac: () => act(),                                    // (0.20: the command panel is always up; a left drag boxes troopers; 0.22: paused too)
   ctx: (c) => { if (c === 'armory') { if (live() || UI.isOn('s-armory')) openArmory(); return; } if (!act()) return; audio.unlock(); hud.setTcTab(hud.tcTab === c ? 'units' : c); setTac(true); },
-  tacForm: (i) => setForm(FORMS[i]),
   boxing: () => boxArm && act(),     // (0.53.4: in the pause too)
   boxBegin: (x, y) => { if (act()) box = { x0: x, y0: y, x1: x, y1: y }; },
   boxMove: (x, y) => { if (box) { box.x1 = x; box.y1 = y; } },
@@ -437,7 +436,6 @@ hud.onBuild = (what) => {
   if (!tac) setTac(true);
   audio.click(); setPlacing(placing === 'build:' + what ? null : 'build:' + what);
 };
-hud.onForm = (f) => setForm(f);
 hud.onDeployNow = () => { audio.unlock(); if (live() && mission.deployNow().ok) audio.ready(); };
 // (0.18) the tactical console's modes
 hud.onArmory = () => { audio.unlock(); if (live() || (soft && state === 'play')) openArmory(); };
@@ -742,7 +740,7 @@ $('keys-btn').onclick = () => { audio.click(); keysEditing(!keysOpen); };
 $('keys-reset').onclick = () => { audio.click(); resetKeys(); keysEditing(true, t('keys.wasReset')); };
 // the keys shown on the HUD's buttons follow the player's own
 function keyHints() {
-  document.querySelectorAll('[data-k]').forEach((k) => { if (k.tagName === 'INPUT') return; k.textContent = k.dataset.k === 'pickup' ? '⇧' + keyLabel('infantry') : keyLabel(k.dataset.k); });
+  document.querySelectorAll('[data-k]').forEach((k) => { if (k.tagName === 'INPUT') return; const o = k.dataset.k; k.textContent = o === 'pickup' ? '⇧' + keyLabel('infantry') : TROOP_KEY[o] ? '⇧' + keyLabel(TROOP_KEY[o]) : keyLabel(o); });     // (item 2: the troops' orders on Shift and the team's keys)
   document.querySelectorAll('#tactical .tco[data-o] .k').forEach((k) => { k.textContent = UI.orderKey(k.parentElement.dataset.o); });
   document.querySelectorAll('#weapons .wbtn .k').forEach((k, i) => { k.textContent = keyLabel('w' + (SLOTKEY[i] + 1)); });
   const tw = document.querySelector('#tactical .tac-ship'); if (tw) tw._k = null;      // (the panel's weapon row is drawn again with them)

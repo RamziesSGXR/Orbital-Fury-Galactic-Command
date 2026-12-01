@@ -1,6 +1,7 @@
 // Mouse, keyboard and touch input. It never touches the sim directly: it calls the hooks main.js gives it.
 import { CONFIG as C } from './config.js';
 import { actionOf, codesOf, TROOP_SHIFT } from './keys.js';
+const TEAM_ACTS = new Set(['tGo', 'tHold', 'tBack', 'tWounded', 'tPlan']);     // (item 2) the team's four orders and carry on
 
 export class Input {
   /**
@@ -232,14 +233,13 @@ export class Input {
       const w = act && /^w([1-9])$/.exec(act);
       if (w) this.h.weapon(Number(w[1]) - 1);
       else if (act === 'allSquads') this.h.squad(-1);
-      else if (act === 'draw') this.h.squadAct('draw');
       else if (act === 'follow') this.h.follow();
       else if (act === 'disband') this.h.squadAct('disband');
       else if (act === 'cyclePrev') this.h.cycle(-1);
       else if (act === 'cycleNext') this.h.cycle(1);
       else if (act === 'strikerRearm' && this.h.strikerRearm) this.h.strikerRearm();     // (0.53.2) the Striker back to rearm, early
       else if (act === 'infantry') this.h.order(e.shiftKey ? 'pickup' : 'infantry', true);     // (0.39) Shift+G: a pickup point
-      else if (TROOP_SHIFT[act]) { if (e.shiftKey) this.h.order(TROOP_SHIFT[act], true); else if (this.h.team) this.h.team(act.slice(1).toLowerCase(), true); }     // (item 2) the team's orders; with Shift, the troops'
+      else if (TEAM_ACTS.has(act)) { if (e.shiftKey && TROOP_SHIFT[act]) this.h.order(TROOP_SHIFT[act], true); else if (!e.shiftKey && this.h.team) this.h.team(act.slice(1).toLowerCase(), true); }     // (item 2) the team's orders; with Shift, the troops' three
       else if (act === 'build') this.h.ctx('build');
       else if (act === 'armory') this.h.ctx('armory');
       else if (act === 'thermal') this.h.polarity();

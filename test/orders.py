@@ -1,7 +1,8 @@
 # (the ground fight's guide, item 2) Browser check of the team's four orders on keys, and back to its own plan: V go here (to the
 # aim, and hold it), Z hold here, X fall back (to the landing zone), C get the wounded out (the downed carried to the landing zone
 # and lifted out by the transport's dropship: sim/medevac.js), N carry on; with Shift the same keys give the troops their orders
-# (Shift+V: go here). The team panel shows the order the team is on. python3 test/orders.py [out]  (BASE: the server, :8080 by default)
+# (Shift+V: go here). The team panel shows the order the team is on. The troops: three groups, the guide's three broad orders (go
+# here, hold, follow the team), no drawn plays or formations; a fresh drop holds where it lands. python3 test/orders.py [out]  (BASE: the server, :8080 by default)
 import os, sys
 from playwright.sync_api import sync_playwright
 BASE = os.environ.get('BASE', 'http://localhost:8080'); out = sys.argv[1] if len(sys.argv) > 1 else '/tmp/shots'
@@ -71,6 +72,18 @@ with sync_playwright() as pw:
     # 6. with nobody down, C is refused
     pg.keyboard.press('c'); pg.wait_for_timeout(200)
     assert f.evaluate("__game.mission.order") is None, 'nobody down: no wounded to get out'
+    # 7. the troops: three groups with the guide's three broad orders (go here, hold, follow the team), no drawn plays, no
+    # formations; a fresh drop holds where it lands
+    tr = f.evaluate("""(() => { const m = __game.mission; return { squads: m.infantry.squads.length, tco: [...document.querySelectorAll('#tactical .tco')].map((b) => b.dataset.o),
+      ord: [...document.querySelectorAll('.ord[data-o]')].map((b) => b.dataset.o), draw: !!document.querySelector('[data-a=draw]'), form: !!document.querySelector('.tac-form'),
+      keys: [...document.querySelectorAll('.ord[data-o] .k')].map((k) => k.textContent) }; })()""")
+    print('troops:', tr)
+    assert tr['squads'] == 3 and tr['tco'] == ['infantry', 'pickup', 'move', 'protect', 'escort'] and tr['ord'] == ['infantry', 'pickup', 'move', 'protect', 'escort'], tr
+    assert not tr['draw'] and not tr['form'] and tr['keys'][2:] == ['⇧V', '⇧Z', '⇧C'], tr
+    f.evaluate("(() => { const m = __game.mission; m.callInfantry(m.lz.x + 12, m.lz.y + 6); })()")
+    f.wait_for_function("__game.mission.infantryAlive.length > 0", timeout=90000)
+    k = f.evaluate("(() => { const m = __game.mission, q = m.infantry.squads.find((s) => s.n > 0 || m.infantryAlive.some((a) => a.sq === s.i)); return q ? q.order.kind : null; })()")
+    print('a fresh drop:', k); assert k == 'protect', 'a fresh drop holds where it lands (the drop is where the gunner put it)'
     print('\n'.join(errs[:8]) if errs else 'no page errors'); br.close()
     assert not errs, 'page errors'
     print('orders: OK')

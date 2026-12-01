@@ -15,7 +15,7 @@ import { penOf, GUN_PEN, shopItems, orbStats, uavStats, infantryStats, gunStats,
 import { callinReady, callinOnline } from './sim/callin.js';
 import { slotStats } from './sim/player.js';
 import { compass } from './sim/enemies.js';
-import { builtCount, FORMS, fleet, infantryHeld, lzStatus } from './sim/infantry.js';
+import { builtCount, fleet, infantryHeld, lzStatus } from './sim/infantry.js';
 const noLvl = (what) => FLAT_BUILDS.has(what) || what === 'lz' || what === 'site';     // (0.52: nor the work site)      // (0.39) no levels: wire, foxholes, pickup points
 import { POSTS, INSIDE, crateSec, freeBuild } from './sim/posts.js';
 import { objectiveStatus, OBJ_NAME } from './sim/objectives.js';
@@ -201,8 +201,8 @@ export class Hud {
     });
     // The tactical build screen (main.js opens it): what is selected, a picture of everything Infantry can build (0.36.1: picked with a click; the number keys stay on the weapons), and
     // the formations for the selected squad (clicked: Z X C V and B are orders and BUILD since 0.20). It runs in real time.
-    this.bld = {}; this.frm = {};
-    const tb = document.querySelector('#tactical .tac-build'), tf = document.querySelector('#tactical .tac-form');
+    this.bld = {};
+    const tb = document.querySelector('#tactical .tac-build');
     POSTS.forEach((what) => {
       const e = el('button', 'bld', `<canvas class="ic" width="112" height="112"></canvas><span class="c"></span><span class="n"></span><span class="s"></span>`);
       e.type = 'button'; e.dataset.b = what;
@@ -212,23 +212,7 @@ export class Hud {
       e.addEventListener('pointerleave', (ev) => { if (ev.pointerType === 'mouse') this.tipLeave(); });
       tb.appendChild(e); this.bld[what] = { el: e, n: e.querySelector('.n'), s: e.querySelector('.s'), c: e.querySelector('.c'), key: '' };
     });
-    FORMS.forEach((f) => {
-      const e = el('button', 'frm', `<i class="fg fg-${f}"></i><span class="n"></span>`);
-      e.type = 'button'; e.dataset.f = f;
-      e.addEventListener('pointerdown', (ev) => { ev.preventDefault(); ev.stopPropagation(); this.onForm && this.onForm(f); if (this.m) this.tip(e, () => formShort(this.m, f), null); });
-      e.addEventListener('pointerenter', (ev) => { if (ev.pointerType === 'mouse' && this.m) this.tip(e, () => formShort(this.m, f), null, 0); });
-      e.addEventListener('pointerleave', (ev) => { if (ev.pointerType === 'mouse') this.tipLeave(); });
-      tf.appendChild(e); this.frm[f] = { el: e, n: e.querySelector('.n'), key: '' };
-    });
-    {     // (0.21) phones: one button on the squad bar steps through the formations (there is no room for five)
-      const e = el('button', 'sqa fcyc', `<i class="fg fg-loose"></i><span class="n">${esc(t('hud.form'))}</span>`); e.type = 'button';
-      e.addEventListener('pointerdown', (ev) => {
-        ev.preventDefault(); ev.stopPropagation(); if (!this.onForm) return;
-        const cur = this._formNow, f = FORMS[(FORMS.indexOf(cur) + 1) % FORMS.length];
-        this.onForm(f); if (this.m) this.tip(e, () => formShort(this.m, f), null);
-      });
-      $('squads').appendChild(e); this.fcyc = { el: e, i: e.querySelector('.fg'), n: e.querySelector('.n'), key: '' };
-    }
+    // (item 2: the troops' formations are gone, as the guide has it: two or three groups with broad orders)
     $('mp-go').addEventListener('pointerdown', (ev) => { ev.preventDefault(); ev.stopPropagation(); const L = this.merge ? [...this.merge] : []; this.mergeEnd(); if (this.onMerge) this.onMerge(L); });
     $('mp-x').addEventListener('pointerdown', (ev) => { ev.preventDefault(); ev.stopPropagation(); this.mergeEnd(); });
     document.addEventListener('pointerdown', (ev) => { if (this.merge && !ev.target.closest('#squads, #merge-pop')) this.mergeEnd(); }, true);
@@ -249,7 +233,6 @@ export class Hud {
     for (const b of document.querySelectorAll('#team-ord [data-team]')) b.addEventListener('click', (e) => { e.stopPropagation(); if (this.onTeam) this.onTeam(b.dataset.team); });
     for (const [id, tab] of [['btn-troops', 'units'], ['btn-works', 'build']]) $(id).addEventListener('click', (e) => { e.stopPropagation(); this.tacOpen(!($('hud').classList.contains('tac-open') && this.tcTab === tab), tab); });
     document.querySelector('#tactical .tc-sqs').appendChild($('squads'));
-    document.querySelector('#tactical .tc-u').appendChild(document.querySelector('#tactical .tac-form'));     // (0.20: formations with the troops)
     document.querySelectorAll('#tactical .tct').forEach((b) => b.addEventListener('pointerdown', (ev) => {
       ev.preventDefault(); ev.stopPropagation();
       if (b.dataset.tab === 'armory' && this.onArmory) { this._armDown = performance.now(); return; }     // (0.61) the armory is a window now, opened by the click (below)
@@ -263,7 +246,7 @@ export class Hud {
       this._armDown = 0; if (this.onArmory) this.onArmory();
     });
     const ordBox = document.querySelector('#tactical .tac-ord');
-    for (const o of ['infantry', 'pickup', 'auto', 'move', 'protect', 'attack', 'escort']) {     // (0.20: DISBAND is on the squad bar, once; 0.39: PICKUP)
+    for (const o of ['infantry', 'pickup', 'move', 'protect', 'escort']) {     // (0.20: DISBAND is on the squad bar, once; 0.39: PICKUP; item 2: the troops' three broad orders)
       const e = el('button', 'tco ' + o, `<span class="k">${esc(orderKey(o))}</span><span class="n"></span><span class="s"></span>`);     // (0.50.1: the player's own keys)
       e.type = 'button'; e.dataset.o = o;
       e.addEventListener('pointerdown', (ev) => { ev.preventDefault(); ev.stopPropagation(); if (o === 'disband') this.onSquadAct && this.onSquadAct('disband'); else this.onOrder && this.onOrder(o); });
@@ -663,7 +646,7 @@ export class Hud {
     for (const o of Object.values(this.ord)) o.key = '';
     this.setDrawing(false); for (const b of this.sqb) b.key = ''; for (const a of Object.values(this.sqa)) a.key = '';
     this.trayToggle(false); this.dkKey = ''; this.selKey = ''; $('selpop').classList.add('hidden'); this.setBoxArm(false); this.setArmed(false);
-    for (const b of Object.values(this.bld)) b.key = ''; for (const f of Object.values(this.frm)) f.key = '';
+    for (const b of Object.values(this.bld)) b.key = '';
     this.wake(5000);
   }
   // The soft pause: a frame and a strip saying the game is stopped, and the pause button turns into a play button.
@@ -1050,7 +1033,7 @@ export class Hud {
     const kinds = new Set(tq.map((q) => q.order.kind)), one = tq.length ? tq[0].order : null;
     const set = (kind, sub, cls) => {
       const o = this.ord[kind], key = `${sub}|${cls}`;
-      if (o.key === key) return;
+      if (!o || o.key === key) return;
       o.key = key; o.sub.textContent = sub; o.el.className = 'ord ' + cls;
       if (kind === 'infantry') { this.dkDrop.className = 'dkb drop ' + cls; this.dkDrop.lastElementChild.textContent = sub; }
       if (kind === 'pickup' && this.dkPick) { this.dkPick.className = 'dkb drop ' + cls; this.dkPick.lastElementChild.textContent = sub; }
@@ -1071,10 +1054,8 @@ export class Hud {
 
     const RDY = t('hud.o.ready');
     const cur = (kind, ready) => (none ? [t('hud.o.noInfantry'), 'off'] : kinds.size === 1 && one.kind === kind ? [t('hud.o.active'), 'active'] : [ready, 'ready']);   // orders never run out
-    let r = cur('auto', t('hud.o.set')); set('auto', r[0], r[1]);
-    r = cur('move', RDY); act('move', r[0], r[1]);
+    let r = cur('move', RDY); act('move', r[0], r[1]);
     r = cur('protect', RDY); act('protect', r[0], r[1]);
-    r = cur('attack', RDY); act('attack', r[0], r[1]);
     if (none) set('escort', t('hud.o.noInfantry'), 'off');
     else if (!m.vgAlive.length) set('escort', t('hud.o.noHd'), 'off');
     else { r = cur('escort', RDY); set('escort', r[0], r[1]); }
@@ -1116,16 +1097,6 @@ export class Hud {
       const sub = !lvl ? t('hud.b.locked') : B.cost ? t('hud.b.costN', { cr: B.cost }) : t('hud.b.freeShort');
       const on = this.placing === 'build:' + what, key = `${name}|${sub}|${cls}|${n}|${on}`;
       if (b.key !== key) { b.key = key; b.n.textContent = name; b.s.textContent = sub; b.c.textContent = n ? `×${n}` : ''; b.el.className = 'bld ' + cls + (on ? ' on' : ''); }
-    }
-    const sf = m.infantry, tq = (sf.sel >= 0 ? [sf.squads[sf.sel]] : sf.squads).filter((q) => q.n > 0), forms = new Set(tq.map((q) => q.form || 'loose'));
-    for (const [f, b] of Object.entries(this.frm)) {
-      const on = forms.size === 1 && forms.has(f), key = `${on}|${tq.length > 0}|${getLang()}`;
-      if (b.key !== key) { b.key = key; b.n.textContent = t('form.' + f); b.el.className = 'frm' + (on ? ' on' : '') + (tq.length ? '' : ' off'); }
-    }
-    if (this.fcyc) {     // the phone's one formation button: the formation now (or FORM when the squads differ)
-      const one = forms.size === 1 ? [...forms][0] : null, key = `${one}|${tq.length > 0}|${getLang()}`;
-      this._formNow = one || FORMS[FORMS.length - 1];
-      if (this.fcyc.key !== key) { this.fcyc.key = key; this.fcyc.n.textContent = one ? t('form.' + one) : t('hud.form'); this.fcyc.i.className = 'fg fg-' + (one || 'loose'); this.fcyc.el.className = 'sqa fcyc' + (tq.length ? ' ready' : ' off'); }
     }
     // how tall the console is, so the drop menus sit just above it
     const h = $('tactical').offsetHeight;

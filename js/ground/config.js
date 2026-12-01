@@ -112,7 +112,7 @@ export const CONFIG = {
               followSpread: 28, protectR: 36, protectLeash: 80, clearR: 55, clearMaxSec: 70,
               // (0.26) four roles: a Squad Leader in every drop, Riflemen, Specialists (machine gun and rocket launcher) and Medics. Everyone carries
               // G-12 grenades (grenades each, plus the armory's G-12 upgrade).
-              specChance: 0.6, squads: 9, medicChance: 0.45,
+              specChance: 0.6, squads: 3, medicChance: 0.45,     /* (the ground fight's guide, item 2: two or three groups) */
               // (0.50) the troop mixes (kit.js MIXES): ASSAULT's extra grenades each; the chance of a second Specialist / Medic in
               // ANTI-ARMOUR / MEDICAL is at most secondMax; the other role comes this much as often as in STANDARD
               mix: { assaultGren: 2, secondMax: 0.9, other: 0.5 }, grenades: 2, braceMul: 0.3, coverSeek: 12,
