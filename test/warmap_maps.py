@@ -19,7 +19,7 @@ with sync_playwright() as pw:
         pg.wait_for_function("gc.state === 'found' || !!document.querySelector('.wm-setup')", timeout=10000); pg.evaluate("gc.state") == 'found' and pg.click('#f-go'); pg.wait_for_selector('.wm-setup', timeout=10000)
         assert pg.locator('.wm-setup [data-g=size]').count() == 3, 'the setup does not offer three map sizes'
         pg.click(f'.wm-setup [data-g=size][data-k={size}]'); pg.wait_for_timeout(200); pg.click('.wm-setup [data-g=new]')
-        pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden && gc.mode.war", timeout=90000); pg.wait_for_timeout(1500)
+        pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden && gc.mode.war", timeout=90000); pg.evaluate("(() => { const b = document.querySelector('#wm-brief:not([hidden]) [data-b=own]'); if (b) b.click(); })()"); pg.wait_for_timeout(1500)
         pg.click('#th-pause'); pg.wait_for_timeout(300)
         r = pg.evaluate("""(() => { const g = gc.mode.war, v = gc.mode.view, list = document.getElementById('wm-list').getBoundingClientRect();
           const on = g.worlds.filter((w) => { const p = v.worldScreen(g, w.id); return p.in && p.x > list.right - 10 && p.x < v.w && p.y > 0 && p.y < v.h; }).length;

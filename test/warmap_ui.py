@@ -21,7 +21,7 @@ with sync_playwright() as pw:
     assert pg.locator('.wm-setup [data-g=continue]').count() == 0, 'CONTINUE with no war saved'
     for f in ('molt', 'talon'): pg.click(f'.wm-setup [data-g=foe][data-k={f}]')     # (a new war is against all three: this test's is against the Foundry alone, the classic twelve worlds)
     pg.click('.wm-setup [data-g=new]')
-    pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden && gc.mode.war", timeout=90000); pg.wait_for_timeout(1500)
+    pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden && gc.mode.war", timeout=90000); pg.evaluate("(() => { const b = document.querySelector('#wm-brief:not([hidden]) [data-b=own]'); if (b) b.click(); })()"); pg.wait_for_timeout(1500)
     G = lambda js: pg.evaluate('(() => { const g = gc.mode.war, v = gc.mode.view; ' + js + ' })()')
     s0 = G("return { worlds: v.worlds.length, marks: document.querySelectorAll('#wm-marks .wm-wl').length, fleets: document.querySelectorAll('#wm-marks .wm-fc').length, list: document.querySelectorAll('#wm-list .wm-li, #wm-list .wm-lg').length, panel: document.querySelector('#wm-world h2') && document.querySelector('#wm-world h2').innerText, day: g.day, models: [...v.fleets.values()].filter(o => o.mesh).length };")
     print('start:', s0)
@@ -137,7 +137,7 @@ with sync_playwright() as pw:
     day = G('return g.day;')
     pg.click('#th-leave'); pg.wait_for_function("gc.state === 'title'", timeout=20000); pg.wait_for_timeout(300)
     pg.click('#t-tabs [data-tab=home]'); pg.wait_for_timeout(250); pg.click('#b-continue');     # (step 6: HOME's CONTINUE carries on the campaign)
-    pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden && gc.mode.war", timeout=60000); pg.wait_for_timeout(500)
+    pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden && gc.mode.war", timeout=60000); pg.evaluate("(() => { const b = document.querySelector('#wm-brief:not([hidden]) [data-b=own]'); if (b) b.click(); })()"); pg.wait_for_timeout(500)
     d3 = G('return g.day;'); print('continued at day', round(d3, 2), 'left at', round(day, 2))
     assert abs(d3 - day) < 1.5, 'CONTINUE did not bring the same war'
     # played out at speed: it ends, with VICTORY or DEFEAT, and MAIN MENU goes back

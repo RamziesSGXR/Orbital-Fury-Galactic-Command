@@ -20,7 +20,7 @@ import { vgHtml } from '../warmap/vgscreen.js';
 import { rename as vgRename, recruit as vgRecruit, teamsAt, handOff, canSend as vgCanSend, send as vgSendTeam, board as vgBoard, disembark as vgDisembark, raiseNew as vgRaise, fit as vgFit, canFit as vgCanFit } from '../warmap/vanguards.js';
 import { remember } from '../core/career.js';
 import { artStill } from '../core/lineart.js';
-import { guideNow, newGuide } from '../warmap/guide.js';     // (the guided opening of a first war)
+import { guideNow, newGuide, firstTarget } from '../warmap/guide.js';     // (the guided opening of a first war)
 
 let app, ui, audio, canvas, view = null, g = null, hud = null;
 let sel = null, fleet = null, tool = null, pick = new Set(), slot = null, battleOpen = null, odds = null, overShown = false;
@@ -67,7 +67,9 @@ function drawGuide() {
   const q = guideNow(g, { sel, fleet, battle: battleOpen, clear: clearOpen, vg: !!vg });
   guideHl = q && q.hl;
   const html = q ? `<i>${q.last ? 'THE GUIDE' : q.n ? `GUIDE ${q.n} OF ${q.of}` : 'GUIDE'}</i><p>${P.esc(q.text)}</p>${q.last ? '<button class="plate btn sm go" data-act="guide-ok">GOT IT</button>' : '<button class="plate btn sm" data-act="guide-off">SKIP THE GUIDE</button>'}` : '';
-  if (html !== guideSig) { guideSig = html; el.innerHTML = html; el.classList.toggle('hidden', !html); }
+  if (html !== guideSig) { guideSig = html; el.innerHTML = html; }
+  el.classList.toggle('hidden', !html || briefOpen);     // (the briefing says the first order itself)
+  hud.classList.toggle('opening', briefOpen);     // (FEEDBACK.md: fewer things on screen at the start; I'LL GIVE THE ORDERS gives the whole board at once)
   for (const x of hud.querySelectorAll('.wm-hl')) if (!guideHl || !guideHl.sel || !x.matches(guideHl.sel)) x.classList.remove('wm-hl');
   if (guideHl && guideHl.sel) for (const x of document.querySelectorAll(guideHl.sel)) x.classList.add('wm-hl');
 }
@@ -380,10 +382,27 @@ function start(a) {
   view.fit(($('wm-list').getBoundingClientRect().width || 272) + 10);
   if (a.mode !== 'continue' || !g.guide) g.guide = g.guide || newGuide(g, a.mode !== 'continue' && !!a.guide);     // (a new war's guide: on if the setup asked)
   guideSig = ''; told = false; tip(g.guide.on ? '' : 'The war is running. Click a world for its panel. Click your fleet, then SEND and a world. Space pauses.');
-  if (ui.paused) $('th-pause').click();
+  if (a.mode === 'new') { if (!ui.paused) $('th-pause').click(); } else if (ui.paused) $('th-pause').click();     // (a new war waits under its briefing)
   drawPanels(true); $('wm-news').textContent = P.tickerLine(g, 0);
   store();
+  if (a.mode === 'new') openBrief();
 }
+// (FEEDBACK.md, 1 December 2026: "During initial campaign play it's unclear what is going on") THE OPENING'S BRIEFING: a new war
+// waits, paused, under one card that says who you are, what you hold, who is against you and where, what wins, and the first
+// order, with a button that gives it (the fleet sent to the nearest free world) and starts the clock. While it is up the side
+// list and the ticker keep back: the map and the card. I'LL GIVE THE ORDERS closes it on the whole board, the clock running.
+let briefOpen = false;
+function openBrief() {
+  const t = firstTarget(g); let el = $('wm-brief');
+  if (!el) { el = document.createElement('div'); el.id = 'wm-brief'; el.className = 'plate mbox'; hud.appendChild(el); }
+  el.innerHTML = P.brief(g, app.faction, t); el.hidden = false; briefOpen = true; hud.classList.add('opening');
+  el.onclick = (e) => {
+    const b = e.target.closest('[data-b]'); if (!b) return; audio.click();
+    if (b.dataset.b === 'go' && t) { const f = g.fleets.filter((x) => x.side === 'fed' && x.guard == null).sort((x, y) => g.value(y.ships) - g.value(x.ships))[0]; if (f) { selectFleet(f.id); send(t.id); sel = null; } }     // (the fleet's way drawn; the capital's panel not opened for it: the guide sends the player there next)
+    closeBrief();
+  };
+}
+function closeBrief() { const el = $('wm-brief'); if (el) el.hidden = true; briefOpen = false; if (ui.paused) $('th-pause').click(); drawGuide(); drawPanels(true); }
 
 // a post, opened from its world's panel: FOB Commander (the base) or the station game, on this world, with its own save;
 // the war's credits are its credits while you are there (one purse); the map waits, paused, and shows what changed after

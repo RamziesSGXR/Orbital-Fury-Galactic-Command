@@ -11,7 +11,7 @@ import { TROOPS, CAP, VG, GEAR, ARMOURY, SIDE, PACIFY, MOLT, STATION, GUARD, STY
 import { stationGuard, standIn } from '../js/space/station.js';
 import { ROLES, merge } from '../js/core/roster.js';
 import * as V from '../js/warmap/vanguards.js';
-import { guideNow, newGuide } from '../js/warmap/guide.js';
+import { guideNow, newGuide, firstTarget } from '../js/warmap/guide.js';
 import { SHIPS } from '../js/space/config.js';
 
 const bad = [];
@@ -611,13 +611,13 @@ say({ check: 'wars', ...tally, medianDay: days.length ? Math.round(days.sort((a,
   const g = new War({ seed: 8 }); g.guide = newGuide(g, true); g.ai.foundry.t = 1e9;
   const cap = g.capitalOf('fed'), ui = { sel: null, fleet: null, battle: null, clear: false }, seen = [];
   const now = () => { const q = guideNow(g, ui); if (q && seen[seen.length - 1] !== q.id) seen.push(q.id); return q; };
-  let q = now(); if (!q || q.id !== 'panel' || !/SPACE pauses/.test(q.text) || !q.hl || q.hl.world !== cap.id) fault(`the guide's first prompt: ${JSON.stringify(q)}`);
-  ui.sel = cap.id; q = now(); if (!q || q.id !== 'ship') fault(`after the capital's panel: ${q && q.id}`);
-  g.queueShip(cap.id, 'fed_corvette'); q = now(); if (!q || q.id !== 'send' || q.hl.fleet == null) fault(`after a ship queued: ${q && q.id}`);
-  const free = g.worlds.filter((w) => !w.owner).sort((a, b) => g.routeDays(cap.id, a.id) - g.routeDays(cap.id, b.id))[0];
-  g.move(g.fleets.find((f) => f.side === 'fed').id, free.id); q = now(); if (!q || q.id !== 'claim') fault(`after the fleet sent: ${q && q.id}`);
+  // (FEEDBACK.md: "unclear what is going on") the first order first, led by the hand: the fleet and the nearest free world lit
+  let q = now(); const t0 = firstTarget(g); if (!q || q.id !== 'send' || !/first order/i.test(q.text) || !q.hl || q.hl.fleet == null || !t0 || q.hl.world !== t0.id) fault(`the guide's first prompt: ${JSON.stringify(q)}`);
+  g.move(g.fleets.filter((f) => f.side === 'fed' && f.guard == null).sort((a, b) => g.value(b.ships) - g.value(a.ships))[0].id, t0.id); q = now(); if (!q || q.id !== 'claim') fault(`after the first order: ${q && q.id}`);
   for (let i = 0; i < 40 && g.holds('fed').length <= g.guide.held; i++) g.step(0.25);
-  q = now(); if (!q || q.id !== 'attack' || q.hl == null || q.hl.world == null) fault(`after the claim, the enemy: ${q && q.id}`);
+  q = now(); if (!q || q.id !== 'panel' || !q.hl || q.hl.world !== cap.id) fault(`after the claim, home: ${q && q.id}`);
+  ui.sel = cap.id; q = now(); if (!q || q.id !== 'ship') fault(`after the capital's panel: ${q && q.id}`);
+  g.queueShip(cap.id, 'fed_corvette'); q = now(); if (!q || q.id !== 'attack' || q.hl == null || q.hl.world == null) fault(`after a ship queued, the enemy: ${q && q.id}`);
   { const foeW = g.worlds.filter((w) => w.owner === 'foundry').sort((a, b) => g.routeDays(cap.id, a.id) - g.routeDays(cap.id, b.id))[0]; g.move(g.fleets.find((f) => f.side === 'fed' && f.ships.length > 2).id, foeW.id); }
   while (g.day < 6.1) g.step(0.25); q = now(); if (!q || q.id !== 'clearance') fault(`on day 7, the fleet sent at the enemy: ${q && q.id}`);
   // a battle comes first whenever it comes, and goes once it is settled

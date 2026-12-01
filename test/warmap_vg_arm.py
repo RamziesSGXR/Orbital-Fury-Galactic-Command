@@ -11,7 +11,7 @@ from playwright.sync_api import sync_playwright
 BASE = os.environ.get('BASE', 'http://localhost:8080').rstrip('/')
 out = sys.argv[1] if len(sys.argv) > 1 else '/tmp/shots'; os.makedirs(out, exist_ok=True)
 errs = []
-def war(pg): pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden && gc.mode.war", timeout=120000); pg.wait_for_timeout(1000)
+def war(pg): pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden && gc.mode.war", timeout=120000); pg.evaluate("(() => { const b = document.querySelector('#wm-brief:not([hidden]) [data-b=own]'); if (b) b.click(); })()"); pg.wait_for_timeout(1000)
 txt = lambda pg, sel: pg.inner_text(sel)
 def tab(pg): pg.click('#wm-vg [data-vg=tab][data-k=armoury]'); pg.wait_for_selector('#wm-vg .am-shelf', timeout=5000); pg.wait_for_timeout(200)
 def row(pg, name): return pg.locator('#wm-vg .am-item', has_text=name).first

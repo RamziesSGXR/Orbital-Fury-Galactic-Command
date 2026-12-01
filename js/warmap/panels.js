@@ -242,6 +242,25 @@ export function tickerLine(g, n) {
   return SPIN.idle[n % SPIN.idle.length];
 }
 
+// ---------------------------------------------------------------- (FEEDBACK.md, 1 December 2026: "During initial campaign play it's unclear what is
+// going on") THE OPENING'S BRIEFING, once, before the war's clock runs: who you are, what you hold, who is against you and
+// where, what wins the war, and the first order, with a button that gives it
+const COMPASS = ['east', 'north-east', 'north', 'north-west', 'west', 'south-west', 'south', 'south-east'];
+const dirOf = (a, b) => COMPASS[Math.round(((Math.atan2(a.y - b.y, b.x - a.x) / (Math.PI / 4)) % 8 + 8) % 8) % 8];     // (map y grows to the south)
+const words = (l) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`);
+export function brief(g, me, t) {
+  const cap = g.capitalOf('fed'), mine = g.worlds.filter((w) => w.owner === 'fed' && w.id !== cap.id).map((w) => w.name), fl = g.fleets.filter((f) => f.side === 'fed' && f.guard == null);
+  const ships = fl.reduce((n, f) => n + f.ships.length, 0), caps = g.foes.map((s) => g.capitalOf(s)).filter(Boolean);
+  return `<i>THE WAR · DAY 1</i><h2>${esc(me && me.name ? me.name : 'Your command')}, for the Federation</h2>
+    <p class="wm-bw">You command the Federation's war in this sector: its fleets, its stations, its ground.</p>
+    <div class="wm-bk"><h4>YOU HOLD</h4><p>${shape('fed')}<b class="own">${esc(cap.name)}</b>, your capital${mine.length ? `, and ${esc(words(mine))}` : ''}: the worlds in your colour. Your fleet waits at ${esc(cap.name)}, ${ships} ship${ships === 1 ? '' : 's'} with troops aboard.</p></div>
+    <div class="wm-bk"><h4>AGAINST YOU</h4><ul>${g.foes.map((s) => { const c = g.capitalOf(s); return `<li class="${s}">${shape(s)}<b>${esc(SIDE[s].name)}</b>${c ? `, from ${esc(c.name)} to the ${dirOf(cap, c)}` : ''}. ${esc(SIDE[s].way)}</li>`; }).join('')}</ul></div>
+    <div class="wm-bk goal"><h4>TO WIN</h4><p>Take ${esc(words(caps.map((c) => c.name)))}. Lose ${esc(cap.name)} and the war is lost.</p></div>
+    ${t ? `<div class="wm-bk first"><h4>YOUR FIRST ORDER</h4><p>Claim <b>${esc(t.name)}</b>, the nearest free world: send the fleet, and its troops take it a day after they arrive.</p></div>` : ''}
+    <div class="row">${t ? `<button class="plate btn go" data-b="go">SEND THE FLEET TO ${esc(t.name.toUpperCase())}</button>` : ''}<button class="plate btn${t ? '' : ' go'}" data-b="own">${t ? 'I\'LL GIVE THE ORDERS' : 'BEGIN'}</button></div>
+    <p class="dim">The war runs in real time once you begin. SPACE pauses it, whenever you need to think.</p>`;
+}
+
 // ---------------------------------------------------------------- marks over the board
 // a list of { key, tag, cls, inner, x, y, data }: the mode keeps one element per key and moves it each frame
 export function marks(g, view, ui) {
@@ -249,7 +268,7 @@ export function marks(g, view, ui) {
   for (const t of g.threats()) if (t.mine) thr.set(t.to, Math.min(thr.get(t.to) ?? 99, t.eta));
   for (const w of g.worlds) {
     const p = view.worldScreen(g, w.id); if (!p.in) continue;
-    const vis = g.visible(w.id), owner = vis ? w.owner : w.seen ? w.seen.owner : null, r = view.ppu * (1.45 + 0.4 * w.size);
+    const vis = g.visible(w.id), owner = vis ? w.owner : w.seen ? w.seen.owner : w.capital && w.capital !== 'fed' ? w.capital : null, r = view.ppu * (1.45 + 0.4 * w.size);     // (FEEDBACK.md: the enemies' capitals are known from the start)
     const pips = vis && w.owner ? `${w.station ? `<em title="Station level ${w.station}">S${w.station}</em>` : ''}${w.slots.some(Boolean) ? `<em title="Built on the ground">${w.slots.filter(Boolean).length}/${w.size}</em>` : ''}` : '';
     out.push({ key: 'w' + w.id, tag: 'button', cls: `wm-wl ${owner || 'none'}${vis ? '' : ' fog'}${ui.sel === w.id ? ' on' : ''}`, inner: `${shape(owner)}<b>${esc(w.name)}</b>${w.key && !w.keyTaken ? `<em class="forge" title="A ${esc(keyOf(w).key)}: take it for a clearance level">◆ ${keyOf(w).keyShort}</em>` : ''}${pips}${w.claim && vis ? `<em class="cl ${w.claim.side}" title="${esc(w.claim.side === 'fed' ? 'Claiming it' : `${Cap(theName(w.claim.side))} is claiming it`)}">${Math.round(w.claim.t / TROOPS.claim * 100)}%</em>` : ''}${vis && w.blight > 0.02 && w.owner !== 'molt' ? `<em class="bl" title="The Molt's infestation">◍ ${Math.round(w.blight * 100)}%</em>` : ''}${w.owner === 'fed' && w.held > 0 ? `<em class="hd" title="Not pacified: sites held by remnants">⚑${w.held}</em>` : ''}`, x: p.x, y: p.y + r * 1.15 + 6, data: { world: w.id } });
     if (thr.has(w.id)) out.push({ key: 'c' + w.id, tag: 'span', cls: 'wm-cd', inner: dShort(thr.get(w.id)), x: p.x + r + 8, y: p.y - r - 6, data: {} });
