@@ -40,7 +40,8 @@ export function ticker(war) {
   const items = [], live = war && Array.isArray(war.worlds) && !war.over;
   if (live) {
     const held = war.worlds.filter((w) => w.owner === 'fed').length;
-    items.push(`Day ${Math.floor(war.day || 0) + 1} of the Foundry contract: ${held} of ${war.worlds.length} worlds under Federation management`);
+    const ADJ = { foundry: 'Foundry', molt: 'Molt', talon: 'Talon' }, foes = (Array.isArray(war.foes) ? war.foes : ['foundry']).map((s) => ADJ[s]).filter(Boolean);     // (the war map, step 5: its enemies)
+    items.push(`Day ${Math.floor(war.day || 0) + 1} of the ${foes.length > 1 ? `${foes.slice(0, -1).join(', ')} and ${foes[foes.length - 1]}` : foes[0] || 'Foundry'} contract: ${held} of ${war.worlds.length} worlds under Federation management`);
     // the war map's own log (js/warmap/sim.js note()): the last few things that mattered, newest first
     const log = (Array.isArray(war.log) ? war.log : []).filter((e) => e && e.text && e.kind !== 'built').slice(-4).reverse();
     log.forEach((e, i) => items.push(`Day ${Math.floor(e.day || 0) + 1}: ${String(e.text).replace(/\.$/, '')}${e.tone === 'bad' ? `. ${SPIN[i % SPIN.length]}` : ''}`));

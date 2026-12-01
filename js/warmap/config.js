@@ -8,13 +8,20 @@ export const SAVE_KEY = 'ofgc.warmap';
 export const TIME = { daySec: 3, step: 0.05, speeds: [1, 2, 4] };
 
 // the sides on the map: their colours and marker shapes are the hub's (docs/vision/README.md, calls 6 and 7)
+// (step 5) and the enemies a war can have, each its own way (docs/CAMPAIGN.md "The enemies"): its capital and the world
+// type it stands on, what its fleets and key worlds are called, the word for one of its own ("a Foundry fleet")
 export const SIDE = {
-  fed: { name: 'The Federation', short: 'YOURS', colour: '#7fe9e0', shape: 'shield', faction: 'fed' },
-  foundry: { name: 'The Foundry', short: 'THE FOUNDRY', colour: '#ff6a4d', shape: 'block', faction: 'foundry' },
+  fed: { name: 'The Federation', short: 'YOURS', colour: '#7fe9e0', shape: 'shield', faction: 'fed', adj: 'Federation' },
+  foundry: { name: 'The Foundry', short: 'THE FOUNDRY', colour: '#ff6a4d', shape: 'block', faction: 'foundry', adj: 'Foundry', capital: 'Crucible', capType: 'moon',
+    fleet: 'Column', key: 'Foundry forge', keyShort: 'FORGE', way: 'They build and push: slow, heavy, methodical.' },
+  molt: { name: 'The Molt', short: 'THE MOLT', colour: '#ff9a3d', shape: 'blob', faction: 'molt', adj: 'Molt', capital: 'Seethe', capType: 'jungle',
+    fleet: 'Swarm', key: 'Molt hive world', keyShort: 'HIVE', way: 'They spread: a world they hold infests its neighbours.' },
+  talon: { name: 'The Talon', short: 'THE TALON', colour: '#b58cff', shape: 'blade', faction: 'talon', adj: 'Talon', capital: 'Scald', capType: 'desert',
+    fleet: 'Raid', key: 'Talon roost', keyShort: 'ROOST', way: 'They raid: fast fleets that hit weak worlds and are gone.' },
 };
+export const ENEMIES = ['foundry', 'molt', 'talon'];
 export const NONE = { name: 'Unclaimed', colour: '#8b95a3' };
 export const ACT = '#f5d547';
-export const FOE = { fed: 'foundry', foundry: 'fed' };
 
 // the world types: the one list (hub call 11), painted with the station's planets (js/orbit/planets.js)
 export const TYPES = {
@@ -29,7 +36,7 @@ export const TYPE_LIST = Object.keys(TYPES);
 
 export const WORLD = {
   income: { base: 14, perSize: 6, capital: 30 },     // credits a day
-  garrison: { base: 3, perSize: 1.5, capital: 14, foundry: 1.3 },     // ground strength with no buildings; the Foundry's worlds are fortresses
+  garrison: { base: 3, perSize: 1.5, capital: 14, by: { foundry: 1.3, molt: 1.1, talon: 0.9 } },     // ground strength with no buildings; the Foundry's worlds are fortresses, the Talon's thinly held
   heal: 1,                                          // a garrison hurt in a landing mends this much a day
   baseDef: 0.25,                                    // a base's defence strength (FOB Commander's) counts this much toward the garrison
 };
@@ -74,19 +81,20 @@ export const CLEARANCE = {
   ground: { barracks: 1, mine: 1, lab: 1, defences: 2, factory: 3 },
   stationOver: 1,                              // a station may rise to this many levels above your clearance
   armoury: [0, 0, 2, 4, 6, 9],                 // the ground fight's armoury rank each level opens (its Vanguard gear)
-  foundry: { at: [0, 0, 25, 55, 90, 130], level: { easy: 1.25, normal: 1, hard: 0.75 } },     // the day the Foundry reaches each level
-  keys: { small: 1, medium: 2, large: 3 },     // Foundry forges on a map of each size
+  foe: { at: [0, 0, 25, 55, 90, 130], level: { easy: 1.25, normal: 1, hard: 0.75 } },     // the day each enemy reaches each level
+  keys: { small: 1, medium: 2, large: 3 },     // key worlds (Foundry forges, Molt hive worlds, Talon roosts) on a map of each size, shared among the enemies (one each at least)
 };
 
-// troops: a company is this strong; transports carry them for us, the Foundry's heavy hulls carry dropships
+// troops: a company is this strong; transports carry them for us, the enemies' heavy hulls carry their own (the Foundry's
+// dropships, the Molt's brood, the Talon's boarding parties)
 export const TROOPS = {
   company: 10,
-  carry: { fed_transport: 1, foundry_destroyer: 0.5, foundry_cruiser: 1, foundry_carrier: 1 },
+  carry: { fed_transport: 1, foundry_destroyer: 0.5, foundry_cruiser: 1, foundry_carrier: 1, molt_destroyer: 0.5, molt_cruiser: 1, molt_carrier: 1.5, talon_cruiser: 0.5, talon_carrier: 1 },
   refill: 0.5,               // companies a day, aboard a transport at a world of yours with a barracks
   support: { per: 400, max: 0.8 },     // the fleet overhead: a company's worth for each this many credits of warships, at most max x the troops
   odds: 3,                   // how sharply the ratio of strengths decides a landing (1 / (1 + (D/A)^odds))
   claim: 1,                  // days in orbit with troops aboard to take an unclaimed world
-  aiLand: 0.5,               // days the Foundry waits in orbit before it lands
+  aiLand: 0.5,               // days an enemy waits in orbit before it lands
 };
 
 // (step 4) THE VANGUARDS: teams of five, each member the same standard frame, the loadout making the role
@@ -115,24 +123,94 @@ export const VG = {
   help: { build: 1.5 },
 };
 
+// (step 4, piece 4) THE ARMOURY: the gear a Vanguard carries, bought with the war's credits and fitted at a world of ours
+// (Ramzies handed the open questions to the direction, 30 November 2026; the look and rules as mocked up). Standard issue
+// (the Federation Arsenal's, cost 0) is free; the rest opens with clearance (CLEARANCE, step 5), from the makers that sell
+// to the Federation. The loadout makes the role: an item with a role makes whoever carries it that role (a tool's before
+// a weapon's). fx: what it does in the ground fight, in js/core/roster.js's words (gun { dmg, every, range, acc }, hp,
+// armor, speed, sight, stims, gren, grenDmg, bld, heal, healR, nerve); a member's are their items' and their rank's,
+// merged. Issue gear splits the ground fight's roles between weapon, armour and tool, so a team in standard issue fights
+// as the roles always have. Something taken off goes into the war's stores, to fit again for nothing; implants stay for
+// good; a member not brought out is lost with everything they carried.
+export const GEAR = {
+  // weapons
+  rifle:     { name: 'Service rifle', maker: 'Federation Arsenal', slot: 'weapon', role: 'rifle', clear: 1, cost: 0, line: 'The standard: what every frame is issued.', fx: {} },
+  carbine:   { name: 'Carbine', maker: 'Federation Arsenal', slot: 'weapon', clear: 1, cost: 0, line: 'Shorter and lighter, for hands that carry something else.', fx: { gun: { dmg: 0.9 }, speed: 1.04 } },
+  mg:        { name: 'Machine gun', maker: 'Federation Arsenal', slot: 'weapon', role: 'gunner', clear: 1, cost: 0, line: 'Belt-fed. Lighter rounds, far more of them.', fx: { gun: { dmg: 0.5, every: 0.42, range: 0.9, acc: 0.9 } } },
+  longrifle: { name: 'Long rifle', maker: 'Federation Arsenal', slot: 'weapon', role: 'marksman', clear: 1, cost: 0, line: 'Slow, heavy and far-reaching.', fx: { gun: { dmg: 2.3, every: 2, range: 1.4, acc: 1.08 }, sight: 1.15 } },
+  m9:        { name: 'Battle rifle M9', maker: 'Kestrel Arms', slot: 'weapon', clear: 2, cost: 300, line: '"The last rifle you will ever need." Terms apply.', fx: { gun: { dmg: 1.15, range: 1.1 } } },
+  coil:      { name: 'Coil carbine', maker: 'Halvorsen Defence', slot: 'weapon', clear: 3, cost: 450, line: 'No powder, no smoke, no excuses.', fx: { gun: { dmg: 1.12, acc: 1.05 }, speed: 1.04 } },
+  rotary:    { name: 'Rotary gun', maker: 'Halvorsen Defence', slot: 'weapon', role: 'gunner', clear: 3, cost: 550, line: 'Halvorsen sells the ammunition too.', fx: { gun: { dmg: 0.42, every: 0.3, range: 0.9, acc: 0.88 } } },
+  rail:      { name: 'Rail rifle', maker: 'Kestrel Arms', slot: 'weapon', role: 'marksman', clear: 4, cost: 700, line: 'Through the wall, and the one behind it.', fx: { gun: { dmg: 3, every: 2, range: 1.6, acc: 1.12 }, sight: 1.2 } },
+  flechette: { name: 'Flechette rifle', maker: 'Orison', slot: 'weapon', clear: 5, cost: 900, line: 'Banned in four systems, none of them ours.', fx: { gun: { dmg: 1.2, every: 0.85, range: 1.05 } } },
+  // armour
+  field:     { name: 'Field plate', maker: 'Federation Arsenal', slot: 'armour', clear: 1, cost: 0, line: 'Stops what it is rated to stop.', fx: {} },
+  heavy:     { name: 'Heavy plate', maker: 'Federation Arsenal', slot: 'armour', clear: 1, cost: 0, line: 'More of it, and slower for it.', fx: { hp: 1.25, speed: 0.92 } },
+  light:     { name: 'Light plate', maker: 'Federation Arsenal', slot: 'armour', clear: 1, cost: 0, line: 'Less of it, and quicker for it.', fx: { hp: 0.94, speed: 1.06 } },
+  ceramic:   { name: 'Ceramic plate', maker: 'Halvorsen Defence', slot: 'armour', clear: 2, cost: 350, line: 'It cracks so the frame does not.', fx: { armor: 0.88 } },
+  reactive:  { name: 'Reactive plate', maker: 'Halvorsen Defence', slot: 'armour', clear: 4, cost: 550, line: 'Answers a hit with a hit.', fx: { armor: 0.85, hp: 1.1, speed: 0.96 } },
+  bulwark:   { name: 'Bulwark frame', maker: 'Federation Arsenal', slot: 'armour', clear: 5, cost: 800, line: 'A wall with a soldier in it.', fx: { hp: 1.4, armor: 0.85, speed: 0.9 } },
+  // tools
+  trauma:    { name: 'Trauma kit', maker: 'Federation Arsenal', slot: 'tool', role: 'medic', clear: 1, cost: 0, line: 'Patches up whoever is worst hurt close by.', fx: { stims: 2, heal: 16, healR: 24 } },
+  charges:   { name: 'Breaching charges', maker: 'Federation Arsenal', slot: 'tool', role: 'sapper', clear: 1, cost: 0, line: 'Heavier grenades, and buildings come down.', fx: { gren: 2, grenDmg: 1.3, bld: 1.5 } },
+  webbing:   { name: 'Grenade webbing', maker: 'Kestrel Arms', slot: 'tool', clear: 1, cost: 150, line: 'Two more grenades, and somewhere to put them.', fx: { gren: 2 } },
+  stimkit:   { name: 'Stim injector', maker: 'Orison', slot: 'tool', clear: 1, cost: 200, line: 'Side effects are listed inside the lid.', fx: { stims: 2 } },
+  surgical:  { name: 'Surgical rig', maker: 'Orison', slot: 'tool', role: 'medic', clear: 3, cost: 600, line: 'A medic, and a better one.', fx: { stims: 3, heal: 24, healR: 30 } },
+  shaped:    { name: 'Shaped charges', maker: 'Halvorsen Defence', slot: 'tool', role: 'sapper', clear: 4, cost: 550, line: 'Whatever it was, it was load-bearing.', fx: { gren: 3, grenDmg: 1.5, bld: 2 } },
+  // implants (fitted for good)
+  reflex:    { name: 'Reflex booster', maker: 'Orison', slot: 'implant', clear: 1, cost: 250, line: 'Faster hands. Faster everything.', fx: { gun: { acc: 1.06 }, speed: 1.03 } },
+  mesh:      { name: 'Subdermal mesh', maker: 'Halvorsen Defence', slot: 'implant', clear: 2, cost: 350, line: 'Under the skin, where it cannot be taken off.', fx: { armor: 0.92 } },
+  adrenal:   { name: 'Adrenal pump', maker: 'Orison', slot: 'implant', clear: 2, cost: 400, line: 'Stays in the fight longer than is wise.', fx: { speed: 1.06, nerve: 0.8 } },
+  optic:     { name: 'Optic graft', maker: 'Kestrel Arms', slot: 'implant', clear: 3, cost: 450, line: 'Sees further. Blinks less.', fx: { sight: 1.15, gun: { range: 1.06 } } },
+  lacing:    { name: 'Bone lacing', maker: 'Halvorsen Defence', slot: 'implant', clear: 4, cost: 650, line: 'Composite through the long bones.', fx: { hp: 1.15 } },
+  neural:    { name: 'Neural link', maker: 'Federation Arsenal', slot: 'implant', clear: 5, cost: 900, line: 'Rifle and hand, one system. Updates are mandatory.', fx: { gun: { dmg: 1, every: 0.92, acc: 1.08 } } },
+};
+export const ARMOURY = {
+  implants: 2,
+  // ranks: a recruit fights a little worse; from corporal (rank 2) each rank adds `step` accuracy and health; a lieutenant
+  // (rank 5) also makes the Infantry near them fight harder
+  rank: { recruit: 0.95, from: 2, step: 0.03, lead: { at: 5, cheer: 1.1, cheerR: 30 } },
+  // a landing's strength (VG.land.per a member): each bought item adds gear x its clearance / 5 of a member's; each rank
+  // above private, rank
+  land: { gear: 0.1, rank: 0.04 },
+};
+
+// (step 5) THE MOLT'S WAY: they spread. Every world next to one the Molt hold takes infestation, a little a day for each
+// such world (counting `most` at most), unless it is garrisoned: a capital, a barracks or defences on the ground, troops of
+// its owner aboard a fleet in its orbit, or (ours) a Vanguard team on the ground. A garrisoned world burns it out; one with
+// no Molt world next to it lets it fade. Full, it rises: an unclaimed world is the Molt's; on a world of ours the tide
+// comes up out of the ground (a landing that waits for you, fought in the ground fight), on another enemy's it is resolved.
+export const MOLT = { spread: 0.06, most: 2, cleanse: 0.15, fade: 0.05, rise: 12 };
+// (step 5) THE TALON'S WAY: they raid. Every `every` days (one raid out at a time, `max`) the Talon split a raid off their
+// strike fleet, its lightest hulls, and send it at the richest world it can reach (`reach` days; ours first, another
+// enemy's seem further off) where the warships in orbit are weak (at most `weak` of the raid, which brings that much more). A world with no station is looted at once: credits (take:
+// `base` and that many days of the world's income, as far as its owner has them) and people (its garrison down `hurt`,
+// mending as ever); then the raiders make for home. A station of ours is a raid you fight (the fleet battle's station raid:
+// the station, its guard and its squadron against them) or resolve; sized `over` the raid a station of its level holds
+// about half the time (js/space/station.js raidBudget), `small` credits of ships against a world without one. Another
+// enemy's station is resolved at once. Fast (SPEED.faction), and fragile when caught: their hulls are light.
+export const RAID = { every: 6, max: 1, first: 8, reach: 7, over: 1.2, small: 450, weak: 0.4, take: { base: 120, days: 6 }, hurt: 4 };
+
 // moving: a lane takes `days` (1 to 3) at speed 1; a fleet goes at its slowest ship's pace
-export const SPEED = { cls: { corvette: 1.25, frigate: 1.1, transport: 0.95, destroyer: 1, cruiser: 0.85, carrier: 0.85 }, faction: { fed: 1, foundry: 0.85 } };
+export const SPEED = { cls: { corvette: 1.25, frigate: 1.1, transport: 0.95, destroyer: 1, cruiser: 0.85, carrier: 0.85 }, faction: { fed: 1, foundry: 0.85, molt: 1, talon: 1.3 } };
 // (step 3) a post you have played keeps running while you are away, at half its pace (Ramzies; DIRECTION rule 5): when it is
 // opened again it first runs that many of its own days, up to maxDays (a day on the map is a day at the post)
 export const POSTS = { away: 0.5, maxDays: 15 };
 export const PULLBACK = { hit: 0.15, lostBelow: 0.16 };     // each ship loses this much of its hull; one left under lostBelow is lost
 
 export const LEVELS = {
-  easy:   { name: 'EASY', income: 0.75, text: 'The Foundry earns three quarters of what its worlds pay.' },
-  normal: { name: 'NORMAL', income: 1, text: 'The Foundry earns what its worlds pay, as you do.' },
-  hard:   { name: 'HARD', income: 1.35, text: 'The Foundry earns a third more than its worlds pay.' },
+  easy:   { name: 'EASY', income: 0.75, text: 'The enemy earns three quarters of what its worlds pay.' },
+  normal: { name: 'NORMAL', income: 1, text: 'The enemy earns what its worlds pay, as you do.' },
+  hard:   { name: 'HARD', income: 1.35, text: 'The enemy earns a third more than its worlds pay.' },
 };
 
-// how the war opens
+// how the war opens (column: what each side sends out to claim on a bigger map, MAPS columns of them)
 export const START = {
-  credits: { fed: 1200, foundry: 1200 },
-  fed: { capital: { station: 2, slots: ['barracks', 'mine'] }, colony: { station: 0, slots: [] }, fleets: [['fed_destroyer', 'fed_frigate', 'fed_frigate', 'fed_corvette', 'fed_corvette', 'fed_transport']] },
-  foundry: { capital: { station: 3, slots: ['mine', 'defences'] }, colony: { station: 1, slots: ['mine'] }, fleets: [['foundry_cruiser', 'foundry_frigate', 'foundry_frigate', 'foundry_corvette'], ['foundry_destroyer', 'foundry_corvette']] },
+  credits: { fed: 1200, foundry: 1200, molt: 1200, talon: 1200 },
+  fed: { capital: { station: 2, slots: ['barracks', 'mine'] }, colony: { station: 0, slots: [] }, fleets: [['fed_destroyer', 'fed_frigate', 'fed_frigate', 'fed_corvette', 'fed_corvette', 'fed_transport']], column: ['fed_corvette', 'fed_transport'] },
+  foundry: { capital: { station: 3, slots: ['mine', 'defences'] }, colony: { station: 1, slots: ['mine'] }, fleets: [['foundry_cruiser', 'foundry_frigate', 'foundry_frigate', 'foundry_corvette'], ['foundry_destroyer', 'foundry_corvette']], column: ['foundry_destroyer', 'foundry_corvette'] },
+  molt: { capital: { station: 2, slots: ['mine', 'defences'] }, colony: { station: 1, slots: ['mine'] }, fleets: [['molt_cruiser', 'molt_frigate', 'molt_corvette', 'molt_corvette', 'molt_corvette', 'molt_corvette'], ['molt_destroyer', 'molt_corvette', 'molt_corvette']], column: ['molt_destroyer', 'molt_corvette'] },
+  talon: { capital: { station: 2, slots: ['mine', 'defences'] }, colony: { station: 1, slots: ['mine'] }, fleets: [['talon_cruiser', 'talon_frigate', 'talon_frigate', 'talon_corvette', 'talon_corvette'], ['talon_destroyer', 'talon_corvette', 'talon_corvette']], column: ['talon_cruiser', 'talon_corvette'] },
 };
 
 // the Foundry: slow, heavy, methodical. It builds heavy hulls, gathers a strike fleet until it clearly outweighs what is
@@ -148,6 +226,18 @@ export const AI = {
   stationTo: 5,               // how far it raises its capital's station
   claimers: 1,                // fleets out claiming at once
   firstMove: 2,               // days before its first claim goes out
+  // (step 5) each enemy builds its own way: what its yards turn out in turn, and the hulls it builds first for troops. They
+  // fight each other too where their fleets meet (always resolved), but with less appetite than they have for you: a world
+  // of another enemy's counts as rivalFar times further off when they choose where to strike
+  by: {
+    foundry: {},
+    molt: { mix: ['corvette', 'corvette', 'frigate', 'destroyer', 'corvette', 'frigate', 'cruiser', 'corvette', 'carrier'], troopHulls: ['cruiser', 'carrier', 'destroyer'], stationTo: 4 },
+    talon: { mix: ['corvette', 'frigate', 'destroyer', 'corvette', 'frigate', 'cruiser', 'carrier'], troopHulls: ['carrier', 'cruiser'], stationTo: 4, raids: true },
+  },
+  rivalFar: 3,
+  // against several enemies, each earns this much less for each other enemy in the war (two: 0.7 each; three: 0.49 each):
+  // picking more is the harder war, not three wars at once
+  many: 0.7,
 };
 
 // names for the worlds; the Foundry's capital is its own

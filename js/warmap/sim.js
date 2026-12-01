@@ -1,8 +1,12 @@
 // THE WAR MAP'S RULES (docs/CAMPAIGN.md step 2; docs/vision/war-map.md). No DOM, no three.js: runs headless in Node.
 // A small map in real time with pause: worlds on lanes, credits a day, stations and their yards, the ground's slots,
-// fleets moving on lanes, one enemy (the Foundry, js/warmap/ai.js). Every battle waits for the player: fought (the
-// fleet battle, the ground fight) or resolved (js/space/resolve.js; the landing's odds here). Won by taking the enemy's
-// capital, lost with your own. The numbers are config.js.
+// fleets moving on lanes, the enemies (js/warmap/ai.js). Every battle of ours waits for the player: fought (the fleet
+// battle, the ground fight) or resolved (js/space/resolve.js; the landing's odds here). Won by taking the enemies'
+// capitals, lost with your own. The numbers are config.js.
+// (step 5) The enemies: the Foundry, the Molt, the Talon, one to three of them (g.foes; a small map has one), each with its
+// own capital, AI, clearance and way of war. Where two enemies' fleets meet they fight it out at once, resolved, never
+// played (and an enemy landing on another's world is resolved too). An enemy whose capital falls, to you or to another
+// enemy, is out of the war (g.out): its fleets are gone and its worlds anyone's to claim. The last one out, the war is won.
 //
 //   import { War } from './js/warmap/sim.js';
 //   const g = new War({ seed, level: 'normal', capital: 'Solace' });
@@ -16,23 +20,37 @@
 //   g.save() -> plain JSON; War.load(json) -> a War that goes on exactly as the original would
 //   g.events            // [{ t: 'arrive'|'battle'|'owner'|'built'|'lost'|'over', ... }]: the view drains it (events.length = 0)
 //   g.teams, g.wall     // (step 4) the Vanguard teams and the memorial wall: js/warmap/vanguards.js
-// Worlds: { id, name, x, y, type, size, bonus, owner: 'fed'|'foundry'|null, capital: side|null, station: 0..5,
+//   g.foes, g.out       // (step 5) the enemies in this war; those out of it { side: { day, by } }
+// Worlds: { id, name, x, y, type, size, bonus, owner: 'fed'|an enemy|null, capital: side|null, station: 0..5,
 //   sBuild: { to, left }|null, yard: [{ key, left }], slots: [kind|null] (size of them), gBuild: { slot, kind, left }|null,
 //   hurt (garrison lost, mending), claim: { side, t }|null, landT, seen: what you last saw there { day, owner, station, foe },
+//   blight: (step 5) the Molt's infestation, 0 to 1 (MOLT),
 //   post: { base, orbit }: what FOB Commander and the station game reported when last left (null: never opened) }
 // Fleets: { id, side, name, ships: [{ key, hull: 0..1, troops }], at: worldId|null, lane: { from, to, t, days }|null,
-//   path: [worldIds still to go], from: the world it last left }
-// Battles: { id, kind: 'space'|'land', world, attacker: side, day, seed }
+//   path: [worldIds still to go], from: the world it last left, raid: (step 5, the Talon's) { to, stage: 'out'|'home' } }
+// Battles: { id, kind: 'space'|'land', world, attacker: side, foe: the enemy in it, def: (a landing) the side holding the
+//   world, rise: (step 5, the Molt's tide coming up out of the ground) its strength, raid: (the Talon's on a station of ours)
+//   true, day, seed }
 import { rand } from '../space/util.js';
 import { SHIPS } from '../space/config.js';
 import { resolve as spaceResolve } from '../space/resolve.js';
-import { WM_VERSION, TIME, SIDE, FOE, WORLD, BONUS, STATION, CAP, BUILD_DAYS, GROUND, TROOPS, SPEED, PULLBACK, LEVELS, START, AI, CLEARANCE, MAPS } from './config.js';
+import { stationGuard } from '../space/station.js';
+import { WM_VERSION, TIME, SIDE, ENEMIES, WORLD, BONUS, STATION, CAP, BUILD_DAYS, GROUND, TROOPS, SPEED, PULLBACK, LEVELS, START, AI, CLEARANCE, MAPS, MOLT, RAID } from './config.js';
 import { makeMap } from './map.js';
 import { think } from './ai.js';
 import * as VGR from './vanguards.js';
 
 const clsOf = (key) => SHIPS[key].cls;
-const FOUNDRY_NEW = { 2: ': Breakers in its yards', 3: ': Bastions in its yards', 4: ': Drone Tenders in its yards' };
+// a side in a sentence: "the Foundry", "the Molt"; and its own word: "Foundry", "Molt"
+export const theName = (s) => (SIDE[s] ? SIDE[s].name.replace(/^The /, 'the ') : 'nobody');
+export const adjOf = (s) => (SIDE[s] ? SIDE[s].adj : '');
+const cap1 = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+const listWords = (l) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`);
+// the enemies a war is against: valid, in order, at least one; a small map has room for one
+export function foesFor(list, size = 'small') {
+  const f = ENEMIES.filter((s) => (Array.isArray(list) ? list : ['foundry']).includes(s));
+  return (f.length ? f : ['foundry']).slice(0, size === 'small' ? 1 : 3);
+}
 const ORD = (n) => n + (n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th');
 export const shipName = (key) => SHIPS[key] ? SHIPS[key].name : key;
 // "2 frigates, 1 cruiser": a list of ship keys in plain words
@@ -49,28 +67,31 @@ export class War {
     if (opt.__load) return;
     this.v = WM_VERSION; this.seed = (opt.seed ?? 1) >>> 0; this.rs = (this.seed ^ 0x9e3779b9) | 0;
     this.level = LEVELS[opt.level] ? opt.level : 'normal';
-    this.day = 0; this.acc = 0; this.nid = 1; this.over = null; this.n = { fed: 0, foundry: 0 };
     this.size = MAPS[opt.size] ? opt.size : 'small';     // (step 5) small, medium or large
-    const m = makeMap(this.seed, { capital: opt.capital || 'Solace', size: this.size });
+    this.foes = foesFor(opt.foes, this.size); this.out = {};     // (step 5) the enemies, and those out of the war
+    this.day = 0; this.acc = 0; this.nid = 1; this.over = null; this.n = { fed: 0 }; for (const s of this.foes) this.n[s] = 0;
+    const m = makeMap(this.seed, { capital: opt.capital || 'Solace', size: this.size, foes: this.foes });
     this.worlds = m.worlds.map((w) => ({ ...w, station: 0, sBuild: null, yard: [], slots: Array(w.size).fill(null), gBuild: null, hurt: 0, claim: null, landT: 0, seen: null, post: { base: null, orbit: null } }));
     this.lanes = m.lanes;
-    this.credits = { ...START.credits };
+    this.credits = { fed: START.credits.fed }; for (const s of this.foes) this.credits[s] = START.credits[s] ?? START.credits.fed;
     this.fleets = []; this.battles = []; this.log = []; this.events = [];
-    this.ai = { t: AI.firstMove, mix: 0 };
-    this.clear = { fed: 1, foundry: 1 }; this.research = null;     // (step 5) clearance, and our research under way: { to, left (days at one lab), paid }
-    for (const side of ['fed', 'foundry']) {
+    this.ai = {}; for (const s of this.foes) this.ai[s] = { t: AI.firstMove, mix: 0 };     // (step 5) each enemy's own
+    this.clear = { fed: 1 }; for (const s of this.foes) this.clear[s] = 1; this.research = null;     // (step 5) clearance, and our research under way: { to, left (days at one lab), paid }
+    for (const side of ['fed', ...this.foes]) {
       const S = START[side];
       for (const w of this.worlds.filter((x) => x.owner === side)) {
         const o = w.capital ? S.capital : S.colony; w.station = o.station; o.slots.forEach((k, i) => { if (i < w.size) w.slots[i] = k; });
       }
       const cap = this.worlds.find((w) => w.capital === side), cols = this.worlds.filter((w) => w.owner === side && !w.capital);
       S.fleets.forEach((keys, i) => this.mkFleet(side, i === 0 ? cap.id : cols[i % cols.length].id, keys.map((key) => ({ key, hull: 1, troops: TROOPS.carry[key] || 0 }))));
-      // (step 5) on a bigger map the Foundry sends more columns out to claim
+      // (step 5) on a bigger map each enemy sends more columns out to claim
       // (and so do we: a transport with a corvette to see it there)
-      for (let i = 0; i < (MAPS[this.size].columns || 0); i++) this.mkFleet(side, cols[(i + 1) % cols.length].id, (side === 'foundry' ? ['foundry_destroyer', 'foundry_corvette'] : ['fed_corvette', 'fed_transport']).map((key) => ({ key, hull: 1, troops: TROOPS.carry[key] || 0 })));
+      for (let i = 0; i < (MAPS[this.size].columns || 0); i++) this.mkFleet(side, cols[(i + 1) % cols.length].id, S.column.map((key) => ({ key, hull: 1, troops: TROOPS.carry[key] || 0 })));
     }
     this._init();
-    this.note(`The war begins. Take ${this.capitalOf('foundry').name}, the Foundry's capital; hold ${this.capitalOf('fed').name}.`, { tone: 'cmd' });
+    const caps = this.foes.map((s) => this.capitalOf(s));
+    this.note(caps.length === 1 ? `The war begins. Take ${caps[0].name}, ${theName(this.foes[0])}'s capital; hold ${this.capitalOf('fed').name}.`
+      : `The war begins, against ${listWords(this.foes.map(theName))}. Take their capitals, ${listWords(caps.map((w) => w.name))}; hold ${this.capitalOf('fed').name}.`, { tone: 'cmd' });
   }
   static load(json) {
     const o = typeof json === 'string' ? JSON.parse(json) : JSON.parse(JSON.stringify(json));
@@ -81,6 +102,12 @@ export class War {
   _init() {
     for (const w of this.worlds) w.post ||= { base: null, orbit: null };     // (a save from before step 3)
     this.clear ||= { fed: 1, foundry: 1 }; if (this.research === undefined) this.research = null; this.size ||= 'small';     // (a save from before step 5)
+    // (a save from before the Molt and the Talon: a war against the Foundry, its AI and its clearance clock its own)
+    this.foes ||= ['foundry']; this.out ||= {};
+    if (!this.ai || this.ai.t !== undefined) this.ai = { foundry: this.ai || { t: AI.firstMove, mix: 0 } };
+    for (const s of this.foes) { this.ai[s] ||= { t: AI.firstMove, mix: 0 }; this.clear[s] ??= 1; this.credits[s] ??= 0; this.n[s] ??= 0; }
+    for (const w of this.worlds) if (w.key && !w.keyOf) w.keyOf = 'foundry';
+    for (const b of this.battles) { b.foe ||= b.attacker !== 'fed' ? b.attacker : this.worlds[b.world].owner || this.foes[0]; if (b.kind === 'land') b.def ||= b.attacker === 'fed' ? b.foe : 'fed'; }
     this._adj = this.worlds.map(() => []);
     for (const [a, b, d] of this.lanes) { this._adj[a].push([b, d]); this._adj[b].push([a, d]); }
     this._vis = new Set(); this.see();
@@ -99,22 +126,27 @@ export class War {
   value(ships) { return ships.reduce((a, s) => a + shipValue(s), 0); }
   speedOf(f) { return Math.min(...f.ships.map((s) => SPEED.cls[clsOf(s.key)] || 1)) * (SPEED.faction[f.side] || 1); }
   holds(side) { return this.worlds.filter((w) => w.owner === side); }
+  // (step 5) the sides: still in the war; hostile to a side (everyone else); their ships at a world; who is in an orbit
+  alive(side) { return side === 'fed' || (this.foes.includes(side) && !this.out[side]); }
+  foesOf(side) { return side === 'fed' ? this.foes.filter((s) => !this.out[s]) : ['fed', ...this.foes.filter((s) => s !== side && !this.out[s])]; }
+  hostileAt(side, w) { return this.fleets.filter((f) => f.side !== side && f.at === w).flatMap((f) => f.ships); }
+  sidesAt(w) { const s = []; for (const f of this.fleets) if (f.at === w && f.ships.length && !s.includes(f.side)) s.push(f.side); return s; }
   // a world's income a day, to its owner
   incomeOf(w) {
     if (!w.owner) return 0;
     let v = WORLD.income.base + WORLD.income.perSize * w.size + (w.capital === w.owner ? WORLD.income.capital : 0);
     for (const k of w.slots) if (k && GROUND[k].income) v += GROUND[k].income;
     if (w.bonus && BONUS[w.bonus].income) v *= BONUS[w.bonus].income;
-    if (w.owner === 'foundry') v *= LEVELS[this.level].income;
+    if (w.owner !== 'fed') v *= LEVELS[this.level].income * Math.pow(AI.many, this.foes.length - 1);     // (step 5: several enemies earn less each)
     return v;
   }
   income(side) { return this.holds(side).reduce((a, w) => a + this.incomeOf(w), 0); }
-  // the ground's strength: the world itself, its barracks and defences, the Foundry's fortresses
+  // the ground's strength: the world itself, its barracks and defences, the Foundry's fortresses (and the Talon's thin hold)
   garrison(w) {
     let v = WORLD.garrison.base + WORLD.garrison.perSize * w.size + (w.capital && w.capital === w.owner ? WORLD.garrison.capital : 0);
     for (const k of w.slots) if (k && GROUND[k].garrison) v += GROUND[k].garrison;
     if (w.post && w.post.base && w.owner === 'fed') v += w.post.base.def * WORLD.baseDef;     // the base you built there: its walls, turrets and troopers
-    if (w.owner === 'foundry') v *= WORLD.garrison.foundry;
+    if (w.owner && w.owner !== 'fed') v *= WORLD.garrison.by[w.owner] || 1;
     if (w.bonus && BONUS[w.bonus].garrison) v *= BONUS[w.bonus].garrison;
     return Math.max(1, v - w.hurt);
   }
@@ -156,18 +188,18 @@ export class War {
     for (const w of this.worlds) if (w.owner === 'fed') { v.add(w.id); for (const j of this.neighbours(w.id)) v.add(j); }
     for (const f of this.fleets) if (f.side === 'fed') { if (f.at != null) v.add(f.at); if (f.lane) { v.add(f.lane.from); v.add(f.lane.to); } }
     this._vis = v;
-    for (const id of v) { const w = this.worlds[id]; w.seen = { day: this.day, owner: w.owner, station: w.station, foe: this.shipsAt('foundry', id).length }; }
+    for (const id of v) { const w = this.worlds[id], foe = this.hostileAt('fed', id); w.seen = { day: this.day, owner: w.owner, station: w.station, foe: foe.length, ...(foe.length ? { foeSide: SHIPS[foe[0].key].faction } : {}) }; }
     return v;
   }
   visible(id) { return this._vis.has(id); }
   fleetSeen(f) { return f.side === 'fed' || (f.at != null ? this._vis.has(f.at) : this._vis.has(f.lane.from) || this._vis.has(f.lane.to)); }
-  // the Foundry's fleets you can see heading for a world of yours, soonest first
+  // the enemies' fleets you can see heading for a world of yours, soonest first
   threats() {
     const out = [];
     for (const f of this.fleets) {
-      if (f.side !== 'foundry' || !this.fleetSeen(f) || (f.at != null && !f.path.length)) continue;
+      if (f.side === 'fed' || !this.fleetSeen(f) || (f.at != null && !f.path.length)) continue;
       const to = this.goal(f), w = this.worlds[to];
-      out.push({ fleet: f.id, to, eta: this.eta(f), mine: w.owner === 'fed', ships: f.ships.map((s) => s.key) });
+      out.push({ fleet: f.id, side: f.side, to, eta: this.eta(f), mine: w.owner === 'fed', ships: f.ships.map((s) => s.key) });
     }
     return out.sort((a, b) => b.mine - a.mine || a.eta - b.eta);
   }
@@ -178,7 +210,7 @@ export class War {
   // ---------------------------------------------------------------- time
   // the first battle waiting (one that has lost a side since it began is dropped: there is no one left to fight it)
   waiting() {
-    this.battles = this.battles.filter((b) => (b.kind === 'space' ? this.shipsAt('fed', b.world).length && this.shipsAt('foundry', b.world).length : this.troopsOf(this.shipsAt(b.attacker, b.world)) > 0.05 && this.worlds[b.world].owner === FOE[b.attacker]));
+    this.battles = this.battles.filter((b) => (b.kind === 'space' ? (this.shipsAt('fed', b.world).length || (b.raid && this.worlds[b.world].owner === 'fed' && this.worlds[b.world].station > 0)) && this.shipsAt(b.foe, b.world).length : (b.rise > 0 || this.troopsOf(this.shipsAt(b.attacker, b.world)) > 0.05) && this.worlds[b.world].owner === b.def));
     return this.battles[0] || null;
   }
   // a fleet in orbit where a battle waits is held there until it is settled
@@ -194,18 +226,18 @@ export class War {
   }
   tick(dt) {
     this.day += dt;
-    for (const side of ['fed', 'foundry']) this.credits[side] += this.income(side) * dt;
+    for (const side of ['fed', ...this.foes]) if (this.alive(side)) this.credits[side] += this.income(side) * dt;
     // building: stations, yards, the ground
     for (const w of this.worlds) {
       if (!w.owner) continue;
-      const blockaded = this.shipsAt(FOE[w.owner], w.id).length > 0;     // the enemy in orbit: the station and its yard wait
+      const blockaded = this.hostileAt(w.owner, w.id).length > 0;     // an enemy in orbit: the station and its yard wait
       const hf = w.owner === 'fed' && this.teams ? VGR.helpOf(this, w.id) : 1;     // (step 4, piece 3) a Vanguard team waiting here helps
       if (w.sBuild && !blockaded && (w.sBuild.left -= dt * hf) <= 0) { w.station = w.sBuild.to; w.sBuild = null; this.events.push({ t: 'built', world: w.id, what: 'station' }); if (w.owner === 'fed') this.note(`The station at ${w.name} is level ${w.station}.`, { world: w.id, kind: 'built' }); }
       if (w.yard.length && !blockaded && (w.yard[0].left -= dt) <= 0) this.shipDone(w, w.yard.shift());
       if (w.gBuild && (w.gBuild.left -= dt * hf) <= 0) { w.slots[w.gBuild.slot] = w.gBuild.kind; this.events.push({ t: 'built', world: w.id, what: w.gBuild.kind }); if (w.owner === 'fed') this.note(`${GROUND[w.gBuild.kind].name} built at ${w.name}.`, { world: w.id, kind: 'built' }); w.gBuild = null; }
       if (w.hurt > 0) w.hurt = Math.max(0, w.hurt - WORLD.heal * dt);
     }
-    // troops come aboard: a transport at a world of ours with a barracks; the Foundry's hulls at any world of theirs
+    // troops come aboard: a transport at a world of ours with a barracks; an enemy's troop hulls at any world of its own
     for (const f of this.fleets) {
       if (f.at == null) continue; const w = this.worlds[f.at]; if (w.owner !== f.side) continue;
       if (f.side === 'fed' && !w.slots.includes('barracks')) continue;
@@ -213,31 +245,103 @@ export class War {
     }
     // moving
     for (const f of [...this.fleets]) if (f.lane && (f.lane.t += dt) >= f.lane.days) this.arrive(f);
-    // taking unclaimed worlds; the Foundry's landings on ours
+    if (this.foes.includes('molt') && !this.out.molt) this.spread(dt);     // (step 5) the Molt's way
+    // taking unclaimed worlds; the enemies' landings
     for (const w of this.worlds) {
-      const here = { fed: this.shipsAt('fed', w.id), foundry: this.shipsAt('foundry', w.id) };
-      // both sides in one orbit is always a battle (whoever does not hold the world is the attacker)
-      if (here.fed.length && here.foundry.length) { if (!this.battles.some((b) => b.world === w.id && b.kind === 'space')) this.startBattle('space', w.id, w.owner ? FOE[w.owner] : 'foundry'); continue; }
+      // (step 5) enemies meeting in one orbit fight it out at once, resolved (never played), until one is left
+      let at = this.sidesAt(w.id);
+      for (let k = 0; k < 4 && at.filter((s) => s !== 'fed').length > 1; k++) { this.clash(w, at.filter((s) => s !== 'fed')); at = this.sidesAt(w.id); }
+      // us and an enemy in one orbit is always a battle (whoever does not hold the world is the attacker)
+      if (at.length > 1) { const foe = at.find((s) => s !== 'fed'); if (!this.battles.some((b) => b.world === w.id && b.kind === 'space')) this.startBattle('space', w.id, w.owner === foe ? 'fed' : foe, foe); continue; }
+      const y = at[0], troops = y ? this.troopsOf(this.shipsAt(y, w.id)) > 0.05 : false;
       if (!w.owner) {
-        const can = ['fed', 'foundry'].filter((s) => this.troopsOf(here[s]) > 0.05 && !here[FOE[s]].length);
-        if (can.length === 1) { const s = can[0]; w.claim = w.claim && w.claim.side === s ? { side: s, t: w.claim.t + dt } : { side: s, t: dt }; if (w.claim.t >= TROOPS.claim) this.take(w, s, 'claim'); }
+        if (troops) { w.claim = w.claim && w.claim.side === y ? { side: y, t: w.claim.t + dt } : { side: y, t: dt }; if (w.claim.t >= TROOPS.claim) this.take(w, y, 'claim'); }
         else w.claim = null;
-      } else if (w.owner === 'fed' && this.troopsOf(here.foundry) > 0.05 && !here.fed.length && !this.battles.some((b) => b.world === w.id)) {
-        if ((w.landT += dt) >= TROOPS.aiLand) { w.landT = 0; this.startBattle('land', w.id, 'foundry'); }
+      } else if (y && y !== 'fed' && y !== w.owner && troops && !this.battles.some((b) => b.world === w.id)) {
+        // an enemy over a world not its own, troops aboard: on ours, a landing that waits for you; on another enemy's, resolved
+        if ((w.landT += dt) >= TROOPS.aiLand) { w.landT = 0; if (w.owner === 'fed') this.startBattle('land', w.id, y); else this.clashLand(w, y); }
       } else w.landT = 0;
     }
     // (step 5) research at our labs; the Foundry's clearance on its own clock
     if (this.research) { const r = this.labRate('fed'); if (r > 0 && (this.research.left -= r * dt) <= 0) { this.clear.fed = this.research.to; this.research = null; this.events.push({ t: 'clearance', side: 'fed', level: this.clear.fed }); this.note(`Clearance ${this.clear.fed} granted: ${this.opensWords(this.clear.fed)}.`, { tone: 'good', kind: 'clearance' }); } }
-    { const F = CLEARANCE.foundry, n = this.clear.foundry + 1; if (n <= CLEARANCE.max && this.day >= F.at[n] * (F.level[this.level] || 1)) { this.clear.foundry = n; this.events.push({ t: 'clearance', side: 'foundry', level: n }); this.note(`Intelligence: the Foundry has reached clearance ${n}${FOUNDRY_NEW[n] || ''}.`, { tone: 'warn', kind: 'clearance' }); } }
+    for (const s of this.foes) {     // (each enemy on the same clock)
+      const F = CLEARANCE.foe, n = this.clear[s] + 1; if (this.out[s] || n > CLEARANCE.max || this.day < F.at[n] * (F.level[this.level] || 1)) continue;
+      this.clear[s] = n; this.events.push({ t: 'clearance', side: s, level: n });
+      const fresh = Object.entries(CLEARANCE.ships).filter(([, v]) => v === n).map(([c]) => SHIPS[`${s}_${c}`]).filter(Boolean).map((D) => D.name + 's');
+      this.note(`Intelligence: ${theName(s)} has reached clearance ${n}${fresh.length ? `: ${listWords(fresh)} in its yards` : ''}.`, { tone: 'warn', kind: 'clearance' });
+    }
     VGR.tick(this, dt);     // (step 4) the Vanguards in repair
-    if ((this.ai.t -= dt) <= 0) { this.ai.t = AI.think; think(this, 'foundry'); }
+    for (const s of this.foes) { const A = this.ai[s]; if (!this.out[s] && (A.t -= dt) <= 0) { A.t = AI.think; think(this, s); } }
     this.see();
+  }
+
+  // ---------------------------------------------------------------- (step 5) the Molt's way: they spread
+  // a world the infestation cannot take hold on: a capital, a barracks or defences, its owner's troops in orbit, a team of ours
+  garrisoned(w) {
+    return !!w.owner && (!!w.capital || w.slots.includes('barracks') || w.slots.includes('defences') || this.troopsOf(this.shipsAt(w.owner, w.id)) > 0.05 || (w.owner === 'fed' && !!this.teams && VGR.waitingAt(this, w.id).length > 0));
+  }
+  // how many of the Molt's worlds touch it (counting MOLT.most at most), and the days until it rises at that pace
+  moltNear(w) { return Math.min(MOLT.most, this.neighbours(w.id).filter((j) => this.worlds[j].owner === 'molt').length); }
+  blightEta(w) { const n = this.moltNear(w); return n && !(w.owner && this.garrisoned(w)) && w.owner !== 'molt' ? Math.max(0, 1 - (w.blight || 0)) / (MOLT.spread * n) : Infinity; }
+  spread(dt) {
+    for (const w of this.worlds) {
+      if (w.owner === 'molt') { w.blight = 0; continue; }
+      const n = this.moltNear(w), b0 = w.blight || 0;
+      if (!n) { if (b0) w.blight = Math.max(0, b0 - MOLT.fade * dt); continue; }
+      if (w.owner && this.garrisoned(w)) { if (b0) w.blight = Math.max(0, b0 - MOLT.cleanse * dt); continue; }
+      w.blight = Math.min(1, b0 + MOLT.spread * n * dt);
+      if (w.blight >= 1 && !this.battles.some((b) => b.world === w.id)) this.rise(w);
+    }
+  }
+  // full: an unclaimed world is the Molt's; on ours the tide rises (a landing for you); on another enemy's it is resolved
+  rise(w) {
+    w.blight = 0;
+    if (!w.owner) return this.take(w, 'molt', 'spread');
+    if (w.owner === 'fed') { const b = this.startBattle('land', w.id, 'molt', 'molt'); if (b) b.rise = MOLT.rise; this.note(`The Molt is rising on ${w.name}: the infestation has hatched under it.`, { world: w.id, tone: 'bad', kind: 'land' }); return; }
+    const L = this.landingOf('molt', [], w, 0, 0, MOLT.rise);
+    if (rand(this) < L.p) this.take(w, 'molt', 'spread');
+    else { w.hurt = Math.min(this.garrison(w) - 1, w.hurt + L.A * 0.5); if (this._vis.has(w.id)) this.note(`The Molt rose on ${w.name}, ${theName(w.owner)}'s, and was put down.`, { world: w.id, tone: 'warn', kind: 'clash' }); }
+  }
+
+  // ---------------------------------------------------------------- (step 5) the Talon's way: they raid
+  // a raid fleet at its target: a station of ours is a raid that waits for you; another enemy's station is resolved at once;
+  // a world with none is looted. Then they make for home.
+  raidAt(f, w) {
+    const own = w.owner;
+    if (!own || own === f.side) return this.raidHome(f);
+    if (own === 'fed' && w.station > 0) { const b = this.startBattle('space', w.id, f.side, f.side); if (b) b.raid = true; return; }
+    if (w.station > 0) {
+      const V = this.stationGuns(w), S = this.listAt(f.side, w.id);
+      const r = spaceResolve({ seed: 1 + Math.floor(rand(this) * 999983), a: { faction: own, ships: V.map((key) => ({ key, hull: 1 })) }, b: { faction: f.side, ships: S.map((s) => ({ key: s.key, hull: s.hull })) } });
+      this.losses(w.id, f.side, r.b, [], S);
+      if (r.winner === 'b') { w.station = Math.max(0, w.station - 1); this.loot(w, f.side); }
+      if (this.F(f.id)) this.raidHome(f);
+      return;
+    }
+    this.loot(w, f.side); this.raidHome(f);
+  }
+  // what a raid takes: credits (as far as the owner has them) and people (the garrison down a while)
+  loot(w, side, fought = false) {
+    const own = w.owner, take = Math.max(0, Math.floor(Math.min(this.credits[own] || 0, RAID.take.base + this.incomeOf(w) * RAID.take.days)));
+    this.credits[own] -= take; this.credits[side] = (this.credits[side] || 0) + take;
+    const hurt = Math.max(0, Math.min(this.garrison(w) - 1, RAID.hurt)); w.hurt += hurt;
+    this.events.push({ t: 'raid', world: w.id, side, from: own, take });
+    if (own === 'fed') this.note(`${cap1(adjOf(side))} raiders ${fought ? `broke through at ${w.name}` : `hit ${w.name} and were gone before anyone came`}: ${take} credits taken, and some of its people (the garrison is down ${Math.round(hurt)}).`, { world: w.id, tone: 'bad', kind: 'raid' });
+    else if (this._vis.has(w.id)) this.note(`${cap1(adjOf(side))} raiders hit ${w.name}, ${theName(own)}'s.`, { world: w.id, tone: 'warn', kind: 'clash' });
+    return take;
+  }
+  // the raiders make for the nearest world of their own (they join what rests there)
+  raidHome(f) {
+    if (!f.raid) f.raid = { to: null, stage: 'home' }; f.raid.stage = 'home';
+    const from = f.at != null ? f.at : f.lane ? f.lane.to : null; if (from == null) return;
+    let best = null, bd = Infinity; for (const w of this.holds(f.side)) { const d = w.id === from ? 0 : this.routeDays(from, w.id); if (d < bd) { bd = d; best = w.id; } }
+    if (best != null && best !== from) this.move(f.id, best);
   }
 
   // ---------------------------------------------------------------- fleets
   mkFleet(side, at, ships) {
     this.n[side] = (this.n[side] || 0) + 1;
-    const f = { id: this.nid++, side, name: side === 'fed' ? `${ORD(this.n[side])} Fleet` : `Column ${this.n[side] * 3 + 1}`, ships, at, lane: null, path: [], from: at };
+    const f = { id: this.nid++, side, name: side === 'fed' ? `${ORD(this.n[side])} Fleet` : `${SIDE[side].fleet || 'Column'} ${this.n[side] * 3 + 1}`, ships, at, lane: null, path: [], from: at };
     this.fleets.push(f); return f;
   }
   // a fleet goes: joined to `heir`, or lost (its Vanguard teams go with the heir, or get back on their own: js/warmap/vanguards.js)
@@ -264,8 +368,14 @@ export class War {
   arrive(f) {
     const w = f.lane.to; f.from = f.lane.from; f.at = w; f.lane = null;
     this.events.push({ t: 'arrive', fleet: f.id, world: w, side: f.side });
-    if (this.shipsAt(FOE[f.side], w).length) { f.path = []; for (const o of this.fleetsAt(f.side, w)) o.path = []; this.startBattle('space', w, f.side); return; }
+    if (this.hostileAt(f.side, w).length) {
+      f.path = []; for (const o of this.fleetsAt(f.side, w)) o.path = [];
+      // us and an enemy: a battle now; enemies only: they fight it out in the tick (clash)
+      const S = this.sidesAt(w); if (S.includes('fed')) { const foe = f.side === 'fed' ? S.find((s) => s !== 'fed') : f.side, b = this.startBattle('space', w, f.side, foe); if (b && f.raid && f.raid.to === w && this.worlds[w].owner === 'fed' && this.worlds[w].station > 0) b.raid = true; }
+      return;
+    }
     if (f.path.length) { this.hop(f); return; }
+    if (f.raid && f.raid.stage === 'out' && f.raid.to === w) { this.raidAt(f, this.worlds[w]); return; }     // (step 5) the Talon's raid, there
     // come to rest: join a fleet of ours already resting here
     const rest = this.fleetsAt(f.side, w).find((o) => o !== f && !o.path.length);
     if (rest) { rest.ships.push(...f.ships); this.drop(f, rest); }
@@ -333,9 +443,10 @@ export class War {
     w.yard = []; w.sBuild = null; w.gBuild = null; w.post = { base: null, orbit: null };     // its base and station are lost with it
     if (was) { w.station = Math.max(0, w.station - 1); w.slots = w.slots.map((k) => (k === 'defences' ? null : k)); }
     this.events.push({ t: 'owner', world: w.id, side, was, posts });
-    if (side === 'fed') this.note(how === 'claim' ? `${w.name} is ours: claimed.` : `${w.name} is ours: taken from the Foundry.`, { world: w.id, tone: 'good', kind: 'taken' });
-    else if (was === 'fed') { this.note(`${w.name} has fallen to the Foundry.`, { world: w.id, tone: 'bad', kind: 'lost' }); if (this.teams) VGR.worldLost(this, w); }
-    else if (this._vis.has(w.id)) this.note(`The Foundry has claimed ${w.name}.`, { world: w.id, tone: 'warn', kind: 'claim' });
+    if (side === 'fed') this.note(how === 'claim' ? `${w.name} is ours: claimed.` : `${w.name} is ours: taken from ${theName(was)}.`, { world: w.id, tone: 'good', kind: 'taken' });
+    else if (was === 'fed') { this.note(`${w.name} has fallen to ${theName(side)}.`, { world: w.id, tone: 'bad', kind: 'lost' }); if (this.teams) VGR.worldLost(this, w); }
+    else if (this._vis.has(w.id)) this.note(how === 'spread' ? `${cap1(theName(side))} ${was ? `rose on ${w.name}, ${theName(was)}'s, and took it` : `has spread to ${w.name}`}.` : was ? `${cap1(theName(side))} has taken ${w.name} from ${theName(was)}.` : `${cap1(theName(side))} has claimed ${w.name}.`, { world: w.id, tone: 'warn', kind: 'claim' });
+    w.blight = 0;
     // (step 5) a Foundry forge taken: its plans raise our clearance at once (once a forge)
     if (w.key && side === 'fed' && !w.keyTaken) {
       w.keyTaken = true;
@@ -345,48 +456,64 @@ export class War {
         this.note(`The forge at ${w.name} is ours, and its plans with it: clearance ${this.clear.fed}, ${this.opensWords(this.clear.fed)}.`, { world: w.id, tone: 'good', kind: 'clearance' });
       }
     }
-    if (w.capital && w.capital !== side) this.end(side, w);
+    if (w.capital && w.capital !== side) { if (w.capital === 'fed') this.end(side, w); else this.knockOut(w.capital, side, w); }
   }
-  end(winner, w) {
+  // (step 5) an enemy's capital has fallen (to us, or to another enemy): it is out of the war. Its fleets are gone, its
+  // worlds anyone's to claim; the last one out, the war is won
+  knockOut(s, by, w) {
+    if (this.out[s] || !this.foes.includes(s)) return;
+    if (this.foes.every((x) => x === s || this.out[x])) { this.out[s] = { day: this.day, by }; return this.end('fed', w, s); }
+    this.out[s] = { day: this.day, by };
+    for (const f of this.fleets.filter((x) => x.side === s)) this.drop(f);
+    this.battles = this.battles.filter((b) => b.foe !== s && b.attacker !== s);
+    for (const x of this.worlds) if (x.owner === s && x !== w) { const posts = { base: !!(x.post && x.post.base), orbit: !!(x.post && x.post.orbit) }; Object.assign(x, { owner: null, claim: null, landT: 0, yard: [], sBuild: null, gBuild: null, hurt: 0 }); x.station = Math.max(0, x.station - 1); this.events.push({ t: 'owner', world: x.id, side: null, was: s, posts }); }
+    this.events.push({ t: 'out', side: s, by });
+    this.note(`${w.name} has fallen to ${by === 'fed' ? 'us' : theName(by)}: ${theName(s)} is out of the war. Its worlds are anyone's to claim.`, { world: w.id, tone: by === 'fed' ? 'good' : 'warn', kind: 'over' });
+  }
+  end(winner, w, last = null) {
     if (this.over) return;
     this.over = { winner, day: this.day, world: w ? w.id : null };
     this.battles = [];
     this.events.push({ t: 'over', winner });
-    this.note(winner === 'fed' ? `${w.name} is taken. The Foundry's war is over.` : `${w.name} has fallen. The war is lost.`, { world: w && w.id, tone: winner === 'fed' ? 'good' : 'bad', kind: 'over' });
+    const them = last || this.foes[0];
+    this.note(winner === 'fed' ? `${w.name} is taken. ${cap1(theName(them))}'s war is over.` : `${w.name} has fallen. The war is lost.`, { world: w && w.id, tone: winner === 'fed' ? 'good' : 'bad', kind: 'over' });
   }
 
   // ---------------------------------------------------------------- battles
-  startBattle(kind, world, attacker) {
+  startBattle(kind, world, attacker, foe = null) {
     if (this.battles.some((b) => b.world === world && b.kind === kind)) return null;
-    const b = { id: this.nid++, kind, world, attacker, day: this.day, seed: 1 + Math.floor(rand(this) * 999983) };
+    const own = this.worlds[world].owner;
+    const b = { id: this.nid++, kind, world, attacker, foe: foe || (attacker !== 'fed' ? attacker : own), day: this.day, seed: 1 + Math.floor(rand(this) * 999983) };
+    if (kind === 'land') b.def = own;
     if (kind === 'land' && this.teams) { const w = this.worlds[world], ts = attacker === 'fed' || !(w.post && w.post.base) ? VGR.teamsAt(this, world) : []; b.team = ts.length ? ts[0].id : null; }     // (piece 2)
     this.battles.push(b); this.events.push({ t: 'battle', battle: b.id, world, kind });
     return b;
   }
   B(id) { return this.battles.find((b) => b.id === id) || null; }
-  // who is in it: for a space battle, every ship of each side at the world
-  sides(b) {
-    const list = (side) => this.fleetsAt(side, b.world).flatMap((f) => f.ships.map((s, i) => ({ fleet: f.id, i, key: s.key, hull: s.hull })));
-    return { fed: list('fed'), foundry: list('foundry') };
-  }
+  // who is in it: for a space battle, every ship of ours and of the enemy in it at the world
+  sides(b) { return { fed: this.listAt('fed', b.world), foe: this.listAt(b.foe, b.world) }; }
+  listAt(side, w) { return this.fleetsAt(side, w).flatMap((f) => f.ships.map((s, i) => ({ fleet: f.id, i, key: s.key, hull: s.hull }))); }
   // (step 3) the station over a world fights for its owner: its guns, as its side's ships, for the resolve
   stationGuns(w) { return w.owner && w.station > 0 ? (STATION.guns[Math.min(5, w.station)] || []).map((c) => `${w.owner}_${c}`).filter((k) => SHIPS[k]) : []; }
   // what the resolve weighs: each side's ships at the world, then its station's guns
   fighters(b) {
-    const S = this.sides(b), w = this.worlds[b.world], V = { fed: [], foundry: [] }; if (w.owner) V[w.owner] = this.stationGuns(w);
-    const list = (side) => [...S[side].map((s) => ({ key: s.key, hull: s.hull })), ...V[side].map((key) => ({ key, hull: 1 }))];
-    return { a: { faction: 'fed', ships: list('fed') }, b: { faction: 'foundry', ships: list('foundry') }, V };
+    const S = this.sides(b), w = this.worlds[b.world], V = { fed: [], foe: [] };
+    if (w.owner === 'fed') V.fed = this.stationGuns(w); else if (w.owner && w.owner === b.foe) V.foe = this.stationGuns(w);
+    if (b.raid && w.owner === 'fed' && w.station > 0) V.fed = [...V.fed, ...stationGuard(w.station)];     // (step 5) a raid: the station's guard is in it, as in the fleet battle
+    const list = (k) => [...S[k].map((s) => ({ key: s.key, hull: s.hull })), ...V[k].map((key) => ({ key, hull: 1 }))];
+    return { a: { faction: 'fed', ships: list('fed') }, b: { faction: b.foe, ships: list('foe') }, V };
   }
   // the landing's strengths: the troops going down and the fleet overhead's guns against the garrison
   // (step 4, piece 2) and the Vanguard team in it: going down with our troops, or holding the world with its garrison
-  landing(b) { const v = VGR.landStrength(this.landTeam(b)); return this.landingOf(b.attacker, this.shipsAt(b.attacker, b.world), this.worlds[b.world], b.attacker === 'fed' ? v : 0, b.attacker === 'fed' ? 0 : v); }
+  // (step 5) and the Molt's tide, rising out of the ground (b.rise)
+  landing(b) { const v = VGR.landStrength(this.landTeam(b)); return this.landingOf(b.attacker, this.shipsAt(b.attacker, b.world), this.worlds[b.world], b.attacker === 'fed' ? v : 0, b.attacker === 'fed' ? 0 : v, b.rise || 0); }
   // what these ships would bring down on world w (also how the Foundry and the test bot weigh a landing before they go);
-  // vgA, vgD: a Vanguard team's strength on either side
-  landingOf(att, ships, w, vgA = 0, vgD = 0) {
+  // vgA, vgD: a Vanguard team's strength on either side; rise: (step 5) the Molt's tide coming up out of the ground
+  landingOf(att, ships, w, vgA = 0, vgD = 0, rise = 0) {
     const troops = this.troopsOf(ships), warships = this.value(ships.filter((s) => isWarship(s.key) && !(TROOPS.carry[s.key] && att === 'fed')));
     const t = troops * TROOPS.company, support = Math.min(warships / TROOPS.support.per, TROOPS.support.max * t);
-    const A = t + support + vgA, D = this.garrison(w) + vgD;
-    return { troops, A, D, support, vg: vgA || vgD, p: A > 0 ? 1 / (1 + Math.pow(D / A, TROOPS.odds)) : 0 };
+    const A = t + support + vgA + rise, D = this.garrison(w) + vgD;
+    return { troops, A, D, support, rise, vg: vgA || vgD, p: A > 0 ? 1 / (1 + Math.pow(D / A, TROOPS.odds)) : 0 };
   }
   // (piece 2) a landing's Vanguard team: chosen when it begins (ours going down; ours holding a world without a base, where
   // the base's own wave is the fight), changed in the landing panel; null: troops only
@@ -404,9 +531,9 @@ export class War {
     for (let i = 0; i < n; i++) {
       const r = spaceResolve({ seed: b.seed * 31 + 7 * i + 1, a: X.a, b: X.b });
       if (r.winner === 'a') win++; else if (r.winner == null) win += 0.5;
-      lostA += Math.max(0, r.a.lost.length - X.V.fed.length); lostB += Math.max(0, r.b.lost.length - X.V.foundry.length);     // (the station's guns soak losses first)
+      lostA += Math.max(0, r.a.lost.length - X.V.fed.length); lostB += Math.max(0, r.b.lost.length - X.V.foe.length);     // (the station's guns soak losses first)
     }
-    return { win: win / n, lostFed: lostA / n, lostFoundry: lostB / n, n };
+    return { win: win / n, lostFed: lostA / n, lostFoe: lostB / n, n };
   }
   resolveBattle(id) {
     const b = this.B(id); if (!b) return null;
@@ -419,25 +546,16 @@ export class War {
   // (V: the station's guns the resolve counted, by side: they took the first losses of their kind, and are not ships)
   applySpace(id, r, how = 'resolved', est = null, V = null) {
     const b = this.B(id); if (!b) return null;
-    const w = this.worlds[b.world], S = this.sides(b), lost = { fed: [], foundry: [] };
-    const n = (arr, key) => arr.reduce((a, x) => a + ((x && x.key) === key || x === key ? 1 : 0), 0);
-    for (const [side, k] of [['fed', 'a'], ['foundry', 'b']]) {
-      const left = [...(r[k] && r[k].left ? r[k].left : [])], gone = (r[k] && r[k].lost) || [], v = (V && V[side]) || [], dead = new Set();
-      for (const key of new Set([...S[side].map((e) => e.key), ...v])) {
-        const vk = n(v, key), lk = n(gone, key), vLost = Math.min(vk, lk); let vLeft = vk - vLost;
-        for (let i = left.length - 1; i >= 0 && vLeft > 0; i--) if (left[i].key === key) { left.splice(i, 1); vLeft--; }     // the station's guns still standing
-        const reals = S[side].filter((e) => e.key === key).map((e) => this.F(e.fleet).ships[e.i]).sort((p, q) => p.hull - q.hull), rest = left.filter((x) => x.key === key);
-        reals.forEach((s, j) => { if (j < lk - vLost) { dead.add(s); lost[side].push(key); } else { const L = rest[j - (lk - vLost)]; if (L) s.hull = Math.max(0.01, Math.min(1, L.hull)); } });
-      }
-      for (const f of this.fleetsAt(side, w.id)) { f.ships = f.ships.filter((s) => !dead.has(s)); if (!f.ships.length) this.drop(f); }
-    }
+    const w = this.worlds[b.world], S = this.sides(b), lost = { fed: this.losses(w.id, 'fed', r.a, (V && V.fed) || [], S.fed), foe: this.losses(w.id, b.foe, r.b, (V && V.foe) || [], S.foe) };
     this.battles = this.battles.filter((x) => x !== b);
-    const winner = r.winner === 'a' ? 'fed' : r.winner === 'b' ? 'foundry' : null, loser = winner ? FOE[winner] : b.attacker;
+    const winner = r.winner === 'a' ? 'fed' : r.winner === 'b' ? b.foe : null, loser = winner ? (winner === 'fed' ? b.foe : 'fed') : b.attacker;
     if (this.shipsAt(loser, w.id).length) this.retreat(loser, w.id, false);
+    // (step 5) a raid the raiders won: they take what they came for, and go
+    if (b.raid && winner === b.foe && w.owner === 'fed') { this.loot(w, b.foe, true); for (const f of this.fleetsAt(b.foe, w.id)) this.raidHome(f); }
     // the station over the world, on the side that lost: crippled, a level down (one played in the station game keeps the
     // damage, for when it is next opened)
     // (a fought battle with the station in it says what became of it itself, in r.station: the mode writes that back)
-    if (w.owner && w.station > 0 && !r.station && winner === FOE[w.owner]) {
+    if ((w.owner === 'fed' || w.owner === b.foe) && w.station > 0 && !r.station && winner && winner !== w.owner && !b.raid) {     // (raiders take, and go: the station stands)
       if (w.post && w.post.orbit) w.post.orbit.hurt = (w.post.orbit.hurt || 0) + 1; else w.station = Math.max(0, w.station - 1);
       if (w.owner === 'fed' || this._vis.has(w.id)) this.note(`The station at ${w.name} is crippled${w.post && w.post.orbit ? ': open it to mend it' : `: level ${w.station} now`}.`, { world: w.id, tone: w.owner === 'fed' ? 'bad' : 'good', kind: 'battle' });
     }
@@ -445,8 +563,45 @@ export class War {
     this.events.push({ t: 'result', ...out });
     // fought, it says how it went against the resolve (docs/vision/war-map.md section 5: feedback for good play)
     const vs = how === 'played' && est != null ? ` Resolved, it would have cost about ${Math.round(est)} ship${Math.round(est) === 1 ? '' : 's'}; you lost ${lost.fed.length}.` : '';
-    this.note(`Battle at ${w.name}: ${winner === 'fed' ? 'won' : winner === 'foundry' ? 'lost' : 'no winner'}${how === 'resolved' ? ' (resolved)' : ' (fought)'}. We lost ${countWords(lost.fed)}; the Foundry lost ${countWords(lost.foundry)}.${vs}`, { world: w.id, tone: winner === 'fed' ? 'good' : 'bad', kind: 'battle' });
+    this.note(`Battle at ${w.name}: ${winner === 'fed' ? 'won' : winner ? 'lost' : 'no winner'}${how === 'resolved' ? ' (resolved)' : ' (fought)'}. We lost ${countWords(lost.fed)}; ${theName(b.foe)} lost ${countWords(lost.foe)}.${vs}`, { world: w.id, tone: winner === 'fed' ? 'good' : 'bad', kind: 'battle' });
     return out;
+  }
+  // what a side lost in a battle at world wid, by the resolve's (or the fleet battle's) result for it (res: { left, lost });
+  // v: the station's guns it counted (they take the first losses of their kind, and are not ships); list: its ships there
+  // as listAt gives them. Its ships' hulls are set to what is left; the lost come off their fleets. Returns the lost keys.
+  losses(wid, side, res, v, list) {
+    const n = (arr, key) => arr.reduce((a, x) => a + ((x && x.key) === key || x === key ? 1 : 0), 0), lost = [];
+    const left = [...(res && res.left ? res.left : [])], gone = (res && res.lost) || [], dead = new Set();
+    for (const key of new Set([...list.map((e) => e.key), ...v])) {
+      const vk = n(v, key), lk = n(gone, key), vLost = Math.min(vk, lk); let vLeft = vk - vLost;
+      for (let i = left.length - 1; i >= 0 && vLeft > 0; i--) if (left[i].key === key) { left.splice(i, 1); vLeft--; }     // the station's guns still standing
+      const reals = list.filter((e) => e.key === key).map((e) => this.F(e.fleet).ships[e.i]).sort((p, q) => p.hull - q.hull), rest = left.filter((x) => x.key === key);
+      reals.forEach((s, j) => { if (j < lk - vLost) { dead.add(s); lost.push(key); } else { const L = rest[j - (lk - vLost)]; if (L) s.hull = Math.max(0.01, Math.min(1, L.hull)); } });
+    }
+    for (const f of this.fleetsAt(side, wid)) { f.ships = f.ships.filter((s) => !dead.has(s)); if (!f.ships.length) this.drop(f); }
+    return lost;
+  }
+  // (step 5) two enemies in one orbit (the world's owner, if it is one of them, and another): resolved at once, never
+  // played; the loser pulls back, the world's station is crippled if its side lost. Said in the log if we can see it.
+  clash(w, list) {
+    const a = list.includes(w.owner) ? w.owner : list[0], b = list.find((s) => s !== a);
+    const SA = this.listAt(a, w.id), SB = this.listAt(b, w.id), VA = w.owner === a ? this.stationGuns(w) : [];
+    const r = spaceResolve({ seed: 1 + Math.floor(rand(this) * 999983), a: { faction: a, ships: [...SA.map((s) => ({ key: s.key, hull: s.hull })), ...VA.map((key) => ({ key, hull: 1 }))] }, b: { faction: b, ships: SB.map((s) => ({ key: s.key, hull: s.hull })) } });
+    const lostA = this.losses(w.id, a, r.a, VA, SA), lostB = this.losses(w.id, b, r.b, [], SB);
+    const winner = r.winner === 'a' ? a : r.winner === 'b' ? b : null, loser = winner === a ? b : a;
+    if (this.shipsAt(loser, w.id).length) this.retreat(loser, w.id, false);
+    if (!winner && this.shipsAt(b, w.id).length) this.retreat(b, w.id, false);     // (no winner: the newcomer goes)
+    if (w.owner === a && winner === b && w.station > 0) w.station = Math.max(0, w.station - 1);
+    this.events.push({ t: 'clash', world: w.id, a, b, winner });
+    if (this._vis.has(w.id) && lostA.length + lostB.length >= 2) this.note(`${cap1(theName(a))} and ${theName(b)} fought over ${w.name}: ${winner ? `${theName(winner)} won` : 'neither won'}. ${cap1(theName(a))} lost ${countWords(lostA)}; ${theName(b)} lost ${countWords(lostB)}.`, { world: w.id, tone: 'warn', kind: 'clash' });
+    return { winner, lostA, lostB };
+  }
+  // (step 5) an enemy's troops going down on another enemy's world: resolved at once by the landing's odds
+  clashLand(w, y) {
+    const L = this.landingOf(y, this.shipsAt(y, w.id), w);
+    for (const s of this.shipsAt(y, w.id)) if (s.troops) s.troops = 0;
+    if (rand(this) < L.p) this.take(w, y, 'landing');
+    else { w.hurt = Math.min(this.garrison(w) - 1, w.hurt + L.A * 0.5); if (this._vis.has(w.id)) this.note(`${cap1(theName(y))} landed on ${w.name}, ${theName(w.owner)}'s, and was thrown back.`, { world: w.id, tone: 'warn', kind: 'clash' }); }
   }
   // (piece 2) team: how each member of the landing's Vanguard team came out of a fought landing (the ground fight's res.team)
   applyLand(id, won, how = 'resolved', est = null, team = null) {
@@ -454,25 +609,26 @@ export class War {
     const w = this.worlds[b.world], att = b.attacker, L = this.landing(b), vt = this.landTeam(b);
     for (const s of this.shipsAt(att, w.id)) if (s.troops) s.troops = 0;     // the troops went down: they hold the world now, or they are lost
     this.battles = this.battles.filter((x) => x !== b);
-    const out = { kind: 'land', world: w.id, winner: won ? att : FOE[att], attacker: att, how, est };
+    const out = { kind: 'land', world: w.id, winner: won ? att : b.def || w.owner, attacker: att, foe: b.foe, how, est };
     this.events.push({ t: 'result', ...out });
     // fought, it says what the odds were if it had been resolved
     const fought = how === 'played' || how === 'wave', vs = fought && est != null ? ` Resolved, the odds were ${Math.round(est * 100)} in 100.` : '', at = how === 'wave' ? `The wave at Fort ${w.name}` : `The ground fight at ${w.name}`;
-    if (won) { this.take(w, att, 'landing'); if (fought) this.note(`${at}: ${att === 'fed' ? 'won' : how === 'wave' ? 'the base was overrun' : 'lost'}.${vs}`, { world: w.id, tone: att === 'fed' ? 'good' : 'bad', kind: 'land' }); }
+    if (b.rise) w.blight = 0;     // (the tide is spent, held or not)
+    if (won) { this.take(w, att, b.rise ? 'spread' : 'landing'); if (fought) this.note(`${at}: ${att === 'fed' ? 'won' : how === 'wave' ? 'the base was overrun' : 'lost'}.${vs}`, { world: w.id, tone: att === 'fed' ? 'good' : 'bad', kind: 'land' }); }
     else if (fought) { w.hurt = Math.min(this.garrison(w) - 1, w.hurt + L.A * 0.5); this.note(`${at}: ${att === 'fed' ? 'the landing was thrown back; the troops are lost' : 'held; their landing was thrown back'}.${vs}`, { world: w.id, tone: att === 'fed' ? 'bad' : 'good', kind: 'land' }); }
     else {
       w.hurt = Math.min(this.garrison(w) - 1, w.hurt + L.A * 0.5);
-      this.note(att === 'fed' ? `The landing at ${w.name} was thrown back${how === 'resolved' ? ' (resolved)' : ''}. The troops are lost.` : `The Foundry's landing at ${w.name} was thrown back${how === 'resolved' ? ' (resolved)' : ''}.`, { world: w.id, tone: att === 'fed' ? 'bad' : 'good', kind: 'land' });
+      this.note(att === 'fed' ? `The landing at ${w.name} was thrown back${how === 'resolved' ? ' (resolved)' : ''}. The troops are lost.` : b.rise ? `The Molt's rising on ${w.name} was put down${how === 'resolved' ? ' (resolved)' : ''}.` : `${cap1(theName(att))}'s landing at ${w.name} was thrown back${how === 'resolved' ? ' (resolved)' : ''}.`, { world: w.id, tone: att === 'fed' ? 'bad' : 'good', kind: 'land' });
     }
     // (piece 2) the Vanguard team: as the ground fight gave it back, or resolved on the map (a fight left without a list:
     // nobody went down with it, nothing changes); ours won if we took the world, or held it
-    if (vt && how !== 'wave') { const ours = att === 'fed' ? won : !won; out.team = how === 'played' ? (Array.isArray(team) ? VGR.afterLanding(this, vt, team, { world: w.id, won: ours, how }) : null) : VGR.resolveTeam(this, vt, ours, w.id); }
+    if (vt && how !== 'wave') { const ours = att === 'fed' ? won : !won; out.team = how === 'played' ? (Array.isArray(team) ? VGR.afterLanding(this, vt, team, { world: w.id, won: ours, how, foe: b.foe }) : null) : VGR.resolveTeam(this, vt, ours, w.id, b.foe); }
     return out;
   }
   // where a side's fleets at a world go when they pull back: where they came from, or a world of theirs next to it, or
   // anywhere next to it without the enemy in orbit
   retreatTo(side, w, f) {
-    const ok = (j) => !this.shipsAt(FOE[side], j).length;
+    const ok = (j) => !this.hostileAt(side, j).length;
     if (f && f.from != null && f.from !== w && this.laneDays(w, f.from) != null && ok(f.from)) return f.from;
     const n = this.neighbours(w);
     return n.find((j) => this.worlds[j].owner === side && ok(j)) ?? n.find(ok) ?? null;
@@ -487,6 +643,7 @@ export class War {
   retreat(side, w, hit) {
     const lost = [];
     for (const f of this.fleetsAt(side, w)) {
+      if (f.raid) f.raid.stage = 'home';     // (a raid caught and beaten goes home)
       if (hit) { for (const s of f.ships) { s.hull -= PULLBACK.hit; if (s.hull < PULLBACK.lostBelow) lost.push(s); } f.ships = f.ships.filter((s) => !lost.includes(s)); }
       const to = this.retreatTo(side, w, f);
       if (!f.ships.length || to == null) { for (const s of f.ships) lost.push(s); this.drop(f); continue; }
@@ -504,10 +661,10 @@ export class War {
   }
   // a landing of ours called off before it went down (nothing is lost)
   callOff(id) { const b = this.B(id); if (!b || b.kind !== 'land' || b.attacker !== 'fed') return false; this.battles = this.battles.filter((x) => x !== b); return true; }
-  // a landing: where we hold orbit over a world of the Foundry's with troops aboard
+  // a landing: where we hold orbit over an enemy's world with troops aboard
   canLand(wid, side = 'fed') {
-    const w = this.worlds[wid]; if (!w || w.owner !== FOE[side]) return { ok: false, why: 'Not an enemy world.' };
-    if (this.shipsAt(FOE[side], wid).length) return { ok: false, why: 'Win the orbit first.' };
+    const w = this.worlds[wid]; if (!w || !w.owner || w.owner === side) return { ok: false, why: 'Not an enemy world.' };
+    if (this.hostileAt(side, wid).length) return { ok: false, why: 'Win the orbit first.' };
     const t = this.troopsOf(this.shipsAt(side, wid)); if (t < 0.05) return { ok: false, why: side === 'fed' ? 'No troops aboard: bring a transport.' : 'No troops.' };
     if (this.battles.some((b) => b.world === wid)) return { ok: false, why: 'A battle is waiting there.' };
     return { ok: true, troops: t };
@@ -520,7 +677,7 @@ export class War {
   stationResult(wid, R) {
     const w = this.worlds[wid]; if (!R || !w || !w.owner || !(w.station > 0)) return null;
     if (R.destroyed) { w.station = 0; if (w.post) w.post.orbit = null; this.note(`The station at ${w.name} is destroyed.`, { world: w.id, tone: w.owner === 'fed' ? 'bad' : 'good', kind: 'battle' }); return { destroyed: true }; }
-    if (w.owner === 'foundry') { const was = w.station; w.station = Math.max(1, Math.ceil(was * Math.max(0, Math.min(1, R.hull ?? 1)) - 1e-9)); if (w.station < was) this.note(`The Foundry's station at ${w.name} is battered: level ${w.station} now.`, { world: w.id, tone: 'good', kind: 'battle' }); return { level: w.station, was }; }
+    if (w.owner !== 'fed') { const was = w.station; w.station = Math.max(1, Math.ceil(was * Math.max(0, Math.min(1, R.hull ?? 1)) - 1e-9)); if (w.station < was) this.note(`${cap1(theName(w.owner))}'s station at ${w.name} is battered: level ${w.station} now.`, { world: w.id, tone: 'good', kind: 'battle' }); return { level: w.station, was }; }
     return null;
   }
 

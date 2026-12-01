@@ -17,9 +17,10 @@ import * as P from '../warmap/panels.js';
 import { TIME, SAVE_KEY, SIDE, TYPES, POSTS, CLEARANCE } from '../warmap/config.js';
 import { livery } from '../core/livery.js';
 import { vgHtml } from '../warmap/vgscreen.js';
-import { rename as vgRename, recruit as vgRecruit, teamsAt, handOff, canSend as vgCanSend, send as vgSendTeam, board as vgBoard, disembark as vgDisembark, raiseNew as vgRaise } from '../warmap/vanguards.js';
+import { rename as vgRename, recruit as vgRecruit, teamsAt, handOff, canSend as vgCanSend, send as vgSendTeam, board as vgBoard, disembark as vgDisembark, raiseNew as vgRaise, fit as vgFit, canFit as vgCanFit } from '../warmap/vanguards.js';
 import { remember } from '../core/career.js';
 import { artStill } from '../core/lineart.js';
+import { stationGuard } from '../space/station.js';
 
 let app, ui, audio, canvas, view = null, g = null, hud = null;
 let sel = null, fleet = null, tool = null, pick = new Set(), slot = null, battleOpen = null, odds = null, overShown = false;
@@ -104,7 +105,7 @@ function company() { try { return livery().name || 'The Command'; } catch { retu
 function openVg(team = null, tab = 'teams') {
   if (!g || battleOpen != null || !g.teams || !g.teams.length) return audio.deny();
   const t = g.teams.find((x) => x.id === team) || (vg && g.teams.find((x) => x.id === vg.team)) || g.teams[0];
-  vg = { tab, team: t.id, pick: vg && vg.team === t.id ? vg.pick : t.members[0].id };
+  vg = { tab, team: t.id, pick: vg && vg.team === t.id ? vg.pick : t.members[0] && t.members[0].id, slot: (vg && vg.slot) || 'weapon' };
   if (!ui.paused) { $('th-pause').click(); vgPaused = true; } else audio.click();
   hud.classList.add('dim'); $('th-stage').classList.add('vgopen'); tip(''); const msg = $('th-msg'); if (msg) msg.classList.remove('show'); drawVg();     // (the last message would show through)
   // the figures: the line drawing of the Vanguard, standing (fit) and sitting (in repair), drawn once
@@ -131,6 +132,10 @@ function vgAct(el) {
     case 'send': { const t = g.teams.find((x) => x.id === vg.team); if (!t) return; vgSend = t.id; closeVg(); if (!ui.paused) $('th-pause').click(); tool = 'vgsend';
       tip(`Click the world to send Team ${t.n} ${t.name} to, in its own boat: a world of ours, or a fleet of ours to go aboard.`); return drawPanels(true); }
     case 'raise': { const t = vgRaise(g); if (t) { audio.coin(); vg.team = t.id; vg.pick = null; store(); } else audio.deny(); drawPanels(true); return drawVg(); }
+    // (piece 4) the armoury: a slot (its shelf), and an item fitted to the member picked (bought, or out of the stores)
+    case 'slot': vg.slot = d.s; audio.click(); return drawVg();
+    case 'fit': { const t = g.teams.find((x) => x.id === vg.team), m = t && (t.members.find((x) => x.id === vg.pick) || t.members[0]), id = d.i || null, q = m && vgCanFit(g, t, m, id, d.s);
+      if (q && q.ok && vgFit(g, t.id, m.id, id, d.s)) { audio[q.cost > 0 ? 'coin' : 'click'](); store(); } else audio.deny(); drawPanels(true); return drawVg(); }
   }
 }
 // (piece 3) the team chosen to send goes to world id in its own boat (or says why it cannot)
@@ -185,18 +190,21 @@ function fight(b) {
   const w = g.W(b.world);
   if (b.kind === 'land') return fightGround(b, w);
   const S = g.sides(b), est = odds ? odds.lostFed : null;
-  pending = { id: b.id, est }; store(); closeBattle();
+  // (step 5) the Talon raiding a station of ours: the fleet battle's station raid (lost with the station), its guard with it
+  const raid = !!(b.raid && w.owner === 'fed' && w.station > 0), guard = raid ? stationGuard(w.station) : [];
+  pending = { id: b.id, est, guard }; store(); closeBattle();
   // (step 3, hub call 12) the station over the world goes in with it: for the fleet battle to put in the fight as built
   const station = w.owner && w.station > 0 ? { side: w.owner === 'fed' ? 'a' : 'b', faction: w.owner, level: w.station, world: w.id, name: `${w.name} Station`, save: w.post && w.post.orbit ? `ofgc.warmap.site.orbit.${postId(w)}` : null } : null;
-  app.door('space', { system: { id: 9003, name: `BATTLE AT ${w.name.toUpperCase()}` }, skirmish: { campaign: true, seed: b.seed, title: `BATTLE AT ${w.name.toUpperCase()}`, world: TYPES[w.type].paint, level: g.level, station,
-    a: { faction: 'fed', ships: S.fed.map((s) => ({ key: s.key, hull: s.hull })) }, b: { faction: 'foundry', ships: S.foundry.map((s) => ({ key: s.key, hull: s.hull })) } } });
+  const T = `${raid ? 'RAID' : 'BATTLE'} AT ${w.name.toUpperCase()}`;
+  app.door('space', { system: { id: 9003, name: T }, skirmish: { campaign: true, seed: b.seed, title: T, world: TYPES[w.type].paint, level: g.level, station, raid,
+    a: { faction: 'fed', ships: [...S.fed.map((s) => ({ key: s.key, hull: s.hull })), ...guard.map((key) => ({ key, hull: 1 }))] }, b: { faction: b.foe, ships: S.foe.map((s) => ({ key: s.key, hull: s.hull })) } } });     // (step 5: the enemy in it)
 }
 function openBattle(id) {
   const b = g.B(id); if (!b) return;
   battleOpen = id; odds = g.odds(b);
   if (!ui.paused) $('th-pause').click();
   swoop(b.world); selectWorld(b.world, false);
-  const w0 = g.W(b.world), hold = b.kind === 'land' && b.attacker === 'foundry' && w0.post && w0.post.base;
+  const w0 = g.W(b.world), hold = b.kind === 'land' && b.attacker !== 'fed' && w0.post && w0.post.base;
   // (both sides' stations fight in the fleet battle)
   $('wm-battle').innerHTML = P.battleHtml(g, b, odds, { fight: { ...fightOk(b), label: hold ? 'HOLD THE BASE' : null } }); $('wm-battle').classList.remove('hidden'); hud.classList.add('dim');
   tip('');
@@ -326,11 +334,11 @@ function onKey(e) {
 function showOver() {
   overShown = true; const won = g.over.winner === 'fed', w = g.W(g.over.world);
   try { localStorage.removeItem(SAVE_KEY); } catch { /* no storage */ }
-  $('modal').innerHTML = `<div class="plate mbox wm-end"><h2>${won ? 'VICTORY' : 'DEFEAT'}</h2><p>${won ? `${P.esc(w.name)} is taken. The Foundry's war is over; the invoices are not.` : `${P.esc(w.name)} has fallen. The board has already found someone to blame.`}</p>
+  $('modal').innerHTML = `<div class="plate mbox wm-end"><h2>${won ? 'VICTORY' : 'DEFEAT'}</h2><p>${won ? `${P.esc(w.name)} is taken. ${g.foes.length > 1 ? 'The last of them is out of the war' : `${P.esc(SIDE[g.foes[0]].name)}'s war is over`}; the invoices are not.` : `${P.esc(w.name)} has fallen. The board has already found someone to blame.`}</p>
     <p class="dim">Day ${Math.floor(g.day) + 1}. You held ${g.holds('fed').length} of ${g.worlds.length} worlds.</p>
     <div class="row"><button class="plate btn go" data-x="again">NEW WAR</button><button class="plate btn" data-x="menu">MAIN MENU</button></div></div>`;
   $('modal').hidden = false;
-  $('modal').querySelector('[data-x=again]').onclick = () => { $('modal').hidden = true; audio.click(); start({ mode: 'new', level: g.level, size: g.size, capital: g.capitalOf('fed').name }); };
+  $('modal').querySelector('[data-x=again]').onclick = () => { $('modal').hidden = true; audio.click(); start({ mode: 'new', level: g.level, size: g.size, foes: g.foes, capital: g.capitalOf('fed').name }); };
   $('modal').querySelector('[data-x=menu]').onclick = () => { $('modal').hidden = true; audio.click(); g = null; app.leavePost(); };
   audio[won ? 'win' : 'lose']();
 }
@@ -343,7 +351,7 @@ function start(a) {
   if (a.mode === 'continue') { try { g = War.load(localStorage.getItem(SAVE_KEY)); } catch (err) { console.error(err); app.toast('The saved war could not be read. A new one begins.', 5000); } }
   if (!g) {
     try { for (const k of Object.keys(localStorage)) if (k.startsWith('ofgc.warmap.site.')) localStorage.removeItem(k); } catch { /* no storage */ }     // the last war's posts
-    g = new War({ seed: a.seed || 1 + Math.floor(Math.random() * 99991), level: a.level || 'normal', capital: a.capital || 'Solace', size: a.size || 'small' });
+    g = new War({ seed: a.seed || 1 + Math.floor(Math.random() * 99991), level: a.level || 'normal', capital: a.capital || 'Solace', size: a.size || 'small', foes: a.foes });     // (step 5: the enemies chosen)
   }
   for (const el of els.values()) el.remove(); els.clear();
   view.setWar(g); view.setColours(ownColour()); hud.style.setProperty('--wm-own', ownColour());
@@ -396,9 +404,9 @@ function fightGround(b, w) {
   // (the ground fight's item 3) the fleet overhead is the gunner's arsenal: our ships in orbit over the world, by key
   // ('fed_frigate'...); none there, and the gunner has only the flagship's own gun and scan (js/ground/data/fleet.js)
   const fleet = g.shipsAt('fed', w.id).map((s) => s.key);
-  app.door('ground', { system: { id: 9005, name: `LANDING AT ${w.name.toUpperCase()}` }, warmap: { side: atk ? 'atk' : 'def', faction: 'foundry', biome: GROUND_OF[w.type] || 'grass', place: w.name, seed: b.seed, level, support, tier, fleet, team } });
+  app.door('ground', { system: { id: 9005, name: `LANDING AT ${w.name.toUpperCase()}` }, warmap: { side: atk ? 'atk' : 'def', faction: b.foe || 'foundry', biome: GROUND_OF[w.type] || 'grass', place: w.name, seed: b.seed, level, support, tier, fleet, team } });
 }
-// (step 3) the Foundry landing on a world with a base of ours: FOB Commander's wave (docs/vision/fob-commander.md section 6):
+// (step 3) an enemy landing on a world with a base of ours: FOB Commander's wave (docs/vision/fob-commander.md section 6):
 // the base opens with the wave coming from a side after a short countdown, its size the landing's; HELD throws the landing
 // back, LOST and the world's ground falls with the base
 const WAVE_PER = 7, WAVE_COUNTDOWN = 75;
@@ -406,7 +414,7 @@ function fightBase(b, w, L, est) {
   const size = Math.max(1, Math.min(6, Math.round(L.A / WAVE_PER)));
   pending = { post: 'base', world: w.id, wave: true, id: b.id, est }; store(); closeBattle();
   app.door('base', { system: { id: postId(w), name: w.name, worlds: [{ name: w.name, type: w.type, size: w.size }], key: 0, kind: w.capital ? 'capital' : 'colony' },
-    warmap: { credits: Math.floor(g.credits.fed), world: w.id, level: w.station, catchUp: catchUp(w, 'base'), slots: w.slots.filter(Boolean), wave: { size, dir: b.seed % 4, countdown: WAVE_COUNTDOWN } } });
+    warmap: { credits: Math.floor(g.credits.fed), world: w.id, level: w.station, catchUp: catchUp(w, 'base'), slots: w.slots.filter(Boolean), wave: { size, dir: b.seed % 4, countdown: WAVE_COUNTDOWN, faction: b.attacker } } });
 }
 // back from a fight in another game: its debrief has been read; the map, still paused, shows what changed and says it plainly
 function back(out) {
@@ -433,7 +441,7 @@ function back(out) {
     if (res) settled(res); else if (g.waiting()) openBattle(g.waiting().id);
     return;
   }
-  if (p && g.B(p.id) && out.space && out.result) { const wB = g.W(g.B(p.id).world); stationBack(wB, out.result.station); res = g.applySpace(p.id, out.result, 'played', p.est); }
+  if (p && g.B(p.id) && out.space && out.result) { const wB = g.W(g.B(p.id).world); stationBack(wB, out.result.station); res = g.applySpace(p.id, out.result, 'played', p.est, p.guard && p.guard.length ? { fed: p.guard, foe: [] } : null); }     // (a raid's guard was not ours on the map)
   else if (p && g.B(p.id) && out.ground && !out.abandon) { const b = g.B(p.id); res = g.applyLand(p.id, b.attacker === 'fed' ? !!out.win : !out.win, 'played', p.est, out.team); }     // (piece 2: out.team, how each member came out of it)
   // what the ground fight spent comes off the war's credits; what it earned comes in at a quarter (GC.link.creditShare, as the old war room)
   if (p && p.land && out.ground && out.credits) g.credits.fed = Math.max(0, g.credits.fed + (out.credits > 0 ? out.credits * 0.25 : out.credits));
@@ -473,8 +481,8 @@ const mode = {
     // a battle waiting: the map stops, the camera goes to it, the panel opens
     const b = g.waiting(); if (b && battleOpen == null && !g.over) openBattle(b.id);
     const thr = new Set(g.threats().filter((x) => x.mine).map((x) => x.to));
-    // red alert: a world of ours with the Foundry in its orbit (docs/vision/war-map.md, agreed 30 November)
-    const alert = g.worlds.some((w) => w.owner === 'fed' && g.shipsAt('foundry', w.id).length);
+    // red alert: a world of ours with an enemy in its orbit (docs/vision/war-map.md, agreed 30 November)
+    const alert = g.worlds.some((w) => w.owner === 'fed' && g.hostileAt('fed', w.id).length);
     $('th-stage').classList.toggle('alert', alert);
     view.sync(g, { sel, fleet, threatened: thr, now, alert }, real); view.render(); drawMarks();
     $('th-stage').classList.toggle('paused', !!ui.paused);

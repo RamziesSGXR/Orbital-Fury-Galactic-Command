@@ -16,24 +16,16 @@
 // adding strength. Fought, the ground fight takes the team (handOff, agreed with the ground session) and gives back how each
 // member came out of it; resolved, the map decides it (VG.resolve). Back: experience and kills; downed and brought out,
 // repair (days and credits) and a scar; not brought out, the memorial wall. Recruits fill a vacant letter, in VG.recruit days.
+// (piece 4) The armoury: gear bought with the war's credits and fitted at a world of ours (GEAR and ARMOURY in config.js);
+// what is taken off goes into the war's stores (g.stores { id: count }), to fit again for nothing; implants stay for good.
+// The loadout makes the role, and a member's rank adds a little (rankFx): what the ground fight is given is their items'
+// fx and their rank's, merged (handOff).
 import { rand } from '../space/util.js';
 import { ROLES, merge } from '../core/roster.js';
-import { VG } from './config.js';
+import { VG, GEAR, ARMOURY, SIDE } from './config.js';
 
+export { GEAR };
 export const LETTERS = ['A', 'B', 'C', 'D', 'E'];
-
-// the gear a member can carry (the armoury, piece 4, adds to it): a weapon, armour, and a tool that can make the role
-export const GEAR = {
-  rifle:     { name: 'Service rifle', slot: 'weapon', role: 'rifle' },
-  mg:        { name: 'Machine gun', slot: 'weapon', role: 'gunner' },
-  carbine:   { name: 'Carbine', slot: 'weapon' },
-  longrifle: { name: 'Long rifle', slot: 'weapon', role: 'marksman' },
-  field:     { name: 'Field plate', slot: 'armour' },
-  heavy:     { name: 'Heavy plate', slot: 'armour' },
-  light:     { name: 'Light plate', slot: 'armour' },
-  trauma:    { name: 'Trauma kit', slot: 'tool', role: 'medic' },
-  charges:   { name: 'Breaching charges', slot: 'tool', role: 'sapper' },
-};
 export const SLOT_NAME = { weapon: 'WEAPON', armour: 'ARMOUR', tool: 'TOOL', implant: 'IMPLANT' };
 // the five roles, by the ground fight's ids (js/core/roster.js ROLES), as the campaign names them
 export const ROLE_NAME = { rifle: 'Rifleman', gunner: 'Heavy weapons', medic: 'Medic', sapper: 'Engineer', marksman: 'Marksman' };
@@ -100,8 +92,8 @@ export function raiseTeam(g, { fleet = null, world = null, xp = 0 } = {}) {
 }
 // the war's start (or a save from before step 4): the names' stream, and the first team, aboard the fleet at the capital
 export function setUp(g) {
-  if (g.teams) return;
-  g.vg = { rs: (g.seed ^ 0x5bd1e995) | 0, n: 0, m: 0 }; g.teams = []; g.wall = [];
+  if (g.teams) { if (!g.stores) g.stores = {}; return; }     // (piece 4: a save from before the armoury has empty stores)
+  g.vg = { rs: (g.seed ^ 0x5bd1e995) | 0, n: 0, m: 0 }; g.teams = []; g.wall = []; g.stores = {};
   const cap = g.capitalOf('fed'), f = cap && g.fleets.find((x) => x.side === 'fed' && x.at === cap.id);
   raiseTeam(g, { fleet: f ? f.id : null, world: cap ? cap.id : 0, xp: VG.firstXp });
 }
@@ -184,13 +176,13 @@ export function disembark(g, teamId) {
   if (!f || f.at == null || g.W(f.at).owner !== 'fed' || g.battles.some((b) => b.world === f.at)) return false;
   t.fleet = null; t.world = f.at; return true;
 }
-// a boat's arrival at the end of a lane: on its way, unless the Foundry holds that orbit (then it turns back); at its goal,
+// a boat's arrival at the end of a lane: on its way, unless an enemy holds that orbit (then it turns back); at its goal,
 // aboard the fleet of ours there (a world not ours), or on the ground (a world of ours)
 function arrive(g, t) {
   const T = t.trip, w = g.W(T.to);
-  if (g.shipsAt('foundry', w.id).length) {
+  const foe = g.hostileAt('fed', w.id); if (foe.length) {
     t.trip = { from: T.to, to: T.from, t: 0, days: boatDays(g, T.to, T.from), path: [], goal: T.from };
-    g.note(`Team ${t.n} ${t.name} turned back from ${w.name}: the Foundry holds its orbit.`, { world: w.id, tone: 'warn', kind: 'vanguard' }); return;
+    g.note(`Team ${t.n} ${t.name} turned back from ${w.name}: ${SIDE[g.fleets.find((f) => f.at === w.id && f.side !== 'fed').side].name.replace(/^The /, 'the ')} holds its orbit.`, { world: w.id, tone: 'warn', kind: 'vanguard' }); return;
   }
   if (T.path.length) { const n = T.path.shift(); t.trip = { from: T.to, to: n, t: 0, days: boatDays(g, T.to, n), path: T.path, goal: T.goal }; return; }
   t.trip = null; t.world = w.id;
@@ -252,13 +244,14 @@ export function worldLost(g, w) {
 export const fitOf = (t) => (t ? t.members.filter(fitToFight).sort((a, b) => a.letter.localeCompare(b.letter)) : []);
 // the teams that can go down at (or hold) a world: aboard a fleet of ours in its orbit, or waiting there, someone fit
 export function teamsAt(g, wid) { return g.teams.filter((t) => whereOf(g, t).world === wid && fitOf(t).length); }
-// what a team adds to a landing's strength (the troops' own measure)
-export const landStrength = (t) => fitOf(t).length * VG.land.per;
+// what a team adds to a landing's strength (the troops' own measure): each fit member, more with bought gear and rank (piece 4)
+export const memberStrength = (m) => VG.land.per * (1 + ARMOURY.land.gear * gearScore(m) + ARMOURY.land.rank * Math.max(0, rankOf(m).i - 1));
+export const landStrength = (t) => fitOf(t).reduce((s, m) => s + memberStrength(m), 0);
 // the team as the ground fight takes it (agreed with the ground session): only those fit to fight, by letter; each one's
-// role, what it adds (roster.js's fx), their rank and their scars
+// role, what it adds (roster.js's fx: (piece 4) their gear's and their rank's), their rank and their scars
 export function handOff(t) {
   return { id: t.id, name: t.name, members: fitOf(t).map((m) => { const role = roleOf(m), R = ROLES[role] || ROLES.rifle;
-    return { id: m.id, letter: m.letter, name: m.name, role, tag: R.tag, fx: merge(R.fx), rank: rankOf(m).i, scars: m.scars.map((s) => s.text) }; }) };
+    return { id: m.id, letter: m.letter, name: m.name, role, tag: R.tag, fx: fxOf(m), rank: rankOf(m).i, scars: m.scars.map((s) => s.text) }; }) };
 }
 // what a downed member keeps of it, once repaired (dry and physical: a frame mended, not a person made new)
 const SCARS = ['Shrapnel, left side', 'Burns down the right arm', 'A new left hand, standard issue', 'Plating fused to the collarbone', 'A replacement eye, the colour slightly off',
@@ -300,11 +293,11 @@ export function afterLanding(g, t, list, ctx) {
   for (const m of out.up) parts.push(`${m.name} is a ${rankOf(m).name.toLowerCase()} now`);
   g.note(`Team ${t.n} ${t.name} at ${w.name}${ctx.how === 'resolved' ? ' (resolved)' : ''}: ${parts.join('; ')}.`, { world: w.id, tone: out.gone.length ? 'bad' : out.wounded.length ? 'warn' : 'good', kind: 'vanguard' });
   if (!t.members.length) g.note(`Team ${t.n} ${t.name} is wiped out. Recruits can rebuild it: the Vanguards screen (V).`, { world: w.id, tone: 'bad', kind: 'vanguard' });
-  if (out.gone.length) g.events.push({ t: 'vgLost', how: ctx.how, list: lost.map((e) => ({ name: e.name, where: e.world, foe: 'foundry', cause: e.cause })) });
+  if (out.gone.length) g.events.push({ t: 'vgLost', how: ctx.how, list: lost.map((e) => ({ name: e.name, where: e.world, foe: ctx.foe || 'foundry', cause: e.cause })) });
   return out;
 }
 // a landing resolved on the map: how each fit member came out of it, by the outcome (VG.resolve), then as above
-export function resolveTeam(g, t, won, wid) {
+export function resolveTeam(g, t, won, wid, foe = 'foundry') {
   const R = VG.resolve, k = won ? 0 : 1;
   const list = fitOf(t).map((m) => {
     const kills = R.kills[k][0] + Math.floor(rand(g.vg) * (R.kills[k][1] - R.kills[k][0] + 1));
@@ -312,7 +305,7 @@ export function resolveTeam(g, t, won, wid) {
     const downs = rand(g.vg) < 0.25 ? 2 : 1;
     return rand(g.vg) < R.gone[k] ? { id: m.id, state: 'gone', downs, cause: won ? 'NOBODY REACHED THEM' : 'LEFT BEHIND', kills } : { id: m.id, state: 'wounded', downs, cause: null, kills };
   });
-  return afterLanding(g, t, list, { world: wid, won, how: 'resolved' });
+  return afterLanding(g, t, list, { world: wid, won, how: 'resolved', foe });
 }
 
 // ---------------------------------------------------------------- (piece 2) recruits: a vacant letter filled, raw
@@ -330,6 +323,77 @@ export function recruit(g, teamId, n = 1, letter = null) {
   for (const L of letter ? [letter] : vacant(t).slice(0, q.n)) { const m = member(g, L, 0, t); m.due = VG.recruit.days; t.members.push(m); }
   t.members.sort((a, b) => a.letter.localeCompare(b.letter));
   return true;
+}
+
+// ---------------------------------------------------------------- (piece 4) the armoury, and what rank adds
+// what a member's rank adds in a fight (roster.js's fx): a recruit a little worse; from corporal, accuracy and health a
+// rank; a lieutenant also lifts the Infantry close by
+export function rankFx(i) {
+  const A = ARMOURY.rank, n = Math.max(0, i - A.from + 1), fx = {};
+  if (i <= 0) return { gun: { acc: A.recruit } };
+  if (n) { fx.gun = { acc: 1 + A.step * n }; fx.hp = 1 + A.step * n; }
+  if (i >= A.lead.at) { fx.cheer = A.lead.cheer; fx.cheerR = A.lead.cheerR; }
+  return fx;
+}
+const pcOf = (v) => `${v > 1 ? '+' : '−'}${Math.round(Math.abs(v - 1) * 100)}%`;
+export function rankWords(i) {
+  const fx = rankFx(i), L = [];
+  if (i <= 0) return `A recruit: ${pcOf(ARMOURY.rank.recruit)} accuracy until the first rank`;
+  if (fx.gun) L.push(`${pcOf(fx.gun.acc)} accuracy`); if (fx.hp) L.push(`${pcOf(fx.hp)} health`);
+  if (fx.cheer) L.push(`Infantry within ${fx.cheerR} m fight ${pcOf(fx.cheer).slice(1)} harder`);
+  return L.length ? `Rank adds ${L.join(', ')}` : 'Rank adds nothing yet: corporal is the first that counts';
+}
+// the items a member carries (ids, in slot order), and everything they add up to in a fight
+const itemsOf = (k) => [k.weapon, k.armour, k.tool, ...(k.implants || [])].filter((id) => id && GEAR[id]);
+export const kitFx = (kit, rank = 1) => merge(...itemsOf(kit || {}).map((id) => GEAR[id].fx), rankFx(rank));
+export const fxOf = (m) => kitFx(m.kit, rankOf(m).i);
+// bought gear, as a landing counts it: each item past standard issue, by its clearance (1/5 to 1)
+function gearScore(m) { return itemsOf(m.kit || {}).reduce((s, id) => s + (GEAR[id].cost > 0 ? GEAR[id].clear / 5 : 0), 0); }
+// the role a member would have with an item fitted ('' for no tool)
+function kitWith(m, id, slot) {
+  const k = { ...m.kit, implants: [...(m.kit.implants || [])] };
+  if (slot === 'implant') k.implants.push(id); else k[slot] = id || null;
+  return k;
+}
+export const roleWith = (m, id, slot) => roleOf({ kit: kitWith(m, id, slot) });
+// the shelf for a slot: standard issue first, then by clearance and price
+export const shelfOf = (slot) => Object.keys(GEAR).filter((id) => GEAR[id].slot === slot).sort((a, b) => (GEAR[a].cost > 0) - (GEAR[b].cost > 0) || GEAR[a].clear - GEAR[b].clear || GEAR[a].cost - GEAR[b].cost);
+export const inStores = (g, id) => (g.stores && g.stores[id]) | 0;
+// where a team can be fitted: at a world of ours (aboard a fleet in its orbit, or on the ground), no battle waiting there
+export function canFitHere(g, t) {
+  const W = t && whereOf(g, t);
+  if (!W) return { ok: false, why: 'No such team.' };
+  if (W.trip) return { ok: false, why: 'In its own boat: gear is fitted at a world of ours.' };
+  if (W.world == null) return { ok: false, why: 'Between worlds: gear is fitted at a world of ours.' };
+  const w = g.W(W.world);
+  if (w.owner !== 'fed') return { ok: false, why: `${w.name} is not ours: gear is fitted at a world of ours.` };
+  if (g.battles.some((b) => b.world === w.id)) return { ok: false, why: 'A battle is waiting there.' };
+  return { ok: true, world: w };
+}
+// can member m of team t be fitted with item `id` (null: the tool taken off)? { ok, why, cost, stores, role }
+export function canFit(g, t, m, id, slot = id ? GEAR[id] && GEAR[id].slot : 'tool') {
+  const G = id ? GEAR[id] : null, k = (m && m.kit) || {};
+  if (!t || !m || !t.members.includes(m)) return { ok: false, why: 'No such member.' };
+  if (id && !G) return { ok: false, why: 'No such item.' };
+  if (!id && slot !== 'tool') return { ok: false, why: 'A weapon and armour are always carried.' };
+  if (m.due > 0) return { ok: false, why: 'Not here yet: a recruit on the way.' };
+  if (G && G.clear > g.clear.fed) return { ok: false, why: `Clearance ${G.clear}.`, locked: true };
+  const here = canFitHere(g, t); if (!here.ok) return here;
+  if (slot === 'implant' ? (k.implants || []).includes(id) : (k[slot] || null) === (id || null)) return { ok: false, why: 'Fitted.', fitted: true };
+  if (slot === 'implant' && (k.implants || []).length >= ARMOURY.implants) return { ok: false, why: 'Both implant slots are taken, for good.' };
+  const stores = !!G && G.cost > 0 && inStores(g, id) > 0, cost = !G || stores ? 0 : G.cost;
+  if (cost > g.credits.fed) return { ok: false, why: 'Not enough credits.', cost };
+  return { ok: true, cost, stores, role: roleWith(m, id, slot) };
+}
+// fit it: bought (or out of the stores); what it replaces goes into the stores (standard issue goes back to the Arsenal)
+export function fit(g, teamId, memberId, id, slot = id ? GEAR[id] && GEAR[id].slot : 'tool') {
+  const t = g.teams.find((x) => x.id === teamId), m = t && t.members.find((x) => x.id === memberId), q = canFit(g, t, m, id, slot);
+  if (!q.ok) return false;
+  g.credits.fed -= q.cost;
+  if (q.stores && !(g.stores[id] -= 1)) delete g.stores[id];
+  if (slot === 'implant') { m.kit.implants = [...(m.kit.implants || []), id]; return true; }
+  const was = m.kit[slot]; if (was && GEAR[was] && GEAR[was].cost > 0) g.stores[was] = inStores(g, was) + 1;
+  m.kit[slot] = id || null; return true;
 }
 
 // ---------------------------------------------------------------- names, yours to change
