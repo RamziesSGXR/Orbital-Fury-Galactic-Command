@@ -80,6 +80,27 @@ export const Waves = {
   waveDrops(r) { return this.foe() === 'bugs' || r.size < 3 ? 0 : 1 + Math.floor((r.size - 3) / 2); },
   // ---------------------------------------------------------------- (GC 0.98) the shields
   // the shield up over a point, if any
+  // (piece 5; Ramzies: "Turrets walls and towers are unclear how they're placed and work") what a defence reaches, as rings
+  // on the ground round (x, z): [{ x, z, r, col, what }]. b: the building, when it stands (a turret on the wall reaches further)
+  reachOf(type, x, z, b = null) {
+    const out = [], R = (r, col, what) => out.push({ x, z, r, col, what });
+    if (type === 'turret') { const up = b ? this.mounted?.(b) : this.mountAt?.(type, Math.floor(x), Math.floor(z)); R(WAVE.turret.r + (up ? WAVE.turret.up : 0), '#ff5a3a', up ? 'its reach, from the wall' : 'its reach (more from on the wall)'); }
+    else if (type === 'mortar') { R(WAVE.mortar.range, '#ff8a3a', 'its reach'); R(WAVE.mortar.min, '#8a8a8a', 'too close to shell'); }
+    else if (type === 'flood') R(9, '#ffe066', 'lit at night: the base hits what it can see');
+    else if (type === 'shield') R(WAVE.shield.r, '#4fb4ff', 'the dome');
+    else if (type === 'lookout') R(B.lookout.watch || 9, '#7cf07a', 'the wall it watches');
+    return out;
+  },
+  // why a gun is not firing, or null. A wave or not: it says what it would be short of
+  silentWhy(b) {
+    const d = B[b.type]; if (!d || !['turret', 'mortar'].includes(b.type)) return null;
+    if (!b.done) return 'not finished: the engineers are still building it';
+    if (b.off) return 'switched off';
+    if (!(b.stock?.ammo > 0)) return 'no ammunition: trucks bring it from the depots';
+    if (d.crew && (b.crew || 0) < 1) return 'no crew';
+    if (b.dark) return 'no power: it stands on bare ground';
+    return null;
+  },
   shieldAt(x, z) { for (const sh of this.wave?.shields || []) if (sh.ch > 0 && (x - sh.x) ** 2 + (z - sh.z) ** 2 <= sh.r * sh.r) return sh; return null; },
   hitShield(sh, dmg, x, z, k) {
     const w = this.wave; sh.ch -= dmg; sh.flash = w.t; w.absorbed += dmg; w.booms.push({ k, x, z, sh: sh.id });

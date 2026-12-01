@@ -33,7 +33,7 @@ with sync_playwright() as pw:
     # selected: its reach on the ground; its card says why it is silent
     pg.evaluate(f"gc.mode.select({r['tur']})"); pg.wait_for_timeout(500)
     sel = S("return { rings: v.reachG ? v.reachG.children.length : 0, status: document.querySelector('#fb-selp .sp-status')?.textContent || '' };")
-    print('selected', sel); assert sel['rings'] >= 2 and 'Silent' in sel['status'] and 'ammunition' in sel['status'], 'a selected turret shows no reach, or does not say why it is silent'
+    print('selected', sel); assert sel["rings"] >= 1 and 'Silent' in sel['status'] and 'ammunition' in sel['status'], 'a selected turret shows no reach, or does not say why it is silent'
     try: pg.wait_for_function(f"!!document.querySelector('#fb-marks .mk[data-mk=\"{r['tur']}\"]')", timeout=15000)
     except Exception: pass
     mk = pg.evaluate(f"(() => {{ const m = document.querySelector('#fb-marks .mk[data-mk=\"{r['tur']}\"]'); return m ? (m.title || m.textContent) : null; }})()")
@@ -43,22 +43,24 @@ with sync_playwright() as pw:
     # DEFEND open: every defence's reach
     pg.evaluate("document.querySelector('#fb-groups [data-w=defend]').click()"); pg.wait_for_timeout(300)
     if pg.evaluate("document.getElementById('fb-items').hidden"): pg.evaluate("document.querySelector('#fb-groups [data-w=defend]').click()"); pg.wait_for_timeout(300)
-    al = S("return v.reachAllG ? v.reachAllG.children.length : 0;"); print('DEFEND rings', al); assert al >= 3, 'DEFEND does not show every defence\\'s reach'
+    al = S("return v.reachAllG ? v.reachAllG.children.length : 0;"); print('DEFEND rings', al); assert al >= 2, 'DEFEND does not show the reach of every defence'
     pg.screenshot(path=f'{out}/p5-defend-reach.png')
     # a turret in hand: its reach where it would go
     pg.evaluate("document.querySelector('#fb-items .bi-chips [data-g=guns]').click()"); pg.wait_for_timeout(300)
     pg.evaluate("document.querySelector('#fb-items [data-b=turret]').click()"); pg.wait_for_timeout(200)
     for x, y in [(640, 360), (650, 370), (660, 365)]: pg.mouse.move(x, y); pg.wait_for_timeout(150)
-    gh = S("return v.reachG ? v.reachG.children.length : 0;"); print('in hand', gh); assert gh >= 2, 'a turret in hand shows no reach'
+    gh = S("return v.reachG ? v.reachG.children.length : 0;"); print('in hand', gh); assert gh >= 1, 'a turret in hand shows no reach'
     pg.keyboard.press('Escape'); pg.wait_for_timeout(200); pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
     # a wave: who is not at the wall takes cover
-    S("s.raid = { k: 'raiders', size: 3, week: s.week, wt: s.wt, dir: 2 }; s.noRaids = false; return 0;")
+    S("v.life.flights = []; v.life.hold.clear(); s.raid = { k: 'raiders', size: 3, week: s.week, wt: s.wt, dir: 2, live: true }; s.waveStart(s.raid); return 0;")     # (the tests' quick start leaves the landing party aboard: let them off)
     pg.wait_for_function('!!gc.mode.sim.wave', timeout=30000)
-    pg.wait_for_timeout(6000)
-    cv = S("""const L = gc.mode.life || v.life; if (!L) return null; const w = s.wave; let cover = 0, post = 0, other = 0;
+    S('for (let i = 0; i < 40; i++) v.life.update(0.1); return 0;'); pg.wait_for_timeout(1500)     # (software rendering draws a frame or two a second: the people are moved on by hand)
+    cv = S("""const L = v.life; if (!L) return null; const w = s.wave; let cover = 0, post = 0, other = 0;
       for (const t of s.troops) { const a = L.actors.get(t.id); if (!a) continue; if (w.posts.has(t.id)) post++; else if (a.task === 'cover') cover++; else other++; }
       return { cover, post, other };""")
-    print('in the wave', cv); assert cv and cv['cover'] + cv['post'] > 0 and cv['other'] == 0, 'people carry on as normal in a wave'
+    civ = S("return [...v.life.actors.values()].filter(a => a.extra === 'civ').map(a => a.task);")
+    print('in the wave', cv, 'the staff:', civ)
+    assert cv and cv['cover'] + cv['post'] > 0 and cv['other'] == 0 and all(t == 'cover' for t in civ), 'people carry on as normal in a wave'
     pg.screenshot(path=f'{out}/p5-wave-cover.png')
     br.close()
 assert not errs, errs

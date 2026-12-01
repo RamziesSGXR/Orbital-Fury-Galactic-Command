@@ -287,6 +287,13 @@ export function makeHud(o) {
   const wordOf = (g) => WORDS.find((w) => w[2].includes(g)) || WORDS[0], lastIn = {};
   // a building in hand can be turned: R, or this button (the way it faces is drawn on the blueprint)
   const turnBtn = () => (B[o.tool()] ? `<button class="plate btn sm go2 bi-turn" data-fb="turn" title="Turn the building in hand a quarter turn (R)">&#x27F3; TURN &middot; R</button>` : '');
+  // (piece 5) while DEFEND is open, every defence standing shows how far it reaches
+  let reachSig = '';
+  function reachAll(on) {
+    const s = sim(), list = on ? s.b.filter((b) => b.type !== 'slab').flatMap((b) => s.reachOf(b.type, b.x + b.w / 2, b.z + b.d / 2, b)) : [];
+    const sig = list.map((r) => `${r.x},${r.z},${r.r}`).join(';'); if (sig === reachSig) return; reachSig = sig;
+    view().setReach(list, 'reachAll');
+  }
   function buildBar(force) {
     const s = sim(), tool = o.tool();
     const cw = wordOf(group)[0]; lastIn[cw] = group;
@@ -300,6 +307,7 @@ export function makeHud(o) {
       return;
     }
     $('fb-items').hidden = !buildOpen;
+    reachAll(buildOpen && cw === 'defend');
     if (!buildOpen) return;
     const G = TABS.find((x) => x[0] === group) || TABS[0];
     let html;
@@ -447,7 +455,8 @@ export function makeHud(o) {
     }
     const crew = s.troops.filter((t) => t.job === b.id).slice(0, 6).map((t) => `${rankOf(t.missions)} ${esc(t.name)}`).join(', ');
     const out = d.need && Object.keys(d.need).find((g) => (b.stock[g] || 0) < 0.5);
-    const st = !b.done ? ['warn', `Under construction: ${buildState(b)}`] : b.upg ? ['warn', `Upgrading, half pace: ${buildState(b)}`] : b.off ? ['warn', 'Switched off: its crew and power go elsewhere'] : out ? ['bad', `Out of ${GOODS[out].name.toLowerCase()}`]
+    const quiet = b.done && s.silentWhy(b);
+    const st = quiet && !b.off ? ['bad', `Silent: ${quiet}`] : !b.done ? ['warn', `Under construction: ${buildState(b)}`] : b.upg ? ['warn', `Upgrading, half pace: ${buildState(b)}`] : b.off ? ['warn', 'Switched off: its crew and power go elsewhere'] : out ? ['bad', `Out of ${GOODS[out].name.toLowerCase()}`]
       : b.dark ? ['bad', 'No power: it stands on bare ground. A foundation carries power to what stands on it'] : d.crew && b.crew < 1 ? ['bad', 'No crew'] : d.pw < 0 && s.power.ratio < 1 ? ['bad', 'Short of power'] : d.crew && b.crew < d.crew ? ['warn', `Short of crew, ${b.crew} of ${d.crew}`]
         : b.cond < 40 ? ['bad', 'Falling apart: repair it'] : ['ok', d.store ? 'Stocked and running' : 'Running'];
     const mv = b.done ? moneyOf(b) : 0, role = roleOf(b.type);
@@ -543,11 +552,12 @@ export function makeHud(o) {
     else if (!lensKey && foldedFor != null) { buildOpen = foldedFor; foldedFor = null; buildBar(true); }
   }
   // THE MARKS: what is wrong with a building, as an icon over it. A click opens its card
-  const MK = { dark: ['power', 'r', 'No power: it stands on bare ground. A foundation carries power to what stands on it.'], crew0: ['person', 'r', 'No crew'], crew: ['person', 'a', 'Short of crew'], stock: ['box', 'r', 'Out of '], dry: ['drop', 'a', 'No water'], foul: ['potty', 'a', 'No sewage'], worn: ['wrench', 'r', 'Falling apart: tap it and REPAIR'], noise: ['noise', 'a', 'Noise or fuel next to the bunks'], off: ['off', 'g', 'Switched off'] };
+  const MK = { silent: ['star', 'r', 'Silent: '], dark: ['power', 'r', 'No power: it stands on bare ground. A foundation carries power to what stands on it.'], crew0: ['person', 'r', 'No crew'], crew: ['person', 'a', 'Short of crew'], stock: ['box', 'r', 'Out of '], dry: ['drop', 'a', 'No water'], foul: ['potty', 'a', 'No sewage'], worn: ['wrench', 'r', 'Falling apart: tap it and REPAIR'], noise: ['noise', 'a', 'Noise or fuel next to the bunks'], off: ['off', 'g', 'Switched off'] };
   const markEls = new Map();
   function markOf(s, b) {
     const d = B[b.type]; if (!b.done) return null;
     if (b.off) return ['off'];
+    { const q = s.silentWhy(b); if (q && q !== 'switched off') return ['silent', q]; }     // (piece 5: a gun says why it is silent)
     if (b.dark) return ['dark'];
     if (d.crew && b.crew < 1) return ['crew0'];
     const out = d.need && Object.keys(d.need).find((g) => (b.stock[g] || 0) < 0.5); if (out) return ['stock', GOODS[out].name.toLowerCase()];
