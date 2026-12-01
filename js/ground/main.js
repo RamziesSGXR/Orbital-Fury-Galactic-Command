@@ -387,6 +387,7 @@ const input = new Input(canvas, $('minimap'), cam, {
   squad: (i) => selectSquad(i),
   squadCycle: (d) => cycleSquad(d),
   squadAct: (kind) => squadAct(kind, true),
+  team: (kind, viaKey) => teamAct(kind, viaKey),
   drawing: () => drawing && live(),
   drawBegin: (x, y) => strokeBegin(x, y),
   drawMove: (x, y) => strokeMove(x, y),
@@ -414,6 +415,7 @@ hud.onArmoryTab = () => { if (tac && mission) drawArmory(); };
 hud.onTabChange = () => { if (tut) tut.poke(); };
 hud.onHideUi = (on) => setHideUi(on);
 hud.onOrder = (kind) => order(kind, false);
+hud.onTeam = (kind) => teamAct(kind, false);
 let sqPrev = null;      // what was selected before the last tap on a squad button (a double tap moves it into that squad)
 hud.onSquad = (i) => { audio.unlock(); if (mission) sqPrev = { sel: mission.infantry.sel, pick: mission.infantry.pick && mission.infantry.pick.slice() }; selectSquad(i); };
 hud.onSquadDbl = (i) => {
@@ -865,7 +867,8 @@ hud.onMerge = (L) => {
 // ---------------- orders: Infantry drop and Infantry orders ----------------
 // Why a call or a purchase was refused: deny.<reason> in the language tables.
 const DENY_KEYS = new Set(['nolift', 'onbase', 'artyrange', 'nocoverage', 'nearlz', 'cooldown', 'full', 'noinfantry', 'nohd', 'noallies', 'nomark', 'funds', 'between', 'maxed', 'locked', 'novisual', 'gundry',
-  'short', 'water', 'jammed', 'nocrew', 'nogarrison', 'strikerfull', 'strikerempty', 'nostriker', 'boxnone', 'boxnosquad', 'noweapon', 'picksquad', 'postfull', 'nosight', 'nospan', 'merge', 'planfull', 'shielded', 'rearm', 'nodemo', 'jamsite', 'coin']);
+  'short', 'water', 'jammed', 'nocrew', 'nogarrison', 'strikerfull', 'strikerempty', 'nostriker', 'boxnone', 'boxnosquad', 'noweapon', 'picksquad', 'postfull', 'nosight', 'nospan', 'merge', 'planfull', 'shielded', 'rearm', 'nodemo', 'jamsite', 'coin',
+  'novg', 'extracting', 'nowounded', 'notransport']);     // (item 2: the team's orders)
 const deny = (r) => (DENY_KEYS.has(r) ? t('deny.' + r) : '');
 function setPlacing(kind) {
   if (kind) { setDrawing(false); disarm(); }
@@ -979,12 +982,26 @@ function placeTools() {
 }
 function runOrderNow(kind, x, y, o = null) {
   const m = mission;
+  if (kind === 'team:go') { const p = snap(x, y); return m.teamOrder('go', p.x, p.y); }     // (item 2) the team to the marked ground
   if (kind.startsWith('build:')) return m.infantryBuild(kind.slice(6), x, y, o || {});
   if (kind === 'infantry') return m.callInfantry(x, y);
   if (kind === 'pickup') return m.callPickup(x, y);      // (0.39) a pickup point
   if (kind === 'auto' || kind === 'escort') return m.infantryOrder(kind);
   const p = snap(x, y);
   return m.infantryOrder(kind, p.x, p.y);
+}
+// (the ground fight's guide, item 2) THE TEAM'S FOUR ORDERS (mission.teamOrder): go here, at the aim with its key, or where the map is
+// clicked or tapped next from its button; hold here; fall back; get the wounded out; and carry on, back to the team's own plan.
+function teamAct(kind, viaKey) {
+  if (!act()) return;
+  audio.unlock();
+  let r;
+  if (kind === 'go') {
+    if (!viaKey || input.touch) { disarm(); setPlacing(placing === 'team:go' ? null : 'team:go'); return; }
+    const w = aimWorld(); if (!w) return;
+    r = runOrder('team:go', w.x, w.y);
+  } else r = mission.teamOrder(kind);
+  if (r && r.ok) { if (!r.queued) audio.chirp(); } else if (r && r.reason !== 'noorder') { audio.deny(); const d = deny(r.reason); if (d) hud.toast(d, 1400); }
 }
 // A key press or a touch button acts at the cursor / crosshair. A mouse click on a button starts placement mode.
 function order(kind, viaKey) {

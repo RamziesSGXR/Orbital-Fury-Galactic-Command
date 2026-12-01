@@ -1,6 +1,6 @@
 // Mouse, keyboard and touch input. It never touches the sim directly: it calls the hooks main.js gives it.
 import { CONFIG as C } from './config.js';
-import { actionOf, codesOf } from './keys.js';
+import { actionOf, codesOf, TROOP_SHIFT } from './keys.js';
 
 export class Input {
   /**
@@ -239,7 +239,7 @@ export class Input {
       else if (act === 'cycleNext') this.h.cycle(1);
       else if (act === 'strikerRearm' && this.h.strikerRearm) this.h.strikerRearm();     // (0.53.2) the Striker back to rearm, early
       else if (act === 'infantry') this.h.order(e.shiftKey ? 'pickup' : 'infantry', true);     // (0.39) Shift+G: a pickup point
-      else if (act === 'auto' || act === 'move' || act === 'protect' || act === 'attack' || act === 'escort') this.h.order(act, true);
+      else if (TROOP_SHIFT[act]) { if (e.shiftKey) this.h.order(TROOP_SHIFT[act], true); else if (this.h.team) this.h.team(act.slice(1).toLowerCase(), true); }     // (item 2) the team's orders; with Shift, the troops'
       else if (act === 'build') this.h.ctx('build');
       else if (act === 'armory') this.h.ctx('armory');
       else if (act === 'thermal') this.h.polarity();

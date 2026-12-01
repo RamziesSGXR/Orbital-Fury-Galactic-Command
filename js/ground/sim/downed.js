@@ -46,7 +46,8 @@ function drop(h) { const c = h.carrying; h.carrying = null; if (c) c.carriedBy =
 export function updateDowned(m, dt) {
   const k = K(), t = m.t, list = m.vgDown;
   if (!list.length) { for (const a of m.vgAlive) { a.helping = null; if (a.carrying) drop(a); } return; }
-  const out = calledOut(m);
+  const wounded = !!(m.order && m.order.kind === 'wounded'), out = calledOut(m) || wounded;     // (item 2) ordered to get the wounded out: carried, not got up
+  const seek = k.seekR * (wounded ? C.orders.seekMul : 1);
   for (const a of list) {
     if (a.dead || !a.down) continue;
     // carried: they go where the one carrying them goes
@@ -64,12 +65,12 @@ export function updateDowned(m, dt) {
   // who goes to whom: each downed Vanguard gets the nearest teammate on their feet within reach who is not already busy
   const busy = new Set();
   for (const h of m.vgAlive) {
-    if (h.helping && (h.helping.dead || !h.helping.down || h.helping.carriedBy || h.mounted || near2(h, h.helping) > k.seekR * k.seekR)) h.helping = null;
+    if (h.helping && (h.helping.dead || !h.helping.down || h.helping.carriedBy || h.mounted || near2(h, h.helping) > seek * seek)) h.helping = null;
     if (h.helping) busy.add(h.helping);
   }
   for (const a of list) {
     if (a.dead || !a.down || a.carriedBy || busy.has(a)) continue;
-    let best = null, bd = k.seekR * k.seekR;
+    let best = null, bd = seek * seek;
     for (const h of m.vgAlive) { if (h.dead || h.down || h.mounted || h.helping || h.carrying || h.boarded) continue; const d2 = near2(h, a); if (d2 < bd) { bd = d2; best = h; } }
     if (best) { best.helping = a; busy.add(a); if (m.crng.next() < 0.6) bark(m, best, 'medic', '', true); }
   }
