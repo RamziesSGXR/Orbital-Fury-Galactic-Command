@@ -25,7 +25,7 @@ import { STATION_KEY, stationParts, standIn, stationDef, registerStation, enemyS
 let app, ui, audio, canvas, view = null, b = null, args = null, hud = null, sound = null;
 let sel = new Set(), focusEnemy = null, tool = null, disc = null, groups = {}, held = new Set(), hudT = 0, tactical = false, overShown = false, overT = null, lastTap = { id: null, t: 0 };
 let briefPending = false, dbf = { crippled: new Set(), crippledKills: 0, partsOut: 0 }, names = new Map(), v0 = { a: 1, b: 1 }, calls = [], shieldWas = new Map(), torpT = -99, own = '#7fe9e0', briefed = false;
-let told = new Set(), boardT = new Map();     // (GC 0.99.8) what the captains have told once a battle; when each ship's boarders were last called
+let told = new Set(), boardT = new Map(), quietT = 0, quietSaid = false;     // (GC 0.99.9) when anything last fired or hit, and whether the quiet has been called     // (GC 0.99.8) what the captains have told once a battle; when each ship's boarders were last called
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const pct = (v) => `${Math.round(Math.max(0, Math.min(1, v)) * 100)}%`;
@@ -307,6 +307,17 @@ function askPull() {
 
 // the captains' callouts: what happened that matters, from the battle's events
 function hear(events) {
+  if (events.some((e) => e.t === 'fire' || e.t === 'hit' || e.t === 'beam')) { quietT = b.t; quietSaid = false; }
+  // (GC 0.99.9, played through: with no orders given, a battle at their station sat for twenty minutes with nothing in reach)
+  // a fight gone quiet for half a minute: what is left of them, where, and what to do about it; once a quiet spell
+  if (!quietSaid && !b.over && b.t - quietT > 30) {
+    const ours = mine(), theirs = b.ships.filter((s) => s.side === 'b' && !s.dead && !s.gone);
+    if (ours.length && theirs.length) {
+      quietSaid = true; const c = centreOf(ours.map((s) => s.id)), near = theirs.slice().sort((x, y) => Math.hypot(...x.pos.map((q, i) => q - c[i])) - Math.hypot(...y.pos.map((q, i) => q - c[i])))[0], km = (Math.hypot(...near.pos.map((q, i) => q - c[i])) / 1000).toFixed(1);
+      if (theirs.every((s) => s.cls === 'station' || s.cls === 'platform')) call(`Their station is all that is left of them, ${km} km off: select your ships, ATTACK, and click it`, 'warn', 'Nothing in reach', null, 2);
+      else call(`Nothing of theirs in reach: the nearest, the ${nameOf(near)}, is ${km} km off. Select your ships and attack it`, 'warn', 'Nothing in reach', null, 2);
+    }
+  }
   for (const e of events) {
     if (e.t === 'partDown') { const s = ship(e.ship); if (!s) continue; const k = SHIPS[s.key].parts[e.part] && SHIPS[s.key].parts[e.part].kind, mineS = s.side === 'a'; if (!mineS) { dbf.partsOut++; dbf.crippled.add(s.id); }
       const what = { engine: 'Engines down', reactor: 'Reactor hit', shieldgen: 'Shield generator out', hangar: 'Hangar out', spinal: 'Spinal driver out', tube: 'Torpedo tube out' }[k];
@@ -394,7 +405,7 @@ function showOver() {
 // ---------------------------------------------------------------- a battle
 let Sim = null;
 async function start(a) {
-  args = a; overShown = false; clearTimeout(overT); overT = null; sel = new Set(); focusEnemy = null; groups = {}; tool = null; disc = null; calls = []; shieldWas = new Map(); torpT = -99; told = new Set(); boardT = new Map(); endTool();
+  args = a; overShown = false; clearTimeout(overT); overT = null; sel = new Set(); focusEnemy = null; groups = {}; tool = null; disc = null; calls = []; shieldWas = new Map(); torpT = -99; told = new Set(); boardT = new Map(); quietT = 0; quietSaid = false; endTool();
   if (!Sim) Sim = await import('../space/sim.js');
   // (GC 0.99.5) over a station of ours (the war map's hand-off: a.station = { side, faction, level, world, name, save }): the station
   // game's own, from its save, or a stand-in of its level; a Foundry station is left out of a fought battle until it has a model

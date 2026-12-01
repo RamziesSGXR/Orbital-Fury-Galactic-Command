@@ -181,6 +181,15 @@ They are platforms like our station's: fixed, they cannot jump, and they alone d
 **A fight gone quiet (0.99.9):** an AI side that has hurt no hull for `BATTLE.quiet` seconds (90) after it first did, and has
 no station there, pulls back, unless it never runs (the Foundry and the Molt) (a station it cannot hurt, an enemy that will not come out; a shield that soaks it all is no
 progress). Attacking a Talon spire no longer ends in a draw at the safety limit.
+**Attacking their station (0.99.9**, played through): a station is a fortress. A small or medium fleet never broke a Foundry
+station or a Molt hive, even one of level 1; a large one against a level 3 station did, five and six times in six. So in the
+setup, THEIRS: ATTACK IT takes a large fleet (the size is set to LARGE, the others say why), and their own fleet there is half
+yours (the station and its defences are the rest): a player putting every gun on the nearest of theirs (and the station's
+guns once it is the nearest) wins 5 or 6 of 6 against each, half over by about three and a half minutes.
+**A fight gone quiet, called (0.99.9)**: with nothing fired or hit for half a minute, a callout says what is left of them,
+how far, and what to do ("Their station is all that is left of them, 6.2 km off: select your ships, ATTACK, and click it";
+or the nearest of their ships). With no orders given, a battle at their station had sat for twenty minutes with nothing in
+reach. The game does not move your ships for you.
 **Hulks are out of the fight (0.99.9**, found playing it through: the last of a Foundry fleet hunted down for minutes,
 crippled ships drifting kilometres apart): a ship with its engines out, no working gun and no hangar still making craft can
 neither move nor fight, and does not hold a battle open. A side left with only hulks has lost ("crippled": the debrief says
