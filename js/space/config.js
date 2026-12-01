@@ -191,6 +191,8 @@ export const BATTLE = {
   field: 14000,           // the field's width; the fight is fought in a box this wide, half as tall
   start: 9000,            // how far apart the fleets jump in (a little outside missile range: the approach is quick at 2x or 4x)
   jump: 15,               // seconds to spin up the jump drives and pull back
+  raidStall: 20,          // (GC 0.99.9) s: a raid where nothing of the raiders' can still reach or hurt us this long, and they jump out
+  raidTime: 360,          // (GC 0.99.9) s: a raid is a quick strike; by this the system's patrols are coming, and they jump out
   hitR: 0.42,             // a shell hits inside an ellipsoid this fraction of the ship's size
   partShare: 0.6,         // aimed at a part: this share of hits land on it
   stances: { close: 0.35, range: 0.75, away: 1.05 },      // the distance kept, as a fraction of the ship's longest gun

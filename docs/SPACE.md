@@ -135,6 +135,11 @@ frigates at level 5; the station guide's "every station builds its own small def
 cruisers, no carriers), sized to the station (`raidBudget`: the raid a station of its level holds about half the time, AI
 against AI at NORMAL), times HOW HARD. The guard does not arrive on a burn: it is there. The raid is lost when the station
 falls, whatever of the guard is left (`new Battle({ ..., raid: true })`); pulled back, the guard jumps and the station stays.
+(0.99.9) A raid is a quick strike: the top strip's clock counts down to our patrols coming (`BATTLE.raidTime`, six minutes),
+and then the raiders that are left jump out and the raid is held. Nor is a raid held open by raiders that can no longer
+fight: with none of theirs able to (a working gun and either its engines or one of ours in its reach, a hangar with a wing,
+or craft out) for `BATTLE.raidStall` seconds (20), they jump out. AI against AI, the station holds 45 of 75 raids at NORMAL,
+half over in under four minutes, none past six and a quarter.
 Satellites wait on the hub's open question (parts of the station, or small craft).
 
 ## The enemies

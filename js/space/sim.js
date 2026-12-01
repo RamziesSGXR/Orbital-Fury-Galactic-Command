@@ -8,7 +8,9 @@
 //
 //   import { Battle, resolve, partWorld } from './js/space/sim.js';
 //   const b = new Battle({ seed, a: { faction: 'fed', ships: ['fed_cruiser', 'fed_frigate', ...] }, b: { faction: 'foundry', ships: [...] }, ai: { a: false, b: true } });
-//   (GC 0.99.8) raid: true in the options: a raid on side a's station (its guard round it): the battle is lost when the station falls
+//   (GC 0.99.8) raid: true in the options: a raid on side a's station (its guard round it): the battle is lost when the station falls;
+//   (GC 0.99.9) and the raiders jump out when nothing of theirs has been able to fight for BATTLE.raidStall seconds, or at
+//   BATTLE.raidTime (sides.b.late: true then)
 //   b.step(dt)          // advance; internally fixed steps of BATTLE.dt (accumulated). Deterministic for a seed and the same orders.
 //                       // (every step owed is run: the view should clamp a long frame's dt itself)
 //   b.t                 // seconds of battle
@@ -183,7 +185,27 @@ export class Battle {
     boardStep(this, dt);
     for (const s of this.ships) if (!s.dead) this.timers(s, dt);
     this.jumps(dt);
+    if (this.raid) this.raidStall(dt);
     this.checkOver();
+  }
+  // (GC 0.99.9) a raid is not held open by raiders that can no longer reach or hurt us: a raider fights while it has a working
+  // gun and either its engines or one of ours in that gun's reach, or a hangar with a wing to make up, or craft out. With none
+  // fighting for BATTLE.raidStall seconds, the raiders that are left spin up and jump out (the raid is held). A raid is a
+  // quick strike: at BATTLE.raidTime they go whatever they have done, before the system's patrols are on them.
+  raidStall(dt) {
+    const S = this.sides.b; if (S.jump != null) return;
+    if (this.t >= BATTLE.raidTime) { S.late = true; this.pullBack('b'); return; }
+    const ours = this.ships.filter((s) => s.side === 'a' && !s.dead && !s.gone);
+    const fights = this.craft.some((c) => c.side === 'b' && !c.dead && c.state !== 'docked') || this.ships.some((s) => {
+      if (s.side !== 'b' || s.dead || s.gone) return false;
+      if (hangars(s).length && this.wings.some((w) => w.carrier === s.id)) return true;
+      if (!s.guns.some((g) => WEAPONS[g.w].kind !== 'pd' && gunLive(s, g))) return false;
+      if (engineOK(s)) return true;
+      const r = longestLive(s) + info(s.key).R;
+      return ours.some((o) => dist2(o.pos, s.pos) < (r + info(o.key).R) ** 2);
+    });
+    S.stall = fights ? 0 : (S.stall || 0) + dt;
+    if (S.stall >= BATTLE.raidStall) this.pullBack('b');
   }
   // dead shots and craft go, and ships that jumped out; wings with nothing left and no hangar to make them up go too
   sweep() {

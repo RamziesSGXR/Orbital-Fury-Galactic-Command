@@ -170,8 +170,10 @@ function onKey(e) {
 function bar(v, cls = '') { return `<i class="spb ${cls}"><u style="width:${pct(v)}"></u></i>`; }
 const valueOf = (side) => b.ships.filter((s) => s.side === side && !s.dead && !s.gone).reduce((a, s) => a + SHIPS[s.key].cost * (s.hullMax ? Math.max(0, s.hull) / s.hullMax : 1), 0);
 function topStrip() {
-  const ya = valueOf('a') / v0.a, yb = valueOf('b') / v0.b, mm = Math.floor(b.t / 60), ss = Math.floor(b.t % 60);
-  const h = `<div class="sp-str own"><span>YOURS</span><i><u style="width:${pct(ya)}"></u></i></div><div class="sp-str foe"><span>THEIRS</span><i><u style="width:${pct(yb)}"></u></i></div><div class="sp-clock">${mm}:${String(ss).padStart(2, '0')}</div>`;
+  // (GC 0.99.9) in a raid the clock counts down to our patrols coming, when the raiders must go
+  const late = b.raid ? Math.max(0, BATTLE.raidTime - b.t) : null, tt = late ?? b.t;
+  const ya = valueOf('a') / v0.a, yb = valueOf('b') / v0.b, mm = Math.floor(tt / 60), ss = Math.floor(tt % 60);
+  const h = `<div class="sp-str own"><span>YOURS</span><i><u style="width:${pct(ya)}"></u></i></div><div class="sp-str foe"><span>THEIRS</span><i><u style="width:${pct(yb)}"></u></i></div><div class="sp-clock"${late != null ? ' title="Our patrols come in this long: the raiders must be gone by then"' : ''}>${late != null ? '<small style="font-size:10px;opacity:0.7;margin-right:6px;letter-spacing:0.08em">PATROLS IN</small>' : ''}${mm}:${String(ss).padStart(2, '0')}</div>`;
   const el = $('th-stats'); if (el.innerHTML !== h) el.innerHTML = h;
 }
 function shipLine(s) {
@@ -296,7 +298,7 @@ function hear(events) {
       if (what) call(`${what} on the ${nameOf(s)}`, mineS ? 'bad' : 'good', mineS ? `${nameOf(s)}, ${what.toLowerCase()}` : theirs, mineS ? s.id : null, mineS ? 2 : 1); }
     else if (e.t === 'kill') { const s = ship(e.ship); if (s && s.side !== 'a' && dbf.crippled.has(s.id)) dbf.crippledKills++; if (s) call(s.side === 'a' ? `The ${nameOf(s)} is lost` : `The ${nameOf(s)} is breaking up`, s.side === 'a' ? 'bad' : 'good', s.side === 'a' ? `We've lost the ${nameOf(s)}` : 'Target destroyed', null, s.side === 'a' ? 3 : 2); }
     else if (e.t === 'fire' && e.w === 'torpedo') { const s = ship(e.ship); if (s && s.side === 'a' && b.t - torpT > 8) { torpT = b.t; call('Torpedoes away', '', 'Torpedoes away', s.id); } }
-    else if (e.t === 'jumpStart' && e.side === 'b') call('They are spinning up their jump drives', 'good', 'They are running', null, 2);
+    else if (e.t === 'jumpStart' && e.side === 'b') call(b.sides.b.late ? 'Our patrols are coming: the raiders are spinning up their jump drives' : 'They are spinning up their jump drives', 'good', 'They are running', null, 2);
     // (GC 0.99.8) the Molt's boarders and the Talon's beams and shields, called as they come
     else if (e.t === 'board') { const s = ship(e.ship); if (s && s.side === 'a' && !(b.t - (boardT.get(s.id) ?? -99) < 15)) { boardT.set(s.id, b.t); call(`Boarders on the ${nameOf(s)}: the crew is fighting them`, 'warn', `${nameOf(s)}, we have boarders`, s.id, 2); } }
     else if (e.t === 'repelled') { const s = ship(e.ship); if (s && s.side === 'a') call(`Boarders thrown off the ${nameOf(s)}`, 'good', null, null, 1); }
@@ -343,7 +345,7 @@ function showOver() {
   if (dbf.crippledKills) well.push(`You crippled ${dbf.crippledKills} ship${dbf.crippledKills > 1 ? 's' : ''} before killing ${dbf.crippledKills > 1 ? 'them' : 'it'}.`);
   if (dbf.partsOut) well.push(`${dbf.partsOut} of their parts knocked out.`);
   if (won && !r.a.lost.length) well.push('Not a ship lost.');
-  const line = raid ? (won ? (fled ? 'The raiders broke off and jumped out. The station is still yours.' : 'The raid is broken and the station still stands. The news will not mention it, which is how the station likes it.') : r.winner === 'b' ? 'The station is lost. The news will call it a regrettable incident in orbit.' : 'The raiders are still out there, and so is the station.')
+  const line = raid ? (won ? (fled ? (b.sides.b.late ? 'The raiders ran out of time and jumped out before our patrols could reach them. The station is still yours.' : 'The raiders broke off and jumped out. The station is still yours.') : 'The raid is broken and the station still stands. The news will not mention it, which is how the station likes it.') : r.winner === 'b' ? 'The station is lost. The news will call it a regrettable incident in orbit.' : 'The raiders are still out there, and so is the station.')
     : won ? 'The enemy fleet is gone. The news will call it decisive, which for once it was.' : r.winner === 'b' ? (fled ? 'The fleet jumped out. The news will call it a repositioning.' : 'The fleet is lost. The news will call it a sacrifice, which is a word for it.') : 'Neither side could finish it.';
   $('modal').innerHTML = `<div class="plate mbox sp-end"><h2>${title}</h2><p>${esc(line)}</p><p class="dim">${esc(args.title || 'The battle')} · ${Math.floor(r.t / 60)} min ${Math.floor(r.t % 60)} s.</p>
     <table class="sp-res"><tr><td>YOU LOST</td><td>${esc(lost('a'))}</td></tr><tr><td>THEY LOST</td><td>${esc(lost('b'))}</td></tr>${hurt ? `<tr><td>HURT</td><td>${esc(hurt)}</td></tr>` : ''}${stLine ? `<tr><td>${stS.side === 'a' ? 'THE STATION' : 'THEIR STATION'}</td><td>${esc(stLine)}</td></tr>` : ''}</table>
@@ -393,7 +395,7 @@ async function start(a) {
   // it opens paused, on a one-line briefing
   const theirs = {}; for (const s of b.ships.filter((x) => x.side === 'b')) theirs[SHIPS[s.key].name] = (theirs[SHIPS[s.key].name] || 0) + 1;
   const foeName = FACTIONS[a.b.faction] ? FACTIONS[a.b.faction].name : 'The enemy';
-  $('sp-brief').innerHTML = `<b>${esc(a.title)}</b><span>${esc(foeName)}${a.raid ? ' raiders' : ''}: ${esc(Object.entries(theirs).map(([n, k]) => `${k} ${n}${k > 1 ? 's' : ''}`).join(', '))}. ${a.raid ? 'Hold the station till they break. ' : ''}Give your orders, then begin.</span><button class="plate btn sm go2" data-sp="begin">BEGIN <kbd>SPACE</kbd></button>`;
+  $('sp-brief').innerHTML = `<b>${esc(a.title)}</b><span>${esc(foeName)}${a.raid ? ' raiders' : ''}: ${esc(Object.entries(theirs).map(([n, k]) => `${k} ${n}${k > 1 ? 's' : ''}`).join(', '))}. ${a.raid ? `Hold the station till they break, or till our patrols come in ${Math.round(BATTLE.raidTime / 60)} minutes. ` : ''}Give your orders, then begin.</span><button class="plate btn sm go2" data-sp="begin">BEGIN <kbd>SPACE</kbd></button>`;
   briefed = false; briefPending = true; dbf = { crippled: new Set(), crippledKills: 0, partsOut: 0 };
   if (!ui.paused) $('th-pause').click();
   // (GC 0.99.4) the fleets arrive on a hard burn (five seconds; a click or space ends it), then the paused briefing

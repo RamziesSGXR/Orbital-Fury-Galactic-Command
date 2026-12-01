@@ -317,6 +317,7 @@ try {
       while (!b.over && b.t < 1500) { b.step(DT); b.events.length = 0; }
       finite(b, where); n++; ts.push(Math.round(b.t)); if (b.over && b.over.winner === 'a') held++;
       if (!b.over) fault(`${where}: not over in ${Math.round(b.t)} s`);
+      if (b.t > BATTLE.raidTime + BATTLE.jump + 1) fault(`${where}: ran ${Math.round(b.t)} s, past the patrols' ${BATTLE.raidTime} s and the jump`);
       if (Math.hypot(st.pos[0] - p0[0], st.pos[1] - p0[1], st.pos[2] - p0[2]) > 0.5) fault(`${where}: the station moved`);
       if (b.over && (b.over.winner === 'a') === !!st.dead) fault(`${where}: won by ${b.over.winner} with the station ${st.dead ? 'lost' : 'standing'}`);
     }
@@ -337,6 +338,24 @@ try {
   run(c, 2); const c2 = Battle.load(c.save()), cs = c2.ships.find((s) => s.cls === 'station'); cs.hull = 0; cs.dead = true; run(c2, 1);
   say({ check: 'raid lost with the station', over: c2.over, guard: c2.ships.filter((s) => s.side === 'a' && !s.dead).length });
   if (!c2.raid || !c2.over || c2.over.winner !== 'b') fault(`raid lost with the station: over ${JSON.stringify(c2.over)}, raid ${c2.raid}`);
+  // (GC 0.99.9) raiders that can no longer fight (engines out, nothing of ours in their reach) do not hold a raid open: after
+  // BATTLE.raidStall they jump out, and the raid is held; one that can still fight keeps it going. A save keeps the count.
+  const d = new Battle({ seed: 7, a: { faction: 'fed', ships: [...stationGuard(3), STATION_KEY] }, b: { faction: 'foundry', ships: ['foundry_frigate', 'foundry_destroyer'] }, ai: { a: false, b: true }, raid: true });
+  run(d, 1);
+  const cripple = (bt, i) => { const s = bt.ships.filter((x) => x.side === 'b')[i]; s.parts.forEach((p) => { if (p.kind === 'engine') { p.hp = 0; p.alive = false; } }); s.pos = [s.pos[0] + 2500 * (i ? 1 : -1), s.pos[1], 15000]; s.vel = [0, 0, 0]; return s; };
+  cripple(d, 0); cripple(d, 1); for (const s of d.ships) if (s.side === 'a') s.order = { k: 'hold' };
+  run(d, BATTLE.raidStall / 2); const d2 = Battle.load(d.save()); const halfway = d2.sides.b.stall;
+  run(d2, BATTLE.raidStall / 2 + BATTLE.jump + 2);
+  say({ check: 'raid: raiders that cannot fight', stall: +halfway.toFixed(1), over: d2.over, t: Math.round(d2.t) });
+  if (!(halfway > BATTLE.raidStall / 2 - 1.5) || !d2.over || d2.over.winner !== 'a' || d2.over.why !== 'jumped' || d2.sides.b.late) fault(`raid: crippled raiders out of reach did not jump (stall ${halfway}, over ${JSON.stringify(d2.over)})`);
+  const e = new Battle({ seed: 7, a: { faction: 'fed', ships: [...stationGuard(3), STATION_KEY] }, b: { faction: 'foundry', ships: ['foundry_frigate', 'foundry_destroyer'] }, ai: { a: false, b: true }, raid: true });
+  run(e, 1); cripple(e, 0); for (const s of e.ships) if (s.side === 'a') s.order = { k: 'hold' };
+  run(e, BATTLE.raidStall + 5);
+  if (e.sides.b.jump != null || e.sides.b.stall > 0) fault(`raid: a raider that can still fight did not keep the raid going (jump ${e.sides.b.jump}, stall ${e.sides.b.stall})`);
+  // and a raid is a quick strike: at BATTLE.raidTime they jump out whatever they have done (late), and the raid is held
+  const f = Battle.load(e.save()); f.t = BATTLE.raidTime - 1; run(f, 1 + BATTLE.jump + 2);
+  say({ check: 'raid: the patrols come', over: f.over, late: f.sides.b.late, t: Math.round(f.t) });
+  if (!f.over || f.over.winner !== 'a' || f.over.why !== 'jumped' || !f.sides.b.late) fault(`raid: at ${BATTLE.raidTime} s the raiders did not jump out (over ${JSON.stringify(f.over)}, late ${f.sides.b.late})`);
 } catch (e) { fault('raid check threw: ' + e.message + ' ' + String(e.stack).split('\n')[1]); }
 
 // ---------------------------------------------------------------- (GC 0.99.8) the Talon and the Molt

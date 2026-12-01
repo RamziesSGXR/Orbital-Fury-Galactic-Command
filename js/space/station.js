@@ -111,7 +111,7 @@ export function foundryStationDef(level = 3, name = 'Foundry Station') { return 
 export const STATION_GUARD = { 1: [['fed_corvette', 2]], 2: [['fed_corvette', 2], ['fed_frigate', 1]], 3: [['fed_corvette', 2], ['fed_frigate', 2]], 4: [['fed_corvette', 3], ['fed_frigate', 2]], 5: [['fed_corvette', 3], ['fed_frigate', 3]] };
 const lv5 = (level) => Math.max(1, Math.min(5, Math.round(level) || 3));
 export const stationGuard = (level = 3) => STATION_GUARD[lv5(level)].flatMap(([k, n]) => Array(n).fill(k));
-const RAID_BUDGET = { 1: 700, 2: 1650, 3: 2700, 4: 3250, 5: 4500 };
+const RAID_BUDGET = { 1: 850, 2: 1650, 3: 2700, 4: 3250, 5: 4500 };
 export const raidBudget = (level = 3) => RAID_BUDGET[lv5(level)];
 const RAID_LISTS = [['frigate', 'corvette', 'destroyer', 'corvette', 'frigate', 'corvette'], ['destroyer', 'frigate', 'corvette', 'frigate', 'destroyer', 'corvette']];
 export function raidFleet(faction, budget, seed = 1) {
