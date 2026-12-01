@@ -729,7 +729,7 @@ export class SpaceView {
   // battle (0 while it is paused: then the effects stand still too)
   sync(real, dt = real) {
     const b = this.b; if (!b) return; this._retryModels(); const ft = Math.min(0.25, Math.max(0, dt)); const rcam = this._camDt('_syncT');     // (the camera's own clock)
-    const A = this.arriving; if (A) { A.t += real; if (A.t >= A.T) this.arriving = null; }
+    const A = this.arriving; if (A) { A.t += rcam; if (A.t >= A.T) this.arriving = null; }
     // the camera eases to a focus asked for
     if (this.focusTo) { const f = this.focusTo; f.t = Math.min(1, f.t + rcam * 2.5); const k = f.t * f.t * (3 - 2 * f.t), at = (f.from || this.controls.target).clone().lerp(f.to, k), d = at.clone().sub(this.controls.target); this.controls.target.copy(at); this.camera.position.add(d);
       if (f.dist) { const dir = this.camera.position.clone().sub(at).normalize(); this.camera.position.copy(at).addScaledVector(dir, f.d0 + (f.dist - f.d0) * k); }
