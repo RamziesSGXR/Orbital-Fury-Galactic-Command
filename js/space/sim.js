@@ -8,7 +8,9 @@
 //
 //   import { Battle, resolve, partWorld } from './js/space/sim.js';
 //   const b = new Battle({ seed, a: { faction: 'fed', ships: ['fed_cruiser', 'fed_frigate', ...] }, b: { faction: 'foundry', ships: [...] }, ai: { a: false, b: true } });
-//   (GC 0.99.8) raid: true in the options: a raid on side a's station (its guard round it): the battle is lost when the station falls
+//   (GC 0.99.8) raid: true in the options: a raid on side a's station (its guard round it): the battle is lost when the station falls;
+//   (GC 0.99.9) and the raiders jump out when nothing of theirs has been able to fight for BATTLE.raidStall seconds, or at
+//   BATTLE.raidTime (sides.b.late: true then)
 //   b.step(dt)          // advance; internally fixed steps of BATTLE.dt (accumulated). Deterministic for a seed and the same orders.
 //                       // (every step owed is run: the view should clamp a long frame's dt itself)
 //   b.t                 // seconds of battle
@@ -31,6 +33,8 @@
 //                       //   { t: 'jumpStart', side } | { t: 'jumped', ship } | { t: 'over', winner }
 //                       //   (GC 0.99.8) { t: 'beam', ship, gun, w, from, to, hit } (a beam's light: its 'hit' comes with it)
 //                       //   { t: 'board', ship, craft, at } (a tick aboard) | { t: 'repelled', ship } | { t: 'taken', ship } (its crew lost: dead, not blown up)
+//                       //   (GC 0.99.9) { t: 'wreckHit', at, w, kind, ship } (a shot or a beam stopped by a wreck: ship is the wreck's; js/space/wrecks.js)
+//                       //   a big ship killed carries s.wreck: { t: when it breaks, fwd, pcs: [{ zc, hl, dv, pos, vel }] } (its pieces, pos null till then)
 //   b.clouds            // (GC 0.99.8) the Molt's spore smoke: [{ id, side, pos, vel, r0, r, age, from }] (js/space/enemies.js); a ship in one has smoke: true
 //                       //   ships also carry crew, crewMax, boarders (a count) and, taken, taken: true; the Talon's run: true while they break off
 //   b.order(ids, o)     // ids: ship ids (numbers) and/or wing ids ('w12', as in b.wings); o one of:
@@ -40,6 +44,7 @@
 //   b.pullBack(side)    // the jump count (BATTLE.jump seconds), then every ship of that side still alive leaves (craft out of their hangars are lost)
 //   b.over              // null | { winner: 'a'|'b'|null, why: 'destroyed'|'jumped'|'time' }
 //   b.result()          // { a: { lost: [keys], left: [{ key, hull: 0..1 }] }, b: { ... }, winner, t }
+//                       //   (with a station: station: { side, hull, parts, lost, destroyed, platforms?: { n, left } } (GC 0.99.9: its gun platforms))
 //   b.save() -> plain JSON; Battle.load(json) -> a Battle that continues exactly as the original would
 //   resolve({ seed, a: {faction, ships}, b: {...} }) -> the same shape as result(), without playing it
 //   partWorld(ship, partIndex) -> [x,y,z]
@@ -54,12 +59,14 @@ import { smokeStep, boardStep, burst } from './enemies.js';
 import { gunsStep, shotsStep, fireGun, canBear } from './combat.js';
 import { craftStep, mkCraft, strikeTarget } from './craft.js';
 import { aiStep } from './ai.js';
+import { coverStep } from './wrecks.js';
 export { resolve } from './resolve.js';
 export { partWorld } from './ships.js';
 export { damage } from './combat.js';
 
 const BOX = [BATTLE.field / 2, BATTLE.field / 4, BATTLE.field / 2];
-const ROW = { corvette: 700, frigate: 350, destroyer: 0, cruiser: -350, carrier: -950, transport: -1250, station: -2400 };     // (a station behind its fleet)
+const ROW = { corvette: 700, frigate: 350, destroyer: 0, cruiser: -350, carrier: -950, transport: -1250, station: -2400, platform: -2400 };     // (a station behind its fleet; its gun platforms round it)
+const FIXED = (s) => s.cls === 'station' || s.cls === 'platform';     // (GC 0.99.9) what cannot jump: a station and its gun platforms
 const TMP = [];
 const clampBox = (p, m = K.margin) => [Math.max(-BOX[0] + m, Math.min(BOX[0] - m, p[0])), Math.max(-BOX[1] + m, Math.min(BOX[1] - m, p[1])), Math.max(-BOX[2] + m, Math.min(BOX[2] - m, p[2]))];
 const isVec = (v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
@@ -97,6 +104,12 @@ export class Battle {
         const z = z0 + sg * ((ROW[cls] ?? 0) - row * Math.max(220, L * 1.6)) + (rand(this) - 0.5) * 60;
         made[ki] = this.mkShip(side, keys[ki], [x, y, z], [0, 0, sg]); made[ki].hull = made[ki].hullMax * hull[ki];
       });
+    }
+    // (GC 0.99.9) the gun platforms: a ring round the side's station, across the way the enemy comes, a little ahead of it
+    if (groups.platform) {
+      const st = made.find((s) => s && s.cls === 'station'), C = st ? st.pos : [0, 0, z0 + sg * ROW.station], n = groups.platform.length;
+      const r = (st ? info(st.key).R : 100) + 520;
+      groups.platform.forEach((ki, j) => { const a = Math.PI / 2 + (j + 0.5) / n * 2 * Math.PI; made[ki].pos = clampBox([C[0] + Math.cos(a) * r, C[1] + Math.sin(a) * r * 0.6, C[2] + sg * 220]); });
     }
     for (const s of made) {
       this.ships.push(s); this.sides[side].value0 += SHIPS[s.key].cost * s.hull / s.hullMax;
@@ -177,13 +190,34 @@ export class Battle {
       this.move(s, dt);
     }
     smokeStep(this, dt);
+    coverStep(this, dt);     // (GC 0.99.9) the wrecks' pieces, and what of them is cover
     craftStep(this, dt);
     gunsStep(this, dt);
     shotsStep(this, dt);
     boardStep(this, dt);
     for (const s of this.ships) if (!s.dead) this.timers(s, dt);
     this.jumps(dt);
+    if (this.raid) this.raidStall(dt);
     this.checkOver();
+  }
+  // (GC 0.99.9) a raid is not held open by raiders that can no longer reach or hurt us: a raider fights while it has a working
+  // gun and either its engines or one of ours in that gun's reach, or a hangar with a wing to make up, or craft out. With none
+  // fighting for BATTLE.raidStall seconds, the raiders that are left spin up and jump out (the raid is held). A raid is a
+  // quick strike: at BATTLE.raidTime they go whatever they have done, before the system's patrols are on them.
+  raidStall(dt) {
+    const S = this.sides.b; if (S.jump != null) return;
+    if (this.t >= BATTLE.raidTime) { S.late = true; this.pullBack('b'); return; }
+    const ours = this.ships.filter((s) => s.side === 'a' && !s.dead && !s.gone);
+    const fights = this.craft.some((c) => c.side === 'b' && !c.dead && c.state !== 'docked') || this.ships.some((s) => {
+      if (s.side !== 'b' || s.dead || s.gone) return false;
+      if (hangars(s).length && this.wings.some((w) => w.carrier === s.id)) return true;
+      if (!s.guns.some((g) => WEAPONS[g.w].kind !== 'pd' && gunLive(s, g))) return false;
+      if (engineOK(s)) return true;
+      const r = longestLive(s) + info(s.key).R;
+      return ours.some((o) => dist2(o.pos, s.pos) < (r + info(o.key).R) ** 2);
+    });
+    S.stall = fights ? 0 : (S.stall || 0) + dt;
+    if (S.stall >= BATTLE.raidStall) this.pullBack('b');
   }
   // dead shots and craft go, and ships that jumped out; wings with nothing left and no hangar to make them up go too
   sweep() {
@@ -210,6 +244,12 @@ export class Battle {
   // every K.think seconds: the enemies in reach of its guns (nearest first), and the target its guns prefer: the order's,
   // or (no attack order) the best in reach. A ship of an AI side gets its attack orders from the AI.
   think(s) {
+    // (GC 0.99.9) a gun platform fires with its station's guns: on their target (and part) while it is in the platform's reach,
+    // otherwise at will; it takes no orders of its own
+    if (s.cls === 'platform') {
+      const st = this.ships.find((x) => x.side === s.side && x.cls === 'station' && !x.dead && !x.gone), so = st && st.order && st.order.k === 'attack' ? st.order : null, T = so ? this.get(so.target) : null;
+      s.order = T && !T.dead && !T.gone && T.parts && dist(T.pos, s.pos) < longestLive(s) + info(T.key).R ? { ...so } : null;
+    }
     const I = info(s.key), o = s.order;
     if (o && (o.k === 'attack' || o.k === 'escort')) {
       const T = this.get(o.target);
@@ -461,7 +501,7 @@ export class Battle {
   pullBack(side) {
     const S = this.sides[side]; if (!S || S.jump != null || this.over) return false;
     S.jump = BATTLE.jump;
-    for (const s of this.ships) if (s.side === side && !s.dead && !s.gone && s.cls !== 'station') s.jump = BATTLE.jump;     // (a station cannot jump: it stays)
+    for (const s of this.ships) if (s.side === side && !s.dead && !s.gone && !FIXED(s)) s.jump = BATTLE.jump;     // (a station cannot jump: it stays, and its platforms)
     for (const w of this.wings) if (w.side === side) { w.order = { k: 'hold' }; w.think = this.t; }
     this.events.push({ t: 'jumpStart', side });
     return true;
@@ -470,11 +510,11 @@ export class Battle {
     for (const side of ['a', 'b']) {
       const S = this.sides[side]; if (S.jump == null || S.jumped) continue;
       S.jump = Math.max(0, S.jump - dt);
-      for (const s of this.ships) if (s.side === side && !s.dead && !s.gone && s.cls !== 'station') s.jump = S.jump;
+      for (const s of this.ships) if (s.side === side && !s.dead && !s.gone && !FIXED(s)) s.jump = S.jump;
       if (S.jump > 0) continue;
       S.jumped = true;
       const out = new Set();
-      for (const s of this.ships) if (s.side === side && !s.dead && !s.gone && s.cls !== 'station') {
+      for (const s of this.ships) if (s.side === side && !s.dead && !s.gone && !FIXED(s)) {
         s.gone = true; s.jump = 0; out.add(s.id); S.left.push({ key: s.key, hull: Math.max(0, s.hull) / s.hullMax });
         this.events.push({ t: 'jumped', ship: s.id });
       }
@@ -489,7 +529,7 @@ export class Battle {
     // (GC 0.99.8) a raid is lost with the station, whatever of its guard is left
     if (this.raid && !this.ships.some((s) => s.side === 'a' && s.cls === 'station' && !s.dead)) { this.end('b', 'destroyed'); return; }
     let na = 0, nb = 0;
-    for (const s of this.ships) if (!s.dead && !s.gone) { if (s.side === 'a') na++; else nb++; }
+    for (const s of this.ships) if (!s.dead && !s.gone && s.cls !== 'platform') { if (s.side === 'a') na++; else nb++; }     // (GC 0.99.9: gun platforms alone do not hold a battle open)
     if (na && nb) { if (this.t >= K.limit) this.end(null, 'time'); return; }
     const winner = na ? 'a' : nb ? 'b' : null, loser = winner === 'a' ? 'b' : winner === 'b' ? 'a' : null;
     const why = (loser ? this.sides[loser].jumped : this.sides.a.jumped || this.sides.b.jumped) ? 'jumped' : 'destroyed';
@@ -504,7 +544,9 @@ export class Battle {
     // station game's part id, the parts destroyed, and whether it was destroyed
     const st = this.ships.find((s) => s.cls === 'station');
     if (st) { const ids = SHIPS[st.key].partIds || []; out.station = { side: st.side, hull: Math.max(0, st.hull) / st.hullMax, parts: st.parts.map((p, i) => ({ id: ids[i], hp: p.alive ? +(p.hp / p.hpMax).toFixed(3) : 0 })),
-      lost: st.parts.map((p, i) => (p.alive ? null : ids[i])).filter((x) => x != null), destroyed: !!st.dead }; }
+      lost: st.parts.map((p, i) => (p.alive ? null : ids[i])).filter((x) => x != null), destroyed: !!st.dead };
+      // (GC 0.99.9) its gun platforms: how many it had and how many are left (for the map to make up)
+      const pl = this.ships.filter((s) => s.cls === 'platform' && s.side === st.side); if (pl.length) out.station.platforms = { n: pl.length, left: pl.filter((s) => !s.dead).length }; }
     return out;
   }
 }

@@ -19,6 +19,8 @@ export const WEAPONS = {
   mdLight:  { name: 'Light mass driver', kind: 'shell',   range: 2600, speed: 950,  reload: 1.4, dmg: 14,  pen: 0.3,  spread: 0.004, arc: 180 },
   mdHeavy:  { name: 'Heavy mass driver', kind: 'shell',   range: 4200, speed: 1150, reload: 3.2, dmg: 62,  pen: 0.7,  spread: 0.003, arc: 160 },
   spinal:   { name: 'Spinal driver',     kind: 'shell',   range: 6200, speed: 1450, reload: 8,   dmg: 170, pen: 0.9,  spread: 0.002, arc: 8 },
+  // (GC 0.99.9) the corvette's and the frigate's keel gun: a light spinal driver fixed in the keel, firing only where the bow points
+  spinalLight: { name: 'Light spinal driver', kind: 'shell', range: 3000, speed: 1250, reload: 1.6, dmg: 16, pen: 0.4, spread: 0.003, arc: 10 },
   artillery:{ name: 'Siege driver',      kind: 'shell',   range: 7200, speed: 720,  reload: 6,   dmg: 95,  pen: 0.5,  spread: 0.006, arc: 140, splash: 60 },
   missile:  { name: 'Missile cells',     kind: 'missile', range: 7000, speed: 380,  reload: 7,   dmg: 36,  pen: 0.4,  salvo: 4, hp: 1, turn: 1.3, arc: 180 },
   torpedo:  { name: 'Torpedo tube',      kind: 'torpedo', range: 5200, speed: 210,  reload: 16,  dmg: 280, pen: 0.9,  salvo: 1, hp: 3, turn: 0.45, arc: 30 },
@@ -62,7 +64,7 @@ export const SMOKE = { every: 5, life: 24, see: 1500, grow: 0.5, drift: 0.35, r:
 // (GC 0.99.8) boarding: a boarder (a Molt tick that reaches a hull) fights the crew. Each second a boarder kills `bite` of
 // the crew, and the crew kills `repel` of a boarder for each of its own; a ship whose crew is gone is taken (lost, dark,
 // drifting). crew: by class (the transport's troops fight too; a station's are many).
-export const BOARD = { bite: 0.8, repel: 0.006, crew: { corvette: 30, frigate: 45, destroyer: 70, cruiser: 120, carrier: 100, transport: 170, station: 320 } };
+export const BOARD = { bite: 0.8, repel: 0.006, crew: { corvette: 30, frigate: 45, destroyer: 70, cruiser: 120, carrier: 100, transport: 170, station: 320, platform: 6 } };     // (a platform: a watch of six)
 
 // ---------------------------------------------------------------- the ships
 // L W H: size in metres. speed (m/s), accel (m/s2), turn (degrees a second). hull: hit points. armour: rating 0..1 and wear
@@ -73,10 +75,12 @@ const P = (kind, hp, f, r, u) => ({ kind, hp, f, r, u });
 export const SHIPS = {
   // ---- the Federation
   fed_corvette:  { faction: 'fed', cls: 'corvette', name: 'Corvette', L: 70, W: 22, H: 14, speed: 165, accel: 40, turn: 42, hull: 960, armour: { rating: 0.25, wear: 420 }, shield: 60,
-                   guns: [['mdLight', -1], ['pd', 1], ['pd', 2], ['pd', 3]], parts: [P('engine', 180, -0.9, 0, 0), P('pd', 100, 0.3, 0, 0.9), P('pd', 100, -0.3, 0.9, 0), P('pd', 100, -0.3, -0.9, 0)],
-                   cost: 300, ability: 'pdBoost', role: 'Fast escort. Its point defence shoots down missiles, torpedoes, fighters and drones.' },
+                   guns: [['spinalLight', 4], ['pd', 1], ['pd', 2], ['pd', 3]], parts: [P('engine', 180, -0.9, 0, 0), P('pd', 100, 0.3, 0, 0.9), P('pd', 100, -0.3, 0.9, 0), P('pd', 100, -0.3, -0.9, 0),
+                           P('spinal', 120, 1.0, 0, -0.85)],     /* (GC 0.99.9, the hub for Ramzies: forward only) the keel gun, its muzzle at the bow under the hull */
+                   cost: 300, ability: 'pdBoost', role: 'Fast escort. Its point defence shoots down missiles, torpedoes, fighters and drones; its keel gun fires where the bow points.' },
   fed_frigate:   { faction: 'fed', cls: 'frigate', name: 'Frigate', L: 120, W: 30, H: 22, speed: 115, accel: 26, turn: 26, hull: 1860, armour: { rating: 0.35, wear: 660 }, shield: 90,
-                   guns: [['missile', 1], ['missile', 2], ['mdLight', -1], ['pd', 3]], parts: [P('engine', 280, -0.9, 0, 0), P('launcher', 180, 0.3, -0.75, 0.6), P('launcher', 180, 0.3, 0.75, 0.6), P('pd', 100, -0.2, 0, 0.95)],     /* (GC 0.99.3) the missile cells in boxes on its flanks */
+                   guns: [['missile', 1], ['missile', 2], ['spinalLight', 4], ['pd', 3]], parts: [P('engine', 280, -0.9, 0, 0), P('launcher', 180, 0.3, -0.75, 0.6), P('launcher', 180, 0.3, 0.75, 0.6), P('pd', 100, -0.2, 0, 0.95),
+                           P('spinal', 160, 1.0, 0, -0.72)],     /* (GC 0.99.3) the missile cells in boxes on its flanks; (GC 0.99.9) the keel gun forward only, its muzzle at the bow */
                    cost: 450, ability: 'salvo', role: 'The line. Missiles at long range, many of them.' },
   fed_destroyer: { faction: 'fed', cls: 'destroyer', name: 'Destroyer', L: 180, W: 34, H: 30, speed: 98, accel: 20, turn: 19, hull: 3150, armour: { rating: 0.45, wear: 960 }, shield: 130,
                    guns: [['torpedo', 1], ['mdHeavy', 2], ['pd', 3], ['pd', 4]], parts: [P('engine', 440, -0.92, 0, 0), P('tube', 320, 0.95, 0, 0), P('turret', 360, 0.25, 0, 0.95), P('pd', 120, -0.3, 0.9, 0.3), P('pd', 120, -0.3, -0.9, 0.3), P('reactor', 520, -0.35, 0, 0), P('shieldgen', 240, -0.55, 0, 0.9)],
@@ -93,6 +97,12 @@ export const SHIPS = {
                    wings: [['fed_fighter', 2], ['fed_bomber', 2]], cost: 2000, ability: 'strike', role: 'Launches fighter and bomber wings. Weak guns of its own: keep it back.' },
   fed_transport: { faction: 'fed', cls: 'transport', name: 'Transport', L: 160, W: 40, H: 34, speed: 72, accel: 14, turn: 12, hull: 2100, armour: { rating: 0.3, wear: 720 }, shield: 80,
                    guns: [['pd', 1]], parts: [P('engine', 360, -0.92, 0, 0), P('pd', 120, 0.2, 0, 0.95)], cost: 400, ability: null, campaign: true, role: 'Carries the troops and the Vanguards. It has to live for the landing.' },
+  // (GC 0.99.9, the hub for Ramzies: satellites are gun platforms) a gun platform in orbit round our station: an armoured block with a
+  // heavy mass-driver turret on top, point defence on top and under it, its reactor aft; no drive, only thrusters to turn it. It
+  // fires with the station's guns (sim.js), cannot jump, and does not hold a battle open by itself. One for each station level.
+  fed_platform:  { faction: 'fed', cls: 'platform', name: 'Gun platform', L: 44, W: 22, H: 14, speed: 0, accel: 0, turn: 8, hull: 1100, armour: { rating: 0.45, wear: 440 }, shield: 50,
+                   guns: [['mdHeavy', 0], ['pd', 1], ['pd', 2]], parts: [P('turret', 300, 0.25, 0, 0.9), P('pd', 100, -0.45, 0, 0.9), P('pd', 100, 0, 0, -0.9), P('reactor', 260, -0.6, 0, 0)],
+                   cost: 300, ability: null, platform: true, role: "A gun platform round the station: a heavy mass driver and point defence, no drive. It fires with the station's guns." },
   // ---- the Foundry: slower, heavier, all armour, never runs
   foundry_corvette:  { faction: 'foundry', cls: 'corvette', name: 'Picket', L: 80, W: 26, H: 18, speed: 125, accel: 30, turn: 30, hull: 1200, armour: { rating: 0.45, wear: 600 }, shield: 0,
                        guns: [['mdLight', -1], ['pd', 1], ['pd', 2]], parts: [P('engine', 220, -0.9, 0, 0), P('pd', 120, 0.2, 0.9, 0.4), P('pd', 120, 0.2, -0.9, 0.4)],
@@ -191,11 +201,18 @@ export const BATTLE = {
   field: 14000,           // the field's width; the fight is fought in a box this wide, half as tall
   start: 9000,            // how far apart the fleets jump in (a little outside missile range: the approach is quick at 2x or 4x)
   jump: 15,               // seconds to spin up the jump drives and pull back
+  raidStall: 20,          // (GC 0.99.9) s: a raid where nothing of the raiders' can still reach or hurt us this long, and they jump out
+  raidTime: 360,          // (GC 0.99.9) s: a raid is a quick strike; by this the system's patrols are coming, and they jump out
   hitR: 0.42,             // a shell hits inside an ellipsoid this fraction of the ship's size
   partShare: 0.6,         // aimed at a part: this share of hits land on it
   stances: { close: 0.35, range: 0.75, away: 1.05 },      // the distance kept, as a fraction of the ship's longest gun
   formations: ['wall', 'wedge', 'sphere', 'screen'],
 };
+
+// (GC 0.99.9) wrecks as cover (js/space/wrecks.js): a ship this long or more breaks, breakAt seconds after it is killed, into great
+// pieces drifting apart at sep metres a second (slowing by drag a second); each piece stops what is fired through it inside a sphere
+// of `cover` times its biggest size (a whole wreck: its own hull)
+export const WRECK = { minL: 150, breakAt: 1.32, sep: [2.5, 6], drag: 0.025, cover: 0.42 };
 
 // ---------------------------------------------------------------- (GC 0.99.6) stations with a model of their own
 // A station of ours is built from the station game's own parts (js/space/station.js). The Foundry's has a model, made like the

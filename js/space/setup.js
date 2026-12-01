@@ -5,7 +5,7 @@
 // one, a large one, or yours) with its guard of small ships and its squadron, against a raid of their escorts sized to it
 // (js/space/station.js stationGuard, raidBudget, raidFleet).
 import { SHIPS, FACTIONS, STATIONS } from './config.js';
-import { stationGuard, raidBudget, raidFleet } from './station.js';
+import { stationGuard, raidBudget, raidFleet, stationPlatforms } from './station.js';
 import { WORLD_TYPES } from '../orbit/planets.js';
 
 const KEY = 'ofgc.space.setup';
@@ -57,7 +57,7 @@ export function openSetup({ app, audio, modal }, go) {
       <p class="${over ? 'warn' : 'dim'}">${spent.toLocaleString('en-US')} of ${budget().toLocaleString('en-US')} CR · ${f.length} ship${f.length === 1 ? '' : 's'}${over ? ' · over the budget' : ''}</p>`;
     const raidPart = `
       <h3>YOUR STATION</h3><div class="row wrap">${Object.entries(RAID_STATION).map(([k, r]) => chip('rstation', k, `${r.name} <small>LEVEL ${r.level}${k === 'yours' && !mine ? ' · NONE SAVED' : ''}</small>`, rst() === k, k !== 'yours' || !!mine)).join('')}</div>
-      <p class="dim">No fleet of yours: the station fights with its own defence, its guard of ${guardText()} and the squadron from its hangars. Their raid: about ${Math.round(raidBudget(rlevel()) * LEVELS[S.level].k).toLocaleString('en-US')} CR of escorts.</p>`;
+      <p class="dim">No fleet of yours: the station fights with its own defence, its ${stationPlatforms(rlevel()).length} gun platform${stationPlatforms(rlevel()).length > 1 ? 's' : ''}, its guard of ${guardText()} and the squadron from its hangars. Their raid: about ${Math.round(raidBudget(rlevel()) * LEVELS[S.level].k).toLocaleString('en-US')} CR of escorts.</p>`;
     modal.innerHTML = `<div class="plate mbox sp-setup">
       <h2>FLEET BATTLE</h2><p class="dim">A battle in orbit, in full 3D. Pick your fleet and fight it, or watch it fight on its own.</p>
       <h3>THE BATTLE</h3><div class="row wrap">${Object.entries(KIND_NAME).map(([k, n]) => chip('kind', k, n, S.kind === k)).join('')}</div>

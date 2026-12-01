@@ -86,7 +86,7 @@ def read_stations(path):
     return out
 SHIPS, CRAFT = read_config(CONFIG)
 STATIONS = read_stations(CONFIG)
-assert len(SHIPS) == 21 and len(CRAFT) == 5, (len(SHIPS), len(CRAFT))     # (GC 0.99.7) the Talon's and the Molt's too
+assert len(SHIPS) == 22 and len(CRAFT) == 5, (len(SHIPS), len(CRAFT))     # (GC 0.99.7) the Talon's and the Molt's too; (GC 0.99.9) the gun platform
 def P(S, f, r, u): return V(-r * S['W'] / 2, -f * S['L'] / 2, u * S['H'] / 2)
 def PP(S, i): p = S['parts'][i]; return P(S, p['f'], p['r'], p['u'])
 
@@ -1493,7 +1493,7 @@ def lineup(path):
 TURRETS = [('sp_pd', t_pd), ('sp_fed_turret', t_fed_heavy), ('sp_fed_turret_light', t_fed_light), ('sp_foundry_turret', t_fd_heavy), ('sp_foundry_artillery', t_fd_artillery)] + ENEMY_TURRETS
 CRAFTS = [('sp_fed_fighter', c_fed_fighter), ('sp_fed_bomber', c_fed_bomber), ('sp_foundry_drone', c_fd_drone)] + ENEMY_CRAFTS
 SHIPLIST = [('fed_corvette', fed_corvette), ('fed_frigate', fed_frigate), ('fed_destroyer', fed_destroyer), ('fed_cruiser', fed_cruiser), ('fed_carrier', fed_carrier),
-            ('fed_transport', fed_transport), ('foundry_corvette', fd_corvette), ('foundry_frigate', fd_frigate), ('foundry_destroyer', fd_destroyer),
+            ('fed_transport', fed_transport), ('fed_platform', fed_platform), ('foundry_corvette', fd_corvette), ('foundry_frigate', fd_frigate), ('foundry_destroyer', fd_destroyer),
             ('foundry_cruiser', fd_cruiser), ('foundry_carrier', fd_carrier)] + ENEMY_SHIPS
 assert set(k for k, _ in SHIPLIST) == set(SHIPS), 'config.js and space.py name different ships'
 def g3(v): return [round(v.x, 3) + 0.0, round(v.z, 3) + 0.0, round(-v.y, 3) + 0.0]     # Blender (x, y, z) -> the game's model frame (x, y up, z to the bow)

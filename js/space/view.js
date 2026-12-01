@@ -194,7 +194,7 @@ export class SpaceView {
 
   // ---------------------------------------------------------------- a battle to draw
   setBattle(b, { own = 'a', seed = 7, world = null, orbit = null } = {}) {
-    this.b = b; this.own = own; this.sel.clear(); this.hover = null;
+    this.b = b; this.own = own; this.sel.clear(); this.hover = null; this._warmed = false;
     for (const v of this.ships.values()) this.world.remove(v.g); this.ships.clear();
     this.newSky(seed, world, orbit); this._scenery(seed);
     this.trails.clear(); this.flashes.length = 0; this.tracers.length = 0; this.debris.length = 0;
@@ -423,6 +423,7 @@ export class SpaceView {
         case 'partDown': this._partDown(e); break;
         case 'kill': this._die(e.ship); break;
         case 'beam': this._beam(e); break;     // (GC 0.99.8) the Talon's beams
+        case 'wreckHit': { const p = v3(e.at), s = b.get(e.ship), big = e.kind === 'torpedo' || e.kind === 'missile'; this._flash(p, big ? 6 : 2.6, 0xffd2a0, big ? 0.3 : 0.14); this._spray(p, s ? s.vel : [0, 0, 0], big ? 14 : 6, 1); break; }     // (GC 0.99.9) stopped by a wreck
         case 'taken': { const s = b.get(e.ship), v = s && this.ships.get(s.id); if (v) { v.taken = true; this._flash(v3(s.pos), SHIPS[s.key].L * K * 0.5, 0xb8e84e, 0.8); } break; }
         case 'board': { const s = b.get(e.ship); if (s) this._flash(v3(e.at), 3, 0xc8f07a, 0.3); break; }
         case 'craftKill': { const c = b.get(e.craft) || b.craft.find((x) => x.id === e.craft); if (c) { const p = v3(c.pos); this._flash(p, 5, 0xffc080, 0.25); this._spray(p, c.vel, 10, 1.1); } break; }
@@ -573,8 +574,9 @@ export class SpaceView {
   }
   _breakPieces(s, v) {
     v.broken = true; v.g.visible = false;
-    const D = SHIPS[s.key], L = D.L, big = L >= 150, r = v.death.r, n = L >= 250 ? 3 : 2;
-    const cuts = n === 3 ? [-1e5, r.range(-0.3, -0.12) * L, r.range(0.08, 0.26) * L, 1e5] : [-1e5, r.range(-0.12, 0.15) * L, 1e5];
+    // (GC 0.99.9) a big wreck's pieces are the rules' (s.wreck, js/space/wrecks.js: they are cover): cut where they say, drawn where they are
+    const D = SHIPS[s.key], L = D.L, big = L >= 150, r = v.death.r, WP = s.wreck && s.wreck.pcs, n = WP ? WP.length : L >= 250 ? 3 : 2;
+    const cuts = WP ? [-1e5, ...WP.slice(0, -1).map((q) => q.zc + q.hl), 1e5] : n === 3 ? [-1e5, r.range(-0.3, -0.12) * L, r.range(0.08, 0.26) * L, 1e5] : [-1e5, r.range(-0.12, 0.15) * L, 1e5];
     const vel = new THREE.Vector3(s.vel[0], s.vel[1], s.vel[2]).multiplyScalar(K);
     for (let i = 0; i < n; i++) {
       const z0 = cuts[i], z1 = cuts[i + 1], zc = (Math.max(z0, -L / 2) + Math.min(z1, L / 2)) / 2, off = new THREE.Vector3(0, 0, zc * K);
@@ -586,7 +588,7 @@ export class SpaceView {
       const dir = zc >= 0 ? 1 : -1, sep = (big ? r.range(2.5, 6) : r.range(8, 16)) * K;
       const pv = vel.clone().add(new THREE.Vector3(r.range(-0.3, 0.3), r.range(-0.3, 0.3), dir).normalize().applyQuaternion(g.quaternion).multiplyScalar(sep));
       const w = new THREE.Vector3(r.range(-1, 1), r.range(-1, 1), r.range(-1, 1)).normalize().multiplyScalar(big ? r.range(0.03, 0.11) : r.range(0.2, 0.5));
-      const pc = { g, mat, tmat, off, vel: pv, w, t: 0, vents: [], holes: v.holes, darks: v.darks };
+      const pc = { g, mat, tmat, off, vel: pv, w, t: 0, vents: [], holes: v.holes, darks: v.darks, s: WP ? s : null, si: i };
       for (const zz of [z0, z1]) if (Math.abs(zz) < L) for (let k = 0; k < (big ? 2 : 1); k++) this._vent(pc.vents, new THREE.Vector3(r.range(-0.3, 0.3) * D.W * K, r.range(-0.3, 0.3) * D.H * K, zz * K), new THREE.Vector3(r.range(-0.3, 0.3), r.range(-0.3, 0.3), zz > zc ? 1 : -1), big ? r.range(8, 16) : 4, big ? 18 : 10, L);
       this.world.add(g); this.pieces.push(pc);
     }
@@ -728,9 +730,12 @@ export class SpaceView {
       this._holesTo(v.mat, v.holes, v.darks, v.g, null); this._emit(v.vents, v.g, null, vel, ft);
     }
     for (const [id, v] of this.ships) if (!seen.has(id) && !v.broken) { this.world.remove(v.g); this.ships.delete(id); }
+    if (!this._warmed) this._warm();
     // the wrecks' pieces: they keep the way they were going, tumbling slowly, venting from their seams; they stay
     for (const pc of this.pieces) {
-      pc.t += ft; pc.vel.multiplyScalar(Math.pow(0.975, ft)); pc.g.position.addScaledVector(pc.vel, ft);
+      const sp = pc.s && pc.s.wreck && pc.s.wreck.pcs[pc.si];
+      if (sp && sp.pos) { pc.t += ft; pc.g.position.set(sp.pos[0] * K, sp.pos[1] * K, sp.pos[2] * K); pc.vel.set(sp.vel[0] * K, sp.vel[1] * K, sp.vel[2] * K); }     // (GC 0.99.9: where the rules have it)
+      else { pc.t += ft; pc.vel.multiplyScalar(Math.pow(0.975, ft)); pc.g.position.addScaledVector(pc.vel, ft); }
       const wl = pc.w.length(); if (wl > 0) pc.g.quaternion.premultiply(TMPQ.setFromAxisAngle(TMP.copy(pc.w).divideScalar(wl), wl * ft));
       pc.mat.userData.seam.value = Math.max(0, 1 - pc.t / 20); pc.mat.userData.glow.value = pc.t < 2.5 ? 2.4 * (1 - pc.t / 2.5) * (Math.random() < 0.3 ? 0.2 : 1) : 0;
       this._holesTo(pc.mat, pc.holes, pc.darks, pc.g, pc.off); this._emit(pc.vents, pc.g, pc.off, pc.vel, ft);
@@ -842,6 +847,17 @@ export class SpaceView {
       r.visible = true; r.position.set(s.pos[0] * K, s.pos[1] * K, s.pos[2] * K); r.quaternion.copy(this.camera.quaternion); r.scale.setScalar(SHIPS[s.key].L * K * 0.62);
       r.material.color.set(s.side === this.own ? (this.sel.has(s.id) ? 0x9ff3ea : 0x5fb8b0) : 0xff7a3d); ri++; }
     for (let i = ri; i < this.rings.length; i++) this.rings[i].visible = false;
+  }
+  // (GC 0.99.9) the first frame of a battle, with every ship's object made: what a wreck's pieces are drawn with (a hull material
+  // seen from both sides) is compiled now, so the first ship to break up does not stall a frame for it (it cost 300 ms, measured
+  // in a 45-ship battle); the material is kept, so its program is too
+  _warm() {
+    this._warmed = true; if (!this.renderer || !this.renderer.compile) return;
+    if (!this._warmMat) { this._warmMat = hullMaterial(this.env); this._warmMat.side = THREE.DoubleSide; this._warmMat.userData.seam.value = 1; }
+    const g = this.geos && [...this.geos.values()][0], m = new THREE.Mesh(g || new THREE.BoxGeometry(1, 1, 1), this._warmMat);
+    m.position.copy(this.controls.target); this.world.add(m);
+    try { this.renderer.compile(this.scene, this.camera); } catch { /* a renderer that cannot: the first break-up compiles it, as before */ }
+    this.world.remove(m);
   }
   render() {
     const R = this.renderer; this.bgCam.quaternion.copy(this.camera.quaternion);
