@@ -446,7 +446,23 @@ export class Station {
     this._refresh();
   }
 
-  works(p) { return !!p && p.state === 'active' && !p.fault; }
+  // (the station's guide, item 5) the wounded mend: faster in a Medbay with a medic on duty
+  _mend(dt) {
+    const bay = new Set(this._withRoom('medbay')), W = C.wounds;
+    for (const a of this.agents) if (a.hurt > 0) { const k = bay.has(a.at) && this.staff.medic ? 1 / W.medbay : 1; if ((a.hurt -= dt * k) <= 0) { a.hurt = 0; a.task = null; this.note(a, 'Back on duty, mended.'); } }
+  }
+  wounded() { return this.agents.filter((a) => a.hurt > 0).length; }
+  // a raid that got through: one of the crew wounded for each part hit; shot to pieces, some killed, and named
+  casualties(hits, destroyed) {
+    const crew = this.rng.shuffle(this.agents.filter((a) => a.role !== 'resident' && !(a.hurt > 0))), W = C.wounds, out = { wounded: [], dead: [] };
+    const dead = destroyed ? Math.min(W.killed, crew.length) : 0;
+    for (const a of crew.slice(0, dead)) { out.dead.push(a.name); (this.fallen ||= []).push({ name: a.name, role: a.role, day: this.day, how: 'killed in a raid' }); this._drop(a); }
+    for (const a of crew.slice(dead, dead + hits)) { a.hurt = W.days * C.time.daySec; a.task = null; a.path = []; this._release(a); out.wounded.push(a.name); this.note(a, 'Wounded in a raid.'); }
+    if (out.dead.length) this.say('security', `${out.dead.join(' and ')} ${out.dead.length > 1 ? 'were' : 'was'} killed in the raid. Their names go on the station's roll.`, { warn: true });
+    if (out.wounded.length) this.say('medical', `${out.wounded.length} of the crew wounded in the raid${this._withRoom('medbay').length ? ', on their way to the Medbay' : ': there is no Medbay, they mend where they lie'}.`, { warn: true });
+    return out;
+  }
+  works(p) { return !!p && p.state === 'active' && !p.fault && !p.dark; }     // (dark: cut off from power or air)
   has(p, room) { return !!p.rooms && p.rooms.includes(room); }
   list(test) { return [...this.parts.values()].filter((p) => this.works(p) && test(this.def(p), p)); }
 
@@ -480,7 +496,24 @@ export class Station {
   walkDist(fromId, path) { let d = 0, a = this.parts.get(fromId); for (const id of path) { const b = this.parts.get(id); d += this.edge(a, b).len; a = b; } return d; }
 
   // ---------------------------------------------------------------- what the station adds up to
+  // (the station's guide, section 9 item 4) what the joins carry: power from the working sources through any working part,
+  // air from Station Command and the hydroponics bays through the sealed parts; p.dark: 'power', 'air' or null
+  _nets() {
+    const all = [...this.parts.values()], pass = (p) => p.state === 'active' && !p.fault, adj = new Map();
+    for (const p of all) adj.set(p.id, []);
+    for (const p of all) if (p.parent && adj.has(p.parent)) { adj.get(p.id).push(p.parent); adj.get(p.parent).push(p.id); }
+    const sealed = (p) => C.nets.sealed.includes(p.type) || !!(this.def(p).rooms && this.def(p).rooms.length);
+    const reach = (srcs, ok) => { const seen = new Set(), q = srcs.filter((p) => pass(p) && ok(p)).map((p) => p.id); for (const id of q) seen.add(id);
+      while (q.length) { const id = q.pop(); for (const j of adj.get(id)) { if (seen.has(j)) continue; const pj = this.parts.get(j); if (pj && pass(pj) && ok(pj)) { seen.add(j); q.push(j); } } } return seen; };
+    const pw = reach(all.filter((p) => this.def(p).pw < 0), () => true);
+    const air = reach(all.filter((p) => p.type === 'command' || p.rooms.some((r) => C.nets.airFrom.includes(r))), sealed);
+    for (const p of all) p.dark = !pass(p) ? null : !pw.has(p.id) ? 'power' : p.rooms.length && !air.has(p.id) ? 'air' : null;
+    // heat: a reactor needs a radiator on its own network
+    this.hot = new Set();
+    for (const r of all) if (r.type === 'reactor' && pass(r)) { const net = reach([r], () => true); if (![...net].some((id) => this.parts.get(id).type === 'radiator')) this.hot.add(r.id); }
+  }
   _refresh() {
+    this._nets();
     let sup = 0, dem = 0, beds = 0, leisure = 0, income = 0, defence = 0, food = 0, ops = 0;
     const homes = {};
     let spires = 0, fuel = 0, refine = 0;
@@ -489,8 +522,8 @@ export class Station {
     for (const p of this.parts.values()) {
       if (p.state !== 'active') continue;
       const d = this.def(p);
-      if (d.pw < 0) { if (!p.fault) sup -= d.pw; } else dem += d.pw;
-      const ok = !p.fault;
+      if (d.pw < 0) { if (!p.fault && !p.dark) sup -= d.pw * (this.hot && this.hot.has(p.id) ? C.nets.hot : 1); } else if (!p.dark) dem += d.pw;     // (cut off: dark, it draws nothing; a reactor with no radiator runs hot)
+      const ok = !p.fault && !p.dark;
       for (const r of p.rooms) { const R = C.rooms[r]; if (R.beds) beds += R.beds; }
       if (!ok) continue;
       if (d.leisure) leisure += d.leisure;
@@ -742,6 +775,7 @@ export class Station {
   }
   crew(k) { return this.agents.filter((a) => a.role === C.div[k].staff); }
   doing(a) {
+    if (a.hurt > 0) return this._withRoom('medbay').includes(a.at) ? 'wounded, in the Medbay' : 'wounded, off duty';     // (item 5)
     if (a.eva) return a.task === 'drydock' ? 'on EVA, repairing a warship' : 'on EVA, repairing the hull';
     if (a.carry) return 'carrying a crate to a store';
     switch (a.task) {
@@ -777,6 +811,7 @@ export class Station {
     this._ships(dt);
     this._residents(dt); this.refitTick(dt); this.greatTick(dt); this.yardTick(dt);
     for (const a of [...this.agents]) this._agent(a, dt);
+    this._mend(dt);
     const k = dt / 60;
     const inc = this.incomePerMin(); if (inc) this._money(inc * k, 'income');
     const u = this.upkeep(); if (u) this._money(-u * k, 'upkeep');
@@ -887,6 +922,8 @@ export class Station {
     if (!this._go(a, (x) => x.id === a.home, 'home')) { a.task = null; a.wait = 1.5; }
   }
   _think(a) {
+    // (the station's guide, item 5) wounded: to a Medbay if there is one, and off work until mended
+    if (a.hurt > 0) { const bay = this._withRoom('medbay'); if (bay.length && !bay.includes(a.at)) { if (this._go(a, (p) => bay.includes(p.id), 'medbay')) return; } a.task = 'hurt'; a.wait = 2; return; }
     if (a.role === 'hauler') return this._hauler(a);
     if (a.role === 'engineer') return this._engineer(a);
     if (a.role === 'medic') {

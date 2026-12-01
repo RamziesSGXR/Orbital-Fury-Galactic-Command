@@ -415,6 +415,7 @@ export function installStory(Station) {
       if (!won && dmg.destroyed) targets = [...new Set([...targets, ...this.rng.shuffle(this._active().filter(can)).slice(0, C.raid.maxHits * 2)])];     // (the station shot to pieces)
       else if (!won && !targets.length) targets = this.rng.shuffle(this._active().filter(can)).slice(0, dmg.hits || 1);
       for (const p of targets) { p.fault = true; this.stats.faults++; }
+      if (!won) this.casualties(targets.length, !!dmg.destroyed);     // (item 5: the crew in the way)
       const who = this.foe ? this.foe.name : 'The raiders';
       if (!won) {
         this.stats.raidsLost++; this.unrest += 4 * targets.length; this._favor('security', -6); this._refresh();

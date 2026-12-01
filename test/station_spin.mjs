@@ -40,5 +40,20 @@ for (const lv of [1, 3, 5]) {
   if (no.ok || !/gravity/.test(no.why) || !yes.ok || !ok2.ok) fault(`rooms: a mess on the spine ${no.ok} (${no.why}), on the rim ${yes.ok}, a workshop on the spine ${ok2.ok}`);
   console.log(JSON.stringify({ check: 'zero g', stillHab: S.rooms.join(' '), ridingHab: H.rooms.join(' '), messOnSpine: no.why }));
 }
+// (the station's guide, section 9 item 4) power, air and heat through the joins
+{
+  const g = new Station(9, 'sandbox'), mk = (type, host, port) => { const r = g.build(type, host, port, 0); if (!r.ok) { fault(`${type} on ${host}:${port}: ${r.why}`); return 0; } const p = g.parts.get(r.id); p.state = 'active'; p.prog = 1; return r.id; };
+  const c1 = mk('core', 1, 1), tr = mk('truss', c1, 2), habT = mk('hab', tr, 1), habC = mk('hab', c1, 3); g._refresh();
+  const P = (id) => g.parts.get(id);
+  if (P(habC).dark || P(habT).dark !== 'air') fault(`air: a hab on a core ${P(habC).dark}, a hab on a truss ${P(habT).dark}`);
+  const c2 = mk('core', c1, 1), hab2 = mk('hab', c2, 2); g._refresh(); if (P(hab2).dark) fault(`a hab beyond a second core: ${P(hab2).dark}`);
+  P(c2).fault = true; g._refresh(); const cut = P(hab2).dark;
+  if (cut !== 'power') fault(`a fault in the core between cuts what lies beyond: ${cut}`);
+  if (g.works(P(hab2))) fault('a part cut off still works');
+  P(c2).fault = false; const re = mk('reactor', c2, 3); g._refresh(); const hot = g.hot.has(re), s0 = g.supply;
+  const rad = mk('radiator', re, 1) || mk('radiator', c2, 4); g._refresh(); const cool = !g.hot.has(re);
+  if (!hot || !cool || !(g.supply > s0)) fault(`heat: hot without a radiator ${hot}, cool with one ${cool}, supply ${s0} → ${g.supply}`);
+  console.log(JSON.stringify({ check: 'the joins', habOnTruss: P(habT).dark, beyondAFault: cut, reactorHot: hot, withRadiator: cool }));
+}
 console.log(faults.length ? `${faults.length} fault(s)` : 'no faults found');
 process.exit(faults.length ? 1 : 0);
