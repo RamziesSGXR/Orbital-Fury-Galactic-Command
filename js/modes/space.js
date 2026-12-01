@@ -137,6 +137,9 @@ function bindInput() {
   };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', () => { if (down) clearTimeout(down.hold); down = null; view.controls.enabled = true; $('sp-box').classList.add('hidden'); });
   window.addEventListener('keydown', onKey); window.addEventListener('keyup', (e) => held.delete(e.key.toLowerCase()));
+  // (GC 0.99.9, found playing it through) Escape first cancels an order being given, then clears the selection, and only with
+  // nothing to cancel opens the menu (it opened the menu, pausing the battle, every time a player cleared a selection)
+  window.addEventListener('keydown', (e) => { if (mode.off || !b || e.key !== 'Escape' || !$('menu').hidden || !$('modal').hidden || !(tool || sel.size)) return; e.preventDefault(); e.stopPropagation(); if (tool) endTool(); else select([]); }, true);
   window.addEventListener('resize', () => { if (view && !mode.off) view.resize(); });
 }
 function leftClick(x, y, shift, touch) {
