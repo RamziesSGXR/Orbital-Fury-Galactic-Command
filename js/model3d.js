@@ -2,7 +2,7 @@
 // same files). A model file (assets/models/<name>.json, written by tools/blender/gc_kit.py) holds its triangles and colours once
 // and every vertex's place for each pose (a frame). Crowd3D draws any number of people from those frames.
 import * as THREE from './vendor/three.js';
-import { kindOf } from './surface.js';
+import { kindOf, isLight } from './surface.js';
 
 // (0.72, Ramzies: "work on models loading in") EVERY MODEL FILE FETCHED ONCE, AND EARLY. A file asked for twice is one fetch;
 // preloadModels() asks for the whole list as soon as a fight's page opens, so by the time the squad drops (after the armoury
@@ -36,10 +36,11 @@ export function crease(tris, pos, nv, deg = 44) {
   return out;
 }
 // (GC 0.70) What each triangle is made of, for the surface detail (surface.js): 64 + 32 if the corners also carry their place at
-// rest (aRest) + the kind its material's name gives. One value per corner, in triangle order.
+// rest (aRest) + the kind its material's name gives; (GC 0.99.13) + 128 if its material gives light (surface.js isLight). One
+// value per corner, in triangle order.
 function surfAttr(d, nt, mi, rest) {
   const memo = new Map(), out = new Float32Array(nt * 3), base = 64 + (rest ? 32 : 0);     // (GC 0.90: 64 and 32, room for 32 kinds)
-  for (let t = 0; t < nt; t++) { const nm = mi && d.pal ? d.pal[mi[t]] : ''; let k = memo.get(nm); if (k === undefined) { k = kindOf(nm, d.name); memo.set(nm, k); } out[t * 3] = out[t * 3 + 1] = out[t * 3 + 2] = base + k; }
+  for (let t = 0; t < nt; t++) { const nm = mi && d.pal ? d.pal[mi[t]] : ''; let k = memo.get(nm); if (k === undefined) { k = kindOf(nm, d.name) + (isLight(nm) ? 128 : 0); memo.set(nm, k); } out[t * 3] = out[t * 3 + 1] = out[t * 3 + 2] = base + k; }
   return new THREE.BufferAttribute(out, 1);
 }
 // One set of frames from a model file (or from its lighter copy, d.lod). remap: { a material's name: a colour } to dress it in the fleet's own.

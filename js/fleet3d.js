@@ -8,6 +8,7 @@
 // light (windows, engines, lamps). fleetMaterial() lights those up.
 import * as THREE from './vendor/three.js';
 import { staticGeo, modelJSON } from './model3d.js';
+import { noGlow } from './surface.js';
 
 export const GLOW_RE = /glow|light|lamp|emit|vent|engine|neon|window|run|beacon|furnace|thrust/i;     // (as js/space/view.js)
 const PATH = 'assets/models/', GEOS = new Map(), UP = new THREE.Vector3(0, 1, 0);
@@ -63,5 +64,5 @@ export function fleetMaterial({ glow = 2.4, roughness = 0.52, metalness = 0.5, e
     sh.fragmentShader = 'uniform float uGlow;\nvarying float vGlow;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vColor.rgb * vGlow * uGlow;');
   };
   m.customProgramCacheKey = () => 'fleethull';
-  return m;
+  return noGlow(m);     // (GC 0.99.13: it lights its own, above; not again by surface.js)
 }
