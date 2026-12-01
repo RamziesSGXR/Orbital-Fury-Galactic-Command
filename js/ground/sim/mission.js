@@ -42,6 +42,7 @@ import { boardingNow } from './extract.js';
 import { initReinf, updateReinf, damageDrop, callReinforcements } from './reinforce.js';
 import { updateExtract } from './extract.js';
 import { updateDowned, leaveDowned } from './downed.js';
+import { updateMedevac } from './medevac.js';
 import { initFleet, updateFleet, useWork } from './fleet.js';
 import { hurtCiv, updateCivs } from './civilians.js';
 import { initSupply, updateSupply } from './supply.js';
@@ -51,6 +52,8 @@ import { applyDifficulty, appliedLevel, clampAny, reward, warMinutes, LEVELS } f
 
 const SIZE = C.world.size;
 const ORDER_KINDS = ['auto', 'move', 'protect', 'attack', 'escort'];
+const TEAM_ORDERS = ['go', 'hold', 'back', 'wounded', 'plan'];     // (item 2) the team's four orders, and back to its own plan
+const TEAM_RADIO = { go: 'teamGo', hold: 'teamHold', back: 'teamBack', wounded: 'teamWounded' };
 const ORDER_RADIO = { auto: 'infantryAuto', move: 'infantryMove', protect: 'infantryProtect', attack: 'infantryAttack', escort: 'infantryEscort', path: 'infantryPath', line: 'infantryLine', ring: 'infantryRing' };
 // What killed an ally, by faction and size, for the death report.
 
@@ -93,6 +96,7 @@ const STAGES = [
   ['plan', updatePlan],
   ['squad', updateSquad],
   ['downed', updateDowned],
+  ['medevac', updateMedevac],     // (item 2) the wounded lifted out by the transport's dropship (medevac.js)
   ['fleet', updateFleet],     // (item 3) the fleet overhead: point defence, the works' charges (sim/fleet.js)     // (piece 4) the downed: got up, carried, bleeding out or finished (downed.js)
   ['vanguards', updateVanguards],
   ['evade', updateEvade],
@@ -309,6 +313,8 @@ export class Mission {
     // Points of interest Infantry can take out for credits.
     setupPois(this);
 
+    // (item 2) the team's order, if it has one (teamOrder); the transport's dropship that lifts the wounded out (medevac.js)
+    this.order = null; this.medevac = null;
     // Squad anchor (Vanguards only).
     this.squad = { ax: this.lz.x, ay: this.lz.y, base: null, state: 'advance', engaged: false, holdT: 0, hpAt: 0, pushed: false,
       setupT: 0, setupCool: 4, free: true, spotG: null, attackT: 0, formed: false, dir: 0, goalDist: 999 };
@@ -432,6 +438,32 @@ export class Mission {
     return { ok: true, squad: sq[0].i, n: sq.reduce((k, q) => k + q.n, 0) };
   }
 
+  // (the ground fight's guide, item 2) THE TEAM'S FOUR ORDERS, on keys: go here (to the marked ground, and hold it), hold here
+  // (where it stands), fall back (to the landing zone, not stopping to chase anything), get the wounded out (the downed carried
+  // back to the landing zone, where the transport overhead lifts them out: medevac.js; it needs a transport overhead). The team
+  // holds where an order leaves it until it is told to carry on with its own plan ('plan'), and fights what comes close all the
+  // while. Not once it is pulling out: the extraction is its own order.
+  teamOrder(kind, x = this.cx, y = this.cy) {
+    if (this.over) return { ok: false, reason: 'over' };
+    if (!TEAM_ORDERS.includes(kind)) return { ok: false, reason: 'kind' };
+    if (kind === 'plan') {
+      if (!this.order) return { ok: false, reason: 'noorder' };
+      this.order = null; this.radio(COMMS.teamPlan, 'teamorder', 1); this.emit('team_order', { kind });
+      return { ok: true };
+    }
+    if (!this.vgAlive.length) return this._deny('novg');
+    if (this.phase !== 'objective' && this.phase !== 'clear') return this._deny('extracting');
+    if (kind === 'wounded') {
+      if (!this.vgDown.length) return this._deny('nowounded');
+      if (!(this.fleet && this.fleet.n && this.fleet.n.transport > 0)) return this._deny('notransport');
+    }
+    const sq = this.squad, lz = this.lz;
+    const P = kind === 'go' ? { x: aoX(this, x, 20), y: aoY(this, y, 20) } : kind === 'hold' ? { x: sq.ax, y: sq.ay } : { x: lz.x, y: lz.y };
+    this.order = { kind, x: P.x, y: P.y, t: this.t };
+    this.radio(COMMS[TEAM_RADIO[kind]], 'teamorder', 1);
+    this.emit('team_order', { kind, x: P.x, y: P.y });
+    return { ok: true };
+  }
   // Give the selected squad (or every squad) an order: auto (clear the nearest objective), move, protect, attack or escort.
   infantryOrder(kind, x = this.cx, y = this.cy) {
     if (this.over) return { ok: false, reason: 'over' };

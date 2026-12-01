@@ -99,6 +99,8 @@ body.photo #showui { display: none !important; }</style>
     <!-- (0.20) left: the Vanguards (always shown), just above what is selected -->
     <div id="hdpanel"><div id="sqpanel" class="panel" data-tt="hud.hdbarTitle"><div id="hdrows"></div><div id="supply"></div>
       <!-- (the ground fight's guide, piece 5) the console: troops and field works open from the team panel -->
+      <!-- (the ground fight's guide, item 2) the team's four orders on keys, and back to its own plan; with Shift the same keys give the troops theirs -->
+      <div id="team-ord" class="console-only"><button class="btn" type="button" data-team="go"><span data-t="hud.tGo">GO HERE</span><kbd data-k="tGo">V</kbd></button><button class="btn" type="button" data-team="hold"><span data-t="hud.tHold">HOLD</span><kbd data-k="tHold">Z</kbd></button><button class="btn" type="button" data-team="back"><span data-t="hud.tBack">FALL BACK</span><kbd data-k="tBack">X</kbd></button><button class="btn wide" type="button" data-team="wounded"><span data-t="hud.tWounded">GET THE WOUNDED OUT</span><kbd data-k="tWounded">C</kbd></button><button class="btn" type="button" data-team="plan"><span data-t="hud.tPlan">CARRY ON</span><kbd data-k="tPlan">N</kbd></button></div>
       <div id="team-acts" class="console-only"><button id="btn-troops" class="btn" type="button"><span data-t="hud.troops">TROOPS</span></button><button id="btn-works" class="btn" type="button"><span data-t="hud.works">FIELD WORKS</span> <kbd data-k="build">B</kbd></button></div></div></div>
     <div id="brandmark" class="console-only" aria-hidden="true"></div>
     <div id="selpanel" class="panel"><div id="tc-sel" class="tc-sel"></div></div>

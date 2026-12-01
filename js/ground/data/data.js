@@ -77,6 +77,8 @@ export const COMMS = {
   get infantryProtect() { return t('c.infantryProtect'); },
   get infantryAttack() { return t('c.infantryAttack'); },
   get infantryEscort() { return t('c.infantryEscort'); },
+  get teamGo() { return t('c.teamGo'); }, get teamHold() { return t('c.teamHold'); }, get teamBack() { return t('c.teamBack'); },     // (item 2) the team's orders
+  get teamWounded() { return t('c.teamWounded'); }, get teamPlan() { return t('c.teamPlan'); }, get teamWoundedOut() { return t('c.teamWoundedOut'); }, get medevacIn() { return t('c.medevacIn'); },
   infantryBuild: (w) => t('c.infantryBuild.' + w),
   get infantryPath() { return t('c.infantryPath'); },
   get infantryLine() { return t('c.infantryLine'); },

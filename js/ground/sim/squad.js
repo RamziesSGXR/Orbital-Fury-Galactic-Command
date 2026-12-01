@@ -113,7 +113,15 @@ export function updateSquad(m, dt) {
     // Where the anchor wants to go. The objective always comes first; bases are bonus points once it is done.
     let gx = sq.ax, gy = sq.ay, goal = 'none', pointGoal = false;
     let baseGoal = null;
-    if (m.phase === 'objective' || m.phase === 'clear') {
+    const order = (m.phase === 'objective' || m.phase === 'clear') && m.order;
+    if (order) {
+      // (item 2) the gunner's order: to the marked ground (or the landing zone) and hold it, fighting only what comes close; falling
+      // back or bringing the wounded out it does not stop to chase anything
+      const d = Math.hypot(order.x - sq.ax, order.y - sq.ay), O = C.orders;
+      sq.fallback = order.kind === 'back' || order.kind === 'wounded'; sq.base = null; pointGoal = true;
+      sq.dir = Math.atan2(order.y - sq.ay, order.x - sq.ax); sq.goalDist = d;
+      if (d > (order.kind === 'hold' || order.kind === 'wounded' ? O.holdStop : O.stop)) { gx = order.x; gy = order.y; goal = 'point'; if (sq.state === 'hold') sq.state = 'advance'; }
+    } else if (m.phase === 'objective' || m.phase === 'clear') {
       // the plan (planner.js): a side task on the way, the main objective, or the next task of a full clear
       const og = planGoal(m);
       sq.fallback = !!(og && og.fallback);        // (0.40) pulling back from a losing fight

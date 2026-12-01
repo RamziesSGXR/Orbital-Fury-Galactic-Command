@@ -10,7 +10,7 @@ import { vanguardFace } from './render/faces.js';
 import { ORDER as FLEET_ORDER, CLASSES as FLEET_CLASSES } from './data/fleet.js';
 import { perkN, perkPct, perksTotal } from './data/perks.js';
 import { siteGain } from './sim/sites.js';
-import { GROUPS as KEY_GROUPS, label as keyLabelOf, keyOf as keyOfAction, defaultOf as defaultKeyOf } from './keys.js';
+import { GROUPS as KEY_GROUPS, label as keyLabelOf, keyOf as keyOfAction, defaultOf as defaultKeyOf, TROOP_KEY } from './keys.js';
 import { penOf, GUN_PEN, shopItems, orbStats, uavStats, infantryStats, gunStats, zoneExtra, buildStats, buildLevel, uavBuff, hangarStats, shownAt, TIER_MAX, itemTier, FLAT_BUILDS, fleetSize, coinOk, MIXES, mixOpen, mixNeeds } from './data/kit.js';
 import { callinReady, callinOnline } from './sim/callin.js';
 import { slotStats } from './sim/player.js';
@@ -245,6 +245,8 @@ export class Hud {
     // the ship's weapons, and the armory (live: the war goes on while you shop)
     this.tcTab = 'units';
     // (piece 5) the gunner's console: troops and field works open from the team panel, and fold away again
+    // (item 2) the team's orders, from the team panel too (touch): go here (then the map), hold, fall back, the wounded out, carry on
+    for (const b of document.querySelectorAll('#team-ord [data-team]')) b.addEventListener('click', (e) => { e.stopPropagation(); if (this.onTeam) this.onTeam(b.dataset.team); });
     for (const [id, tab] of [['btn-troops', 'units'], ['btn-works', 'build']]) $(id).addEventListener('click', (e) => { e.stopPropagation(); this.tacOpen(!($('hud').classList.contains('tac-open') && this.tcTab === tab), tab); });
     document.querySelector('#tactical .tc-sqs').appendChild($('squads'));
     document.querySelector('#tactical .tc-u').appendChild(document.querySelector('#tactical .tac-form'));     // (0.20: formations with the troops)
@@ -844,6 +846,8 @@ export class Hud {
   }
 
   update(m, cam, session) {
+    { const o = m.order ? m.order.kind : '', k = `${o}|${m.vgDown.length > 0}|${this.placing === 'team:go'}`;     // (item 2) the order the team is on, lit; carry on only with one
+      if (this._tok !== k) { this._tok = k; for (const b of document.querySelectorAll('#team-ord [data-team]')) { const d = b.dataset.team; b.classList.toggle('on', d === o || (d === 'go' && this.placing === 'team:go')); b.classList.toggle('off', (d === 'plan' && !o) || (d === 'wounded' && !m.vgDown.length && o !== 'wounded')); } } }
     // (0.19: on Mars the clock counts how long the base has held, once the evacuation is open)
     // (0.39) once the Vanguards are away, the clock counts down to the ship leaving orbit
     const orbit = !m.ls && m.extraction && m.extraction.state === 'away' && m.extraction.leaveAt ? Math.max(0, m.extraction.leaveAt - m.t) : null;
@@ -1739,7 +1743,7 @@ export function renderNext(opts) {
   }
 }
 // (0.50.1) the key an order or a weapon is on now (keys.js), for the buttons that show it
-export const orderKey = (o) => (o === 'pickup' ? '⇧' + keyLabelOf('infantry') : keyLabelOf(o));
+export const orderKey = (o) => (o === 'pickup' ? '⇧' + keyLabelOf('infantry') : TROOP_KEY[o] ? '⇧' + keyLabelOf(TROOP_KEY[o]) : keyLabelOf(o));     // (item 2: the troops' orders are Shift and the team's keys)
 // (0.50.1) CHANGE KEYS: every action, grouped, with its key; opts.listening: the action waiting for a key; opts.onPick(action)
 export function renderKeys(root, opts = {}) {
   root.innerHTML = '';

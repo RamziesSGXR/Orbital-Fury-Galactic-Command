@@ -50,6 +50,11 @@ export const CONFIG = {
   // of the squad, for pdDmg (a Foundry dropship has 1100, a Talon barge 1700 behind a 1400 shield)
   fleet: { worksPer: 3, worksSec: 60, pdEvery: 6, pdReach: 150, pdDmg: 450, cannonSilence: 20 },     // (cannonSilence: seconds a ship the Foundry's cannon hits is silent)
   downed: { bleedSec: 90, downHp: 0.6, finishR: 4, finishDps: 45, seekR: 70, reviveR: 2.6, reviveSec: 8, medicMul: 2, reviveHp: 0.35, carry: 0.6 },
+  // (the ground fight's guide, item 2) the team's four orders (mission.teamOrder): stop, how near the marked ground counts as there (m);
+  // seekMul, how much farther the team reaches for its downed when ordered to get the wounded out; medevac (sim/medevac.js): the
+  // transport's dropship at the landing zone, called down when a carrier is within callR (m), inSec to come down, a carrier within
+  // r (m) of it puts their teammate aboard, upSec to climb away
+  orders: { stop: 8, holdStop: 4, seekMul: 4, medevac: { callR: 70, inSec: 7, r: 26, upSec: 4 } },
   // The Vanguard kit. Primary: the service rifle (CONFIG.combat.vanguard). Secondary: the Hand Cannon, a slow-loading, short-range,
   // heavy-penetration pistol that hits very hard. Four stims (heal over a few seconds and a burst of speed), three
   // heavy-penetration grenades (six to kill a medium), and a dodge that comes round every so often. A resupply restocks all of it.

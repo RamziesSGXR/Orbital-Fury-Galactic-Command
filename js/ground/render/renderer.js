@@ -21,7 +21,7 @@ import { OPS } from '../data/data.js';
 import { t as tr } from '../i18n.js';
 import { beaconAt } from '../sim/sides.js';
 import { drawBossArrival, arriving } from './bossin.js';
-import { drawFlares, drawHoles, drawDrops, drawEvac, drawAcidPools, drawMotherGround, drawMotherSky, drawExtraction, drawExtractionDropship, critText, drawSupply } from './reinf.js';
+import { drawFlares, drawHoles, drawDrops, drawEvac, drawAcidPools, drawMotherGround, drawMotherSky, drawExtraction, drawExtractionDropship, drawMedevac, critText, drawSupply } from './reinf.js';
 import { drawBaseArt, drawBaseRuin, drawCover, drawCitadelWalls, drawCannonArt, drawNodeArt } from './sites.js';
 import { drawPosts, postArt, lzArt, cone, P3_POST } from './posts.js';
 const lzArtGhost = (ctx, x, y, R, now, px, ok) => lzArt(ctx, x, y, R, now, px, ok);
@@ -980,6 +980,7 @@ export class Renderer {
 
     drawDropships(ctx, m, now, px, labels, scale, pal);
     drawExtractionDropship(ctx, m, now, px);     // (0.53.5: over the pad's walls)
+    drawMedevac(ctx, m, now, px, labels);     // (item 2) where the team's order has it going, and the transport's dropship for the wounded
     drawMotherGround(ctx, m, now, labels, scale);
     drawDrops(ctx, m, now, px, labels, scale, pal);
     drawSupply(ctx, m, now, px, labels, scale, (team) => (m.teams[team] ? m.teams[team].color : '#9dffb8'));

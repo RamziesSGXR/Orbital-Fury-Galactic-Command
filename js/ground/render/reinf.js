@@ -7,6 +7,7 @@ import { CONFIG as C } from '../config.js';
 import { dshipBody, dshipDetail } from './squads.js';
 import { drawCivBody } from './units.js';
 import { drawTalonTop, drawTalonShadow } from './talonship.js';
+import { medevacAlt } from '../sim/medevac.js';
 import { OWN } from '../data/side.js';
 
 const TAU = Math.PI * 2;
@@ -358,6 +359,24 @@ export function drawExtraction(ctx, m, now, px, labels, scale) {
 
 // (0.53.5) The extraction dropship: coming down, waiting on the pad with its ramp open, then climbing away. Drawn after the walls round
 // the pad and every unit (it was drawn under the pad's barricades).
+// (the ground fight's guide, item 2) the medevac: the transport's dropship down at the landing zone for the wounded (sim/medevac.js),
+// coming in, on the ground with its ramp down, and climbing away; and where the team's order has it going, marked on the map
+export function drawMedevac(ctx, m, now, px, labels) {
+  const o = m.order;
+  if (o) {
+    ctx.strokeStyle = OWN.col; ctx.lineWidth = px(1.6); ctx.setLineDash([px(6), px(5)]); ctx.lineDashOffset = -now * px(8);
+    ctx.beginPath(); ctx.arc(o.x, o.y, C.orders.stop + 2, 0, TAU); ctx.stroke(); ctx.setLineDash([]); ctx.lineDashOffset = 0;
+    if (labels) labels.push({ x: o.x, y: o.y, dy: 30, text: tr('lab.team.' + o.kind), col: OWN.col, pri: 2 });
+  }
+  const alt = medevacAlt(m); if (alt == null) return;
+  const M = m.medevac, ang = -Math.PI / 2, x = M.x + alt * 40, y = M.y + alt * 70;
+  if (VIEW.air) { VIEW.air.push({ k: 'dship', x, y, r: trueR('dship', 8), face: ang, up: 1.5 + alt * 60 }); return; }
+  const s = Math.max(8, px(14)) * (1 + 0.4 * alt), off = 4 + alt * 26;
+  ctx.fillStyle = 'rgba(0,0,0,0.3)'; dshipBody(ctx, x + off * 1.05, y + off * 0.76, ang, s); ctx.fill();
+  dshipDetail(ctx, x, y, ang, s, now, M.state === 'down' ? 0.3 : 1, 1, null);
+  dshipBody(ctx, x, y, ang, s); ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = px(4); ctx.stroke();
+  ctx.fillStyle = '#c8ccd0'; ctx.fill(); ctx.strokeStyle = OWN.col; ctx.lineWidth = px(1.5); ctx.stroke();
+}
 export function drawExtractionDropship(ctx, m, now, px) {
   const ex = m.extraction, t = m.t;
   if (!ex || !(ex.state === 'landing' || ex.state === 'boarding' || ex.state === 'away')) return;
