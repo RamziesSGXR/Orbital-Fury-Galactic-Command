@@ -106,6 +106,11 @@ Real, then readable:
 Select ships, or a group, and give them:
 - **Move** (to a point in space, with its height, and a facing), **attack** a ship, **aim at a part**, **escort** a
   ship, **hold position**.
+- **Attack-move** (0.99.13, Ramzies: "Can't seem to send ships to attack a place"): ATTACK, then a place (a click, or a
+  right click while ATTACK is armed): they go there and fight what they meet on the way and there, then are free. A right
+  click on an enemy attacks it; with ships picked the cursor is a crosshair over an enemy; the picked ships' orders are drawn
+  as lines (red to what they attack, amber to where they attack-move, teal to where they move); the first time ships are
+  picked a callout says how.
 - **Stance**: close in, keep at their best range, or keep away.
 - **Formation** for a group, in 3D: wall, wedge, sphere (round what it guards), screen.
 - **Abilities**: one or two a class, on a cooldown, for example the corvette's point defence overdrive, the frigate's

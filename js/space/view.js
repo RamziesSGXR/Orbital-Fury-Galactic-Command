@@ -411,6 +411,11 @@ export class SpaceView {
     // range rings of the selected ships, on the grid
     this.rangeGeo = new THREE.BufferGeometry(); this.rangePos = new Float32Array(24 * 64 * 6); this.rangeGeo.setAttribute('position', new THREE.BufferAttribute(this.rangePos, 3));
     this.ranges = new THREE.LineSegments(this.rangeGeo, lm(0x9ff3ea, 0.28)); this.ranges.frustumCulled = false; this.scene.add(this.ranges);
+    // (GC 0.99.13, feedback: "Can't seem to send ships to attack a place") the selected ships' orders, a line from each: red to
+    // what it attacks, amber to where it attack-moves (and to what it fights on the way), teal to where it moves
+    this.ordGeo = new THREE.BufferGeometry(); this.ordPos = new Float32Array(160 * 6); this.ordCol = new Float32Array(160 * 6);
+    this.ordGeo.setAttribute('position', new THREE.BufferAttribute(this.ordPos, 3)); this.ordGeo.setAttribute('color', new THREE.BufferAttribute(this.ordCol, 3));
+    this.ords = new THREE.LineSegments(this.ordGeo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.7, depthWrite: false, toneMapped: false })); this.ords.frustumCulled = false; this.scene.add(this.ords);
     // selection brackets: a ring round each selected ship, turned to the camera
     this.rings = []; this.ringGeo = new THREE.BufferGeometry().setFromPoints(Array.from({ length: 49 }, (_, i) => new THREE.Vector3(Math.cos(i / 48 * Math.PI * 2), Math.sin(i / 48 * Math.PI * 2), 0)));
     // the move disc: a ring at the ships' height out to the point, the point, and the stem up or down to where they go
@@ -945,7 +950,7 @@ export class SpaceView {
 
   _syncAids() {
     const b = this.b, sel = b.ships.filter((s) => this.sel.has(s.id) && !s.dead), shown = !this.arriving;
-    this.grid.visible = this.drops.visible = this.ranges.visible = shown;
+    this.grid.visible = this.drops.visible = this.ranges.visible = this.ords.visible = shown;
     if (!shown) { for (const r of this.rings) r.visible = false; return; }
     // the grid sits at the selected ships' height, or at the height the camera looks at
     const gy = sel.length ? sel.reduce((a, s) => a + s.pos[1], 0) / sel.length * K : this.controls.target.y;
@@ -964,6 +969,15 @@ export class SpaceView {
     for (const s of sel.length <= 2 ? sel : []) { const D = SHIPS[s.key],     /* (GC 0.99.1) rings for one or two ships: a whole fleet's are clutter */ rg = Math.max(...D.guns.map(([w]) => (WEAPONS[w] ? WEAPONS[w].range : 0))) * K, x = s.pos[0] * K, z = s.pos[2] * K;
       for (let i = 0; i < 64; i++) { const a0 = i / 64 * Math.PI * 2, a1 = (i + 1) / 64 * Math.PI * 2; R.set([x + Math.cos(a0) * rg, this.gridY, z + Math.sin(a0) * rg, x + Math.cos(a1) * rg, this.gridY, z + Math.sin(a1) * rg], rv * 3); rv += 2; } }
     this.rangeGeo.setDrawRange(0, rv); this.rangeGeo.attributes.position.needsUpdate = true;
+    let on = 0; const OP = this.ordPos, OC = this.ordCol;
+    const seg = (a, z, c) => { if (on >= 160) return; OP.set([a[0] * K, a[1] * K, a[2] * K, z[0] * K, z[1] * K, z[2] * K], on * 6); OC.set([c[0], c[1], c[2], c[0], c[1], c[2]], on * 6); on++; };
+    for (const s of sel) {
+      if (s.side !== this.own) continue; const o = s.order; if (!o) continue;
+      if (o.k === 'attack') { const T = b.get(o.target); if (T && !T.dead) seg(s.pos, T.pos, [1.0, 0.36, 0.2]); }
+      else if (o.k === 'amove') { seg(s.pos, o.to, [1.0, 0.7, 0.25]); const E = s.engage != null ? b.get(s.engage) : null; if (E && !E.dead) seg(s.pos, E.pos, [1.0, 0.36, 0.2]); }
+      else if (o.k === 'move') seg(s.pos, o.to, [0.37, 0.72, 0.69]);
+    }
+    this.ordGeo.setDrawRange(0, on * 2); this.ordGeo.attributes.position.needsUpdate = true; this.ordGeo.attributes.color.needsUpdate = true;
     // selection rings
     let ri = 0;
     for (const s of b.ships) { if (s.dead || !(this.sel.has(s.id) || this.hover === s.id)) continue;

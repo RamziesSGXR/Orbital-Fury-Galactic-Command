@@ -86,7 +86,10 @@ function buildHud() {
 
 // ---------------------------------------------------------------- selection and orders
 function select(ids, add = false) { if (!add) sel.clear(); for (let id of ids) { let s = ship(id); if (s && s.cls === 'platform') { s = b.ships.find((x) => x.side === s.side && x.cls === 'station' && !x.dead); id = s ? s.id : null; }     // (GC 0.99.9: a platform picks its station)
-    if (s && s.side === 'a' && !s.dead) sel.has(id) && add && ids.length === 1 ? sel.delete(id) : sel.add(id); } view.sel = sel; drawHud(true); }
+    if (s && s.side === 'a' && !s.dead) sel.has(id) && add && ids.length === 1 ? sel.delete(id) : sel.add(id); } view.sel = sel; drawHud(true);
+  // (GC 0.99.13, feedback: "Can't seem to send ships to attack a place") the first time ships are picked, how to send them in
+  if (sel.size && !view.arriving) { let seen = true; try { seen = !!localStorage.getItem('ofgc.space.tipAttack'); if (!seen) localStorage.setItem('ofgc.space.tipAttack', '1'); } catch { seen = told.has('tipAttack'); } told.add('tipAttack');
+    if (!seen) call('Right click an enemy to attack it. ATTACK, then a place, to go and fight what is there.', 'cmd'); } }
 function orderSel(o, ids = [...sel]) { if (!ids.length) return false; b.order(ids, o); audio.click(); drawHud(true); return true; }
 function centreOf(ids) { const l = ids.map(ship).filter((s) => s && !s.dead); const c = [0, 0, 0]; for (const s of l) for (let k = 0; k < 3; k++) c[k] += s.pos[k] / l.length; return c; }
 function startMove() {
@@ -131,7 +134,7 @@ function bindCanvas() {      // (the canvas's own: bound again when the view is 
       else { const p = view.planeHit(x, y, disc.centre[1]); if (p) disc.point = p; }
       view.showMove(disc);
     }
-    if (!down) { if (e.pointerType !== 'touch') view.hover = view.pick(x, y); return; }
+    if (!down) { if (e.pointerType !== 'touch') { view.hover = view.pick(x, y); const h = view.hover != null ? ship(view.hover) : null; canvas.style.cursor = (tool === 'attack' || (sel.size && h && h.side !== 'a')) ? 'crosshair' : h ? 'pointer' : ''; } return; }     // (GC 0.99.13: the cursor says what a right click will do)
     const d = Math.hypot(e.clientX - down.x, e.clientY - down.y);
     if (d > (down.touch ? 10 : 5)) down.moved = true;
     if ((down.b === 0 && !down.touch && down.moved && tool !== 'move') || down.box) { down.box = true; const bx = $('sp-box'); bx.classList.remove('hidden'); const a = Math.min(down.x, e.clientX) - r.left, c = Math.min(down.y, e.clientY) - r.top; Object.assign(bx.style, { left: a + 'px', top: c + 'px', width: Math.abs(e.clientX - down.x) + 'px', height: Math.abs(e.clientY - down.y) + 'px' }); }
@@ -161,7 +164,7 @@ function leftClick(x, y, shift, touch) {
     return goMove();
   }
   const id = view.pick(x, y), s = id != null ? ship(id) : null;
-  if (tool === 'attack') { if (s && s.side !== 'a') attack(id); endTool(); return; }
+  if (tool === 'attack') { if (s && s.side !== 'a') attack(id); else if (!s) attackMove(x, y); endTool(); return; }
   if (tool === 'escort') { if (s && s.side === 'a' && !sel.has(id)) { orderSel({ k: 'escort', target: id }); call(`Escort the ${nameOf(s)}`, 'cmd'); } endTool(); return; }
   if (!s) { if (!touch && !shift) select([]); return; }
   if (s.side === 'a') {
@@ -173,7 +176,13 @@ function leftClick(x, y, shift, touch) {
   if (touch && sel.size) return attack(id);
   focusEnemy = id; drawHud(true);
 }
+// (GC 0.99.13, feedback: "Can't seem to send ships to attack a place") go to a place and fight what is met there and on the way
+function attackMove(x, y) {
+  if (!sel.size) return; const c = centreOf([...sel]), p = view.planeHit(x, y, c[1]); if (!p) return;
+  orderSel({ k: 'amove', to: p }); call(sel.size === 1 ? `The ${nameOf(ship([...sel][0]))} goes to fight what is there` : 'Attack-moving: fighting what we meet', 'cmd');
+}
 function rightClick(x, y) {
+  if (tool === 'attack') { const id0 = view.pick(x, y), s0 = id0 != null ? ship(id0) : null; if (s0 && s0.side !== 'a') attack(id0); else if (!s0) attackMove(x, y); return endTool(); }
   if (tool) return endTool();
   if (!sel.size) return; const id = view.pick(x, y), s = id != null ? ship(id) : null;
   if (s && s.side !== 'a') return attack(id);
@@ -307,7 +316,7 @@ function onHudClick(e) {
     case 'move': return tool === 'move' ? endTool() : startMove();
     case 'go': return goMove();
     case 'cancel': return endTool();
-    case 'attack': tool = tool === 'attack' ? null : 'attack'; tip(tool ? 'Click (or tap) the enemy ship to attack.' : ''); return drawHud(true);
+    case 'attack': tool = tool === 'attack' ? null : 'attack'; tip(tool ? 'Click (or tap) an enemy ship to attack it, or a place to go there and fight what is there.' : ''); return drawHud(true);
     case 'escort': tool = tool === 'escort' ? null : 'escort'; tip(tool ? 'Click (or tap) the ship of yours to escort.' : ''); return drawHud(true);
     case 'hold': return orderSel({ k: 'hold' });
     case 'all': return select(mine().map((s) => s.id));

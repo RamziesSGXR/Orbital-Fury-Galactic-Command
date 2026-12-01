@@ -39,6 +39,7 @@
 //   b.clouds            // (GC 0.99.8) the Molt's spore smoke: [{ id, side, pos, vel, r0, r, age, from }] (js/space/enemies.js); a ship in one has smoke: true
 //                       //   ships also carry crew, crewMax, boarders (a count) and, taken, taken: true; the Talon's run: true while they break off
 //   b.order(ids, o)     // ids: ship ids (numbers) and/or wing ids ('w12', as in b.wings); o one of:
+//                       //   (GC 0.99.13) { k: 'amove', to: [x,y,z] }: go there and fight what is met on the way and there; done, it ends
 //                       //   { k: 'move', to: [x,y,z], face?: [x,y,z] direction } { k: 'attack', target: shipId, part?: index } { k: 'escort', target: shipId } { k: 'hold' }
 //                       //   { k: 'stance', v: 'close'|'range'|'away' } { k: 'formation', v: 'wall'|'wedge'|'sphere'|'screen' } { k: 'ability' } (each ship's own ability)
 //                       //   wings take move, attack, escort and hold (hold: home to the hangar and stay there); null clears an order.
@@ -264,7 +265,7 @@ export class Battle {
     cand.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
     s.cand = cand.slice(0, 8).map((c) => c[1]);
     if (s.order && s.order.k === 'attack') { s.tgt = s.order.target; return; }
-    const free = !s.order, reach = free ? (this.sides[s.side].ai ? 1e9 : Math.max(K.reach, 1.5 * I.longest)) : longestLive(s) + 300;
+    const amove = !!(s.order && s.order.k === 'amove'), free = !s.order || amove, reach = free ? (this.sides[s.side].ai && !amove ? 1e9 : Math.max(K.reach, 1.5 * I.longest)) : longestLive(s) + 300;
     let best = null, bs = Infinity;
     for (const T of this.ships) {
       if (T.dead || T.gone || T.side === s.side) continue;
@@ -273,6 +274,7 @@ export class Battle {
       if (sc < bs) { bs = sc; best = T; }
     }
     s.tgt = best ? best.id : null;
+    if (amove) s.engage = s.tgt;      // (attack-moving: what it met, it fights, till it is gone; then on)
   }
 
   // ---------------------------------------------------------------- moving
@@ -282,6 +284,13 @@ export class Battle {
     let T = s.tgt != null ? this.get(s.tgt) : null; if (T && (T.dead || T.gone)) T = null;
     const faceT = T ? norm(sub(T.pos, s.pos)) : null;
     if (!o) return T ? this.keepAt(s, T, this.keepFrom(s, T, stanceDist(s)), false) : { goal: null, face: null, cap: null };
+    if (o.k === 'amove') {
+      const E = s.engage != null ? this.get(s.engage) : null;
+      if (E && !E.dead && !E.gone) return this.keepAt(s, E, this.keepFrom(s, E, stanceDist(s)), false);
+      const d = dist(o.to, s.pos);
+      if (d < 150) { s.order = null; return { goal: o.to, face: faceT, cap: o.spd, arrived: true }; }     // (there, and nothing to fight: free again)
+      return { goal: o.to, face: null, cap: o.spd };
+    }
     if (o.k === 'move') {
       const d = dist(o.to, s.pos);
       if (d < 150) return { goal: o.to, face: o.face || (T && dist(T.pos, s.pos) < longestLive(s) ? faceT : null), cap: o.spd, arrived: true };
@@ -381,13 +390,13 @@ export class Battle {
     for (const w of wings) this.wingOrder(w, o);
     if (!ships.length) return;
     switch (o.k) {
-      case 'move': {
+      case 'move': case 'amove': {
         if (!isVec(o.to)) return;
-        const to = clampBox(o.to), face = isVec(o.face) && len(o.face) > 1e-6 ? norm(o.face) : null;
-        if (ships.length === 1) { const s = ships[0]; s.order = { k: 'move', to, face, spd: null }; s.tk = this.t; return; }
+        const to = clampBox(o.to), face = isVec(o.face) && len(o.face) > 1e-6 ? norm(o.face) : null, k = o.k;
+        if (ships.length === 1) { const s = ships[0]; s.order = { k, to, face, spd: null }; s.engage = null; s.tk = this.t; return; }
         const slots = this.slots(ships, to, face);
         const spd = Math.min(...ships.map((s) => SHIPS[s.key].speed * (engineOK(s) ? 1 : 0) || 1e9));
-        ships.forEach((s, i) => { s.order = { k: 'move', to: clampBox(slots[i]), face, spd: spd < 1e9 ? spd : null }; s.tk = this.t; });
+        ships.forEach((s, i) => { s.order = { k, to: clampBox(slots[i]), face, spd: spd < 1e9 ? spd : null }; s.engage = null; s.tk = this.t; });
         return;
       }
       case 'attack': {
@@ -424,7 +433,7 @@ export class Battle {
     }
   }
   wingOrder(w, o) {
-    if (o.k === 'move' && isVec(o.to)) w.order = { k: 'move', to: clampBox(o.to) };
+    if ((o.k === 'move' || o.k === 'amove') && isVec(o.to)) w.order = { k: 'move', to: clampBox(o.to) };
     else if (o.k === 'attack') { const T = this.get(o.target); if (T && T.parts && !T.dead && !T.gone && T.side !== w.side) w.order = { k: 'attack', target: T.id, part: Number.isInteger(o.part) ? o.part : null }; else return; }
     else if (o.k === 'escort') { const E = this.get(o.target); if (E && E.parts && !E.dead && !E.gone && E.side === w.side) w.order = { k: 'escort', target: E.id }; else return; }
     else if (o.k === 'hold') w.order = { k: 'hold' };
