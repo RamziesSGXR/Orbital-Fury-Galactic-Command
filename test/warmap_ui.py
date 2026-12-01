@@ -38,6 +38,20 @@ with sync_playwright() as pw:
     pg.screenshot(path=f'{out}/warmap-table.png'); G("v.fit(v.left); return 1;")
     # a frigate at the capital, from its panel
     cap = G("return g.capitalOf('fed').id;")
+    # (FEEDBACK.md: the controls the same in every game) W A S D and the arrows move the view, Q and E turn it, ] and [ the
+    # speed; Esc puts down the selection, then opens the menu, then resumes
+    at = lambda: G("return [+v.tx.toFixed(2), +v.tz.toFixed(2), +v.az.toFixed(2)];")
+    k0 = at(); pg.keyboard.down('d'); pg.wait_for_timeout(400); pg.keyboard.up('d'); k1 = at()
+    pg.keyboard.down('ArrowUp'); pg.wait_for_timeout(400); pg.keyboard.up('ArrowUp'); k2 = at()
+    pg.keyboard.down('q'); pg.wait_for_timeout(400); pg.keyboard.up('q'); k3 = at(); print('the view by the keys:', k0, k1, k2, k3)
+    assert k1[0] > k0[0] + 1 and k2[1] < k1[1] - 1 and abs(k3[2] - k2[2]) > 0.2, 'W A S D, the arrows or Q E do not move the view'
+    pg.keyboard.press(']'); sp = [pg.inner_text('#th-speed')]; pg.keyboard.press('['); sp.append(pg.inner_text('#th-speed')); print('speed by the keys:', sp)
+    assert sp == ['2×', '1×'], '] and [ do not change the speed'
+    G("v.az = -Math.PI / 2; v.fit(v.left); return 1;"); pg.wait_for_timeout(400)
+    G(f"document.querySelector('#wm-marks [data-world=\"{cap}\"]').dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, button: 0 }})); return 1;"); pg.wait_for_timeout(300)
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(250); e1 = pg.evaluate("[document.getElementById('wm-world').classList.contains('hidden'), document.getElementById('menu').hidden]")
+    pg.keyboard.press('Escape'); pg.wait_for_selector('#m-resume'); pg.keyboard.press('Escape'); pg.wait_for_timeout(250); print('Esc:', e1)
+    assert e1 == [True, True] and pg.evaluate("document.getElementById('menu').hidden"), 'Esc does not put down the selection, then open the menu, then resume'
     G(f"document.querySelector('#wm-marks [data-world=\"{cap}\"]').dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, button: 0 }})); return 1;"); pg.wait_for_timeout(400)
     y0 = G(f"return g.W({cap}).yard.length;")
     pg.click('#wm-world [data-act=queue][data-key=fed_frigate]'); pg.wait_for_timeout(300)
