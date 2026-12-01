@@ -14,7 +14,7 @@ It outranks the vision guides where they differ: a guide is a plan, this is what
 |---|---|---|
 | "The custom livery system somehow got dropped - don't like that" | hub | on main, eca77e3: LIVERY a main-menu tab again and in every game's menu; the war map wears it |
 | "can you move menus to be more center and have them all match we seem to have tons of menus when they could be the same everywhere or at least nearly the same" (picture: the ground fight's pause menu at the top left) | war map session (the menu is its work), each game adopts | on main, 2e4dd3c and dd9e809: one centred menu (RESUME, the game's page, SETTINGS, HELP, LIVERY, SAVE, MAIN MENU, the way out) in the war map, the base, the station, the fleet battle and the ground fight; PAUSED on the frame for all |
-| "we need simlar controls no matter what your doing as well, like moving the camera with wasd" | hub sets the standard (below), each session applies it | on main for the war map (6ec4489), the fleet battle (8b272fd) and the ground fight (dd9e809); FOB with its piece 7; the station open |
+| "we need simlar controls no matter what your doing as well, like moving the camera with wasd" | hub sets the standard (below), each session applies it | on main for the war map (6ec4489), the fleet battle (8b272fd) and the ground fight (dd9e809); the station already had it (js/core/binds.js `orbit`, js/modes/orbit.js: W A S D, Space, Esc one step back at a time, 1 to 9 the parts); FOB with its piece 7 |
 
 **The controls, the same in every game** (the standard each game is brought to):
 - **W A S D** and the arrow keys move the view. The mouse wheel zooms. Holding the right or middle button turns it.
