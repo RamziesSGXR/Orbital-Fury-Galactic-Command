@@ -195,6 +195,7 @@ stand-ins) is not a model: it shows only until the model's file has loaded, or w
 | Model | Made by (tools/blender/) | Used by |
 |---|---|---|
 | `sp_fed_bomber` | space.py | space battle, ground fight (strikes), station (Striker Hangar) |
+| `sp_fed_battleship` | space.py (space_fed.py; 0.99.13, the capital ship: keel and frame at its greatest, 420 m) | space battle; the war map's and the station's great slip, once their sessions draw it |
 | `sp_fed_carrier` | space.py (space_fed.py) | space battle, war map (small, the fleet's biggest ship) |
 | `sp_fed_corvette` | space.py (space_fed.py) | space battle, station (drydock), war map (small, the fleet's biggest ship) |
 | `sp_fed_cruiser` | space.py (space_fed.py) | space battle, menu (the war room, the war's line art), war map (small, the fleet's biggest ship) |

@@ -33,12 +33,12 @@ const mine = () => (b ? b.ships.filter((s) => s.side === 'a' && !s.dead && !s.go
 const platformsOf = (st) => (b ? b.ships.filter((s) => s.side === st.side && s.cls === 'platform') : []);
 const ship = (id) => b && b.ships.find((s) => s.id === id);
 const nameOf = (s) => (s ? names.get(s.id) || SHIPS[s.key].name : '');
-const GLYPH = { corvette: '◆', frigate: '▲', destroyer: '⬥', cruiser: '⬢', carrier: '▬', transport: '■', station: '✦', platform: '◇' };
+const GLYPH = { corvette: '◆', frigate: '▲', destroyer: '⬥', cruiser: '⬢', battleship: '⬣', carrier: '▬', transport: '■', station: '✦', platform: '◇' };
 const STPART = { power: 'A power plant', artillery: 'A siege driver', turret: 'A gun', pd: 'Point defence', hangar: 'A hangar', dock: 'The dock', shieldgen: 'A shield crown', launcher: 'A spine launcher' };     // (GC 0.99.9: an enemy station's parts by what they are)
 const PART = { power: 'POWER', dock: 'DOCKS', engine: 'ENGINES', turret: 'TURRETS', artillery: 'SIEGE DRIVERS', launcher: 'MISSILE CELLS', tube: 'TORPEDO TUBE', spinal: 'SPINAL DRIVER', pd: 'POINT DEFENCE', hangar: 'HANGARS', reactor: 'REACTOR', shieldgen: 'SHIELD GENERATOR' };
 const SHORT = { power: 'PWR', dock: 'DCK', engine: 'ENG', turret: 'GUN', artillery: 'GUN', launcher: 'MSL', tube: 'TRP', spinal: 'GUN', pd: 'PD', hangar: 'HGR', reactor: 'RCT', shieldgen: 'SHD' };
 const ABKEYS = ['q', 'w', 'e', 'r'];
-const ABSHORT = { pdBoost: 'PD+', salvo: 'SALVO', torpSpread: 'SPREAD', flank: 'FLANK', strike: 'STRIKE', brace: 'BRACE', overcharge: 'CHARGE', swarm: 'SWARM' };
+const ABSHORT = { pdBoost: 'PD+', salvo: 'SALVO', torpSpread: 'SPREAD', flank: 'FLANK', strike: 'STRIKE', brace: 'BRACE', overcharge: 'CHARGE', swarm: 'SWARM', mainBattery: 'BATTERY' };
 // the sides' colours and shapes (docs/vision/README.md, calls 1, 6 and 7)
 const FOE_COL = { foundry: '#ff6a4d', molt: '#ff9a3d', talon: '#b58cff' };
 const SHAPE = { fed: 'shield', foundry: 'block', molt: 'blob', talon: 'blade' };
@@ -203,7 +203,7 @@ function topStrip() {
 }
 function shipLine(s) {
   const D = SHIPS[s.key], hf = s.hull / s.hullMax, down = [...new Set((s.parts || []).filter((p) => !p.alive).map((p) => SHORT[p.kind] || p.kind))], g = Object.keys(groups).find((k) => groups[k].includes(s.id));
-  return `<div class="sp-row${sel.has(s.id) ? ' on' : ''}" data-ship="${s.id}"><span class="gl">${GLYPH[D.cls] || '•'}</span><b>${s.cls === 'station' ? '' : esc(D.name) + ' '}${esc(nameOf(s))}${g ? ` <em>${g}</em>` : ''}</b>${s.cls === 'station' && platformsOf(s).length ? `<small class="up" title="its gun platforms, standing">${GLYPH.platform} ${platformsOf(s).filter((p) => !p.dead).length}/${platformsOf(s).length}</small>` : ''}${down.length ? `<small>${esc(down.join(' '))}</small>` : ''}${s.jump != null ? `<small>JUMP ${Math.ceil(s.jump)}</small>` : ''}${s.boarders > 0 ? `<small>BOARDED ${Math.ceil(s.boarders)}</small>` : ''}${bar(hf, hf < 0.3 ? 'r' : hf < 0.6 ? 'a' : '')}${s.shieldMax ? bar(s.shield / s.shieldMax, 'c') : ''}${s.crewMax && s.crew < s.crewMax - 0.5 ? bar(s.crew / s.crewMax, 'a') : ''}</div>`;
+  return `<div class="sp-row${sel.has(s.id) ? ' on' : ''}" data-ship="${s.id}"><span class="gl">${GLYPH[D.cls] || '•'}</span><b>${s.cls === 'station' ? '' : esc(D.name) + ' '}${esc(nameOf(s))}${g ? ` <em>${g}</em>` : ''}${D.flagship ? ' <em>FLAGSHIP</em>' : ''}</b>${s.cls === 'station' && platformsOf(s).length ? `<small class="up" title="its gun platforms, standing">${GLYPH.platform} ${platformsOf(s).filter((p) => !p.dead).length}/${platformsOf(s).length}</small>` : ''}${down.length ? `<small>${esc(down.join(' '))}</small>` : ''}${s.jump != null ? `<small>JUMP ${Math.ceil(s.jump)}</small>` : ''}${s.boarders > 0 ? `<small>BOARDED ${Math.ceil(s.boarders)}</small>` : ''}${bar(hf, hf < 0.3 ? 'r' : hf < 0.6 ? 'a' : '')}${s.shieldMax ? bar(s.shield / s.shieldMax, 'c') : ''}${s.crewMax && s.crew < s.crewMax - 0.5 ? bar(s.crew / s.crewMax, 'a') : ''}</div>`;
 }
 // a ship from the side, stern to the left: its hull, and each part where it is, lit by how much is left of it
 function schematic(T) {
@@ -217,7 +217,7 @@ let sigF = '', sigO = '', sigT = '';
 function drawHud(force = false) {
   if (!b || !hud) return;
   topStrip();
-  const la = mine();
+  const la = mine().sort((p, q) => (SHIPS[q.key].flagship ? 1 : 0) - (SHIPS[p.key].flagship ? 1 : 0));     // (GC 0.99.13: the flagship first)
   // the fleet, down the left
   const f = la.map(shipLine).join('') + (b.wings || []).filter((w) => w.side === 'a' && w.n > 0).map((w) => `<div class="sp-row wing"><span class="gl">✕</span><b>${esc(CRAFT[w.key].name)}</b><small class="up">${w.n} UP</small></div>`).join('');
   if (force || f !== sigF) { sigF = f; $('sp-fleet').innerHTML = `<h3>YOUR FLEET</h3>${f || '<p class="dim">Nothing left.</p>'}<p class="hint">click: select · double click: focus</p>`; }
@@ -426,9 +426,9 @@ async function start(a) {
   // game's own, from its save, or a stand-in of its level; a Foundry station is left out of a fought battle until it has a model
   let sideA = a.a, stDef = null;
   if (a.station && a.station.side !== 'b') {
-    let parts = []; try { const raw = a.station.save ? localStorage.getItem(a.station.save) : null; parts = raw ? stationParts(JSON.parse(raw)) : []; } catch { parts = []; }
+    let parts = [], great = a.station.great || null; try { const raw = a.station.save ? localStorage.getItem(a.station.save) : null; const sv = raw ? JSON.parse(raw) : null; parts = sv ? stationParts(sv) : []; great = great || (sv && sv.great) || null; } catch { parts = []; }     // (GC 0.99.13: and its great work)
     if (parts.length < 3) parts = await standIn(a.station.level || 3, (a.seed || 1) + 11);
-    stDef = stationDef(parts, { level: a.station.level || 3, name: a.station.name || 'Station' }); registerStation(stDef);
+    stDef = stationDef(parts, { level: a.station.level || 3, name: a.station.name || 'Station', great }); registerStation(stDef);
     sideA = { ...a.a, ships: [...a.a.ships, STATION_KEY, ...stationPlatforms(a.station.level || 3)] };     // (GC 0.99.9) and its gun platforms round it
   }
   // (GC 0.99.6) over an enemy's station (we attack it): its own model, its hull by its level, behind their line (GC 0.99.8: the

@@ -66,7 +66,7 @@ export { partWorld } from './ships.js';
 export { damage } from './combat.js';
 
 const BOX = [BATTLE.field / 2, BATTLE.field / 4, BATTLE.field / 2];
-const ROW = { corvette: 700, frigate: 350, destroyer: 0, cruiser: -350, carrier: -950, transport: -1250, station: -2400, platform: -2400 };     // (a station behind its fleet; its gun platforms round it)
+const ROW = { corvette: 700, frigate: 350, destroyer: 0, cruiser: -350, battleship: -600, carrier: -950, transport: -1250, station: -2400, platform: -2400 };     // (a station behind its fleet; its gun platforms round it)
 const FIXED = (s) => s.cls === 'station' || s.cls === 'platform';     // (GC 0.99.9) what cannot jump: a station and its gun platforms
 const TMP = [];
 const clampBox = (p, m = K.margin) => [Math.max(-BOX[0] + m, Math.min(BOX[0] - m, p[0])), Math.max(-BOX[1] + m, Math.min(BOX[1] - m, p[1])), Math.max(-BOX[2] + m, Math.min(BOX[2] - m, p[2]))];
@@ -486,6 +486,7 @@ export class Battle {
       case 'salvo': ok = fire('missile', 1); break;
       case 'torpSpread': ok = fire('torpedo', 1, [-0.13, 0, 0.13]); break;
       case 'overcharge': ok = fire('spinal', 2); break;
+      case 'mainBattery': ok = fire('shell', 1); break;     // (GC 0.99.13) the battleship's: every gun that fires shells
       case 'strike': case 'swarm': {
         if (!T) T = strikeTarget(this, s.side, s.pos); if (!T) break;
         for (const w of this.wings) if (w.carrier === s.id && w.n > 0) { w.order = { k: 'attack', target: T.id, part: null }; w.think = this.t; ok = true; }

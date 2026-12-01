@@ -60,7 +60,7 @@ function shipGuns(b, s, dt0) {
     if (!T) { g.target = null; g.aim = null; g.cd = 0; continue; }
     g.target = T.id;
     fireGun(b, s, gi, T, gp, 1);
-    g.cd = W.reload * (0.94 + 0.12 * rand(b));
+    g.cd = W.reload * (SHIPS[s.key].reloadK || 1) * (0.94 + 0.12 * rand(b));     // (GC 0.99.13: a bastion's guns twice as often)
   }
 }
 

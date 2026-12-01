@@ -17,7 +17,7 @@ import { K } from './view.js';
 import { radio } from '../core/voice.js';
 
 const R2 = 700 * 700;                 // how far (m) a sound carries before it halves, with the camera's distance added in
-const HEAVY = { mdHeavy: 1, spinal: 1.5, artillery: 1.3 }, GUIDED = { missile: 1, torpedo: 1, torpCraft: 1 };
+const HEAVY = { mdHeavy: 1, mdBattery: 1.3, spinal: 1.5, artillery: 1.3 }, GUIDED = { missile: 1, torpedo: 1, torpCraft: 1 };
 const STEP = 60 / 80 / 4;             // the score: 80 beats a minute, in sixteenths
 
 export class FleetSound {

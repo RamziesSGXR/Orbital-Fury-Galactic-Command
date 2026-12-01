@@ -18,6 +18,9 @@ export const SPACE_VERSION = 1;
 export const WEAPONS = {
   mdLight:  { name: 'Light mass driver', kind: 'shell',   range: 2600, speed: 950,  reload: 1.4, dmg: 14,  pen: 0.3,  spread: 0.004, arc: 180 },
   mdHeavy:  { name: 'Heavy mass driver', kind: 'shell',   range: 4200, speed: 1150, reload: 3.2, dmg: 62,  pen: 0.7,  spread: 0.003, arc: 160 },
+  // (GC 0.99.13) the battleship's main battery: a heavy mass driver at its greatest, in its six turrets (tuned headless: the battleship
+  // and its escorts against each enemy's 7000 CR, as good as two cruisers and two frigates for its price)
+  mdBattery: { name: 'Main battery gun', kind: 'shell', range: 4800, speed: 1200, reload: 3.6, dmg: 170, pen: 0.8, spread: 0.003, arc: 160 },
   spinal:   { name: 'Spinal driver',     kind: 'shell',   range: 6200, speed: 1450, reload: 8,   dmg: 170, pen: 0.9,  spread: 0.002, arc: 8 },
   // (GC 0.99.9) the corvette's and the frigate's keel gun: a light spinal driver fixed in the keel, firing only where the bow points
   spinalLight: { name: 'Light spinal driver', kind: 'shell', range: 3000, speed: 1250, reload: 1.6, dmg: 16, pen: 0.4, spread: 0.003, arc: 10 },
@@ -60,11 +63,11 @@ export const FACTIONS = {
 // outruns its smoke; one that stops to fight sits in it). Guns fire into a cloud only from within `see` metres (docs/SPACE.md:
 // "guns can only fire into close up"; those inside may fire out), and a missile or torpedo loses its lock on a ship hidden in
 // one. r: a cloud's radius by the class that breathed it.
-export const SMOKE = { every: 5, life: 24, see: 1500, grow: 0.5, drift: 0.35, r: { corvette: 260, frigate: 360, destroyer: 460, cruiser: 620, carrier: 700, station: 950 } };
+export const SMOKE = { every: 5, life: 24, see: 1500, grow: 0.5, drift: 0.35, r: { corvette: 260, frigate: 360, destroyer: 460, cruiser: 620, battleship: 760, carrier: 700, station: 950 } };
 // (GC 0.99.8) boarding: a boarder (a Molt tick that reaches a hull) fights the crew. Each second a boarder kills `bite` of
 // the crew, and the crew kills `repel` of a boarder for each of its own; a ship whose crew is gone is taken (lost, dark,
 // drifting). crew: by class (the transport's troops fight too; a station's are many).
-export const BOARD = { bite: 0.8, repel: 0.006, crew: { corvette: 30, frigate: 45, destroyer: 70, cruiser: 120, carrier: 100, transport: 170, station: 320, platform: 6 } };     // (a platform: a watch of six)
+export const BOARD = { bite: 0.8, repel: 0.006, crew: { corvette: 30, frigate: 45, destroyer: 70, cruiser: 120, battleship: 210, carrier: 100, transport: 170, station: 320, platform: 6 } };     // (a platform: a watch of six)
 
 // ---------------------------------------------------------------- the ships
 // L W H: size in metres. speed (m/s), accel (m/s2), turn (degrees a second). hull: hit points. armour: rating 0..1 and wear
@@ -90,6 +93,17 @@ export const SHIPS = {
                    parts: [P('engine', 760, -0.93, 0, 0), P('turret', 520, 0.4, 0.6, 0.85), P('turret', 520, 0.4, -0.6, 0.85), P('turret', 520, -0.45, 0, 0.95), P('spinal', 600, 1.0, 0, -0.82), P('launcher', 300, 0.05, 0, 0.95),     /* (GC 0.99.3) not in a row: two on the upper corners, one aft. (GC 0.99.8, Ramzies: yes to D's keel gun) the belly turret is now the keel gun, fixed under the fore block, its muzzle at the bow: it fires where the bow points */
                            P('pd', 140, 0.7, 0.8, 0.3), P('pd', 140, 0.7, -0.8, 0.3), P('pd', 140, -0.6, 0.85, 0.2), P('pd', 140, -0.6, -0.85, 0.2), P('reactor', 1040, -0.25, 0, 0), P('shieldgen', 400, -0.65, 0, 0.9)],
                    cost: 1800, ability: 'flank', role: 'The backbone. Heavy turrets, a keel gun that fires where the bow points, thick armour; build the fleet round it.' },
+  // (GC 0.99.13) the capital ship, a Shipyard's great work (the war map session, war-map.md: "the largest hull the Federation has,
+  // heavy guns along a long keel, slow, and the fleet's flagship when it is in one"): keel and frame at its greatest. Six heavy
+  // turrets round its fore block (its upper and lower corners and its flanks, each its own way), the keel's spinal driver
+  // under it, missile cells over it, point defence all round on arms; its main battery fires every heavy gun at once.
+  fed_battleship: { faction: 'fed', cls: 'battleship', name: 'Battleship', L: 420, W: 80, H: 70, speed: 44, accel: 8, turn: 6, hull: 24000, armour: { rating: 0.75, wear: 3800 }, shield: 450,
+                   guns: [['spinal', 1], ['mdBattery', 2], ['mdBattery', 3], ['mdBattery', 4], ['mdBattery', 5], ['mdBattery', 6], ['mdBattery', 7], ['missile', 8], ['missile', 9], ['pd', 10], ['pd', 11], ['pd', 12], ['pd', 13], ['pd', 14], ['pd', 15]],
+                   parts: [P('engine', 1100, -0.94, 0, 0), P('spinal', 900, 1.0, 0, -0.8), P('turret', 640, 0.6, 0.6, 0.85), P('turret', 640, 0.6, -0.6, 0.85), P('turret', 640, 0.55, 0.62, -0.78), P('turret', 640, 0.55, -0.62, -0.78),
+                           P('turret', 640, 0.15, 0.7, 0.85), P('turret', 640, 0.15, -0.7, 0.85), P('launcher', 360, 0.02, 0.32, 0.95), P('launcher', 360, 0.02, -0.32, 0.95),
+                           P('pd', 160, 0.85, 0.85, 0.3), P('pd', 160, 0.85, -0.85, 0.3), P('pd', 160, -0.55, 0.9, 0.3), P('pd', 160, -0.55, -0.9, 0.3), P('pd', 160, 0.35, 0.9, -0.6), P('pd', 160, 0.35, -0.9, -0.6),
+                           P('reactor', 1500, -0.25, 0, 0), P('shieldgen', 560, -0.75, 0, 0.9)],
+                   cost: 4500, ability: 'mainBattery', flagship: true, role: 'The flagship: the heaviest guns and armour in the fleet, slow to turn. Its main battery outranges every other gun and fires all at once on its order. Keep it alive.' },
   fed_carrier:   { faction: 'fed', cls: 'carrier', name: 'Carrier', L: 340, W: 90, H: 50, speed: 52, accel: 10, turn: 8, hull: 7500, armour: { rating: 0.45, wear: 1560 }, shield: 200,
                    guns: [['mdLight', 1], ['pd', 4], ['pd', 5], ['pd', 6], ['pd', 7]],
                    parts: [P('engine', 720, -0.93, 0, 0), P('turret', 320, 0.6, 0, 0.95), P('hangar', 600, 0.1, 0.95, 0), P('hangar', 600, 0.1, -0.95, 0),
@@ -205,6 +219,7 @@ export const ABILITIES = {
   flank:      { name: 'Flank speed',             for: 12, cool: 50, desc: 'Engines past their limit: half again as fast and quicker to turn.' },
   strike:     { name: 'Strike',                  for: 0,  cool: 30, desc: 'Every wing goes at one target.' },
   brace:      { name: 'Brace',                   for: 10, cool: 45, desc: 'Damage control at the plates: the armour wears half as fast.' },
+  mainBattery: { name: 'Main battery',          for: 0,  cool: 45, desc: 'Every heavy gun and the keel driver fire now, whatever their reload.' },     // (GC 0.99.13) the battleship's
   overcharge: { name: 'Overcharge',              for: 0,  cool: 40, desc: 'The spinal driver fires now, at double damage.' },
   swarm:      { name: 'Swarm',                   for: 0,  cool: 35, desc: 'Every drone swarm goes at one target.' },
   spores:     { name: 'Spore burst',             for: 0,  cool: 30, desc: 'A great cloud of spore smoke round the ship, at once.' },     // (GC 0.99.8) the Molt's

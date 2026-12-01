@@ -41,7 +41,7 @@ export function info(key) {
     if (W.kind === 'pd') { pd++; continue; }
     longest = Math.max(longest, W.range); const x = wdps(w); dps += x; byW[w] = (byW[w] || 0) + x;
   }
-  I = INFO[key] = { d, ax, R: Math.max(ax[0], ax[1], ax[2]), longest, dps, pd, byW, cost: d.cost, big: ['destroyer', 'cruiser', 'carrier'].includes(d.cls) };
+  I = INFO[key] = { d, ax, R: Math.max(ax[0], ax[1], ax[2]), longest, dps, pd, byW, cost: d.cost, big: ['destroyer', 'cruiser', 'battleship', 'carrier'].includes(d.cls) };
   return I;
 }
 // a weapon's damage a second, before armour, shields and misses

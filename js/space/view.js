@@ -514,7 +514,7 @@ export class SpaceView {
     const b = this.b, W = WEAPONS[e.w]; if (!W) return;
     const s = e.ship != null ? b.get(e.ship) : null, cr = !s && e.craft != null ? b.get(e.craft) : null, fac = s ? s.faction : cr ? CRAFT[cr.key].faction : 'fed';
     const p = v3(e.from), d = TMP.set(e.dir[0], e.dir[1], e.dir[2]).normalize(), guided = W.kind !== 'shell', heavy = W.dmg > 60;
-    const sz = W.kind === 'torpedo' ? 4 : guided ? 1.8 : e.w === 'spinal' ? 7 : e.w === 'artillery' ? 6 : heavy ? 4.5 : 2.2;
+    const sz = W.kind === 'torpedo' ? 4 : guided ? 1.8 : e.w === 'spinal' ? 7 : e.w === 'artillery' || e.w === 'mdBattery' ? 6 : heavy ? 4.5 : 2.2;
     this._flash(p, sz * 0.45, 0xffffff, 0.05); this._flash(p, sz * 1.2, guided ? 0xfff2dc : SHOT_COL[fac] || 0xffffff, guided ? 0.16 : 0.1);
     const vel = s ? s.vel : cr ? cr.vel : [0, 0, 0], n = guided ? 3 : heavy ? 5 : 2, k = guided ? 1.2 : 3.2;
     for (let i = 0; i < n; i++) { const q = k * (0.5 + Math.random()); this.sparks.spawn(p.x, p.y, p.z, d.x * q + (Math.random() - 0.5) * 1.2 + vel[0] * K, d.y * q + (Math.random() - 0.5) * 1.2 + vel[1] * K, d.z * q + (Math.random() - 0.5) * 1.2 + vel[2] * K, guided ? 0.5 : 0.22, sz * 0.12, sz * 0.4, [1, 0.88, 0.66], [0.5, 0.3, 0.12], 0.15); }
