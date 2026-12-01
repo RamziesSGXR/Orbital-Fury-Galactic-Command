@@ -27,6 +27,7 @@ const DEFS = {
     ['fitout', 'Fit out the chosen part\'s rooms', 'KeyI', []], ['demolish', 'Demolish the chosen part', 'KeyX', ['Delete']], ['focus', 'Focus on the chosen part; follow the chosen person', 'KeyF', []],
     ['view', 'Next view: hull, blueprint, life signs', 'KeyV', []], ['inside', 'Take the hull away (inside)', 'KeyT', []], ['cutaway', 'Cut the station open', 'KeyG', []], ['dots', 'Show the free ports\' dots', 'KeyJ', []],
     ['slower', 'Slower', 'BracketLeft', []], ['faster', 'Faster', 'BracketRight', []],
+    ['lens', 'Lenses on the station: the joins, spin, defence, the departments’ wants, traffic, then off', 'KeyL', []],     // (the station's guide, item 8)
   ],
 };
 // keys that can't be given to anything: the menu's own, and the modifiers

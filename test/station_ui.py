@@ -54,7 +54,8 @@ with sync_playwright() as pw:
     pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
 
     # COMMS: shut and open
-    pg.keyboard.press('KeyC'); pg.wait_for_timeout(200); check(not vis('#op-comms'), 'C shuts the comms'); pg.keyboard.press('KeyC'); pg.wait_for_timeout(200); check(vis('#op-comms'), 'C opens them again')
+    # (the station's guide, item 8: one feed line) the comms log starts shut; C opens it and shuts it
+    check(not vis('#op-comms'), 'the comms log starts shut: one feed line'); pg.keyboard.press('KeyC'); pg.wait_for_timeout(200); check(vis('#op-comms'), 'C opens the comms'); pg.keyboard.press('KeyC'); pg.wait_for_timeout(200); check(not vis('#op-comms'), 'C shuts them')
 
     # a part's card, fitting out its rooms
     pg.mouse.move(10, 400); pg.mouse.click(800, 450); pg.wait_for_timeout(500)
