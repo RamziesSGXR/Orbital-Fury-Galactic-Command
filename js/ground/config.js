@@ -490,7 +490,11 @@ export const CONFIG = {
   // (the ground fight's guide, item 7) the Foundry's forward posts (sim/forward.js): at most max standing; a hunting party of at least
   // party, between near and far metres from its quarry and gap from any other post, puts one up every everySec; it takes buildSec to
   // go up (and takes hits doubled meanwhile), then fires as a base's turret does (range, dmgMul of its damage)
-  forward:  { max: 4, everySec: 75, party: 3, near: 70, far: 240, gap: 60, r: 3.2, hp: 650, buildSec: 12, range: 58, dmgMul: 1 },
+  // wall: the two before each post (len metres long, thick, ahead of it, gap between them for its fire, hp each); asm: the
+  // assembler (once `after` posts stand; one standing; everySite between them; makes `pair` lights every everySec, `out` alive at most)
+  forward:  { max: 4, everySec: 75, party: 3, near: 70, far: 240, gap: 60, r: 3.2, hp: 650, buildSec: 12, range: 58, dmgMul: 1,
+              wall: { len: 6, thick: 1.1, ahead: 4.5, gap: 3.4, hp: 900 },
+              asm: { after: 2, everySite: 150, r: 4.2, hp: 1600, buildSec: 20, everySec: 28, pair: 2, out: 6 } },
   // The big base for the destroy-the-citadel objective.
   // Objective sites under siege (objectives.js siege): while the squad works an objective the enemy calls backup every `every`
   // seconds, down to `minEvery`, with up to `extra` more groups, over rampSec seconds at the site. A call waits (capWait s) while

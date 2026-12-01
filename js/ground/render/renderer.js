@@ -527,7 +527,11 @@ export class Renderer {
       const f = Math.min(1, Math.max(0, (t - t0) / FALL)); return f * f;
     };
     const RUIN = '#8f8880';
-    for (const p of m.fwd || []) { if (!near(p)) continue; const f = fall(p, p.dead, tk); if (f === undefined) continue; out.push({ k: tk, x: p.x, y: p.y, s: Math.max(1.3, p.r * 1.1) * (p.build < 1 ? 0.55 + 0.45 * p.build : 1), rot: face(p.face), tint: f != null ? RUIN : hit(p) || (tk === 'turret' ? pal.enemy : null), flash: f == null && fl(p), fall: f }); }     // (item 7) the Foundry's forward posts
+    for (const p of m.fwd || []) { if (!near(p)) continue;
+      if (p.kind === 'wall') { if (VIEW.m3.has('prop_fortwall')) { const b = p.build < 1 ? p.build : 1; out.push({ k: 'fortwall', x: p.x, y: p.y, l: p.r * (0.3 + 0.7 * b), s: p.pr * 1.4, h: p.dead ? 0.5 : 1.7 * (0.4 + 0.6 * b), rot: -p.rot, tint: '#4a423c', dim: p.dead ? 0.6 : 1 }); } continue; }     // (the walls before a post: the Foundry's black slab, low)
+      const kk = p.kind === 'asm' ? fk : tk, f = fall(p, p.dead, kk); if (f === undefined) continue;
+      if (p.kind === 'asm') { out.push({ k: kk, x: p.x, y: p.y, s: Math.max(2.2, p.r * 1.1) * (p.build < 1 ? 0.45 + 0.55 * p.build : 1), rot: face(p.face), tint: f != null ? RUIN : hit(p), flash: f == null && fl(p), fall: f }); continue; }     // (an assembler: the Foundry's fabricator, smaller)
+      out.push({ k: tk, x: p.x, y: p.y, s: Math.max(1.3, p.r * 1.1) * (p.build < 1 ? 0.55 + 0.45 * p.build : 1), rot: face(p.face), tint: f != null ? RUIN : hit(p) || (tk === 'turret' ? pal.enemy : null), flash: f == null && fl(p), fall: f }); }     // (item 7) the Foundry's forward posts
     for (const b of m.bases || []) {
       if (!near(b)) continue;
       if (b.spawners) {
@@ -737,8 +741,10 @@ export class Renderer {
     const sqBase = m.squad.base, tgBs = infantryTargets(m), nm0 = labels.length;
     for (const T of m.fwd || []) {     // (item 7) the Foundry's forward posts: a base's turret, put up where a war party stopped (flat; in 3D a model)
       const R = Math.max(T.r, px(5));
+      if (T.kind === 'wall') { if (!VIEW.p3) { const c = Math.cos(T.rot) * T.r, s = Math.sin(T.rot) * T.r; ctx.strokeStyle = T.dead ? 'rgba(40,40,40,0.6)' : '#4a423c'; ctx.lineWidth = Math.max(px(3), T.pr * 2); ctx.beginPath(); ctx.moveTo(T.x - c, T.y - s); ctx.lineTo(T.x + c, T.y + s); ctx.stroke(); } continue; }     // (the walls before a post)
       if (T.dead) { ctx.fillStyle = 'rgba(30,30,30,0.7)'; ctx.beginPath(); ctx.arc(T.x, T.y, R, 0, TAU); ctx.fill(); continue; }
-      if (!VIEW.p3) raise(ctx, T, T.x, T.y, R * 2.6, R * 0.7, (c) => drawTurretArt(c, T.x, T.y, T.face || 0, R * (T.build < 1 ? 0.55 + 0.45 * T.build : 1), pal.enemy, px, t - (T.hurtAt ?? -99) < 0.1, t - (T.firedAt ?? -9)), { ...RAISE_B, live: true, sig: Math.round((T.face || 0) * 12) * 4 + (t - (T.hurtAt ?? -99) < 0.1 ? 1 : 0) + (t - (T.firedAt ?? -9) < 0.12 ? 2 : 0) + Math.round(T.build * 8) * 64 });
+      if (T.kind === 'asm') { if (!VIEW.p3) { ctx.fillStyle = pal.enemy; ctx.globalAlpha = 0.85; ctx.fillRect(T.x - R * 0.8, T.y - R * 0.8, R * 1.6, R * 1.6); ctx.globalAlpha = 1; } }     // (an assembler, flat: a block)
+      else if (!VIEW.p3) raise(ctx, T, T.x, T.y, R * 2.6, R * 0.7, (c) => drawTurretArt(c, T.x, T.y, T.face || 0, R * (T.build < 1 ? 0.55 + 0.45 * T.build : 1), pal.enemy, px, t - (T.hurtAt ?? -99) < 0.1, t - (T.firedAt ?? -9)), { ...RAISE_B, live: true, sig: Math.round((T.face || 0) * 12) * 4 + (t - (T.hurtAt ?? -99) < 0.1 ? 1 : 0) + (t - (T.firedAt ?? -9) < 0.12 ? 2 : 0) + Math.round(T.build * 8) * 64 });
       if (T.build < 1 && !hideUi) { ctx.strokeStyle = 'rgba(255,120,80,0.8)'; ctx.lineWidth = px(2.4); ctx.beginPath(); ctx.arc(T.x, T.y, R * 1.6, -Math.PI / 2, -Math.PI / 2 + TAU * T.build); ctx.stroke(); }     // going up
     }
     for (const b of m.bases) {

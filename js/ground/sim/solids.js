@@ -27,6 +27,8 @@ function stamp(m) {
   for (const s of m.sides) n += s.done || s.failed ? 29 : s.hidden ? 31 : 37;
   for (const q of m.loot) n += q.done ? 41 : 43;
   for (const a of m.assets) if (a.kind === 'turret') n += a.dead ? 47 : 53;
+  for (const p of m.fwd || []) n += p.dead ? 59 : 61;     // (item 7) the Foundry's forward posts, walls and assembler: going up and coming down
+  for (const o of m.objectives || []) if (o.type === 'heart') n += o.done ? 67 : 71;     // (item 7) the hive's heart, burned through
   return n;
 }
 function build(m) {
@@ -57,7 +59,7 @@ function build(m) {
   for (const p of m.pois) if (!p.done) add(p.x, p.y, (p.r || 12) * ((S.poiBy && S.poiBy[p.kind]) || S.poi), p);
   for (const s of m.sides) if (!s.isPoi && !s.failed && (s.kind === 'rescue' ? !s.hidden : !s.done)) { const k = (S.sideBy && S.sideBy[s.kind]) ?? S.side; if (k > 0) add(s.x, s.y, (s.r || 9) * k, s); }     // (0.56: the redoubt's ring is solid once it is found and shown: nobody stands in it)
   for (const q of m.loot) if (!q.done) add(q.x, q.y, (q.r || 10) * ((S.lootBy && S.lootBy[q.kind]) || S.loot), q);
-  for (const p of m.fwd || []) if (!p.dead) add(p.x, p.y, p.r, p);     // (item 7) the Foundry's forward posts
+  for (const p of m.fwd || []) if (!p.dead) { if (p.pieces) for (const q of p.pieces) add(q.x, q.y, p.pr, p); else add(p.x, p.y, p.r, p); }     // (item 7) the Foundry's forward posts, walls and assembler
   // the mission's own sites: the oil pump, the launch silo, the crashed shuttle; and the Vanguards' turrets
   for (const o of m.objectives || []) {
     if (o.type === 'oil') add(o.x, o.y, o.r * S.oil, o);
