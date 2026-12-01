@@ -181,6 +181,13 @@ export const ARMOURY = {
 // no Molt world next to it lets it fade. Full, it rises: an unclaimed world is the Molt's; on a world of ours the tide
 // comes up out of the ground (a landing that waits for you, fought in the ground fight), on another enemy's it is resolved.
 export const MOLT = { spread: 0.06, most: 2, cleanse: 0.15, fade: 0.05, rise: 12 };
+// (FOB Commander's guide: the world's situation, decided by the direction) A world of ours is pacified, or not: a world
+// taken in a landing starts with part of its sites (its ground slots) held by what is left of the side it was taken from
+// (`share` of its size, rounded up), a Molt rising put down leaves a nest. A world not pacified pays `pays` of its income,
+// and its held sites take no buildings. Its garrison clears a site every `days` days at `base` pace; a barracks there adds
+// one pace, a Vanguard team on the ground one more; in the base, a strongpoint in reach of a held site takes it (a Lookout
+// Tower, a Patrol Office, a bunker, a turret or a Shield Generator).
+export const PACIFY = { share: 0.5, pays: 0.7, days: 8, base: 0.5 };
 // (step 5) THE TALON'S WAY: they raid. Every `every` days (one raid out at a time, `max`) the Talon split a raid off their
 // strike fleet, its lightest hulls, and send it at the richest world it can reach (`reach` days; ours first, another
 // enemy's seem further off) where the warships in orbit are weak (at most `weak` of the raid, which brings that much more). A world with no station is looted at once: credits (take:

@@ -37,11 +37,33 @@ const BIOME_FOR = { highlands: 'steppe', desert: 'desert', jungle: 'jungle', ice
 // (the war map) the map's ground slots and the base's buildings are one (Ramzies): a slot building is one of these, standing
 // on a site; the map's slot kind for each
 const SLOT_OF = { barracks: 'barracks', mine: 'mine', extractor: 'mine', turret: 'defences', shield: 'defences', vbay: 'factory', lab: 'lab' };     // (the lab: the war's research, in a campaign only)
-const siteHolds = (q) => sim.b.find((b) => SLOT_OF[b.type] && Math.hypot(b.x + b.w / 2 - q.x - 0.5, b.z + b.d / 2 - q.z - 0.5) <= 5) || null;
+const siteHolds = (q) => (q.held ? null : sim.b.find((b) => SLOT_OF[b.type] && Math.hypot(b.x + b.w / 2 - q.x - 0.5, b.z + b.d / 2 - q.z - 0.5) <= 5) || null);     // (a held site holds nothing of ours)
+// (the war map: the world's situation) a world not yet pacified: some of its sites held by what is left of an enemy (the
+// map's count, its farthest sites). Nothing of ours counts there; a strongpoint built in reach of one (a Lookout Tower, a
+// Patrol Office, an Underground Bunker, a turret or a Shield Generator) takes it in half a day (HOLD), and it is free to build on. What is still held goes back to the map, which is pacified when none is.
+const HOLD = { reach: 14, take: C.WEEK / 2, types: ['lookout', 'patrol', 'shelter', 'turret', 'shield'] }, HELD_BY = { foundry: 'FOUNDRY', molt: 'MOLT', talon: 'TALON' };
+const HELD_COL = { foundry: '#ff6a4d', molt: '#ff9a3d', talon: '#b58cff' };
+const hqAt = () => { const hq = sim.b.find((b) => b.type === 'hq'); return hq ? [hq.x + hq.w / 2, hq.z + hq.d / 2] : [sim.N / 2, sim.N / 2]; };
+function holdSites(n, side) {
+  const S = sim.sites || [], [cx, cz] = hqAt(), far = (q) => Math.hypot(q.x - cx, q.z - cz); let have = S.filter((q) => q.held);
+  for (const q of have.sort((a, b) => far(a) - far(b)).slice(0, Math.max(0, have.length - n))) { q.held = null; q.take = 0; }
+  have = S.filter((q) => q.held);
+  for (const q of S.filter((x) => !x.held && !siteHolds(x)).sort((a, b) => far(b) - far(a))) { if (have.length >= n) break; q.held = side || 'foundry'; q.take = 0; have.push(q); }
+}
+const inReach = (q) => sim.b.some((b) => b.done && HOLD.types.includes(b.type) && Math.hypot(b.x + b.w / 2 - q.x - 0.5, b.z + b.d / 2 - q.z - 0.5) <= HOLD.reach);
+let siteT = null;
+function takeSites() {
+  if (!sim || !sim.campaign || !sim.sites) return;
+  const t = sim.t; if (siteT == null) { siteT = t; return; } const d = t - siteT; siteT = t; if (!(d > 0)) return;
+  let took = 0;
+  for (const q of sim.sites) if (q.held) { if (!inReach(q)) { q.take = Math.max(0, (q.take || 0) - d * 0.25); continue; } if ((q.take = (q.take || 0) + d) >= HOLD.take) { q.held = null; q.take = 0; took++; } }
+  if (took) { ui.feed(`OPERATIONS: ${took > 1 ? `${took} sites` : 'A site'} taken back from the remnants, free to build on.`, 'radio'); audio.ready(); view.showSites(siteMarks()); }
+}
 // what stands on each site, as the map's slot kinds (null: nothing)
 const siteSlots = () => (sim.sites || []).map((q) => { const b = siteHolds(q); return b ? SLOT_OF[b.type] : null; });
 // the sites as the view marks them: where, what kind, and what stands on each (js/base/sites.js)
-const siteMarks = () => (sim.sites || []).map((q) => { const b = siteHolds(q); return { ...q, col: SITE_KINDS[q.kind].col, label: SITE_KINDS[q.kind].name.toUpperCase(), built: b ? `${B[b.type].name}${b.done ? '' : ' · being built'}` : null }; });
+const siteMarks = () => (sim.sites || []).map((q) => { if (q.held) return { ...q, col: HELD_COL[q.held] || '#ff6a4d', label: `HELD BY ${HELD_BY[q.held] || 'ENEMY'} REMNANTS`, built: inReach(q) ? `being taken: ${Math.round((q.take || 0) / HOLD.take * 100)}%` : 'a strongpoint in reach takes it: a Lookout Tower, a Patrol Office, a bunker' };
+  const b = siteHolds(q); return { ...q, col: SITE_KINDS[q.kind].col, label: SITE_KINDS[q.kind].name.toUpperCase(), built: b ? `${B[b.type].name}${b.done ? '' : ' · being built'}` : null }; });
 // a slot built on the map and not yet in the base arrives as a blueprint on the best free site for it (paid already: the
 // base's crews build it; Ramzies). A mine goes on a deposit (an ore field takes an Ore Mine, a seep a Biofuel Extractor),
 // defences on high ground, the rest on open flats.
@@ -51,7 +73,7 @@ function deliverSlots(want) {
   const owed = []; for (const k of want) { if (have[k] > 0) have[k]--; else owed.push(k); }     // (the lab too: a slot building like the rest, campaign only)
   let n = 0;
   for (const k of owed) {
-    const free = (sim.sites || []).filter((q) => !siteHolds(q)), q = (PREFER[k] || ['flat']).map((kind) => free.find((x) => x.kind === kind)).find(Boolean); if (!q) continue;
+    const free = (sim.sites || []).filter((q) => !q.held && !siteHolds(q)), q = (PREFER[k] || ['flat']).map((kind) => free.find((x) => x.kind === kind)).find(Boolean); if (!q) continue;
     const type = k === 'mine' ? (q.kind === 'seep' ? 'extractor' : 'mine') : k === 'defences' ? 'turret' : k === 'factory' ? 'vbay' : k === 'lab' ? 'lab' : 'barracks';
     // the nearest spot round the site's middle that the building fits (on the deposit, for a mine)
     let best = null;
@@ -262,11 +284,14 @@ const mode = {
       // one purse: no Founding Charter loan (one taken before is written off), no market, no rival bases (sim.campaign)
       sim.campaign = true; sim.loans = []; sim.marketInit?.(); if (sim.market) { sim.market.offers = []; sim.market.shocks = []; }
       // the world's ground slots are sites on the land, one for each point of its size, placed once (js/base/sites.js)
-      if (!sim.sites || !sim.sites.length) sim.sites = makeSites(sim, Math.max(1, W0.size || 2)); }
+      if (!sim.sites || !sim.sites.length) sim.sites = makeSites(sim, Math.max(1, W0.size || 2));
+      holdSites(a.warmap.held | 0, a.warmap.heldBy); }     // (a world not yet pacified: its held sites, as the map has them)
     // what the map built while the base was shut comes in as blueprints on its sites
     let delivered = 0; if (a.warmap && Array.isArray(a.warmap.slots)) delivered = deliverSlots(a.warmap.slots);
     // (the war map) a base you have played kept working while you were away, at its slower pace: those days run now
+    siteT = sim.t;     // (the held sites are taken in the base's own time, the days it ran away too)
     let away = 0; if (a.warmap && loaded && a.warmap.catchUp > 0) { const T = a.warmap.catchUp * C.WEEK; for (let t = 0; t < T; t += 1) { sim.step(1); sim.drain(); } away = a.warmap.catchUp; }
+    if (a.warmap) takeSites();
     // (the war map) an enemy is landing here (the Foundry, the Molt or the Talon, W.faction): its wave, from the side the map names, after a short countdown
     mapWave = null;
     if (a.warmap && a.warmap.wave) { const W = a.warmap.wave, k = W.size <= 2 ? 'raiders' : W.size <= 4 ? 'swarm' : 'assault';
@@ -291,12 +316,13 @@ const mode = {
     else ui.feed(`BASE: Welcome back, Commander. Day ${(sim.time && sim.time.cday) || 1}.${away >= 0.5 ? ` The base kept working while you were away: ${Math.round(away)} day${Math.round(away) === 1 ? '' : 's'} of it, at half pace.` : ''}`, 'radio');     // (GC 0.79: the day the top bar shows)
   },
   store() { if (sim && args) { try { app.siteSave('base', args.system.id, sim.save()); } catch (err) { console.error(err); } } },
-  report() { const s = sim.stage || 0, r = sim.rates(), net = r.crNet + r.supNet; return { ...(args && args.warmap ? { credits: sim.credits, def: sim.raidStrength(), troops: sim.troops.length, wave: mapWave ? mapWave.out || 'unfinished' : null, slots: siteSlots() } : {}), profit: sim.flow.days.length > 0 ? net > 0 : null, net,     /* (GC 0.98.1) null: no day closed yet, too soon to say */ level: Math.min(4, s + 1), charter: C.STAGES[s].name, troops: sim.troops.length }; },
+  report() { const s = sim.stage || 0, r = sim.rates(), net = r.crNet + r.supNet; return { ...(args && args.warmap ? { credits: sim.credits, def: sim.raidStrength(), troops: sim.troops.length, wave: mapWave ? mapWave.out || 'unfinished' : null, slots: siteSlots(), held: (sim.sites || []).filter((q) => q.held).length } : {}), profit: sim.flow.days.length > 0 ? net > 0 : null, net,     /* (GC 0.98.1) null: no day closed yet, too soon to say */ level: Math.min(4, s + 1), charter: C.STAGES[s].name, troops: sim.troops.length }; },
   leave() { mode.store(); mode.off = true; held.clear(); if ($('wavebar')) $('wavebar').hidden = true; if (hud) hud.show(false); if (tut) tut.hide(); tut = null; if (view) { view.setGhost(null); view.showLine(null); view.showPlots(null); view.setSlabGhost(null); } },
   frame(dt, now, real) {
     if (!sim) return;
     const fx = (KB.held('panRight', held) ? 1 : 0) - (KB.held('panLeft', held) ? 1 : 0), fz = (KB.held('panUp', held) ? 1 : 0) - (KB.held('panDown', held) ? 1 : 0);
     if (fx || fz) view.move(fx, fz, real);
+    takeSites();     // (the war map) held sites taken by the strongpoints in reach, in the base's own time
     if (dt > 0) {
       acc += dt * Sim.rate(); let n = 0;
       try { while (acc >= 0.1 && n++ < 40) { sim.step(0.1); acc -= 0.1; } } catch (err) { console.error(err); acc = 0; }

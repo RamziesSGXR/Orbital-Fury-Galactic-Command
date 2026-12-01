@@ -6,7 +6,7 @@
 // the Talon), named by its own words (SIDE in config.js).
 // Plain HTML strings from the war's state; the mode (js/modes/warmap.js) puts them on screen and takes the clicks.
 import { SHIPS } from '../space/config.js';
-import { SIDE, NONE, TYPES, BONUS, STATION, CAP, BUILD_DAYS, GROUND, GROUND_LIST, CLASSES, TROOPS, CLEARANCE, MOLT } from './config.js';
+import { SIDE, NONE, TYPES, BONUS, STATION, CAP, BUILD_DAYS, GROUND, GROUND_LIST, CLASSES, TROOPS, CLEARANCE, MOLT, PACIFY } from './config.js';
 import { countWords, shipName, theName, adjOf } from './sim.js';
 import { stationGuard } from '../space/station.js';
 import { teamsWith, fitToFight, teamsAt, fitOf, tripEta, helpOf } from './vanguards.js';
@@ -58,6 +58,8 @@ export function listItems(g) {
   }
   // (step 5) the Molt's infestation on worlds of ours: when it rises, at the pace it is going
   for (const w of g.worlds) if (w.owner === 'fed' && w.blight > 0) { const e = g.blightEta(w); if (e < Infinity) out.push({ cls: 'foe molt', world: w.id, when: dShort(e), eta: e, head: `The Molt → ${w.name}`, text: `infested ${Math.round(w.blight * 100)}%: garrison it` }); }
+  // (the world's situation) a site cleared on a world of ours not yet pacified
+  for (const w of g.worlds) if (w.owner === 'fed' && w.held > 0) { const e = g.sweepEta(w); if (e < Infinity) out.push({ cls: 'build', world: w.id, when: dShort(e), eta: e, head: `A site cleared on ${w.name}`, text: `${w.held} held by ${theName(w.heldBy)}'s remnants` }); }
   for (const t of g.teams || []) if (t.trip) { const e = tripEta(g, t), w = g.W(t.trip.goal); out.push({ cls: 'own', world: w.id, when: dShort(e), eta: e, head: `Team ${t.n} ${t.name} → ${w.name}`, text: 'in its own boat' }); }     // (step 4, piece 3)
   for (const f of g.fleets) if (f.side === 'fed' && (f.lane || f.path.length)) { const w = g.W(g.goal(f)), e = g.eta(f); out.push({ cls: 'own', world: w.id, fleet: f.id, when: dShort(e), eta: e, head: `${f.name} → ${w.name}`, text: `${f.ships.length} ship${f.ships.length === 1 ? '' : 's'}` }); }
   for (const w of g.worlds) if (w.owner === 'fed') {
@@ -120,8 +122,13 @@ export function worldHtml(g, id, ui) {
   }
   h += '</section>';
   // GROUND
+  // (the world's situation) not pacified: what is held, what it costs, and what clears it
+  const held = mine && w.held > 0;
+  if (held) { const r = g.sweepRate(w), e = g.sweepEta(w);
+    h += `<p class="wm-unrest">Not pacified: ${w.held} of its ${w.size} sites held by ${esc(theName(w.heldBy))}'s remnants, and it pays ${Math.round(PACIFY.pays * 100)}% of its income. A site cleared in ${esc(days(e))}${r <= PACIFY.base ? ': faster with a barracks here, a Vanguard team on the ground, or a strongpoint in reach of one in the base (a Lookout Tower will do)' : ''}.</p>`; }
   h += `<section class="wm-half"><h4>GROUND</h4><div class="wm-slots">${w.slots.map((k, i) => {
     if (k) return `<span class="wm-slot on" title="${esc(GROUND[k].text)}">${esc(GROUND[k].short)}</span>`;
+    if (held && i >= g.freeSlots(w)) return `<span class="wm-slot held ${w.heldBy || ''}" title="Held by ${esc(theName(w.heldBy))}'s remnants">⚑</span>`;
     if (w.gBuild && w.gBuild.slot === i) return `<span class="wm-slot up" title="${esc(GROUND[w.gBuild.kind].text)}">${esc(GROUND[w.gBuild.kind].short)}<small>${dShort(w.gBuild.left)}</small></span>`;
     return mine ? `<button class="wm-slot add${ui.slot === i ? ' on' : ''}" data-act="slot" data-i="${i}" ${w.gBuild ? 'disabled' : ''} aria-label="Build here">+</button>` : '<span class="wm-slot">·</span>';
   }).join('')}</div>`;
@@ -235,7 +242,7 @@ export function marks(g, view, ui) {
     const p = view.worldScreen(g, w.id); if (!p.in) continue;
     const vis = g.visible(w.id), owner = vis ? w.owner : w.seen ? w.seen.owner : null, r = view.ppu * (1.45 + 0.4 * w.size);
     const pips = vis && w.owner ? `${w.station ? `<em title="Station level ${w.station}">S${w.station}</em>` : ''}${w.slots.some(Boolean) ? `<em title="Built on the ground">${w.slots.filter(Boolean).length}/${w.size}</em>` : ''}` : '';
-    out.push({ key: 'w' + w.id, tag: 'button', cls: `wm-wl ${owner || 'none'}${vis ? '' : ' fog'}${ui.sel === w.id ? ' on' : ''}`, inner: `${shape(owner)}<b>${esc(w.name)}</b>${w.key && !w.keyTaken ? `<em class="forge" title="A ${esc(keyOf(w).key)}: take it for a clearance level">◆ ${keyOf(w).keyShort}</em>` : ''}${pips}${w.claim ? `<em class="cl">${Math.round(w.claim.t / TROOPS.claim * 100)}%</em>` : ''}${vis && w.blight > 0.02 && w.owner !== 'molt' ? `<em class="bl" title="The Molt's infestation">◍ ${Math.round(w.blight * 100)}%</em>` : ''}`, x: p.x, y: p.y + r * 1.15 + 6, data: { world: w.id } });
+    out.push({ key: 'w' + w.id, tag: 'button', cls: `wm-wl ${owner || 'none'}${vis ? '' : ' fog'}${ui.sel === w.id ? ' on' : ''}`, inner: `${shape(owner)}<b>${esc(w.name)}</b>${w.key && !w.keyTaken ? `<em class="forge" title="A ${esc(keyOf(w).key)}: take it for a clearance level">◆ ${keyOf(w).keyShort}</em>` : ''}${pips}${w.claim ? `<em class="cl">${Math.round(w.claim.t / TROOPS.claim * 100)}%</em>` : ''}${vis && w.blight > 0.02 && w.owner !== 'molt' ? `<em class="bl" title="The Molt's infestation">◍ ${Math.round(w.blight * 100)}%</em>` : ''}${w.owner === 'fed' && w.held > 0 ? `<em class="hd" title="Not pacified: sites held by remnants">⚑${w.held}</em>` : ''}`, x: p.x, y: p.y + r * 1.15 + 6, data: { world: w.id } });
     if (thr.has(w.id)) out.push({ key: 'c' + w.id, tag: 'span', cls: 'wm-cd', inner: dShort(thr.get(w.id)), x: p.x + r + 8, y: p.y - r - 6, data: {} });
     if (busy.has(w.id)) out.push({ key: 'b' + w.id, tag: 'button', cls: 'wm-bt', inner: '✕', x: p.x, y: p.y - r - 18, data: { world: w.id, battle: busy.get(w.id) } });
   }
