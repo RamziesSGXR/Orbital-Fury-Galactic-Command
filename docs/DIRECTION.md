@@ -281,12 +281,19 @@ the enemy stations' defences, each its own way; enemy ships that use wrecks as c
 the whole team of five in the ground fight; the lab as a slot building in FOB Commander; a taken world's enemy-held
 sites and pacification.
 
-**Next** (decided by the direction, after 0.99.10):
-- *The war map and FOB Commander:* the base played alone without its market, loans and rival bases, then the Publicity
-  Office's standing; the balance of a war against the Talon alone (the Federation wins a small map in 53 days).
-- *The fleet battle:* its guide is built; next is what players say of the set battles and the three enemies.
-- *The ground fight:* the Talon mothership as a real ship class; what is left of its guide; the Federation's troops
-  against call 14.
+**In 0.99.11** (decided by the direction): each game played through as a new player and its rough edges fixed (the war
+map's guide to the first fight, the fleet battle's callouts, Escape, F and hulks); FOB Commander to its guide (played
+alone on the lean economy with a setup, the Publicity Office out, daily life simpler, six build words, a wave's
+briefing card); the enemies balanced; the Talon mothership as the Eyrie; the team's orders on keys in the ground fight.
+
+**Next** (decided by the direction, after 0.99.11):
+- *The war map session:* the station's guide (docs/vision/station.md section 9), with the station's defence as
+  something you build; then what is left of FOB Commander's guide (the rest of the leaner interface, the waves' list,
+  the buildings remade).
+- *The fleet battle:* the first two set battles won reliably by a player who follows their line; then bigger battles
+  and station attacks played through as a player.
+- *The ground fight:* the troops' orders cut to three; each enemy's own way of fighting (the Molt's hive heart first);
+  the downed Vanguard's helmet camera; the Federation's troops against call 14.
 
 **Later:** bug rounds across every game, as many as it takes; then the passes (fun, smoothness, graphics and style).
 
