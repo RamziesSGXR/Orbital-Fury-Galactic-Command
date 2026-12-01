@@ -262,6 +262,7 @@ stand-ins) is not a model: it shows only until the model's file has loaded, or w
 | `molt_L` | molt.py | ground fight, COLLECTION |
 | `molt_M` | molt.py | ground fight, COLLECTION |
 | `molt_elder` | molt_more.py | ground fight, COLLECTION |
+| `molt_flier` | molt_flier.py (0.99.13, to the ground session's spec: the thorn on two pairs of membrane wings, a 1.6 m body, 2.8 m across; stand (hovering), w0..w7 (a wing beat), atk (the dive), dead, perch; fit 2.826) | ground fight (the Molt's fliers, `'bugs:fly'`) |
 | `molt_leaper` | molt_more.py | ground fight, FOB Commander, COLLECTION |
 | `molt_shellback` | molt_more.py | ground fight, COLLECTION |
 
