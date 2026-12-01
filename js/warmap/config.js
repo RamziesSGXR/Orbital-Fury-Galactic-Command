@@ -115,6 +115,58 @@ export const VG = {
   help: { build: 1.5 },
 };
 
+// (step 4, piece 4) THE ARMOURY: the gear a Vanguard carries, bought with the war's credits and fitted at a world of ours
+// (Ramzies handed the open questions to the direction, 30 November 2026; the look and rules as mocked up). Standard issue
+// (the Federation Arsenal's, cost 0) is free; the rest opens with clearance (CLEARANCE, step 5), from the makers that sell
+// to the Federation. The loadout makes the role: an item with a role makes whoever carries it that role (a tool's before
+// a weapon's). fx: what it does in the ground fight, in js/core/roster.js's words (gun { dmg, every, range, acc }, hp,
+// armor, speed, sight, stims, gren, grenDmg, bld, heal, healR, nerve); a member's are their items' and their rank's,
+// merged. Issue gear splits the ground fight's roles between weapon, armour and tool, so a team in standard issue fights
+// as the roles always have. Something taken off goes into the war's stores, to fit again for nothing; implants stay for
+// good; a member not brought out is lost with everything they carried.
+export const GEAR = {
+  // weapons
+  rifle:     { name: 'Service rifle', maker: 'Federation Arsenal', slot: 'weapon', role: 'rifle', clear: 1, cost: 0, line: 'The standard: what every frame is issued.', fx: {} },
+  carbine:   { name: 'Carbine', maker: 'Federation Arsenal', slot: 'weapon', clear: 1, cost: 0, line: 'Shorter and lighter, for hands that carry something else.', fx: { gun: { dmg: 0.9 }, speed: 1.04 } },
+  mg:        { name: 'Machine gun', maker: 'Federation Arsenal', slot: 'weapon', role: 'gunner', clear: 1, cost: 0, line: 'Belt-fed. Lighter rounds, far more of them.', fx: { gun: { dmg: 0.5, every: 0.42, range: 0.9, acc: 0.9 } } },
+  longrifle: { name: 'Long rifle', maker: 'Federation Arsenal', slot: 'weapon', role: 'marksman', clear: 1, cost: 0, line: 'Slow, heavy and far-reaching.', fx: { gun: { dmg: 2.3, every: 2, range: 1.4, acc: 1.08 }, sight: 1.15 } },
+  m9:        { name: 'Battle rifle M9', maker: 'Kestrel Arms', slot: 'weapon', clear: 2, cost: 300, line: '"The last rifle you will ever need." Terms apply.', fx: { gun: { dmg: 1.15, range: 1.1 } } },
+  coil:      { name: 'Coil carbine', maker: 'Halvorsen Defence', slot: 'weapon', clear: 3, cost: 450, line: 'No powder, no smoke, no excuses.', fx: { gun: { dmg: 1.12, acc: 1.05 }, speed: 1.04 } },
+  rotary:    { name: 'Rotary gun', maker: 'Halvorsen Defence', slot: 'weapon', role: 'gunner', clear: 3, cost: 550, line: 'Halvorsen sells the ammunition too.', fx: { gun: { dmg: 0.42, every: 0.3, range: 0.9, acc: 0.88 } } },
+  rail:      { name: 'Rail rifle', maker: 'Kestrel Arms', slot: 'weapon', role: 'marksman', clear: 4, cost: 700, line: 'Through the wall, and the one behind it.', fx: { gun: { dmg: 3, every: 2, range: 1.6, acc: 1.12 }, sight: 1.2 } },
+  flechette: { name: 'Flechette rifle', maker: 'Orison', slot: 'weapon', clear: 5, cost: 900, line: 'Banned in four systems, none of them ours.', fx: { gun: { dmg: 1.2, every: 0.85, range: 1.05 } } },
+  // armour
+  field:     { name: 'Field plate', maker: 'Federation Arsenal', slot: 'armour', clear: 1, cost: 0, line: 'Stops what it is rated to stop.', fx: {} },
+  heavy:     { name: 'Heavy plate', maker: 'Federation Arsenal', slot: 'armour', clear: 1, cost: 0, line: 'More of it, and slower for it.', fx: { hp: 1.25, speed: 0.92 } },
+  light:     { name: 'Light plate', maker: 'Federation Arsenal', slot: 'armour', clear: 1, cost: 0, line: 'Less of it, and quicker for it.', fx: { hp: 0.94, speed: 1.06 } },
+  ceramic:   { name: 'Ceramic plate', maker: 'Halvorsen Defence', slot: 'armour', clear: 2, cost: 350, line: 'It cracks so the frame does not.', fx: { armor: 0.88 } },
+  reactive:  { name: 'Reactive plate', maker: 'Halvorsen Defence', slot: 'armour', clear: 4, cost: 550, line: 'Answers a hit with a hit.', fx: { armor: 0.85, hp: 1.1, speed: 0.96 } },
+  bulwark:   { name: 'Bulwark frame', maker: 'Federation Arsenal', slot: 'armour', clear: 5, cost: 800, line: 'A wall with a soldier in it.', fx: { hp: 1.4, armor: 0.85, speed: 0.9 } },
+  // tools
+  trauma:    { name: 'Trauma kit', maker: 'Federation Arsenal', slot: 'tool', role: 'medic', clear: 1, cost: 0, line: 'Patches up whoever is worst hurt close by.', fx: { stims: 2, heal: 16, healR: 24 } },
+  charges:   { name: 'Breaching charges', maker: 'Federation Arsenal', slot: 'tool', role: 'sapper', clear: 1, cost: 0, line: 'Heavier grenades, and buildings come down.', fx: { gren: 2, grenDmg: 1.3, bld: 1.5 } },
+  webbing:   { name: 'Grenade webbing', maker: 'Kestrel Arms', slot: 'tool', clear: 1, cost: 150, line: 'Two more grenades, and somewhere to put them.', fx: { gren: 2 } },
+  stimkit:   { name: 'Stim injector', maker: 'Orison', slot: 'tool', clear: 1, cost: 200, line: 'Side effects are listed inside the lid.', fx: { stims: 2 } },
+  surgical:  { name: 'Surgical rig', maker: 'Orison', slot: 'tool', role: 'medic', clear: 3, cost: 600, line: 'A medic, and a better one.', fx: { stims: 3, heal: 24, healR: 30 } },
+  shaped:    { name: 'Shaped charges', maker: 'Halvorsen Defence', slot: 'tool', role: 'sapper', clear: 4, cost: 550, line: 'Whatever it was, it was load-bearing.', fx: { gren: 3, grenDmg: 1.5, bld: 2 } },
+  // implants (fitted for good)
+  reflex:    { name: 'Reflex booster', maker: 'Orison', slot: 'implant', clear: 1, cost: 250, line: 'Faster hands. Faster everything.', fx: { gun: { acc: 1.06 }, speed: 1.03 } },
+  mesh:      { name: 'Subdermal mesh', maker: 'Halvorsen Defence', slot: 'implant', clear: 2, cost: 350, line: 'Under the skin, where it cannot be taken off.', fx: { armor: 0.92 } },
+  adrenal:   { name: 'Adrenal pump', maker: 'Orison', slot: 'implant', clear: 2, cost: 400, line: 'Stays in the fight longer than is wise.', fx: { speed: 1.06, nerve: 0.8 } },
+  optic:     { name: 'Optic graft', maker: 'Kestrel Arms', slot: 'implant', clear: 3, cost: 450, line: 'Sees further. Blinks less.', fx: { sight: 1.15, gun: { range: 1.06 } } },
+  lacing:    { name: 'Bone lacing', maker: 'Halvorsen Defence', slot: 'implant', clear: 4, cost: 650, line: 'Composite through the long bones.', fx: { hp: 1.15 } },
+  neural:    { name: 'Neural link', maker: 'Federation Arsenal', slot: 'implant', clear: 5, cost: 900, line: 'Rifle and hand, one system. Updates are mandatory.', fx: { gun: { acc: 1.08, every: 0.92 } } },
+};
+export const ARMOURY = {
+  implants: 2,
+  // ranks: a recruit fights a little worse; from corporal (rank 2) each rank adds `step` accuracy and health; a lieutenant
+  // (rank 5) also makes the Infantry near them fight harder
+  rank: { recruit: 0.95, from: 2, step: 0.03, lead: { at: 5, cheer: 1.1, cheerR: 30 } },
+  // a landing's strength (VG.land.per a member): each bought item adds gear x its clearance / 5 of a member's; each rank
+  // above private, rank
+  land: { gear: 0.1, rank: 0.04 },
+};
+
 // moving: a lane takes `days` (1 to 3) at speed 1; a fleet goes at its slowest ship's pace
 export const SPEED = { cls: { corvette: 1.25, frigate: 1.1, transport: 0.95, destroyer: 1, cruiser: 0.85, carrier: 0.85 }, faction: { fed: 1, foundry: 0.85 } };
 // (step 3) a post you have played keeps running while you are away, at half its pace (Ramzies; DIRECTION rule 5): when it is

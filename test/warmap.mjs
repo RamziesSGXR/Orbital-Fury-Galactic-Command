@@ -7,7 +7,8 @@
 import { War } from '../js/warmap/sim.js';
 import { makeMap, hops } from '../js/warmap/map.js';
 import { botThink } from '../js/warmap/bot.js';
-import { TROOPS, CAP, VG } from '../js/warmap/config.js';
+import { TROOPS, CAP, VG, GEAR, ARMOURY } from '../js/warmap/config.js';
+import { ROLES, merge } from '../js/core/roster.js';
 import * as V from '../js/warmap/vanguards.js';
 import { SHIPS } from '../js/space/config.js';
 
@@ -369,6 +370,58 @@ say({ check: 'wars', ...tally, medianDay: days.length ? Math.round(days.sort((a,
   if (V.raiseNew(k)) fault('a third team was raised with room for two');
   if (new Set(k.teams.flatMap((x) => x.members.map((m) => m.name))).size !== 10 || t2.name === k.teams[0].name) fault('the second team shares a name');
   say({ check: 'vanguards on the map', boatDays: +q.days.toFixed(2), fleetDays: +byFleet.toFixed(2), mineWithTeam: +took.toFixed(2), teams: k.teams.map((x) => `${x.n} ${x.name}`) });
+}
+
+// ---------------------------------------------------------------- (step 4, piece 4) the armoury: gear fitted at a world of ours, the loadout makes the role, ranks
+{
+  const g = new War({ seed: 11 }), t = g.teams[0], [A, B, C, D, E] = t.members, cap = g.capitalOf('fed');
+  const same = (a, b) => JSON.stringify(a, Object.keys(a).sort()) === JSON.stringify(b, Object.keys(b).sort()) && JSON.stringify(a.gun || {}) === JSON.stringify(b.gun || {});
+  // standard issue fights as the ground fight's roles always have (the first team are privates: rank adds nothing)
+  const h = V.handOff(t), fx = (L) => h.members.find((m) => m.letter === L).fx;
+  if (!same(fx('A'), merge(ROLES.rifle.fx)) || !same(fx('B'), merge(ROLES.gunner.fx)) || h.members.map((m) => m.role).join() !== 'rifle,gunner,medic,sapper,marksman') fault(`standard issue in the hand-off: ${JSON.stringify(h.members.map((m) => [m.role, m.fx]))}`);
+  if (fx('C').heal !== ROLES.medic.fx.heal || fx('D').bld !== ROLES.sapper.fx.bld || fx('E').gun.dmg !== ROLES.marksman.fx.gun.dmg) fault('the issue tools and long rifle do not carry their roles');
+  // fitted at a world of ours, aboard the fleet at the capital: an implant bought, for good; clearance locks the rest
+  const cr0 = g.credits.fed;
+  if (!V.canFitHere(g, t).ok || !V.fit(g, t.id, A.id, 'reflex') || A.kit.implants.join() !== 'reflex' || cr0 - g.credits.fed !== GEAR.reflex.cost) fault(`an implant bought: ${JSON.stringify(A.kit)}, paid ${cr0 - g.credits.fed}`);
+  if (V.fit(g, t.id, A.id, 'reflex')) fault('the same implant fitted twice');
+  if (V.fit(g, t.id, A.id, 'm9') || !V.canFit(g, t, A, 'm9').locked) fault('an item above our clearance was fitted');
+  g.clear.fed = 5; g.credits.fed = 5000;
+  V.fit(g, t.id, A.id, 'mesh'); if (V.fit(g, t.id, A.id, 'neural') || A.kit.implants.length !== ARMOURY.implants) fault(`more implants than slots: ${A.kit.implants}`);
+  // bought, taken off into the stores, fitted again for nothing; standard issue goes back to the Arsenal
+  const cr1 = g.credits.fed; V.fit(g, t.id, A.id, 'm9'); V.fit(g, t.id, A.id, 'rifle');
+  if (A.kit.weapon !== 'rifle' || V.inStores(g, 'm9') !== 1 || cr1 - g.credits.fed !== GEAR.m9.cost) fault(`taken off, the M9 is not in the stores: ${JSON.stringify(g.stores)}`);
+  const cr2 = g.credits.fed; V.fit(g, t.id, B.id, 'm9');
+  if (B.kit.weapon !== 'm9' || V.inStores(g, 'm9') !== 0 || g.credits.fed !== cr2 || V.inStores(g, 'mg')) fault(`out of the stores: ${B.kit.weapon}, stores ${JSON.stringify(g.stores)}, paid ${cr2 - g.credits.fed}`);
+  // the loadout makes the role: B with the M9 is a rifleman; a tool's role before a weapon's; the tool taken off
+  if (V.roleOf(B) !== 'rifle') fault(`B with an M9 is ${V.roleOf(B)}`);
+  V.fit(g, t.id, B.id, 'rotary'); if (V.roleOf(B) !== 'gunner') fault('a rotary gun does not make heavy weapons');
+  V.fit(g, t.id, B.id, 'surgical'); if (V.roleOf(B) !== 'medic' || !(V.fxOf(B).heal > 0 && V.fxOf(B).gun.every < 1)) fault('a surgical rig with a rotary gun is not a medic who fires fast');
+  V.fit(g, t.id, B.id, null, 'tool'); if (V.roleOf(B) !== 'gunner' || B.kit.tool !== null || V.inStores(g, 'surgical') !== 1) fault('the tool taken off');
+  if (V.fit(g, t.id, B.id, null, 'weapon')) fault('a member was left without a weapon');
+  // not at a world of ours: in its own boat, or on the ground of the Foundry's; a recruit on the way; not enough credits
+  for (const f of g.fleets.filter((x) => x.side === 'foundry')) g.drop(f);
+  const col = g.worlds.find((w) => w.owner === 'fed' && !w.capital); V.send(g, t.id, col.id);
+  if (V.canFitHere(g, t).ok || V.fit(g, t.id, C.id, 'stimkit')) fault('a team in its own boat was fitted');
+  t.trip = null; t.fleet = null; t.world = g.worlds.find((w) => w.owner === 'foundry').id;
+  if (V.canFitHere(g, t).ok) fault('a team on a world not ours can be fitted');
+  t.world = cap.id; C.due = 3; if (V.fit(g, t.id, C.id, 'stimkit')) fault('a recruit on the way was fitted'); C.due = 0;
+  g.credits.fed = 10; if (V.fit(g, t.id, C.id, 'stimkit') || V.canFit(g, t, C, 'stimkit').why !== 'Not enough credits.') fault('fitted without the credits');
+  g.credits.fed = 5000;
+  // ranks: a recruit a little worse, from corporal better, a lieutenant lifts the Infantry close by
+  const r0 = V.rankFx(0), r2 = V.rankFx(2), r5 = V.rankFx(5);
+  if (!(r0.gun.acc < 1) || Object.keys(V.rankFx(1)).length || !(r2.gun.acc > 1 && r2.hp > 1) || !(r5.cheer > 1 && r5.hp > r2.hp) || r2.cheer) fault(`ranks: ${JSON.stringify([r0, r2, r5])}`);
+  D.xp = VG.ranks[5][1]; const hd = V.handOff(t).members.find((m) => m.id === D.id);
+  if (hd.rank !== 5 || !(hd.fx.cheer > 1) || hd.fx.bld !== GEAR.charges.fx.bld) fault(`a lieutenant engineer in the hand-off: ${JSON.stringify(hd.fx)}`);
+  // a landing counts bought gear and rank; a save keeps the kit and the stores; a save from before the armoury has empty stores
+  const k = new War({ seed: 11 }), plain = V.landStrength(k.teams[0]);
+  if (!(V.landStrength(t) > plain) || plain !== VG.land.per * VG.size) fault(`gear and rank in a landing: ${V.landStrength(t)} against ${plain}`);
+  const sv = War.load(JSON.stringify(g.save()));
+  if (JSON.stringify(sv.teams) !== JSON.stringify(g.teams) || JSON.stringify(sv.stores) !== JSON.stringify(g.stores)) fault('a save lost the kit or the stores');
+  const old = g.save(); delete old.stores; const ol = War.load(JSON.stringify(old)); if (!ol.stores || Object.keys(ol.stores).length) fault('a save from before the armoury has no stores');
+  // a member not brought out is lost with what they carried
+  const st = JSON.stringify(g.stores); V.afterLanding(g, t, [{ id: A.id, state: 'gone', downs: 1, cause: 'LEFT BEHIND', kills: 0 }], { world: cap.id, won: false, how: 'played' });
+  if (t.members.includes(A) || JSON.stringify(g.stores) !== st) fault('gear came back from a member not brought out');
+  say({ check: 'vanguards armoury', items: Object.keys(GEAR).length, byClearance: [1, 2, 3, 4, 5].map((c) => Object.values(GEAR).filter((x) => x.cost > 0 && x.clear === c).length), plain, geared: +V.landStrength(t).toFixed(2), stores: g.stores });
 }
 
 // ---------------------------------------------------------------- the fleet cap holds at the yard

@@ -17,7 +17,7 @@ import * as P from '../warmap/panels.js';
 import { TIME, SAVE_KEY, SIDE, TYPES, POSTS, CLEARANCE } from '../warmap/config.js';
 import { livery } from '../core/livery.js';
 import { vgHtml } from '../warmap/vgscreen.js';
-import { rename as vgRename, recruit as vgRecruit, teamsAt, handOff, canSend as vgCanSend, send as vgSendTeam, board as vgBoard, disembark as vgDisembark, raiseNew as vgRaise } from '../warmap/vanguards.js';
+import { rename as vgRename, recruit as vgRecruit, teamsAt, handOff, canSend as vgCanSend, send as vgSendTeam, board as vgBoard, disembark as vgDisembark, raiseNew as vgRaise, fit as vgFit, canFit as vgCanFit } from '../warmap/vanguards.js';
 import { remember } from '../core/career.js';
 import { artStill } from '../core/lineart.js';
 
@@ -104,7 +104,7 @@ function company() { try { return livery().name || 'The Command'; } catch { retu
 function openVg(team = null, tab = 'teams') {
   if (!g || battleOpen != null || !g.teams || !g.teams.length) return audio.deny();
   const t = g.teams.find((x) => x.id === team) || (vg && g.teams.find((x) => x.id === vg.team)) || g.teams[0];
-  vg = { tab, team: t.id, pick: vg && vg.team === t.id ? vg.pick : t.members[0].id };
+  vg = { tab, team: t.id, pick: vg && vg.team === t.id ? vg.pick : t.members[0] && t.members[0].id, slot: (vg && vg.slot) || 'weapon' };
   if (!ui.paused) { $('th-pause').click(); vgPaused = true; } else audio.click();
   hud.classList.add('dim'); $('th-stage').classList.add('vgopen'); tip(''); const msg = $('th-msg'); if (msg) msg.classList.remove('show'); drawVg();     // (the last message would show through)
   // the figures: the line drawing of the Vanguard, standing (fit) and sitting (in repair), drawn once
@@ -131,6 +131,10 @@ function vgAct(el) {
     case 'send': { const t = g.teams.find((x) => x.id === vg.team); if (!t) return; vgSend = t.id; closeVg(); if (!ui.paused) $('th-pause').click(); tool = 'vgsend';
       tip(`Click the world to send Team ${t.n} ${t.name} to, in its own boat: a world of ours, or a fleet of ours to go aboard.`); return drawPanels(true); }
     case 'raise': { const t = vgRaise(g); if (t) { audio.coin(); vg.team = t.id; vg.pick = null; store(); } else audio.deny(); drawPanels(true); return drawVg(); }
+    // (piece 4) the armoury: a slot (its shelf), and an item fitted to the member picked (bought, or out of the stores)
+    case 'slot': vg.slot = d.s; audio.click(); return drawVg();
+    case 'fit': { const t = g.teams.find((x) => x.id === vg.team), m = t && (t.members.find((x) => x.id === vg.pick) || t.members[0]), id = d.i || null, q = m && vgCanFit(g, t, m, id, d.s);
+      if (q && q.ok && vgFit(g, t.id, m.id, id, d.s)) { audio[q.cost > 0 ? 'coin' : 'click'](); store(); } else audio.deny(); drawPanels(true); return drawVg(); }
   }
 }
 // (piece 3) the team chosen to send goes to world id in its own boat (or says why it cannot)
