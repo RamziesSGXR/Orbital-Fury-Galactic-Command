@@ -24,6 +24,7 @@ with sync_playwright() as pw:
         st = pg.evaluate("gc.state")
         if st == 'found': pg.click('#f-go'); pg.wait_for_timeout(300)
         elif st == 'title': pg.click('[data-act=slot][data-g=base][data-n="0"]')
+        pg.wait_for_timeout(400); pg.evaluate("!document.getElementById('modal').hidden && !!document.querySelector('.fob-setup [data-g=go]')") and pg.click('.fob-setup [data-g=go]')     # (a new base alone is set up first)
         pg.wait_for_function("gc.state === 'base' && document.getElementById('trans').hidden", timeout=90000); pg.wait_for_timeout(1500)
     nums = lambda: pg.evaluate("document.querySelectorAll('#th-stats .fbig b, #th-stats .fres .ri b').length - [...document.querySelectorAll('#th-stats .fbig b, #th-stats .fres .ri b')].filter((b) => !b.textContent).length")
     # --- the numbers at the top right, three visits running, the game paused as it is left

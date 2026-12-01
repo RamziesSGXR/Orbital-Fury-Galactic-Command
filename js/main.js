@@ -123,7 +123,7 @@ window.gc.openGame = async (kind, o = {}) => {
   await ensureLogo(app.faction.logo);
   const name = o.name || 'Testbed';
   if (kind === 'ground') return enterTheatre('ground', { system: { id: 9005, name: `LANDING AT ${name.toUpperCase()}` }, warmap: { side: o.side || 'atk', faction: o.foe || 'foundry', biome: o.biome || 'grass', place: name, seed: o.seed || 7, level: o.level || 3, support: null, tier: o.tier || 0, team: o.team || null } }, true);
-  return enterTheatre(kind, { system: { id: o.id || 1, name, worlds: [{ name, type: 'capital' }], key: 0, kind: 'capital' } }, true);
+  return enterTheatre(kind, { system: { id: o.id || 1, name, worlds: [{ name, type: 'capital' }], key: 0, kind: 'capital' }, ...(o.alone ? { alone: o.alone } : {}) }, true);     // (o.alone: a base's setup, js/base/setup.js)
 };
 
 function show(id) { for (const s of document.querySelectorAll('.scr')) s.classList.toggle('on', s.id === id); if (id === 's-title' && !Backdrop.running()) { if (Backdrop.start($('tbg'))) Backdrop.play(true); } else if (id !== 's-title') Backdrop.play(false); }   // (0.72) the live backdrop draws only while the menu shows
@@ -442,9 +442,14 @@ async function enterWarmap(setup) {
 }
 function soloGo(kind, fresh, tut = false) {
   if (tut) { const me = identity() || draft; tutorial = true; return enterSolo(kind, me); }     // a practice post: no founding first, nothing saved
-  const me = identity(); if (!me) return toFound(kind); enterSolo(kind, me);
+  const me = identity(); if (!me) return toFound(kind); baseSetupOr(kind, me);
 }
-async function enterSolo(kind, me) {
+// (FOB Commander's guide, items 4 and 5) a new base played alone is set up first: the world, its size, the enemy, its situation
+function baseSetupOr(kind, me) {
+  if (kind !== 'base' || read(SOLO.base, null)) return enterSolo(kind, me);
+  import('./base/setup.js').then((m) => m.openSetup({ audio, modal: $('modal') }, (alone) => enterSolo(kind, me, alone))).catch((err) => { console.error(err); enterSolo(kind, me); });
+}
+async function enterSolo(kind, me, alone = null) {
   // (GC 0.98.1) soloSeed: a new post alone is a new site each time (it was always the same one); ?seed= keeps the old one
   solo = kind; soloCamp = { v: 2, faction: me, war: null, kit: newKit(), wallet: newWallet(), sites: {}, stats: {}, solo: true, soloSeed: qs.has('seed') ? 0 : 1 + Date.now() % 99991 };
   await ensureLogo(app.faction.logo);
@@ -454,7 +459,7 @@ async function enterSolo(kind, me) {
   const kept = had ? meta.home || String(meta.name || '').replace(/^Fort\s+/i, '').replace(/\s+Station$/i, '').trim() : '';
   const home = kept || me.capital || NAMES.capital || 'Aurelia';
   soloHome = home;
-  enterTheatre(kind, { system: { id: kind === 'base' ? 9001 : 9002, name: home, kind: 'capital', worlds: [{ name: home, type: 'capital' }], key: 0 } }, true);
+  enterTheatre(kind, { system: { id: kind === 'base' ? 9001 : 9002, name: home, kind: 'capital', worlds: [{ name: home, type: 'capital' }], key: 0 }, ...(alone ? { alone } : {}) }, true);
 }
 // ---- Orbital Fury: the ground game whole, in its own page. (0.60) It has no menu of its own here: it starts on its
 // operation (the one saved, or a new one's setup) or its tutorial, and leaving that comes back to this menu.
@@ -544,7 +549,7 @@ $('f-go').onclick = () => {
   setLivery(JSON.parse(JSON.stringify(fl)));
   const me = asFaction(livery(), draft);
   write(PROFILE, JSON.parse(JSON.stringify(me)));
-  if (foundFor !== 'war') return enterSolo(foundFor, JSON.parse(JSON.stringify(me)));
+  if (foundFor !== 'war') return baseSetupOr(foundFor, JSON.parse(JSON.stringify(me)));
   if (foundFor === 'war') { toTitle(); return warmapSetup(); }     // (step 6) the campaign is the war map: its setup next
 };
 app.endCampaignQuiet = () => { drop(CAMP); try { for (const k of Object.keys(localStorage)) if (k.startsWith(CAMP_SITES)) drop(k); } catch { /* no storage */ } };

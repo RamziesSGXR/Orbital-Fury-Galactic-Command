@@ -22,7 +22,7 @@ with sync_playwright() as pw:
     res = {}
     for st in ['base', 'ground', 'people', 'env']:
         for q in ['', '&surf=0']:
-            pg.goto(f'http://localhost:8080/test/surface.html?set={st}&d=7{q}')
+            pg.goto(__import__('os').environ.get('BASE', 'http://localhost:8080').rstrip('/') + f'/test/surface.html?set={st}&d=7{q}')
             pg.wait_for_function('window.__ready', timeout=60000); pg.wait_for_timeout(1200)
             png = pg.screenshot(path=f'{out}/surface-{st}{"-off" if q else ""}.png')
             st_ready = pg.evaluate("import('/js/surface.js').then(m => ({ ready: m.detail.ready, layers: m.detail.tex ? m.detail.tex.image.depth : 0 }))")

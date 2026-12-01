@@ -17,7 +17,7 @@ names = sys.argv[1].split(',') if len(sys.argv) > 1 and sys.argv[1] else None
 with sync_playwright() as pw:
     br = pw.chromium.launch(executable_path=__import__('os').environ.get('CHROME', '/usr/bin/google-chrome'), args=['--mute-audio', '--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader'])
     pg = br.new_page(viewport={'width': 400, 'height': 300})
-    pg.goto('http://localhost:8080/'); pg.wait_for_timeout(600)
+    pg.goto(__import__('os').environ.get('BASE', 'http://localhost:8080').rstrip('/') + '/'); pg.wait_for_timeout(600)
     data = pg.evaluate("""(async (names) => {
       const M = await import('/js/base/models.js'); const T = await import('/js/vendor/three.js');
       await new Promise((res) => M.loadBuildings(res));
