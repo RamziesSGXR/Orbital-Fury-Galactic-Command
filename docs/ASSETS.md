@@ -87,13 +87,16 @@ the map, in orbit, on the ground and at the base.
   (the keel and frame's banded blocks), rails on the box modules' edges and frames round the wings (`s_alu`); gold foil
   on the modules people live in, silver on stores, tanks and works (`s_foil`, `s_foil2`); rows of windows where the
   game has not lit its own (`s_window`); red and green running lights (`s_light`, `s_light2`); hazard yellow and black
-  round docks, airlocks, hangar mouths, the drydock's slip and the reactor (`s_hazard`, `s_hazard2`); solar cells in a
-  grid (`s_solar`); ribbed radiator panels (`s_radiator`); girder bracing on the trusses, racks, drydock and pylon
+  round docks, airlocks, hangar mouths, the drydock's slip and the reactor (`s_hazard`, its stripes the texture's); solar
+  cells (`s_solar`, a cell a texture repeat); ribbed radiator panels (`s_radiator`); girder bracing on the trusses, racks, drydock and pylon
   (`s_truss`); seams across the big boxes and the hangars' walls (`s_seam`). The livery stays on its bands (`s_trim`).
-  Every part has a far form (`lod`). The fleet battle draws all of it; the station game draws its roles as before until
-  it dresses the new ones (the war map session; what it needs is in tools/blender/station.py's head). Not yet: their own
-  UV layouts (the model file has no texture coordinates; the game makes them for the hull and trim), and the types' new
-  parts (the Shipyard's slip, the Fortress's gun deck), which wait for the station game to have them.
+  Every outside surface has its own texture coordinates for scanned plate, foil and glass (`uv`, `uvmin`, `uvsize` in each
+  model: round things wrapped, boxes face by face, one repeat every 2 units as the game's own skin; the hazard paint a yellow
+  and a black stripe every 0.4 units; a solar cell a repeat; windows and lights 0..1; js/model3d.js roleGeos gives every
+  role's geometry its `uv`). Every part has a far form (`lod`); the pack has no colour a triangle (its games dress each
+  role). 3.0 MB, with the coordinates and far forms (1.4 before the look). The fleet battle draws all of it; the station
+  game draws its roles as before until it dresses the new ones (the war map session; what it needs is in
+  tools/blender/station.py's head). Not yet: the types' new parts (the Shipyard's slip, the Fortress's gun deck).
 
 **Who does it:** the enemies' ground troops, buildings and posts, the ground fight session (its guide's item 7); ships
 and stations, the fleet battle session; the Federation's troops and buildings, after those. Pictures of every model go

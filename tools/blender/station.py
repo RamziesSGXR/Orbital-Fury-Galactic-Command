@@ -13,12 +13,14 @@
 #   s_window   rows of windows a person could stand behind, round the modules people live and work in (lit warm at night), only
 #              on a hull the game has not lit windows on itself (its 'glow' pieces, in the plans as refs)
 #   s_light    red running lights, s_light2 green ones (port and starboard, a pair at a module's end)
-#   s_hazard   hazard yellow, striped with s_hazard2 black, round docks, airlocks, hangar mouths and the drydock's slip
-#   s_solar    solar cells in a grid, both faces of each wing;  s_radiator  ribbed radiator panels, both faces
+#   s_hazard   hazard paint round docks, airlocks, hangar mouths, the drydock's slip and the reactor: its yellow and black stripes
+#              are the texture's (one of each every 0.4 units along its coordinates)
+#   s_solar    solar cells, both faces of each wing (a cell a texture repeat);  s_radiator  ribbed radiator panels, both faces
 #   s_truss    open girder bracing between the longerons of trusses, racks, the drydock and the pylon
 #   s_seam     panel seams across the big boxes and the hangars' walls
-# The hull itself (s_hull) is the guide's painted panel, the livery's bands (s_trim) stay where they were. Each model carries `lod`, a
-# far form: the shapes and the big surfaces (rings, foil, wings, radiators), without windows, lights, seams, stripes and bracing.
+# The hull itself (s_hull) is the guide's painted panel, the livery's bands (s_trim) stay where they were. Every surface has its own
+# texture coordinates (uv, see TEXTURE COORDINATES below) for scanned plate, foil and glass. Each model carries `lod`, a far form:
+# the bigger shapes cut down and the big surfaces (foil, wings, radiators), without rings, windows, lights, seams, paint and bracing.
 # A view that does not know a role leaves it out, so the station game draws as before until it dresses them; the fleet battle does
 # (js/space/view.js _stLook: the roles only the model has, read from HULLS.data with model3d.js roleGeos, each a mesh added to the
 # part with a material of its own; the station game's parts.js bake() can do the same for the roles its code does not build).
@@ -29,7 +31,7 @@
 #   <root>/scripts/station_plans.json);  --pack <json>  write the game's pack there (assets/models/station.json);  --plain  the
 #   shapes alone, as before the look;  --only a,b  just those parts;  --norender  no pictures
 # or in Blender's console after gc_kit.py, with ROOT set, as before.
-import bpy, bmesh, math, os, sys, json
+import bpy, bmesh, math, os, sys, json, base64, struct
 from mathutils import Vector, Matrix
 
 try: HERE = os.path.dirname(os.path.abspath(__file__))
@@ -53,14 +55,32 @@ def G(x, y, z): return V(x, -z, y)      # the game's (x, y up, z) in Blender's f
 # The colours in Blender and in the pack (the game dresses each role its own way): the guide's palette (station.md section 4)
 TONE = {'hull': '#c8ccc6', 'trim': '#3f6f9e', 'inner': '#59636b', 'hall': '#6b757d', 'wall': '#7b858c', 'dark': '#2a2e33', 'pod': '#a8b0b4',
         'alu': '#a7abad', 'foil': '#c8a24a', 'foil2': '#b9bcbf', 'solar': '#1b2433', 'radiator': '#e4e6e2', 'truss': '#4a4f55',
-        'hazard': '#e8b923', 'hazard2': '#1d1f22', 'seam': '#3a3f45', 'window': '#ffcf8a', 'light': '#ff3b30', 'light2': '#34c759'}
+        'hazard': '#e8b923', 'seam': '#3a3f45', 'window': '#ffcf8a', 'light': '#ff3b30', 'light2': '#34c759'}
 if PLAIN: TONE.update({'hull': '#8c9690', 'trim': '#f5d547'})     # (as the parts were before the look)
 FINISH = {'alu': (0.35, 0.85), 'foil': (0.28, 1.0), 'foil2': (0.3, 1.0), 'solar': (0.18, 0.5), 'radiator': (0.55, 0.1), 'truss': (0.6, 0.7),
-          'hazard': (0.6, 0.0), 'hazard2': (0.6, 0.0), 'seam': (0.7, 0.3), 'dark': (0.7, 0.2), 'hull': (0.62, 0.15), 'trim': (0.5, 0.2)}
+          'hazard': (0.6, 0.0), 'seam': (0.7, 0.3), 'dark': (0.7, 0.2), 'hull': (0.62, 0.15), 'trim': (0.5, 0.2)}
 EMIT = {'window': 2.5, 'light': 6.0, 'light2': 6.0}
 def smat(role):
-    rough, metal = FINISH.get(role, (0.75, 0.0))
-    return mat('s_' + role, TONE.get(role, '#7a848a'), emit=EMIT.get(role, 0.0), rough=rough, metal=metal)
+    rough, metal = FINISH.get(role, (0.75, 0.0)); fresh = bpy.data.materials.get('s_' + role) is None
+    m = mat('s_' + role, TONE.get(role, '#7a848a'), emit=EMIT.get(role, 0.0), rough=rough, metal=metal)
+    if fresh and role in ('hazard', 'solar'): uv_paint(m, role)
+    return m
+def uv_paint(m, role):
+    """(the pictures only) the stripes and cells the game's textures will draw, by the model's texture coordinates"""
+    nt = m.node_tree; N = nt.nodes; b = N.get('Principled BSDF'); tc = N.new('ShaderNodeTexCoord'); sep = N.new('ShaderNodeSeparateXYZ')
+    nt.links.new(tc.outputs['UV'], sep.inputs[0]); mix = N.new('ShaderNodeMix'); mix.data_type = 'RGBA'
+    if role == 'hazard':      # a yellow and a black stripe a repeat, slanted
+        add = N.new('ShaderNodeMath'); add.operation = 'ADD'; nt.links.new(sep.outputs[0], add.inputs[0]); nt.links.new(sep.outputs[1], add.inputs[1])
+        fr = N.new('ShaderNodeMath'); fr.operation = 'FRACT'; nt.links.new(add.outputs[0], fr.inputs[0]); key = fr
+        mix.inputs['A'].default_value = (0.8, 0.5, 0.02, 1); mix.inputs['B'].default_value = (0.012, 0.013, 0.015, 1)
+    else:      # a cell a repeat: dark blue inside a silver grid
+        fx = N.new('ShaderNodeMath'); fx.operation = 'PINGPONG'; fx.inputs[1].default_value = 0.5; nt.links.new(sep.outputs[0], fx.inputs[0])
+        fy = N.new('ShaderNodeMath'); fy.operation = 'PINGPONG'; fy.inputs[1].default_value = 0.5; nt.links.new(sep.outputs[1], fy.inputs[0])
+        mn = N.new('ShaderNodeMath'); mn.operation = 'MINIMUM'; nt.links.new(fx.outputs[0], mn.inputs[0]); nt.links.new(fy.outputs[0], mn.inputs[1])
+        key = N.new('ShaderNodeMath'); key.operation = 'LESS_THAN'; key.inputs[1].default_value = 0.05; nt.links.new(mn.outputs[0], key.inputs[0])
+        mix.inputs['A'].default_value = (0.011, 0.017, 0.033, 1); mix.inputs['B'].default_value = (0.5, 0.52, 0.53, 1)
+    gt = N.new('ShaderNodeMath'); gt.operation = 'GREATER_THAN'; gt.inputs[1].default_value = 0.5 if role == 'hazard' else 0.5
+    nt.links.new(key.outputs[0], gt.inputs[0]); nt.links.new(gt.outputs[0], mix.inputs['Factor']); nt.links.new(mix.outputs['Result'], b.inputs['Base Color'])
 
 # which parts are which (docs/vision/station.md: people live in spin and in the habs; stores and works; docks)
 CREW = {'command', 'hab', 'ring', 'drum', 'disc', 'tower', 'dome', 'blister', 'barracks', 'bigring', 'node', 'junction', 'core', 'longcore'}
@@ -69,6 +89,40 @@ STORE = {'cargo', 'tanks', 'refinery', 'fabshop', 'rack', 'reactor'}            
 SPINE = {'core', 'longcore', 'junction', 'tube'}                                                    # armour rings along it
 DOCK = {'dockport', 'pylon', 'bigring', 'hangar', 'drydock', 'strikerhangar', 'dshipbay', 'dronebay'}
 GIRDER = {'truss', 'rack', 'drydock', 'pylon', 'billboard', 'tanks', 'refinery', 'relay'}
+
+# ---------------------------------------------------------------- texture coordinates (GC 0.99.12: the model's own UV layouts)
+# Every surface carries texture coordinates for scanned plate, foil and glass, in world units at the game's own scale (one
+# repeat every 2 units, 18 m, as js/orbit/parts.js skin()): round things wrapped (u round the circumference by arc length, v
+# along the axis, their caps flat), boxes projected face by face; the hazard paint one repeat (a yellow and a black stripe)
+# every 0.4 units; solar cells one repeat a cell; windows and lights 0..1 on each face (a pane, a lamp). The insides have none (the
+# station game maps its walls and halls itself), so their corners are not split.
+UVK = 0.5; HAZK = 1 / 0.4; TILE = {'window', 'light', 'light2'}
+def uvl(b): return b.loops.layers.uv.verify()
+def uv_box(b, faces, k=(UVK, UVK, UVK)):
+    L = uvl(b)
+    for f in faces:
+        f.normal_update(); ax = max(range(3), key=lambda q: abs(f.normal[q])); o0, o1 = [q for q in range(3) if q != ax]
+        for lp in f.loops: co = lp.vert.co; lp[L].uv = (co[o0] * k[o0], co[o1] * k[o1])
+def uv_tile(b, faces):
+    L = uvl(b)
+    for f in faces:
+        f.normal_update(); ax = max(range(3), key=lambda q: abs(f.normal[q])); o0, o1 = [q for q in range(3) if q != ax]
+        cs = [lp.vert.co for lp in f.loops]; lo0, lo1 = min(c[o0] for c in cs), min(c[o1] for c in cs)
+        s0, s1 = max(1e-6, max(c[o0] for c in cs) - lo0), max(1e-6, max(c[o1] for c in cs) - lo1)
+        for lp in f.loops: lp[L].uv = ((lp.vert.co[o0] - lo0) / s0, (lp.vert.co[o1] - lo1) / s1)
+def uv_cyl(b, faces, c, ax, k=UVK):
+    u_, e1, e2 = frame(ax); L = uvl(b)
+    for f in faces:
+        f.normal_update(); cen = f.calc_center_median() - c
+        if abs(f.normal.dot(u_)) > 0.7:      # a cap, or a band's edge: flat
+            for lp in f.loops: p = lp.vert.co - c; lp[L].uv = (p.dot(e1) * k, p.dot(e2) * k)
+            continue
+        t0 = math.atan2(cen.dot(e2), cen.dot(e1)); rc = max(1e-6, math.hypot(cen.dot(e1), cen.dot(e2)))
+        for lp in f.loops:
+            p = lp.vert.co - c; t = math.atan2(p.dot(e2), p.dot(e1))
+            while t - t0 > math.pi: t -= TAU
+            while t0 - t > math.pi: t += TAU
+            lp[L].uv = (t * rc * k, p.dot(u_) * k)
 
 # ---------------------------------------------------------------- the game's shapes
 def piece(name, v, m):
@@ -87,6 +141,10 @@ def piece(name, v, m):
         if off > 0.004 and sharp:
             try: bmesh.ops.bevel(bm, geom=sharp, offset=off, segments=1, affect='EDGES')
             except Exception: pass
+    if len(pts) >= 3 and m.name in ('s_hull', 's_trim'):      # (the outside; the insides are mapped by the game, js/orbit/parts.js skin())
+        S = shape_of(pts)
+        if S['kind'] == 'round': uv_cyl(bm, list(bm.faces), S['c'], S['ax'])
+        else: uv_box(bm, list(bm.faces))
     return _obj(name, bm, [m], None), pts
 
 # ---------------------------------------------------------------- the look: surfaces over the shapes
@@ -95,10 +153,13 @@ def acc(role): return ACC.setdefault(role, bmesh.new())
 def frame(ax):
     """Two directions square to axis ax (0, 1, 2) and the axis itself."""
     u = V(*[1.0 if k == ax else 0.0 for k in range(3)]); e1 = V(*[1.0 if k == (ax + 1) % 3 else 0.0 for k in range(3)]); return u, e1, u.cross(e1)
-def obox(role, c, ax, ay, az, hx, hy, hz):
-    """A box: centre c, its three directions (unit vectors) and half sizes."""
+def obox(role, c, ax, ay, az, hx, hy, hz, k=None):
+    """A box: centre c, its three directions (unit vectors) and half sizes. k: its texture's repeats a unit along x, y, z."""
     b = acc(role); vs = [b.verts.new(c + ax * (sx * hx) + ay * (sy * hy) + az * (sz * hz)) for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)]
-    for f in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)): b.faces.new([vs[i] for i in f])
+    fs = [b.faces.new([vs[i] for i in f]) for f in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3))]
+    role = role.split('@')[0]
+    if role in TILE: uv_tile(b, fs)
+    else: uv_box(b, fs, k or ((HAZK,) * 3 if role == 'hazard' else (UVK,) * 3))
 def shell(role, c, ax, ra, rb, a0, a1, n, ph=0.0, ang0=0.0, ang1=None):
     """A solid band round axis ax through c: from radius ra (inside) to rb (outside), along the axis a0..a1 (relative to c), n sides
     at phase ph (radii are to the corners, matching an n-sided hull), whole or from ang0 to ang1."""
@@ -107,19 +168,20 @@ def shell(role, c, ax, ra, rb, a0, a1, n, ph=0.0, ang0=0.0, ang1=None):
     for i in range(k + (0 if whole else 1)):
         t = ph + (i * TAU / n if whole else ang0 + (ang1 - ang0) * i / k); d = e1 * math.cos(t) + e2 * math.sin(t)
         ring.append([b.verts.new(c + u * a + d * r) for a, r in ((a0, ra), (a0, rb), (a1, rb), (a1, ra))])
-    m = len(ring)
+    m = len(ring); fs = []
     for i in range(m if whole else m - 1):
         A, B = ring[i], ring[(i + 1) % m]
-        for q in range(4): b.faces.new((A[q], B[q], B[(q + 1) % 4], A[(q + 1) % 4]))
-    if not whole: b.faces.new(list(reversed(ring[0]))); b.faces.new(ring[-1])
+        for q in range(4): fs.append(b.faces.new((A[q], B[q], B[(q + 1) % 4], A[(q + 1) % 4])))
+    if not whole: fs += [b.faces.new(list(reversed(ring[0]))), b.faces.new(ring[-1])]
+    uv_cyl(b, fs, c, ax, HAZK if role == 'hazard' else UVK)
 def rod(role, p, q, r, n=6):
     d = q - p; L = d.length
     if L < 1e-4: return
     u = d / L; e1 = u.cross(V(0, 0, 1)) if abs(u.z) < 0.9 else u.cross(V(1, 0, 0)); e1.normalize(); e2 = u.cross(e1); b = acc(role)
     A = [b.verts.new(p + (e1 * math.cos(i * TAU / n) + e2 * math.sin(i * TAU / n)) * r) for i in range(n)]
     B = [b.verts.new(q + (e1 * math.cos(i * TAU / n) + e2 * math.sin(i * TAU / n)) * r) for i in range(n)]
-    for i in range(n): b.faces.new((A[i], A[(i + 1) % n], B[(i + 1) % n], B[i]))
-    b.faces.new(list(reversed(A))); b.faces.new(B)
+    fs = [b.faces.new((A[i], A[(i + 1) % n], B[(i + 1) % n], B[i])) for i in range(n)] + [b.faces.new(list(reversed(A))), b.faces.new(B)]
+    uv_box(b, fs)
 
 def shape_of(pts):
     """What a piece is: round about an axis (with its sides, phase, radius, inner radius and length), a box, or other."""
@@ -255,18 +317,13 @@ def slab_seams(S):
             obox('seam', p, E[0], E[1], E[2], *h)
 
 def hazard_round(S, w=None):
-    """Hazard stripes round a collar or mouth: yellow and black blocks in turn, just proud of it."""
+    """Hazard paint round a collar or mouth, just proud of it: one band, its stripes the texture's (a yellow and a black every 0.4)."""
     c, ax, R, n, ph, a0, a1 = S['c'], S['ax'], S['R'], S['n'], S['ph'], S['a0'], S['a1']; k = 1.0 / math.cos(math.pi / n)
-    m = max(12, n - n % 2); w = w or (a1 - a0)
-    for i in range(m):
-        shell('hazard' if i % 2 == 0 else 'hazard2', c, ax, R * 0.99, R + 0.02 * k, -w / 2, w / 2, m, ph, ph + i * TAU / m, ph + (i + 1) * TAU / m)
+    w = w or (a1 - a0); shell('hazard', c, ax, R * 0.99, R + 0.02 * k, -w / 2, w / 2, n, ph)
 def hazard_box(S):
-    """Hazard stripes along a door post or a frame: yellow and black in turn along its length."""
-    lo, d, c = S['lo'], S['d'], S['c']; k = max(range(3), key=lambda q: d[q]); E = [V(1, 0, 0), V(0, 1, 0), V(0, 0, 1)]
-    nb = max(2, int(d[k] / 0.35))
-    for i in range(nb):
-        p = c.copy(); p[k] = lo[k] + d[k] * (i + 0.5) / nb; h = [d[q] / 2 + 0.012 for q in range(3)]; h[k] = d[k] / nb / 2
-        obox('hazard' if i % 2 == 0 else 'hazard2', p, E[0], E[1], E[2], *h)
+    """Hazard paint along a door post or a frame: one sleeve, its stripes the texture's."""
+    d, c = S['d'], S['c']; E = [V(1, 0, 0), V(0, 1, 0), V(0, 0, 1)]
+    obox('hazard', c, E[0], E[1], E[2], *[d[q] / 2 + 0.012 for q in range(3)])
 
 def bracing(typ, longs):
     """Open girder bracing: a zig-zag of thin bars between neighbouring parallel longerons (the long thin boxes), on the faces only:
@@ -295,12 +352,8 @@ def special(typ):
     """The parts the game draws a wing or a panel on by itself (js/orbit/parts.js): the look over its own sizes."""
     if typ == 'solar':      # two wings 2.2 x 5.2 at x 0.1..2.3, z = +-(0.8..6.0), 0.06 thick: cells on both faces, an aluminium frame
         for s in (1, -1):
-            z0, z1 = s * 0.8, s * 6.0; nx, nz = 8, 19
-            for i in range(nx):
-                for j in range(nz):
-                    x = 0.1 + 2.2 * (i + 0.5) / nx; z = z0 + (z1 - z0) * (j + 0.5) / nz
-                    for f in (1, -1): obox('solar@near', G(x, f * 0.036, z), V(1, 0, 0), V(0, 1, 0), V(0, 0, 1), 2.2 / nx / 2 - 0.012, 5.2 / nz / 2 - 0.012, 0.007)
-            for f in (1, -1): obox('solar@far', G(1.2, f * 0.036, (z0 + z1) / 2), V(1, 0, 0), V(0, 1, 0), V(0, 0, 1), 1.1, 2.6, 0.007)
+            z0, z1 = s * 0.8, s * 6.0; cw, cl = 2.2 / 8, 5.2 / 19      # (8 x 19 cells: the texture's, one repeat a cell)
+            for f in (1, -1): obox('solar', G(1.2, f * 0.036, (z0 + z1) / 2), V(1, 0, 0), V(0, 1, 0), V(0, 0, 1), 1.1, 2.6, 0.007, k=(1 / cw, 1 / cl, 1 / cl))
             for p, q in ((G(0.08, 0, z0), G(2.32, 0, z0)), (G(0.08, 0, z1), G(2.32, 0, z1)), (G(0.08, 0, z0), G(0.08, 0, z1)), (G(2.32, 0, z0), G(2.32, 0, z1)), (G(1.2, 0, z0), G(1.2, 0, z1))):
                 rod('alu', p, q, 0.045, 6)
     if typ == 'radiator':      # two panels 1.8 x 3.4 x 0.05 at x 1.0..2.8, y = +-(0.25..3.65): white ribbed panels, an aluminium frame
@@ -341,12 +394,44 @@ def dress(typ, infos):
     special(typ)
 
 # ---------------------------------------------------------------- each part: shapes, the look, the model and its far form
-FAR = {'alu', 'foil', 'foil2', 'solar', 'radiator'}       # (what the far form keeps of the look: the big surfaces)
+FAR = {'foil', 'foil2', 'solar', 'radiator'}       # (what the far form keeps of the look: the big surfaces)
+def _full_uv(objs):
+    """As gc_kit's _full, with each corner's texture coordinates: a vertex is split where its faces' coordinates differ."""
+    parts, uvs = [], []
+    for o in objs:
+        me = o.data; me.calc_loop_triangles(); L = me.uv_layers.active; idx = {}; vs = []; ts = []
+        for lt in me.loop_triangles:
+            tri = []
+            for li, vi in zip(lt.loops, lt.vertices):
+                uv = (round(L.data[li].uv[0], 4), round(L.data[li].uv[1], 4)) if L else (0.0, 0.0); key = (vi, uv); j = idx.get(key)
+                if j is None: j = idx[key] = len(vs); vs.append(me.vertices[vi].co.copy()); uvs.append(uv)
+                tri.append(j)
+            ts.append((tuple(tri), lt.material_index))
+        parts.append((o, vs, ts, list(me.materials)))
+    return parts, uvs
+def _far(objs, size, ratio=0.3):
+    """The far form's shapes: the small ones left out (under an eighth of the part), the rest cut down."""
+    out = []
+    for o in objs:
+        bb = [Vector(c) for c in o.bound_box]
+        if (bb[6] - bb[0]).length < 0.125 * size: continue
+        me = o.data; me.calc_loop_triangles()
+        if len(me.loop_triangles) <= 14: out += _full([o]); continue
+        md = o.modifiers.new('gc_lod', 'DECIMATE'); md.ratio = ratio
+        ev = o.evaluated_get(bpy.context.evaluated_depsgraph_get()); m2 = ev.to_mesh(); m2.calc_loop_triangles()
+        out.append((o, [v.co.copy() for v in m2.vertices], [(tuple(lt.vertices), lt.material_index) for lt in m2.loop_triangles], list(me.materials)))
+        ev.to_mesh_clear(); o.modifiers.remove(md)
+    return out
 def write_model(typ, objs, shapes, far):
-    """The model, and its far form: the shapes cut down (the small ones left out, gc_kit's _light) with the look's big surfaces."""
+    """The model with its texture coordinates (uv: two per vertex, packed as the places are: uvmin + q / 65535 * uvsize), and its
+    far form: the shapes cut down with the look's big surfaces."""
     allo = objs + [o for o in far if o not in objs]; pal = []; out = {'v': 2, 'name': 'stn_' + typ}; mats_at = {'stand': {o.name: o.matrix_world.copy() for o in allo}}
-    out.update(_pack(_full(objs), mats_at, pal)); size = max(out['size'])
-    out['lod'] = _pack(_light(shapes, 0.4, size) + _full(far), mats_at, pal); out['pal'] = pal
+    parts, uvs = _full_uv(objs); out.update(_pack(parts, mats_at, pal)); size = max(out['size'])
+    lo = [min(u[q] for u in uvs) for q in (0, 1)]; sz = [max(1e-6, max(u[q] for u in uvs) - lo[q]) for q in (0, 1)]
+    out['uvmin'] = lo; out['uvsize'] = sz
+    out['uv'] = base64.b64encode(struct.pack('<%dH' % (len(uvs) * 2), *[int(round((u[q] - lo[q]) / sz[q] * 65535)) for u in uvs for q in (0, 1)])).decode()
+    out['lod'] = _pack(_far(shapes, size) + _full(far), mats_at, pal); out['pal'] = pal
+    out['cols'] = out['lod']['cols'] = ''      # (no colour a triangle: the station's games dress every role their own way; half a megabyte)
     if out['nv'] > 65535: raise ValueError('too many corners for one model')
     p = os.path.join(ROOT, 'export', 'stn_' + typ + '.json')
     with open(p, 'w') as fh: json.dump(out, fh, separators=(',', ':'))

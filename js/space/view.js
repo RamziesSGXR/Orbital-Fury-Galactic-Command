@@ -71,7 +71,15 @@ function standIn(L, W, H) {
 }
 // (GC 0.99.12) GRAPHICS AUTO's level on this machine: read, or (given one) kept
 function autoLevel(q) { try { if (q == null) return Math.min(3, Math.max(0, +localStorage.getItem('ofgc.space.autoq') || 0)); localStorage.setItem('ofgc.space.autoq', String(q)); } catch { /* (no storage: AUTO starts at full each battle) */ } return q ?? 0; }
-const ST_LOOK = new Set(['alu', 'foil', 'foil2', 'solar', 'radiator', 'truss', 'hazard', 'hazard2', 'seam', 'window', 'light', 'light2']);     // (GC 0.99.12) the station's look's roles
+const ST_LOOK = new Set(['alu', 'foil', 'foil2', 'solar', 'radiator', 'truss', 'hazard', 'seam', 'window', 'light', 'light2']);     // (GC 0.99.12) the station's look's roles
+// (GC 0.99.12) the station's look by its texture coordinates (the model's own, tools/blender/station.py): the hazard paint a yellow and a
+// black stripe a repeat, slanted; a solar cell a repeat, dark blue with its silver grid
+function stTex(kind) {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+  if (kind === 'hazard') { x.fillStyle = '#e8b923'; x.fillRect(0, 0, 64, 64); x.fillStyle = '#1d1f22'; for (const o of [-64, 0, 64]) { x.beginPath(); x.moveTo(o, 64); x.lineTo(o + 32, 64); x.lineTo(o + 64, 0); x.lineTo(o + 32, 0); x.fill(); } }
+  else { x.fillStyle = '#b9bcbf'; x.fillRect(0, 0, 64, 64); x.fillStyle = '#1b2433'; x.fillRect(3, 3, 58, 58); x.fillStyle = 'rgba(90, 120, 170, 0.25)'; x.fillRect(3, 3, 58, 2); x.fillRect(31, 3, 2, 58); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
 
 export class SpaceView {
   // (GC 0.99.12) opts.aa false: the edges not smoothed (GRAPHICS LOW; see wantsAA below)
@@ -281,8 +289,8 @@ export class SpaceView {
       // (GC 0.99.12) the station's look (tools/blender/station.py; docs/vision/station.md section 4's palette): bare aluminium, gold and
       // silver foil, solar cells, radiators, girders, hazard paint and its black, seams; windows lit warm, running lights red and green
       alu: S({ color: 0xa7abad, metalness: 0.85, roughness: 0.35 }), foil: S({ color: 0xc8a24a, metalness: 0.9, roughness: 0.3 }), foil2: S({ color: 0xb9bcbf, metalness: 0.9, roughness: 0.32 }),
-      solar: S({ color: 0x1b2433, metalness: 0.5, roughness: 0.22 }), radiator: S({ color: 0xe4e6e2, metalness: 0.1, roughness: 0.55 }), truss: S({ color: 0x4a4f55, metalness: 0.7, roughness: 0.6 }),
-      hazard: S({ color: 0xe8b923, metalness: 0.05, roughness: 0.6 }), hazard2: S({ color: 0x1d1f22, metalness: 0.05, roughness: 0.6 }), seam: S({ color: 0x3a3f45, roughness: 0.7, metalness: 0.3 }),
+      solar: S({ map: stTex('solar'), metalness: 0.5, roughness: 0.22 }), radiator: S({ color: 0xe4e6e2, metalness: 0.1, roughness: 0.55 }), truss: S({ color: 0x4a4f55, metalness: 0.7, roughness: 0.6 }),
+      hazard: S({ map: stTex('hazard'), metalness: 0.05, roughness: 0.6 }), seam: S({ color: 0x3a3f45, roughness: 0.7, metalness: 0.3 }),
       window: new THREE.MeshBasicMaterial({ color: 0xffcf8a, toneMapped: false }), light: new THREE.MeshBasicMaterial({ color: 0xff3b30, toneMapped: false }), light2: new THREE.MeshBasicMaterial({ color: 0x34c759, toneMapped: false }) };
     return M;
   }
