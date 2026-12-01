@@ -54,12 +54,24 @@ function holdSites(n, side) {
 const inReach = (q) => sim.b.some((b) => b.done && HOLD.types.includes(b.type) && Math.hypot(b.x + b.w / 2 - q.x - 0.5, b.z + b.d / 2 - q.z - 0.5) <= HOLD.reach);
 const propPace = () => Math.max(0, Math.min(1, (sim.prop || 0) / 100)) * HOLD.prop;     // (propaganda pacifies: banners, loudspeakers, monuments)
 let siteT = null;
+// THE SITE MARKS (player feedback on 0.99.12: "these weird suggested locations for things when you start and it doesn't make
+// visual sense and can't get rid of them"). A site is marked only while it matters: one an enemy's remnants hold is a thing
+// to deal with, and stays marked until it is taken; a free one is marked, in a campaign only, while the LAND view is on (key
+// 5) or a slot building is in hand, and put away again after. Played alone no free site is ever marked: there are no slots
+// to fill, and the land's ore and seeps show as what they are.
+let landOn = false;
+function showSites() {
+  if (!view || !sim) return;
+  const free = !!(args && args.warmap) && (landOn || !!SLOT_OF[tool]);
+  const list = sim.sites && sim.sites.length ? siteMarks().filter((m) => m.held || free) : [];
+  view.showSites(list.length ? list : null);
+}
 function takeSites() {
   if (!sim || !sim.sites) return;     // (a campaign's sites, or a base alone that was set up)
   const t = sim.t; if (siteT == null) { siteT = t; return; } const d = t - siteT; siteT = t; if (!(d > 0)) return;
   let took = 0; const pr = propPace();
   for (const q of sim.sites) if (q.held) { const r = (inReach(q) ? 1 : 0) + pr; if (!r) { q.take = Math.max(0, (q.take || 0) - d * 0.25); continue; } if ((q.take = (q.take || 0) + d * r) >= HOLD.take) { q.held = null; q.take = 0; took++; } }
-  if (took) { ui.feed(`OPERATIONS: ${took > 1 ? `${took} sites` : 'A site'} taken back from the remnants, free to build on.`, 'radio'); audio.ready(); view.showSites(siteMarks()); }
+  if (took) { ui.feed(`OPERATIONS: ${took > 1 ? `${took} sites` : 'A site'} taken back from the remnants, free to build on.`, 'radio'); audio.ready(); showSites(); }
 }
 // what stands on each site, as the map's slot kinds (null: nothing)
 const siteSlots = () => (sim.sites || []).map((q) => { const b = siteHolds(q); return b ? SLOT_OF[b.type] : null; });
@@ -133,7 +145,7 @@ const TUT = [
 function setTool(t) {
   tool = tool === t ? null : t; sel = 0; view.select(null);
   view.setGhost(null); view.showLine(null); view.setSlabGhost(null);
-  audio.click(); hud.buildBar(true); hud.selPanel(); hud.pointerTip(null); hud.slabCard(null);
+  audio.click(); hud.buildBar(true); hud.selPanel(); hud.pointerTip(null); hud.slabCard(null); showSites();
 }
 const clearSel = () => { sel = 0; view.select(null); hud.selPanel(); };
 function demolish() { const b = sim.byId(sel), s0 = sim.supplies, r = sim.demolish(sel); if (r === false || (r && r.ok === false)) { audio.deny(); if (r && r.why) app.toast(r.why); } else { audio.baseDown(); if (b && sim.supplies > s0) hud.floatWorld(b.x + b.w / 2, b.z + b.d / 2, 1, `+${Math.round(sim.supplies - s0)} SUP`, 'up'); clearSel(); } }     // (GC 0.85: the refund rises off it)
@@ -148,6 +160,15 @@ function tileAt(e) {
   const d = B[tool], w = rot % 2 ? d.d : d.w, dd = rot % 2 ? d.w : d.d;
   return { ...p, tx: Math.round(p.x - w / 2), tz: Math.round(p.z - dd / 2), rot };
 }
+// the blueprint of the building in hand, where the pointer is: drawn, and labelled with whether it can go there
+let lastPt = null;
+function showGhost(x, y) {
+  lastPt = { x, y }; const e = { clientX: x, clientY: y }, t = tileAt(e), sp = specOf(tool), c = sim.canPlace(tool, t.tx, t.tz, t.rot, sp);
+  view.setGhost(tool, t.tx, t.tz, t.rot, c.ok, ghostSpec(t, c, sp)); hud.placeCard(tool, c, x, y, { x: t.tx, z: t.tz, rot: t.rot });
+}
+// (player feedback on 0.99.12: "We lost the manual ability to rotate buildings") a quarter turn, by the key (R) or the TURN
+// button on the build bar: the blueprint turns where it is
+function turn() { rot = (rot + 1) % 4; audio.click(); if (tool && !isRoad(tool) && !isSlabT(tool)) { if (lastPt) showGhost(lastPt.x, lastPt.y); hud.buildBar(true); } }
 // what the blueprint is drawn as: a building of three forms in the form the ground under the pointer gives it
 const ghostSpec = (t, c, sp) => (sim.hasStd(tool) ? { std: c.std ?? sim.formAt(tool, t.tx, t.tz, t.rot) } : sp);
 // things put up several at a time: the tool stays in hand after each (Shift keeps any tool in hand)
@@ -205,7 +226,7 @@ function bind(canvasOnly = false) {     // (GC 0.78: canvasOnly, for a view buil
     if (isSlabT(tool) && !drag?.moved) { slabHover(e); return; }
     if (roadDrag && !roadDrag.bull) { const end = lineEnd(e), c = sim.checkLine(roadDrag, end, ROADS[tool].k); view.showLine(roadDrag, end, 1, c.ok, isLine(ROADS[tool].k)); hud.pointerTip(!c.ok && c.why && c.why !== 'Too short' ? c.why : null, e.clientX, e.clientY); return; }
     if (tool === 'gate' && !drag?.moved) { gateHover(e); return; }
-    if (tool && !isRoad(tool) && !isSlabT(tool)) { const t = tileAt(e), sp = specOf(tool), c = sim.canPlace(tool, t.tx, t.tz, t.rot, sp); view.setGhost(tool, t.tx, t.tz, t.rot, c.ok, ghostSpec(t, c, sp)); hud.placeCard(tool, c, e.clientX, e.clientY, { x: t.tx, z: t.tz, rot: t.rot }); }     // (GC 0.84) and why not, at the pointer; (GC 0.86) on a blueprint's label
+    if (tool && !isRoad(tool) && !isSlabT(tool)) showGhost(e.clientX, e.clientY);     // (GC 0.84) and why not, at the pointer; (GC 0.86) on a blueprint's label
     else hud.pointerTip(null);
   });
   const up = (e) => {
@@ -247,7 +268,7 @@ function bind(canvasOnly = false) {     // (GC 0.78: canvasOnly, for a view buil
   window.addEventListener('keydown', (e) => {
     if (mode.off || e.target.tagName === 'INPUT') return;
     held.add(e.code); const a = KB.actionOf(e.code);     // (GC 0.73) the player's own keys (js/core/binds.js)
-    if (a === 'rotate') rot = (rot + 1) % 4; else if (a === 'turnLeft') view.spin(-0.3); else if (a === 'turnRight') view.spin(0.3);
+    if (a === 'rotate') turn(); else if (a === 'turnLeft') view.spin(-0.3); else if (a === 'turnRight') view.spin(0.3);
     else if (e.code === 'Escape' && hud && hud.offices() && hud.offices().isOpen()) { e.stopImmediatePropagation(); hud.offices().close(); }     // (GC 0.82)
     else if (e.code === 'Escape' && tool) { e.stopImmediatePropagation(); setTool(tool); } else if (e.code === 'Escape' && sel) { e.stopImmediatePropagation(); clearSel(); } else if (a === 'pause') { e.preventDefault(); $('th-pause').click(); }
     else if (a === 'offices') hud.offices().toggle(); else if (a && a.startsWith('lens')) hud.lensKey(a); else if (a === 'snap') hud.cycleSnap(); else if (a === 'slower' || a === 'faster') { const b = document.querySelector(`#fob [data-fb="${a === 'slower' ? 'slow' : 'fast'}"]`); if (b) b.click(); }     // (GC 0.81)
@@ -325,13 +346,13 @@ const mode = {
     await ensureLogo(sim.faction.logo);
     if (!view) { view = new View(canvas); bind(); watchView(); }
     view.setQuality(app.settings.quality || 'auto');     // (GC 0.75) GRAPHICS, in OPTIONS
-    life = new Life(sim); view.attach(sim, life); view.showSites(sim.sites && sim.sites.length ? siteMarks() : null);
+    life = new Life(sim); view.attach(sim, life); landOn = false; showSites();
     if (delivered) ui.message(`${delivered} BUILDING${delivered > 1 ? 'S' : ''} FROM THE MAP`, 3000);
     view.lookAt(...sim.heart());
     view.zoomT = view.zoom = sim.callIn ? 11 : 16;
     view.resize();
     acc = 0; tool = null; sel = 0; hover = null; saveT = 25; ui.speeds = [1, 2, 4];
-    if (!hud) { hud = makeHud({ app, ui, audio, sim: () => sim, view: () => view, tool: () => tool, setTool, sel: () => sel, clearSel, demolish, specOf, supplyRow, siloRow, select: (id) => { sel = id; view.select(sim.byId(id)); audio.click(); hud.selPanel(); }, toast: (t) => app.toast(t) }); hud.mount(); }
+    if (!hud) { hud = makeHud({ app, ui, audio, sim: () => sim, view: () => view, tool: () => tool, setTool, sel: () => sel, clearSel, demolish, specOf, supplyRow, siloRow, turn, rot: () => rot, onLens: (k) => { landOn = k === 'land'; showSites(); }, select: (id) => { sel = id; view.select(sim.byId(id)); audio.click(); hud.selPanel(); }, toast: (t) => app.toast(t) }); hud.mount(); }
     hud.show(true);
     if (a.warmap && a.warmap.wave && mapWave && !mapWave.out) setTimeout(() => { if (!mode.off && mapWave && !mapWave.out) mapBrief(a.warmap.wave); }, 700);     // (the landing's briefing card)
     tut = app.tutorial ? makeGuide(TUT, { key: TUT_KEY, tutorial: app.tutorial, words, audio, exit: () => app.leavePost() }) : null;     // (GC 0.81) outside the tutorial, the task board's ORDERS teach the base
@@ -359,7 +380,7 @@ const mode = {
       for (const ev of sim.drain()) {
         life.event(ev);
         if (ev.t === 'say') ui.feed(`${CH[ev.ch] || String(ev.ch || 'base').toUpperCase()}: ${ev.text}`, 'radio');
-        else if (ev.t === 'built') { if (sim.sites && sim.sites.length) view.showSites(siteMarks()); audio.ready(); hud.buildBar(); const b = sim.b.find((o) => o.id === ev.id); if (b && !ev.refit) note(app.tutorial ? {} : { built: 1 }, [['building', b.type]]); }
+        else if (ev.t === 'built') { showSites(); audio.ready(); hud.buildBar(); const b = sim.b.find((o) => o.id === ev.id); if (b && !ev.refit) note(app.tutorial ? {} : { built: 1 }, [['building', b.type]]); }
         else if (ev.t === 'week') { audio.objective(); hud.buildBar(); if (!app.tutorial) note({ baseDays: 1, baseFirst: ev.rank === 0 ? 1 : 0, baseReview: ev.review || 0 }); }
         else if (ev.t === 'desk') audio.chirp();
         else if (ev.t === 'cash') hud.cash(ev);     // (GC 0.85) money made, rising off where it was made

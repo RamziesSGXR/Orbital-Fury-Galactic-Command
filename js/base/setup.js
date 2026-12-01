@@ -26,7 +26,7 @@ export function openSetup({ audio, modal }, go) {
       <p>A base on a world of its own: claim it, build it, hold it. The world decides how hard that is.</p>
       <h3>THE WORLD</h3>${row('biome', BIOMES, S.biome)}
       <h3>ITS SIZE</h3>${row('size', { 1: '1 SITE', 2: '2 SITES', 3: '3 SITES', 4: '4 SITES' }, S.size)}
-      <p class="dim">Sites are the places out on the land where the slot buildings stand: barracks, mines, the vehicle bay, the defences.</p>
+      <p class="dim">Sites are places out on the land. On a world not yet pacified the enemy's remnants hold half of them, and each one held is marked until you take it.</p>
       <h3>THE ENEMY</h3>${row('foe', FOES, S.foe)}
       <h3>ITS SITUATION</h3>${row('situation', SITUATIONS, S.situation)}
       <p class="dim">${SITUATIONS[S.situation].text}</p>

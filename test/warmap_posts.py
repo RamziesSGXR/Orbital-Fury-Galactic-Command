@@ -48,7 +48,15 @@ with sync_playwright() as pw:
     gr = pg.evaluate("(() => { const s = gc.mode.sim, v = gc.mode.view; return { planet: s.planet, biome: s.site && s.site.biome, sites: (s.sites || []).map(q => q.kind), drawn: !!v.siteG && v.siteG.children.length }; })()")
     print('ground:', wd, '->', gr)
     want = {'highlands': 'steppe', 'desert': 'desert', 'jungle': 'jungle', 'ice': 'ice', 'moon': 'ash', 'city': 'steppe'}[wd['type']]
-    assert gr['planet'] == wd['name'] and gr['biome'] == want and len(gr['sites']) == wd['size'] and gr['drawn'], "the base does not stand on the world's ground with its sites"
+    assert gr['planet'] == wd['name'] and gr['biome'] == want and len(gr['sites']) == wd['size'], "the base does not stand on the world's ground with its sites"
+    # (the SITE marks are put away until they matter: the LAND view, key 5, or a slot building in hand)
+    assert not gr['drawn'], 'the free sites are marked with nothing asking for them'
+    marks = lambda: pg.evaluate("(() => { const v = gc.mode.view; return v.siteG ? v.siteG.children.filter((o) => o.isSprite).length : 0; })()")
+    pg.keyboard.press('5'); pg.wait_for_timeout(400); on = marks(); pg.keyboard.press('5'); pg.wait_for_timeout(400); off = marks()
+    pg.evaluate("(() => { document.querySelector('#fb-groups [data-w=live]').click(); if (document.getElementById('fb-items').hidden) document.querySelector('#fb-groups [data-w=live]').click(); const c = document.querySelector('#fb-items .bi-chips [data-g=living]'); if (c) c.click(); document.querySelector('#fb-items [data-b=barracks]').click(); })()"); pg.wait_for_timeout(300); hand = marks()
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(300); away = marks()
+    print('site marks: LAND view', on, 'then', off, '| a slot building in hand', hand, 'then', away)
+    assert on == wd['size'] and off == 0 and hand == wd['size'] and away == 0, 'the SITE marks do not come with the LAND view or a slot building, or cannot be put away'
     pg.evaluate("(() => { const v = gc.mode.view; v.zoomT = 46; })()"); pg.wait_for_timeout(2500)
     pg.screenshot(path=f'{out}/warmap-sites.png'); pg.evaluate("(() => { gc.mode.view.zoomT = 16; })()")
     # one thing, both ways: the map's slots (the capital starts with a barracks and a mine) came in as blueprints on sites;
