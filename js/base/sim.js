@@ -733,6 +733,7 @@ export class Sim {
     const k = dt / C.T, day = dt / C.DAY;   // economy time (the old 150 s week's scale), and the fraction of a day
     this.recalc();
     this.construct(dt);   // the engineers build (js/build.js)
+    this.ruinsStep?.(dt);     // (FOB Commander's guide, item 8) and close the breaches a wave left
     this.consume(day);
     this.train(dt); this.study(dt);
     // the wounded mend: properly in a staffed Medical Bay, slowly in their bunks

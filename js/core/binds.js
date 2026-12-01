@@ -12,6 +12,9 @@ const DEFS = {
     // (GC 0.81) the standalone FOB game's keys
     ['snap', 'Change how a road\'s ends snap: grid, 45°, free', 'KeyG', []], ['slower', 'Slower', 'BracketLeft', []], ['faster', 'Faster', 'BracketRight', []],
     ['offices', 'The Offices: the economy, the desk, defence, research and the rest', 'KeyO', []],     // (GC 0.82)
+    // (FOB Commander's guide, section 9 item 3: the lenses on keys, one at a time)
+    ['lens1', 'Lens: the people and their morale', 'Digit1', []], ['lens2', 'Lens: supply', 'Digit2', []], ['lens3', 'Lens: services', 'Digit3', []],
+    ['lens4', 'Lens: defence', 'Digit4', []], ['lens5', 'Lens: the land, its sites and who holds them', 'Digit5', []],
   ],
   orbit: [
     ['rotate', 'Turn the part you are placing', 'KeyR', []], ['build', 'Build it at the ring under the cursor', 'Enter', ['NumpadEnter']],

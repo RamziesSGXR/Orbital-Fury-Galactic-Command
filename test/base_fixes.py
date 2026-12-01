@@ -26,11 +26,12 @@ with sync_playwright() as pw:
         elif st == 'title': pg.click('[data-act=slot][data-g=base][data-n="0"]')
         pg.wait_for_timeout(400); pg.evaluate("!document.getElementById('modal').hidden && !!document.querySelector('.fob-setup [data-g=go]')") and pg.click('.fob-setup [data-g=go]')     # (a new base alone is set up first)
         pg.wait_for_function("gc.state === 'base' && document.getElementById('trans').hidden", timeout=90000); pg.wait_for_timeout(1500)
-    nums = lambda: pg.evaluate("document.querySelectorAll('#th-stats .fbig b, #th-stats .fres .ri b').length - [...document.querySelectorAll('#th-stats .fbig b, #th-stats .fres .ri b')].filter((b) => !b.textContent).length")
+    # (FOB Commander's guide, item 3: the slim top bar: supplies, credits, troops, morale, power and the next landing's clock)
+    nums = lambda: pg.evaluate("document.querySelectorAll('#th-stats .fbig b, #th-stats .fres .ri b, #th-stats .fnext b').length - [...document.querySelectorAll('#th-stats .fbig b, #th-stats .fres .ri b, #th-stats .fnext b')].filter((b) => !b.textContent).length")
     # --- the numbers at the top right, three visits running, the game paused as it is left
     for k in range(3):
         play(); n = nums(); print('visit', k + 1, 'numbers at the top right:', n)
-        assert n >= 10, f'visit {k + 1}: the numbers at the top are missing ({n})'
+        assert n >= 7, f'visit {k + 1}: the numbers at the top are missing ({n})'
         if k < 2: pg.click('#fb-clock [data-fb=pause]'); pg.wait_for_timeout(200); leave()
     # --- walls and field works
     r = pg.evaluate("""(() => { const s = gc.mode.sim, hq = s.b.find(b => b.type === 'hq'); s.supplies += 9000;

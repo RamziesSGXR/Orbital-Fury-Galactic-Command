@@ -1,4 +1,4 @@
-# Writes the plans of the base's buildings for tools/blender/base.py: python3 tools/blender/dump_base.py [out.json]  (needs the game served on :8080)
+# Writes the plans of the base's buildings for tools/blender/base.py: python3 tools/blender/dump_base.py [out.json] [names...]  (the game served at BASE, default :8080)
 # Every building's solid, plain-coloured parts (what never moves and carries no picture) as boxes, cylinders or raw triangles, with
 # the name of the base's material each is made of. Moving parts, lights, glass, flags and signs stay the game's own.
 import sys, json
@@ -29,15 +29,17 @@ async () => {
   return { res, stats };
 }
 """
+import os
+BASE = os.environ.get('BASE', 'http://localhost:8080').rstrip('/')     # (the game served; BASE and CHROME as the tests take them)
+ONLY = set(sys.argv[2:])     # (some buildings only: their names after the output file)
 with sync_playwright() as pw:
-    br = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
+    br = pw.chromium.launch(executable_path=os.environ.get('CHROME', '/usr/bin/google-chrome'), args=['--mute-audio', '--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
     pg = br.new_page(viewport={'width': 1280, 'height': 800})
-    pg.goto('http://localhost:8080/?seed=7'); pg.wait_for_timeout(400); pg.evaluate('localStorage.clear()'); pg.reload(); pg.wait_for_timeout(400)
-    pg.click('#b-new'); pg.click('#f-go'); pg.click('#modal [data-x=close]'); pg.wait_for_timeout(700)
-    pid = pg.evaluate('sgs.g.P.find(p => p.owner === "fed" && p.ring === 1).id')
-    pg.evaluate(f'gc.app.theatre("base", {{ system: sgs.g.P[{pid}] }})')
-    pg.wait_for_function("gc.state === 'base' && document.getElementById('trans').hidden", timeout=120000)
+    pg.goto(BASE + '/?seed=7'); pg.wait_for_timeout(400); pg.evaluate('localStorage.clear()'); pg.reload(); pg.wait_for_function("gc.state === 'title'", timeout=30000)
+    pg.evaluate('gc.openGame("base")')     # (step 6: the old campaign's way in, sgs.g, is gone)
+    pg.wait_for_function("gc.state === 'base' && document.getElementById('trans').hidden && gc.mode.view && gc.mode.view.m", timeout=120000); pg.wait_for_timeout(1500)
     r = pg.evaluate(JS); br.close()
+if ONLY: r['res'] = {k: v for k, v in r['res'].items() if k.split('-s')[0] in ONLY}
 json.dump(r['res'], open(out, 'w'), separators=(',', ':'))
 import os
 print('buildings', len(r['res']), 'bytes', os.path.getsize(out)); print('failed:', {k: v for k, v in r['stats'].items() if isinstance(v, str)})

@@ -611,7 +611,7 @@ float tpGrain(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y
       for (const sg of net.segs) {
         if (sg.k !== k) continue;
         const a = nd(sg.a), b = nd(sg.b), L = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(1, Math.round(L)), ang = -Math.atan2(b.z - a.z, b.x - a.x);
-        for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t, tx = Math.floor(x), tz = Math.floor(z), i0 = tz * N + tx; if (s.walls[i0] === 2 || s.wave?.breach.has(i0)) continue; const up = !!s.wallOnSlab?.(tx, tz);     /* (GC 0.97: a breach stands open) */ runs.push([x, z, ang, L / n, up]); fit.push({ x, z, ux: (b.x - a.x) / L, uz: (b.z - a.z) / L, k, up, j: i }); }
+        for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t, tx = Math.floor(x), tz = Math.floor(z), i0 = tz * N + tx; if (s.walls[i0] === 2 || s.wave?.breach.has(i0) || s.ruins?.includes(i0)) continue; const up = !!s.wallOnSlab?.(tx, tz);     /* (GC 0.97: a breach stands open) */ runs.push([x, z, ang, L / n, up]); fit.push({ x, z, ux: (b.x - a.x) / L, uz: (b.z - a.z) / L, k, up, j: i }); }
         if (k !== 'fence') for (const nn of [a, b]) { const t = turns.get(nn.id) || []; t.push(Math.atan2((nn === a ? b : a).z - nn.z, (nn === a ? b : a).x - nn.x)); turns.set(nn.id, t); }
       }
       if (!runs.length) continue;

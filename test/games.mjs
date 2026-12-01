@@ -100,6 +100,32 @@ if (which === 'all' || which === 'base') {
         if (dryShots) bad.push('base: a turret with no ammunition fired');
         if (wetShots && !(wet.stock.ammo < 15)) bad.push('base: a turret fired and spent no ammunition');
         console.log('TURRETS', JSON.stringify({ dryShots, wetShots, left: +wet.stock.ammo.toFixed(1) })); } }
+    // (FOB Commander's guide, item 8: the waves, the rest) the Leapers come over the wall with the rest, not ahead of them; the
+    // wire slows and cuts whoever crosses it; raiders that get through carry off supplies
+    { const keep = sim.foeK; sim.foeK = 'bugs'; sim.raid = { k: 'raiders', size: 4, week: sim.week, wt: sim.wt, dir: 3 }; sim.raidStep(); const w = sim.wave;
+      if (w) {
+        const J = w.foes.filter((f) => f.k === 'J'), L = w.foes.filter((f) => f.k === 'L'), avg = (a) => a.reduce((x, f) => x + f.delay, 0) / Math.max(1, a.length);
+        const late = +(avg(J) - avg(L)).toFixed(1); if (J.length && !(avg(J) > avg(L) + 2)) bad.push(`base: the Leapers set off ${avg(J).toFixed(1)} s in, the rest ${avg(L).toFixed(1)} s: ahead of the fight`);
+        w.wire = new Set(Array.from({ length: sim.N * sim.N }, (_, i) => i));     // (wire everywhere)
+        let t = 0; while (sim.wave && t < 400) { sim.waveStep(0.05); t += 0.05; }
+        if (!(sim.lastRaid && sim.lastRaid.cut > 10)) bad.push(`base: the wire cut nobody (${sim.lastRaid && sim.lastRaid.cut})`);
+        console.log('WIRE', JSON.stringify({ leapersAfter: late, cut: sim.lastRaid.cut, killed: sim.lastRaid.killed, of: sim.lastRaid.n })); }
+      sim.foeK = keep; }
+    { sim.raid = { k: 'raiders', size: 6, week: sim.week, wt: sim.wt, dir: 0 }; sim.raidStep(); const w = sim.wave;
+      if (w) { const keepT = sim.troops; sim.troops = []; const sup0 = sim.supplies = Math.max(sim.supplies, 2000); let t = 0; while (sim.wave && t < 400) { sim.waveStep(0.05); t += 0.05; } sim.troops = keepT;
+        const R = sim.lastRaid; if (R.through && !(R.stolen > 0 && R.stolen <= R.through * 25 && sim.supplies < sup0)) bad.push(`base: ${R.through} got through and stole ${R.stolen}`);
+        console.log('STOLEN', JSON.stringify({ through: R.through, stolen: R.stolen, out: R.out })); } }
+    // a breach is left a ruin after the wave, open in the next, until the engineers close it (one a watch, for supplies)
+    { const hq = sim.b.find((b) => b.type === 'hq'); if (hq) for (const k of ['wall', 'fence']) { const a0 = sim.snapLine({ x: hq.x - 6.5, z: hq.z - 8.5 }, 'free', k), b0 = sim.snapLine({ x: hq.x + 6.5, z: hq.z - 8.5 }, 'free', k, a0); if (sim.checkLine(a0, b0, k).ok && sim.drawLine(a0, b0, k)) break; }
+      const wall = []; for (let i = 0; i < sim.N * sim.N && wall.length < 3; i++) if (sim.walls[i] === 1) wall.push(i);
+      if (wall.length) { sim.raid = { k: 'raiders', size: 2, week: sim.week, wt: sim.wt, dir: 1 }; sim.raidStep(); const w = sim.wave;
+        for (const i of wall) { w.breach.add(i); w.hp.set(i, 0); } let t = 0; while (sim.wave && t < 400) { sim.waveStep(0.05); t += 0.05; }
+        const after = (sim.ruins || []).filter((i) => wall.includes(i)).length;
+        sim.raid = { k: 'raiders', size: 1, week: sim.week, wt: sim.wt, dir: 1 }; sim.raidStep(); const open = wall.filter((i) => sim.wave && sim.wave.breach.has(i)).length; t = 0; while (sim.wave && t < 400) { sim.waveStep(0.05); t += 0.05; }
+        sim.supplies = Math.max(sim.supplies, 5000); for (let i = 0; i < 40 * 60; i++) { sim.step(0.1); sim.drain(); }
+        const left = (sim.ruins || []).filter((i) => wall.includes(i)).length;
+        if (after !== wall.length || open !== wall.length || left >= after) bad.push(`base: ruins: ${after} left after the wave, ${open} open in the next, ${left} after the engineers`);
+        console.log('RUINS', JSON.stringify({ breached: wall.length, after, openNext: open, afterTwoWatches: left })); } }
     const data = JSON.parse(JSON.stringify(sim.save())), s2 = new Sim({ state: data });
     if (s2.b.length !== sim.b.length || Math.abs(s2.supplies - sim.supplies) > 1e-6 || s2.troops.length !== sim.troops.length) bad.push('base: a loaded save is not the same base');
     if (!laid) bad.push('base: no foundation could be laid by the roads');
