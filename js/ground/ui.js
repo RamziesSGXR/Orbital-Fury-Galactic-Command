@@ -824,6 +824,7 @@ export class Hud {
     this.hb = [];
     $('mb-num').textContent = m.ls ? t('ls.tag') : t('hud.missionN', { n: m.missionN || 1 });
     $('mb-diff').textContent = t('hud.diffN', { n: m.difficulty ?? LEVELS, name: t(...levelName(m.difficulty ?? LEVELS)).toUpperCase() });
+    $('mbox').title = `${$('mb-num').textContent} · ${$('mb-diff').textContent}`;     // (Dec 2026, a clear screen) the level and the operation's name on hover only
     this.last.wslots = null;
     for (const w of this.wb) w.key = '';
   }
@@ -950,9 +951,9 @@ export class Hud {
         name = m.tag(a);
         const mech = a.mech && a.mech.hp > 0 ? a.mech : null;
         f = mech ? mech.hp / mech.maxHp : a.hp / a.maxHp;
-        const kit = t('hud.r.kit', { s: a.stims, g: a.gren, u: a.ult ?? 0 });   // stims, grenades and the Hand Cannon left
-        st = mech ? t('hud.r.mech') : a.mounted ? t('hud.r.lrv') : a.retreat ? `${t('hud.r.falling')} · ${kit}` : a.sw ? `${t('hud.r.gun')} · ${kit}` : `${Math.max(1, Math.round(f * 100))}% · ${kit}`;
-        if (a.vtag) st = `${a.vtag} · ${st}`;     // (GC 0.69) the role the STORE's roster gave them
+        // (Dec 2026, a clear screen) the row says only what is out of the ordinary; the health and the kit's numbers are on hover
+        st = mech ? t('hud.r.mech') : a.mounted ? t('hud.r.lrv') : a.retreat ? t('hud.r.falling') : a.sw ? t('hud.r.gun') : '';
+        if (a.vtag) st = st ? `${a.vtag} · ${st}` : a.vtag;     // (GC 0.69) the role the STORE's roster gave them
         if (f < 0.35) cls = 'hurt';
       } else {
         name = m.slotTag(tm);
@@ -969,7 +970,7 @@ export class Hud {
       if (r.key === key) return;
       r.key = key; r.t.textContent = name; r.st.textContent = st; r.sts.textContent = sts;
       // (0.53.4) what the line means, on hover (players asked what S, G, U and GUN were)
-      r.st.title = a ? (a.sw ? t('hud.r.gunTip', { w: (CALLINS[a.sw.id] && CALLINS[a.sw.id].name) || '', s: a.stims, g: a.gren, u: a.ult ?? 0 }) : t('hud.r.tip', { h: Math.max(1, Math.round(f * 100)), s: a.stims, g: a.gren, u: a.ult ?? 0 })) : ''; r.hp.style.width = `${Math.max(0, Math.min(1, f)) * 100}%`; r.ship.textContent = ship;
+      r.el.title = r.st.title = a ? (a.sw ? t('hud.r.gunTip', { w: (CALLINS[a.sw.id] && CALLINS[a.sw.id].name) || '', s: a.stims, g: a.gren, u: a.ult ?? 0 }) : t('hud.r.tip', { h: Math.max(1, Math.round(f * 100)), s: a.stims, g: a.gren, u: a.ult ?? 0 })) : ''; r.hp.style.width = `${Math.max(0, Math.min(1, f)) * 100}%`; r.ship.textContent = ship;
       r.el.className = 'hr' + (cls ? ' ' + cls : '') + (this._hdOpen === i ? ' open' : '');
     });
   }
