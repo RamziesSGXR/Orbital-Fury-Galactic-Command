@@ -7,6 +7,11 @@
 // they are on screen and quieter the farther they are from the middle of the view (main.js works out pan and loudness).
 import { CONFIG as C } from './config.js';
 import { babble as babbleVoice, radio as radioVoice } from '../core/voice.js';
+import { sfx as bankSfx } from '../core/soundbank.js';
+// (Dec 2026, FEEDBACK.md 3 Dec: recorded sound) the weapon voices that have a shared id in the sound bank (assets/audio/README.md):
+// with a recording listed for the id it plays; without one, the synth voice below plays as before
+const BANK = { rifle: 'gun_rifle', smg: 'gun_rifle', mg: 'gun_heavy', gat: 'gun_heavy', ac: 'gun_heavy', mechgat: 'gun_heavy', lrvgun: 'gun_heavy',
+  rocket: 'missile_launch', missile: 'missile_launch', mechrkt: 'missile_launch', shipgat: 'cannon_ship', grenade: 'explosion_small', thud: 'impact_metal' };
 export class Audio {
   constructor() {
     this.ctx = null; this.master = null; this.volume = 0.6; this.muted = false; this.voices = 0; this.hum = null; this.noiseBuf = null;
@@ -104,6 +109,9 @@ export class Audio {
     o.onended = () => { this.voices--; };
   }
 
+  // (Dec 2026) a recording from the sound bank for a shared id, on the bus in use (the interface's inside _ui); false when the
+  // bank has none, and the caller plays its synth voice. The bank caps how many copies of each play at once.
+  _bank(id, v = 1, pan = this._pan) { return !!this.ctx && bankSfx(this.ctx, this._busO || this.sfxBus, id, { vol: v, pan }); }
   // (GC 0.75) a sound of the interface: played on its own bus, so INTERFACE in the sound options sets how loud it is
   _ui(play) { const was = this._busO; this._busO = this.uiBus; try { play(); } finally { this._busO = was; } }
 
@@ -116,6 +124,7 @@ export class Audio {
     const now = this.ctx.currentTime;
     this._budget = (this._budget || 0) * Math.exp(-(now - (this._bt || now)) * 5) + 1; this._bt = now;
     if (this._budget > 9 && v < 0.6) return;
+    if (BANK[key] && this._bank(BANK[key], v * (S.vol || 1), pan)) return;
     this._pan = pan; S.f(this, v * (S.vol || 1)); this._pan = 0;
   }
 
@@ -125,6 +134,7 @@ export class Audio {
   boom(r, v = 1, pan = 0) {
     if (!this.ctx) return;
     if (r < 3) return;
+    if (this._bank(r >= 20 ? 'explosion_huge' : r >= 8 ? 'explosion_big' : 'explosion_small', Math.min(1, v), pan)) return;
     const big = Math.min(1, r / 30), far = 0.45 + 0.55 * Math.min(1, v);
     this._pan = pan * (1 - big * 0.5);
     this._noise(0.07, 5200 * far, 1600, (0.14 + big * 0.2) * v, 'bandpass', 0.9);
@@ -153,7 +163,7 @@ export class Audio {
     this._pan = 0;
   }
   flare(v = 1, pan = 0) { if (!this._ok('flare', 0.4)) return; this._pan = pan; this._tone(900, 2600, 0.6, 0.07 * v, 'sine'); this._noise(0.3, 3000, 1200, 0.08 * v, 'bandpass', 1.5, 0.55); this._pan = 0; }
-  dropDown(v = 1, pan = 0) { if (!this.ctx) return; this._pan = pan; this._tone(700, 90, 1.1, 0.12 * v, 'sawtooth'); this._noise(1.4, 1200, 50, 0.6 * v, 'lowpass', 0.7, 0.9); this._tone(70, 25, 1.2, 0.5 * v, 'sine', 0.9); this._pan = 0; }
+  dropDown(v = 1, pan = 0) { if (!this.ctx || this._bank('explosion_big', v, pan)) return; this._pan = pan; this._tone(700, 90, 1.1, 0.12 * v, 'sawtooth'); this._noise(1.4, 1200, 50, 0.6 * v, 'lowpass', 0.7, 0.9); this._tone(70, 25, 1.2, 0.5 * v, 'sine', 0.9); this._pan = 0; }
   // a critical hit from the ship: a short metallic ping; a hit on a heavy's back: a heavier clank
   crit(rear, v = 1, pan = 0) { if (!this._ok('crit', 0.09)) return; this._pan = pan; if (rear) { this._tone(300, 180, 0.12, 0.09 * v, 'square'); this._tone(1200, 800, 0.08, 0.05 * v, 'triangle'); } else this._tone(2400, 1700, 0.09, 0.05 * v, 'triangle'); this._pan = 0; }
   // Resupply: the request, a tap loading the pod, a full compartment, the launch and the landing.
@@ -161,30 +171,30 @@ export class Audio {
   supTap(i = 0) { this._ui(() => { if (!this._ok('suptap', 0.03)) return; this._noise(0.07, 1400 - i * 250, 300, 0.12, 'bandpass', 2); this._tone(300 + i * 70, 160, 0.06, 0.08, 'square'); }); }
   supFull(i = 0) { this._ui(() => { if (!this.ctx) return; this._tone(1046 + i * 196, 1046 + i * 196, 0.16, 0.07, 'triangle'); }); }
   supLaunch(fast) { if (!this.ctx) return; this._noise(0.9, 300, 3000, 0.22, 'bandpass', 0.8); this._tone(220, 880, 0.6, 0.07, 'sawtooth'); if (fast) [1318, 1568, 2093].forEach((f, i) => this._tone(f, f, 0.12, 0.06, 'triangle', 0.3 + i * 0.09)); }
-  supDown(v = 1, pan = 0) { if (!this.ctx) return; this._pan = pan; this._noise(0.5, 700, 90, 0.4 * v); this._tone(110, 45, 0.35, 0.35 * v); this._tone(880, 1320, 0.15, 0.05 * v, 'triangle', 0.35); this._pan = 0; }
+  supDown(v = 1, pan = 0) { if (!this.ctx || this._bank('pod_land', v, pan)) return; this._pan = pan; this._noise(0.5, 700, 90, 0.4 * v); this._tone(110, 45, 0.35, 0.35 * v); this._tone(880, 1320, 0.15, 0.05 * v, 'triangle', 0.35); this._pan = 0; }
   slowIn() { if (!this.ctx) return; this._tone(600, 140, 0.5, 0.08, 'sine'); }
   slowOut() { if (!this.ctx) return; this._tone(140, 600, 0.35, 0.07, 'sine'); }
   board() { if (!this._ok('board', 0.12)) return; this._tone(660, 990, 0.12, 0.07, 'triangle'); }
-  shuttle(v = 1, pan = 0) { if (!this.ctx) return; this._pan = pan; this._noise(2.2, 400, 2400, 0.16 * v, 'bandpass', 0.7); this._tone(110, 330, 2, 0.08 * v, 'sawtooth'); this._pan = 0; }
+  shuttle(v = 1, pan = 0) { if (!this.ctx || this._bank('dropship', v, pan)) return; this._pan = pan; this._noise(2.2, 400, 2400, 0.16 * v, 'bandpass', 0.7); this._tone(110, 330, 2, 0.08 * v, 'sawtooth'); this._pan = 0; }
   civDown(v = 1, pan = 0) { if (!this._ok('civ', 0.6)) return; this._pan = pan; this._tone(700, 380, 0.3, 0.05 * v, 'triangle'); this._pan = 0; }
   strikeCall(id) { if (!this.ctx) return; this._tone(1800, 500, 0.5, 0.12, 'sawtooth'); if (id === 'strike_barrage' || id === 'strike_rail') this._tone(300, 900, 3, 0.07, 'sawtooth'); }
   deny() { this._ui(() => { if (!this.ctx) return; this._tone(160, 150, 0.18, 0.18, 'square'); }); }
   chirp() { if (!this._ok('chirp', 0.12)) return; this._tone(1500, 1900, 0.06, 0.07, 'square'); this._tone(1900, 1500, 0.06, 0.07, 'square', 0.08); }
-  alarm() { if (!this.ctx) return; this._tone(880, 880, 0.12, 0.14, 'square'); this._tone(660, 660, 0.12, 0.14, 'square', 0.16); }
-  ready() { if (!this.ctx) return; this._tone(700, 1000, 0.08, 0.08, 'triangle'); }
-  baseDown() { if (!this.ctx) return; this._noise(1.6, 900, 40, 0.8); this._tone(70, 25, 1.4, 0.7); }
-  podLand() { if (!this._ok('pod', 0.2)) return; this._noise(0.4, 600, 100, 0.35); this._tone(120, 50, 0.3, 0.3); }
-  allyDown() { if (!this._ok('down', 0.15)) return; this._tone(420, 120, 0.4, 0.12, 'sawtooth'); }
+  alarm() { if (!this.ctx || this._bank('ui_alert')) return; this._tone(880, 880, 0.12, 0.14, 'square'); this._tone(660, 660, 0.12, 0.14, 'square', 0.16); }
+  ready() { if (!this.ctx || this._bank('ui_confirm', 0.8)) return; this._tone(700, 1000, 0.08, 0.08, 'triangle'); }
+  baseDown() { if (!this.ctx || this._bank('explosion_huge')) return; this._noise(1.6, 900, 40, 0.8); this._tone(70, 25, 1.4, 0.7); }
+  podLand() { if (!this._ok('pod', 0.2) || this._bank('pod_land')) return; this._noise(0.4, 600, 100, 0.35); this._tone(120, 50, 0.3, 0.3); }
+  allyDown() { if (!this._ok('down', 0.15) || this._bank('ally_down')) return; this._tone(420, 120, 0.4, 0.12, 'sawtooth'); }
   win() { if (!this.ctx) return; [523, 659, 784, 1046].forEach((f, i) => this._tone(f, f, 0.3, 0.12, 'triangle', i * 0.14)); }
   lose() { if (!this.ctx) return; [392, 330, 262, 196].forEach((f, i) => this._tone(f, f * 0.98, 0.4, 0.14, 'sawtooth', i * 0.2)); }
   callinCall() { if (!this._ok('sc', 0.1)) return; this._tone(900, 1300, 0.12, 0.08, 'triangle'); this._tone(1300, 1700, 0.12, 0.08, 'triangle', 0.13); }
   objective() { if (!this.ctx) return; [440, 554, 659, 880].forEach((f, i) => this._tone(f, f, 0.22, 0.1, 'triangle', i * 0.1)); }
-  siren() { if (!this.ctx) return; this._tone(500, 900, 0.7, 0.12, 'sawtooth'); this._tone(900, 500, 0.7, 0.12, 'sawtooth', 0.7); }
+  siren() { if (!this.ctx || this._bank('ui_alert')) return; this._tone(500, 900, 0.7, 0.12, 'sawtooth'); this._tone(900, 500, 0.7, 0.12, 'sawtooth', 0.7); }
   beam() { if (!this._ok('beam', 0.3)) return; this._tone(220, 880, 0.5, 0.14, 'sawtooth'); this._noise(0.4, 2400, 300, 0.18, 'bandpass', 2); }
   // (0.40) the nuke leaving the launch site: a long rising roar
   nukeLaunch() { if (!this.ctx) return; this._noise(3.4, 180, 1400, 0.38, 'bandpass', 0.7); this._tone(48, 90, 3, 0.3); this._tone(96, 160, 2.6, 0.08, 'sawtooth'); }
-  nukeBlast() { if (!this.ctx) return; this._noise(0.12, 5000, 1500, 0.4, 'bandpass', 0.9); this._noise(3.2, 1500, 30, 0.95); this._tone(60, 22, 2.8, 0.9); this._tone(120, 30, 1.8, 0.5, 'sawtooth'); this._noise(6, 260, 28, 0.32, 'lowpass', 0.7, 0.5); for (let i = 0; i < 6; i++) this._noise(0.08, 2200 + Math.random() * 1400, 600, 0.06, 'bandpass', 2.5, 1.4 + Math.random() * 2.2); }     // (GC 0.99.13: the crack, the roll after and the pieces coming down)
-  click() { this._ui(() => { if (!this.ctx) return; this._tone(900, 700, 0.04, 0.08, 'square'); }); }
+  nukeBlast() { if (!this.ctx || this._bank('explosion_huge')) return; this._noise(0.12, 5000, 1500, 0.4, 'bandpass', 0.9); this._noise(3.2, 1500, 30, 0.95); this._tone(60, 22, 2.8, 0.9); this._tone(120, 30, 1.8, 0.5, 'sawtooth'); this._noise(6, 260, 28, 0.32, 'lowpass', 0.7, 0.5); for (let i = 0; i < 6; i++) this._noise(0.08, 2200 + Math.random() * 1400, 600, 0.06, 'bandpass', 2.5, 1.4 + Math.random() * 2.2); }     // (GC 0.99.13: the crack, the roll after and the pieces coming down)
+  click() { this._ui(() => { if (!this.ctx || this._bank('ui_click')) return; this._tone(900, 700, 0.04, 0.08, 'square'); }); }
   // (0.19) The Mars cinematics: a long low swell under a line of text, a heavy hit, and the hiss and crack of a glassing beam.
   cineSwell(sec = 6) { if (!this.ctx) return; this._tone(41, 55, sec, 0.22, 'sine'); this._tone(82, 98, sec, 0.06, 'triangle'); this._noise(sec, 180, 60, 0.08, 'lowpass', 0.5); }
   cineHit() { if (!this.ctx) return; this._tone(70, 28, 2.4, 0.5, 'sine'); this._noise(1.6, 900, 40, 0.35); }
@@ -207,7 +217,7 @@ export class Audio {
   beacons() { if (!this.ctx) return; [1568, 1760, 2093].forEach((f, i) => this._tone(f, f, 0.07, 0.06, 'square', i * 0.12)); }
 
   // A troop dropship arriving: rotor wash.
-  rotor() { if (!this._ok('rotor', 0.5)) return; this._noise(1.4, 500, 140, 0.22, 'bandpass', 0.8); this._tone(70, 50, 1.0, 0.16, 'sawtooth'); }
+  rotor() { if (!this._ok('rotor', 0.5) || this._bank('dropship')) return; this._noise(1.4, 500, 140, 0.22, 'bandpass', 0.8); this._tone(70, 50, 1.0, 0.16, 'sawtooth'); }
 
   // (0.36) The ship, heard from inside it and a long way from the fight: no engine drone. A soft low bed (two sines a
   // shade apart, so it breathes rather than buzzes), air moving in the hull (deep filtered noise that swells and falls

@@ -23,6 +23,7 @@
 // Ambient keeps a match calm (BATTLE's quiet layers only: no DROP, no MOLT). A super heavy arriving gets a braam of its own.
 // Cinematics and the pause turn the music down. Notes are scheduled a little ahead on the audio clock (a 90 ms timer fills the
 // next 0.3 s), so a busy frame doesn't make it stumble.
+import { music as bankMusic } from '../core/soundbank.js';
 export const MUSIC_STYLES = ['dynamic', 'ambient', 'off'];
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
 const CH = (root, pad) => ({ root: mtof(root), pad: pad.map(mtof) });     // a chord: the drone's root and the pad's three notes
@@ -508,8 +509,14 @@ export class Music {
     if (want[0] === '+') this.switchTo(want.slice(1));     // the same cue again, from the top (a new mission)
     else if (want !== cur || (want === 'battle' && this.deck && this.deck.def !== this.def('battle'))) this.switchTo(want);
     if (this.cueName === 'horde') this.level = 3;
+    // (Dec 2026, FEEDBACK.md 3 Dec: "more Grand style music") the sound bank's recorded music for the moment (js/core/soundbank.js):
+    // calm on the march, tension when the enemy is near, combat in a firefight or a swarm, victory or defeat at the end. While a
+    // recording plays the synth score is faded out under it; with none for the moment the synth score plays as before
+    const bst = this.style === 'off' ? null : scene === 'menu' ? 'menu' : scene === 'end' ? (o.mood === 'win' ? 'victory' : 'defeat')
+      : scene === 'loading' || scene === 'cine' ? 'tension' : this.swarm || this.level >= 2 ? 'combat' : this.level >= 1 ? 'tension' : 'calm';
+    const rec = bankMusic(c, this.a.musBus, bst);
     // the master fader (scene ducking), and each deck's layers
-    const out = this.style === 'off' ? 0 : scene === 'cine' ? 0.3 : scene === 'pause' ? 0.6 : 1;
+    const out = this.style === 'off' || rec ? 0 : scene === 'cine' ? 0.3 : scene === 'pause' ? 0.6 : 1;
     if (Math.abs(out - this.outG) > 0.001) { this.outG = out; const g = this.out.gain; g.cancelScheduledValues(this.now()); g.setTargetAtTime(out, this.now(), 0.8); }
     for (const d of this.decks) d.mixNow();
   }

@@ -56,3 +56,12 @@ Shared effect ids (each game adds its own below as it wires them):
 | `build_place` | something placed |
 | `build_done` | something finished building |
 | `dropship` | a dropship or shuttle passing, landing |
+| `pod_land` | a drop pod or supply canister slamming into the ground (the ground fight) |
+| `ally_down` | one of ours goes down: a Vanguard or a trooper (the ground fight; not an enemy's death) |
+
+**The ground fight** (`js/ground/audio.js`, `js/ground/music.js`) plays these shared ids: `gun_rifle` (rifles, SMGs),
+`gun_heavy` (machine guns, autocannons, mech guns), `missile_launch` (rockets), `cannon_ship` (the gunner's ship gun),
+`explosion_small` / `_big` / `_huge` (by the blast's size; a grenade is small, a base or a nuke huge), `impact_metal`
+(a dropship's cargo hitting the ground), `dropship`, `pod_land`, `ally_down`, `ui_click`, `ui_confirm`, `ui_alert`; and the
+music states `menu`, `calm` (on the march), `tension` (the enemy near; the briefing), `combat` (a firefight, a swarm),
+`victory`, `defeat`. The enemy's own guns and voices stay synth: each faction sounds like itself.
