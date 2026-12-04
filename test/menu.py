@@ -87,7 +87,10 @@ with sync_playwright() as pw:
     # is the main menu); its head says PAUSED; its pages open in it, and Esc goes back from them, then resumes
     game('orbit'); pg.wait_for_timeout(300); pg.evaluate("!document.getElementById('modal').hidden && !!document.querySelector('.or-setup [data-g=go]')") and pg.click('.or-setup [data-g=go]')     # (a new station alone is set up first: js/orbit/setup.js)
     pg.wait_for_function("gc.state === 'orbit' && document.getElementById('trans').hidden", timeout=60000); pg.wait_for_timeout(1500)
-    pg.keyboard.press('Escape'); pg.wait_for_selector('#menu .gm-list'); items = [b.inner_text() for b in pg.query_selector_all('#menu .gm-list button')]; print('the menu:', items)
+    for _ in range(3):     # (a first station starts with a part in hand: Esc puts it down first, then opens the menu)
+        pg.keyboard.press('Escape'); pg.wait_for_timeout(250)
+        if pg.is_visible('#menu .gm-list'): break
+    pg.wait_for_selector('#menu .gm-list'); items = [b.inner_text() for b in pg.query_selector_all('#menu .gm-list button')]; print('the menu:', items)
     assert items == ['RESUME', 'SETTINGS', 'HELP', 'LIVERY', 'SAVE', 'MAIN MENU'], 'the menu inside a game is not the one panel'
     box = pg.evaluate("(() => { const r = document.querySelector('#menu .gm-box').getBoundingClientRect(); return [r.left + r.width / 2 - innerWidth / 2, r.top + r.height / 2 - innerHeight / 2]; })()")
     assert abs(box[0]) < 4 and abs(box[1]) < 24 and 'PAUSED' in pg.inner_text('#menu .gm-head'), 'the menu is not in the middle of the screen, or does not say PAUSED'
