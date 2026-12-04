@@ -14,7 +14,8 @@
 import { WarView } from '../warmap/view.js';
 import { War } from '../warmap/sim.js';
 import * as P from '../warmap/panels.js';
-import { TIME, SAVE_KEY, SIDE, TYPES, POSTS, CLEARANCE, stationDefOf } from '../warmap/config.js';
+import { TIME, SAVE_KEY, SIDE, TYPES, POSTS, CLEARANCE, stationDefOf, orbitOf } from '../warmap/config.js';
+import { sfx as bankSfx, music as bankMusic } from '../core/soundbank.js';
 import { livery } from '../core/livery.js';
 import { vgHtml } from '../warmap/vgscreen.js';
 import { rename as vgRename, recruit as vgRecruit, teamsAt, handOff, canSend as vgCanSend, send as vgSendTeam, board as vgBoard, disembark as vgDisembark, raiseNew as vgRaise, fit as vgFit, canFit as vgCanFit } from '../warmap/vanguards.js';
@@ -238,7 +239,7 @@ function settled(out) {
     const t = out.kind === 'pull' ? `Pulled back from ${w.name}.` : out.kind === 'land' ? `${w.name}: the landing ${out.winner === out.attacker ? (out.attacker === 'fed' ? 'took the world' : 'took the world from us') : 'was thrown back'}.` : `Battle at ${w.name}: ${good ? 'won' : out.winner ? 'lost' : 'no winner'}.`;
     // (piece 2) and the Vanguards in it, in a few words (the log has their names)
     const T = out.team, vgw = T && T.went ? ` Vanguards: ${[T.gone.length ? `${T.gone.length} not brought out` : '', T.wounded.length ? `${T.wounded.length} in repair` : ''].filter(Boolean).join(', ') || 'all back'}.` : '';
-    ui.message(t + vgw, 4200); audio[good ? 'ready' : 'deny']();
+    ui.message(t + vgw, 4200);     // (its sound and its mark on the board: impact, from the result's event)
   }
   const nxt = g.waiting(); if (nxt) setTimeout(() => { if (g && g.waiting() === nxt && battleOpen == null) openBattle(nxt.id); }, 900);
 }
@@ -513,6 +514,60 @@ function back(out) {
   if (res) settled(res); else if (g.waiting()) openBattle(g.waiting().id);
 }
 
+// ---------------------------------------------------------------- the map's impact (December 2026; FEEDBACK.md 3 December:
+// "boring things feel and disconnected", "effects and audio"; docs/BEST-PRACTICES.md sections 4 and 6). What happens on the
+// board lands: fleets clashing flash and ring in both colours, a world changing hands washes out in its new owner's colour,
+// an invasion comes down with a ring closing on the world; what is ours shakes the camera. Sounds go through the sound bank
+// (js/core/soundbank.js: recorded where assets/audio has the file, the synth voice where not), at most three new a frame.
+let sndN = 0;
+function snd(id, synth, at = null, vol = 1) {
+  if (sndN >= 3) return; sndN++;
+  let pan = 0; if (at != null && view && g) { const p = view.worldScreen(g, at); pan = Math.max(-0.8, Math.min(0.8, (p.x / Math.max(1, view.w) - 0.5) * 1.4)); }
+  if (!(audio.ctx && bankSfx(audio.ctx, audio.sfxBus, id, { vol, pan })) && synth) synth(pan);
+}
+const sideCol = (s) => (s === 'fed' ? ownColour() : s && SIDE[s] ? SIDE[s].colour : '#9aa6b0');
+function impact(e) {
+  if (!g || !view) return;
+  const w = e.world != null ? g.W(e.world) : null; if (w == null && e.t !== 'out') return;
+  const seen = w && (w.owner === 'fed' || g.visible(w.id)), ours = w && (w.owner === 'fed' || g.shipsAt('fed', w.id).length > 0), ro = w ? orbitOf(w) : 0;
+  switch (e.t) {
+    case 'battle': {
+      const b = g.B(e.battle), foe = b ? b.foe : null;
+      if (e.kind === 'land') {
+        // an invasion landing: a ring closing on the world in the lander's colour, a flash on the ground, the dropship's roar
+        const att = b ? b.attacker : foe;
+        view.fx(w.x, w.y, { colour: sideCol(att), rings: [{ r0: ro * 2.2, r1: ro * 0.7, dur: 1.1 }, { r0: ro * 1.8, r1: ro * 0.6, dur: 1.1, delay: 0.25 }], flash: ro * 1.1, flashDelay: 0.9 });
+        if (ours) view.shake(0.25); snd('dropship', (p) => audio.dropDown(0.9, p), w.id);
+      } else {
+        // fleets meet: both colours, a hard flash, the alarm; the camera kicks when it is our fight
+        view.fx(w.x, w.y, { colour: sideCol(foe), rings: [{ r0: ro, r1: ro * 2.4, dur: 1.1 }, { r0: ro, r1: ro * 1.8, dur: 0.9, delay: 0.12, colour: sideCol('fed') }], flash: ro * 1.3 });
+        view.shake(ours ? 0.35 : 0.12); snd('ui_alert', () => audio.alarm(), w.id); snd('cannon_ship', (p) => audio.boom(30, 0.7, p), w.id, 0.8);
+      }
+      break; }
+    case 'result': {
+      if (e.kind === 'pull') { view.fx(w.x, w.y, { colour: '#c8d2da', rings: [{ r0: ro, r1: ro * 2, dur: 0.8 }] }); break; }
+      const won = e.winner === 'fed', big = e.kind === 'space' ? (e.lost ? e.lost.fed.length + e.lost.foe.length : 2) : 3;
+      // the result: the winner's colour washes out over the world; ships lost, a bigger flash and a deeper blast
+      view.fx(w.x, w.y, { colour: sideCol(e.winner), rings: [{ r0: ro * 0.8, r1: ro * (2.2 + Math.min(1, big * 0.15)), dur: 1.5, w: 0.12, a: 0.5 }, { r0: ro, r1: ro * 1.9, dur: 1.1, delay: 0.2 }], flash: ro * (1.1 + Math.min(0.9, big * 0.12)) });
+      view.shake(won ? 0.25 : 0.5);
+      snd(big >= 4 ? 'explosion_huge' : 'explosion_big', (p) => audio.boom(big >= 4 ? 80 : 50, 0.9, p), w.id);
+      snd(won ? 'ui_confirm' : 'ui_alert', () => (won ? audio.objective() : audio.sideLost()));
+      break; }
+    case 'owner': {
+      if (!seen) break;
+      // a world changing hands: its new owner's colour washes out round it, wide and slow
+      view.fx(w.x, w.y, { colour: sideCol(e.side), rings: [{ r0: ro, r1: ro * 2.8, dur: 2, w: 0.14, a: 0.45 }, { r0: ro, r1: ro * 2.2, dur: 1.5, delay: 0.35 }, { r0: ro, r1: ro * 1.6, dur: 1.1, delay: 0.7 }], flash: ro });
+      if (e.side === 'fed') { snd('ui_confirm', () => audio.sideDone(), w.id); view.shake(0.15); }
+      else if (e.was === 'fed') { snd('explosion_big', () => audio.baseDown(), w.id); view.shake(0.6); }
+      break; }
+    case 'clash': if (seen) { view.fx(w.x, w.y, { colour: sideCol(e.a), rings: [{ r0: ro, r1: ro * 2, dur: 1 }, { r0: ro, r1: ro * 1.6, dur: 0.9, delay: 0.1, colour: sideCol(e.b) }], flash: ro }); snd('explosion_small', (p) => audio.boom(20, 0.5, p), w.id, 0.6); } break;
+    case 'arrive': if (seen && e.side) view.fx(w.x, w.y, { colour: sideCol(e.side), rings: [{ r0: ro * 0.9, r1: ro * 1.6, dur: 0.7, a: 0.6 }] }); break;
+    case 'built': if (w.owner === 'fed') { view.fx(w.x, w.y, { colour: sideCol('fed'), rings: [{ r0: ro * 0.5, r1: ro * 1.5, dur: 0.8, a: 0.7 }] }); snd('build_done', () => audio.ready(), w.id, 0.7); } break;
+    case 'raid': if (seen) { view.fx(w.x, w.y, { colour: sideCol(e.side), rings: [{ r0: ro * 2, r1: ro, dur: 0.8 }], flash: ro }); if (w.owner === 'fed') { view.shake(0.3); snd('ui_alert', () => audio.alarm(), w.id); } } break;
+    case 'out': { const c = g.worlds.find((x) => x.capital === e.side); if (c) view.fx(c.x, c.y, { colour: sideCol('fed'), rings: [{ r0: 2, r1: 26, dur: 3, w: 0.08, a: 0.5 }, { r0: 2, r1: 18, dur: 2.4, delay: 0.4 }], flash: 8 }); view.shake(0.5); snd('explosion_huge', () => audio.cineHit()); break; }
+  }
+}
+
 const mode = {
   off: true,
   init(a, frame) { app = a; ui = frame; audio = a.audio; canvas = $('v-warmap'); buildHud(); view = new WarView(canvas); bindInput();
@@ -534,15 +589,17 @@ const mode = {
   store,
   leave() { store(); if (vg) { vg = null; vgPaused = false; $('wm-vg').classList.add('hidden'); $('wm-vg').innerHTML = ''; } mode.off = true; hud.classList.add('hidden'); $('th-stage').classList.remove('wm', 'paused', 'alert', 'vgopen'); closeBattle(); $('modal').hidden = true; tool = null; },
   frame(dt, t, real) {
-    if (!g) return; now += real;
+    if (!g) return; now += real; sndN = 0;
+    if (view) { view.shakeK = app.settings ? Math.max(0, Math.min(1, app.settings.shake ?? 1)) : 1; view.soft = !!(app.settings && app.settings.reduceFlash); }
     if (held.size && battleOpen == null && !vg && $('menu').hidden) { let x = 0, y = 0, r = 0; for (const k of held) { if (PAN[k]) { x += PAN[k][0]; y += PAN[k][1]; } else if (TURN[k]) r += TURN[k]; } if (x || y) view.pan(x * PAN_SPEED * real, y * PAN_SPEED * real); if (r) view.turn(r * TURN_SPEED * real); }
     if (dt > 0 && !g.over) { g.step(dt / TIME.daySec); if (!told && g.day > 6) { told = true; tip(''); } }
-    // what happened: a sound for each thing that matters
+    // what happened: a sound for each thing that matters, and its mark on the board (impact)
     for (const e of g.events) {
-      if (e.t === 'battle' && !seenBattles.has(e.battle)) { seenBattles.add(e.battle); audio.alarm(); }
+      impact(e);
+      if (e.t === 'battle' && !seenBattles.has(e.battle)) { seenBattles.add(e.battle); }
       // (piece 2) a Vanguard not brought out of a landing resolved on the map: the career's wall too (a fought one, the ground fight writes)
       else if (e.t === 'vgLost' && e.how !== 'played') remember(e.list);
-      else if (e.t === 'owner') { if (e.side === 'fed') audio.ready(); else if (e.was === 'fed') audio.deny(); if (e.posts) for (const k of ['base', 'orbit']) if (e.posts[k]) app.siteDrop(k, postId(g.W(e.world))); }
+      else if (e.t === 'owner') { if (e.posts) for (const k of ['base', 'orbit']) if (e.posts[k]) app.siteDrop(k, postId(g.W(e.world))); }
     }
     g.events.length = 0;
     // a battle waiting: the map stops, the camera goes to it, the panel opens

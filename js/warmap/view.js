@@ -271,6 +271,45 @@ export class WarView {
     // the swoop
     if (this.fly) { const F = this.fly; F.t = Math.min(1, F.t + real * 1.6); const e = F.t * F.t * (3 - 2 * F.t);
       this.tx = F.x0 + (F.x - F.x0) * e; this.tz = F.z0 + (F.z - F.z0) * e; this.zoom = F.k0 + (F.zoom - F.k0) * e; this.place(); if (F.t >= 1) this.fly = null; }
+    this._fxStep(real, t);
+  }
+  // ---------------------------------------------------------------- the map's impact (December 2026; docs/BEST-PRACTICES.md
+  // section 4, FEEDBACK.md 3 December: "boring and disconnected", "effects"): what happens on the board lands with a flash, rings
+  // washing out in the side's colour and, for what matters to us, a shake of the camera. Board-game readable: flat rings on the
+  // table, a flash that is gone in a moment, nothing that stays.
+  //   fx(x, z, { colour, rings: [{ r0, r1, dur, delay, w }], flash: size, up }) at a map point; shake(k): trauma 0..1
+  fx(x, z, o = {}) {
+    if (!this.fxG) { this.fxG = new THREE.Group(); this.board.add(this.fxG); this.fxL = []; this.ringGeo = new THREE.RingGeometry(0.955, 1, 72); }
+    const c = new THREE.Color(o.colour || 0xffffff), dim = this.soft ? 0.55 : 1;
+    for (const q of o.rings || []) {
+      const m = new THREE.Mesh(q.w ? new THREE.RingGeometry(1 - q.w, 1, 72) : this.ringGeo, new THREE.MeshBasicMaterial({ color: q.colour ? new THREE.Color(q.colour) : c, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+      m.rotation.x = -Math.PI / 2; m.position.set(x, 0.15 + (o.up || 0), z); m.visible = false; this.fxG.add(m);
+      this.fxL.push({ m, own: !!q.w, t: -(q.delay || 0), dur: q.dur || 1.2, r0: q.r0 || 1, r1: q.r1 || 8, a: (q.a ?? 0.7) * dim, kind: 'ring' });
+    }
+    if (o.flash) {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.dot, color: c.clone().lerp(new THREE.Color(1, 1, 1), 0.5), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+      s.position.set(x, 1.5 + (o.up || 0), z); this.fxG.add(s);
+      this.fxL.push({ m: s, t: -(o.flashDelay || 0), dur: o.flashDur || 0.55, size: o.flash, a: 0.8 * dim, kind: 'flash' });
+    }
+  }
+  shake(k) { this.trauma = Math.min(1, (this.trauma || 0) + k * (this.shakeK ?? 1)); }
+  _fxStep(real, t) {
+    if (this.fxL && this.fxL.length) {
+      const minU = 26 / Math.max(1e-3, this.ppu);     // (a flash never smaller than about 26 pixels: it reads zoomed out)
+      this.fxL = this.fxL.filter((e) => {
+        e.t += real; if (e.t < 0) return true;
+        const u = Math.min(1, e.t / e.dur);
+        if (e.kind === 'ring') { const r = e.r0 + (e.r1 - e.r0) * (1 - (1 - u) * (1 - u)); e.m.visible = true; e.m.scale.setScalar(r); e.m.material.opacity = e.a * (1 - u) * Math.min(1, e.t * 12); }
+        else { const s = Math.max(minU, e.size) * (u < 0.18 ? 0.4 + 0.6 * u / 0.18 : 1 + 0.35 * u); e.m.scale.setScalar(s); e.m.material.opacity = e.a * (u < 0.18 ? 1 : (1 - u) / 0.82); }
+        if (u >= 1) { this.fxG.remove(e.m); e.m.material.dispose(); if (e.own) e.m.geometry.dispose(); return false; }
+        return true;
+      });
+    }
+    // the shake: trauma squared, smooth wobble on separate frequencies per axis, an offset by distance so it looks the same at every zoom
+    if (this.trauma > 0) {
+      this.trauma = Math.max(0, this.trauma - real * 0.9); const s = this.trauma * this.trauma, d = this.dist * 0.014 * s, c = this.camera, n = (f, p) => Math.sin(t * f + p) * 0.6 + Math.sin(t * f * 2.3 + p * 1.7) * 0.4;
+      this.place(); c.position.x += n(31, 1) * d; c.position.y += n(27, 4) * d * 0.6; c.position.z += n(35, 7) * d; c.rotateZ(n(23, 2) * 0.035 * s); c.updateMatrixWorld(); this._shook = true;
+    } else if (this._shook) { this._shook = false; this.place(); }
   }
   render() { this.renderer.render(this.scene, this.camera); }
   worldScreen(g, id) { const w = g.worlds[id], o = this.worlds[id]; return this.proj(w.x, 0, w.y + (o ? 0 : 0)); }
