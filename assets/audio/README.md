@@ -56,3 +56,14 @@ Shared effect ids (each game adds its own below as it wires them):
 | `build_place` | something placed |
 | `build_done` | something finished building |
 | `dropship` | a dropship or shuttle passing, landing |
+
+FOB Commander (js/base/wavesound.js) plays `gun_heavy` (the turrets), `gun_rifle` (the troopers), `explosion_small`,
+`explosion_big` and `explosion_huge` (kills, shells, breaches, the silo), `dropship`, `build_place`, `build_done`, and
+these of its own; and the music states `calm` (building), `tension` (a wave close), `combat` (a wave), `victory` and
+`defeat` (as one ends):
+
+| id | what |
+|---|---|
+| `siren` | the base's attack siren: a wave coming, the shield down |
+| `wave_cleared` | a wave broken: a short victory sting |
+| `wave_lost` | the base overrun: a short sting the other way |

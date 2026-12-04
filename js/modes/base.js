@@ -14,7 +14,8 @@ import { words } from '../core/words.js';
 import { note } from '../core/career.js';
 import { upgrade } from '../core/roster.js';
 import { binds } from '../core/binds.js';
-import { makeHud, LINES } from './base-hud.js';     // (GC 0.81) the standalone game's interface
+import { makeHud, LINES } from './base-hud.js';
+import { makeWaveSound } from '../base/wavesound.js';     // (4 December 2026) the wave's sound and the base's music, through the sound bank     // (GC 0.81) the standalone game's interface
 const KB = binds('base');     // (GC 0.73) the player's own keys
 
 const $ = (id) => document.getElementById(id);
@@ -28,7 +29,7 @@ let app, ui, audio, canvas, view = null, sim = null, life = null, args = null;
 let acc = 0, tool = null, rot = 0, sel = 0, hudT = 0, saveT = 25;
 let roadDrag = null, slabDrag = null, drag = null, pinch = null; const ptrs = new Map(), held = new Set();
 let mapWave = null;     // (the war map) a Foundry landing on this world, fought here as its wave: { out, text } once it is over
-let hover = null, tut = null, hud = null;
+let hover = null, tut = null, hud = null, snd = null;
 const TUT_KEY = 'ofgc.guide.base';
 
 const baseFaction = (sys) => ({ ...structuredClone(app.faction), base: `Fort ${sys.worlds[sys.key].name}`, diff: 'recruit' });
@@ -255,7 +256,7 @@ function bind(canvasOnly = false) {     // (GC 0.78: canvasOnly, for a view buil
     if (slabDrag) {     // (GC 0.87) lay it
       const { k, c } = slabNow(e); slabDrag = null;
       if (!c.ok) { audio.deny(); app.toast(c.why || 'It cannot go there.'); slabHover(e); return; }
-      const sl = sim.lay(c.x, c.z, c.x + c.w - 1, c.z + c.d - 1, k); audio.podLand(); hud.buildBar();
+      const sl = sim.lay(c.x, c.z, c.x + c.w - 1, c.z + c.d - 1, k); snd.cue('build_place', 'podLand'); hud.buildBar();
       if (sl) hud.floatWorld(sl.x + sl.w / 2, sl.z + sl.d / 2, 0.5, `−${sl.cost} SUP`, 'down');
       slabHover(e); return;
     }
@@ -264,7 +265,7 @@ function bind(canvasOnly = false) {     // (GC 0.78: canvasOnly, for a view buil
       if (tool === 'unroad') { const p = view.pick(e.clientX, e.clientY); ok = sim.removeLine(p.x, p.z); if (!ok && sim.why) { app.toast(sim.why); sim.why = null; } }
       else if (tool === 'gate') { const p = view.pick(e.clientX, e.clientY), c = sim.checkGate(p.x, p.z); ok = c.ok && !!sim.openGate(p.x, p.z); if (!ok && c.why) app.toast(c.why); }
       else { const end = lineEnd(e), c = sim.checkLine(roadDrag, end, ROADS[tool].k); ok = c.ok && sim.drawLine(roadDrag, end, ROADS[tool].k); if (!ok && c.why && c.why !== 'Too short') app.toast(c.why); }
-      roadDrag = null; view.showLine(null); if (ok) audio.podLand(); else audio.deny(); hud.buildBar(); return;
+      roadDrag = null; view.showLine(null); if (ok) snd.cue('build_place', 'podLand'); else audio.deny(); hud.buildBar(); return;
     }
     if (pinch) { if (ptrs.size < 2) pinch = null; drag = null; return; }
     const d = drag; drag = null; if (!d || d.moved) return;
@@ -272,7 +273,7 @@ function bind(canvasOnly = false) {     // (GC 0.78: canvasOnly, for a view buil
     if (tool) {
       const t = tileAt(e), sp = specOf(tool), ok = sim.canPlace(tool, t.tx, t.tz, t.rot, sp);
       if (!ok.ok) { audio.deny(); app.toast(ok.why || 'It cannot go there.'); return; }
-      const s0 = sim.supplies, first = !!sim.callIn, nb = sim.place(tool, t.tx, t.tz, t.rot, false, sp); audio.podLand(); hud.buildBar();
+      const s0 = sim.supplies, first = !!sim.callIn, nb = sim.place(tool, t.tx, t.tz, t.rot, false, sp); snd.cue('build_place', 'podLand'); hud.buildBar();
       if (nb && sim.supplies < s0) hud.floatWorld(nb.x + nb.w / 2, nb.z + nb.d / 2, 1, `−${Math.round(s0 - sim.supplies)} SUP`, 'down');     // (GC 0.85) what it cost, where it went
       if (!KEEP.has(tool) && !e.shiftKey) setTool(tool);
       if (first && !sim.callIn && sim.clockOn()) hud.openGroup('guns');     // (4 December 2026) the post down: the guns, open, for the first wave
@@ -334,13 +335,12 @@ function waveBroken(ev) {
   if (W3) { W3.ring(hx, hz, won ? 16 : 9, won ? '#5ad6e8' : '#ff4a3a', 1.3); W3.glow(hx, 1.2, hz, won ? 6 : 4, won ? '#bff4ff' : '#ff6a4a', 0.5, 1.8); }
   view.kick(won ? 0.3 : 0.6);
   if (won && ev.bounty) hud.floatWorld(hx, hz, 2.6, `+${ev.bounty} SALVAGE`, 'up big');
-  audio.waveEnd?.(won);
 }
 
 // ---------------------------------------------------------------- the mode
 const mode = {
   off: true,
-  init(a, frame) { app = a; ui = frame; audio = a.audio; canvas = $('v-base'); },
+  init(a, frame) { app = a; ui = frame; audio = a.audio; canvas = $('v-base'); snd = makeWaveSound(audio); },
   settings(s) { if (view) { view.setQuality(s.quality || 'auto'); view.shakeMul = s.shake ?? 1; view.reduceFlash = !!s.reduceFlash; } },     // (and SCREEN SHAKE, FLASHING: the wave's impact)     // (GC 0.75) OPTIONS changed while the post is open
   async enter(a) {
     args = a; mode.off = false;
@@ -403,7 +403,7 @@ const mode = {
   },
   store() { if (sim && args) { try { app.siteSave('base', args.system.id, sim.save()); } catch (err) { console.error(err); } } },
   report() { const s = sim.stage || 0, r = sim.rates(), net = r.crNet + r.supNet; return { ...(args && args.warmap ? { credits: sim.credits, def: sim.raidStrength(), troops: sim.troops.length, wave: mapWave ? mapWave.out || 'unfinished' : null, waveLeft: mapWave && !mapWave.out ? waveLeft() : null, slots: siteSlots(), held: (sim.sites || []).filter((q) => q.held).length } : {}), profit: sim.flow.days.length > 0 ? net > 0 : null, net,     /* (GC 0.98.1) null: no day closed yet, too soon to say */ level: Math.min(4, s + 1), charter: C.STAGES[s].name, troops: sim.troops.length }; },
-  leave() { setPhoto(false); mode.store(); mode.off = true; held.clear(); if ($('wavebar')) $('wavebar').hidden = true; if (hud) hud.show(false); if (tut) tut.hide(); tut = null; if (view) { view.setGhost(null); view.showLine(null); view.setSlabGhost(null); } },
+  leave() { setPhoto(false); mode.store(); mode.off = true; snd.stop(); held.clear(); if ($('wavebar')) $('wavebar').hidden = true; if (hud) hud.show(false); if (tut) tut.hide(); tut = null; if (view) { view.setGhost(null); view.showLine(null); view.setSlabGhost(null); } },
   frame(dt, now, real) {
     if (!sim) return;
     const fx = (KB.held('panRight', held) ? 1 : 0) - (KB.held('panLeft', held) ? 1 : 0), fz = (KB.held('panUp', held) ? 1 : 0) - (KB.held('panDown', held) ? 1 : 0);
@@ -415,22 +415,22 @@ const mode = {
       if (n >= 40) acc = 0;
       if (sim.wave) { let left = Math.min(dt, 0.25); while (left > 1e-6) { const h = Math.min(0.05, left); sim.waveStep(h); left -= h; } }     // (GC 0.97) a wave runs in the game's own time, not the slow base clock
       for (const ev of sim.drain()) {
-        life.event(ev);
+        life.event(ev); snd.event(ev, sim, view);
         if (ev.t === 'say') ui.feed(`${CH[ev.ch] || String(ev.ch || 'base').toUpperCase()}: ${ev.text}`, 'radio');
-        else if (ev.t === 'built') { showSites(); audio.ready(); hud.buildBar(); const b = sim.b.find((o) => o.id === ev.id); if (b && !ev.refit) note(app.tutorial ? {} : { built: 1 }, [['building', b.type]]); }
+        else if (ev.t === 'built') { showSites(); snd.cue('build_done', 'ready', 0.6); hud.buildBar(); const b = sim.b.find((o) => o.id === ev.id); if (b && !ev.refit) note(app.tutorial ? {} : { built: 1 }, [['building', b.type]]); }
         else if (ev.t === 'week') { audio.objective(); hud.buildBar(); if (!app.tutorial) note({ baseDays: 1, baseFirst: ev.rank === 0 ? 1 : 0, baseReview: ev.review || 0 }); }
         else if (ev.t === 'desk') audio.chirp();
         else if (ev.t === 'cash') hud.cash(ev);
         else if (ev.t === 'kill') hud.floatWorld(ev.x, ev.z, 1.6, `+${ev.sup}`, 'up kill');     // (4 December 2026) a kill pays where it fell     // (GC 0.85) money made, rising off where it was made
         else if (ev.t === 'milestone') { audio.objective(); ui.message('MILESTONE', 2400); hud.buildBar(true); }     // (GC 0.84)
-        else if (ev.t === 'raidAlarm') { audio.siren(); ui.message(sim.raid && sim.raid.clock ? `WAVE ${sim.raid.n} INBOUND · ${['NORTH', 'EAST', 'SOUTH', 'WEST'][sim.raid.dir]}` : 'MOVEMENT AT THE WIRE', 3000); }
+        else if (ev.t === 'raidAlarm') { snd.siren(); ui.message(sim.raid && sim.raid.clock ? `WAVE ${sim.raid.n} INBOUND · ${['NORTH', 'EAST', 'SOUTH', 'WEST'][sim.raid.dir]}` : 'MOVEMENT AT THE WIRE', 3000); }
         else if (ev.t === 'waveStart') {     // (GC 0.97) the wave comes: the siren, and the view turns to the side it comes from
-          audio.siren(); ui.message('STAND TO', 3200); view.kick(0.18);
+          snd.siren(); ui.message('STAND TO', 3200); view.kick(0.18);
           const w = sim.wave; if (w) { const fx = w.foes.reduce((q, f) => q + f.x, 0) / w.foes.length, fz = w.foes.reduce((q, f) => q + f.z, 0) / w.foes.length, [gx, gz] = w.goal; view.target.set(view.wx(gx + (fx - gx) * 0.55), 0, view.wx(gz + (fz - gz) * 0.55)); view.zoomT = Math.max(view.zoomT, 14); }
         }
         else if (ev.t === 'breach') { view.wave3d?.breach(ev.i); ui.message('THE WALL IS BREACHED', 2400); }
-        else if (ev.t === 'siloFired') { audio.siren(); ui.message('WARHEAD AWAY', 2400); ui.feed(`DEFENCE: The Missile Silo met them as they formed up. ${ev.n} of them will not be coming.`, 'radio'); }     // (GC 0.98.2)
-        else if (ev.t === 'shieldDown') { audio.siren(); ui.message('SHIELD DOWN', 2200); view.kick(0.3); }
+        else if (ev.t === 'siloFired') { ui.message('WARHEAD AWAY', 2400); ui.feed(`DEFENCE: The Missile Silo met them as they formed up. ${ev.n} of them will not be coming.`, 'radio'); }     // (GC 0.98.2)
+        else if (ev.t === 'shieldDown') { snd.siren(); ui.message('SHIELD DOWN', 2200); view.kick(0.3); }
         else if (ev.t === 'dropLand') { view.kick(ev.inside ? 0.35 : 0.15); view.wave3d?.blast(ev.x, ev.z, 2.2, '#ffcf8a'); if (ev.inside) ui.message('DROPSHIP INSIDE THE WALL', 2400); }
         else if (ev.t === 'waveEnd') waveBroken(ev);
         else if (ev.t === 'raid' && ev.wave && mapWave && !mapWave.out) { mapWave.out = ev.out; mapWave.text = ev.text; setTimeout(mapResult, 2200); }     // (the war map) the landing's wave is over
@@ -439,6 +439,7 @@ const mode = {
     }
     if (sim.time) view.setTime(sim.time.hour);
     waveBar();
+    snd.frame(sim, view, dt);     // (before the view drains the wave's blasts)
     if (!view.lost) view.frame(real);
     hud.layout(real);
     if ((hudT -= real) <= 0) { hudT = 0.3; hud.tick(); if (tut) tut.tick(); }
@@ -459,6 +460,6 @@ const mode = {
   // the tests: a building's card opened as a click on it would
   photo(on) { setPhoto(on); return photo; },
   select(id) { sel = id || 0; view.select(sel ? sim.byId(sel) : null); hud.selPanel(); },
-  get sim() { return sim; }, get view() { return view; },
+  get sim() { return sim; }, get view() { return view; }, get snd() { return snd; },
 };
 export default mode;
