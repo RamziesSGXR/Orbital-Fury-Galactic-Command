@@ -15,7 +15,7 @@ with sync_playwright() as pw:
     pg.goto(BASE + '/?seed=7'); pg.wait_for_timeout(400); pg.evaluate('localStorage.clear()'); pg.reload(); pg.wait_for_timeout(500)
     pg.click('#t-tabs [data-tab=play]'); pg.wait_for_timeout(250)
     pg.click('#t-page .gcard[data-g=space]')
-    pg.wait_for_function("gc.state === 'space' && document.getElementById('trans').hidden && gc.mode.battle && !!gc.mode.guide", timeout=120000)
+    pg.wait_for_function("gc.state === 'space' && document.getElementById('trans').hidden && gc.mode.battle && !!gc.mode.guide && document.getElementById('sp-guide').innerText.includes('FIRST FIGHT')", timeout=120000)
     st = pg.evaluate("({ setup: !!document.querySelector('.sp-setup:not([hidden])') && !document.getElementById('modal').hidden, brief: !document.getElementById('sp-brief').classList.contains('hidden'), guide: document.getElementById('sp-guide').innerText, title: document.getElementById('th-where').textContent })")
     print('opened:', st)
     assert not st['setup'] and not st['brief'] and 'FIRST FIGHT' in st['guide'], f'a newcomer was not put straight into the first fight: {st}'
