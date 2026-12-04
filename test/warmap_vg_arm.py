@@ -23,7 +23,7 @@ with sync_playwright() as pw:
     pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
     pg.goto(BASE + '/?seed=7'); pg.wait_for_timeout(500); pg.evaluate('localStorage.clear()'); pg.reload()
     pg.wait_for_function("gc.state === 'title'", timeout=20000); pg.wait_for_timeout(600)
-    pg.click('#b-new'); pg.wait_for_function("gc.state === 'found'", timeout=10000); pg.click('#f-go'); pg.wait_for_selector('.wm-setup', timeout=10000)
+    pg.click('#b-new'); pg.wait_for_selector('.wm-setup', timeout=10000)
     pg.click('.wm-setup [data-g=new]'); war(pg)
     pg.evaluate("(() => { const g = gc.mode.war; for (const f of g.fleets.filter((f) => f.side === 'foundry')) g.drop(f); g.ai.foundry.t = 1e9; })()")     # (nothing interrupts)
     pg.keyboard.press('v'); pg.wait_for_selector('#wm-vg .vg-row', timeout=5000); tab(pg)

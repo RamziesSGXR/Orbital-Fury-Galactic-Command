@@ -26,7 +26,8 @@ with sync_playwright() as pw:
     pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
     pg.goto(BASE + '/?seed=7'); pg.wait_for_timeout(500); pg.evaluate('localStorage.clear()'); pg.reload()
     pg.wait_for_function("gc.state === 'title'", timeout=20000); pg.wait_for_timeout(600)
-    pg.click('#b-new'); pg.wait_for_function("gc.state === 'found'", timeout=10000); pg.click('#f-go'); pg.wait_for_selector('.wm-setup', timeout=10000)
+    pg.click('#b-new'); pg.wait_for_selector('.wm-setup', timeout=10000)
+    pg.click('.wm-setup [data-g=guide][data-k=off]')     # (a guided war stops at its first threat: this test runs days unattended)
     pg.click('.wm-setup [data-g=new]'); war(pg)
     # the Foundry kept out of it (its fleets gone), so nothing interrupts; a colony of ours to go to
     W = pg.evaluate("""(() => { const g = gc.mode.war; for (const f of g.fleets.filter((f) => f.side === 'foundry')) g.drop(f); g.ai.foundry.t = 1e9;

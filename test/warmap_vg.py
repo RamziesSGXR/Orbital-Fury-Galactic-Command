@@ -21,7 +21,7 @@ with sync_playwright() as pw:
     pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
     pg.goto(BASE + '/?seed=7'); pg.wait_for_timeout(500); pg.evaluate('localStorage.clear()'); pg.reload()
     pg.wait_for_function("gc.state === 'title'", timeout=20000); pg.wait_for_timeout(600)
-    pg.click('#b-new'); pg.wait_for_function("gc.state === 'found'", timeout=10000); pg.click('#f-go'); pg.wait_for_selector('.wm-setup', timeout=10000)
+    pg.click('#b-new'); pg.wait_for_selector('.wm-setup', timeout=10000)
     pg.click('.wm-setup [data-g=new]'); war(pg)
     stat = pg.inner_text('#th-stats [data-act=vanguards]'); print('readout:', stat.replace('\n', ' '))
     assert '5/5' in stat and 'VANGUARDS' in stat, 'the top strip does not carry the Vanguards'
