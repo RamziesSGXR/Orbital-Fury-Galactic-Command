@@ -1005,6 +1005,13 @@ export class SpaceView {
       else if (o.k === 'amove') { seg(s.pos, o.to, [1.0, 0.7, 0.25]); const E = s.engage != null ? b.get(s.engage) : null; if (E && !E.dead) seg(s.pos, E.pos, [1.0, 0.36, 0.2]); }
       else if (o.k === 'move') seg(s.pos, o.to, [0.37, 0.72, 0.69]);
     }
+    // (December 2026; docs/BEST-PRACTICES.md 2.7: enemy intent shown before it acts) what each of theirs is going for: a dim line in
+    // their colour from it to the ship of ours it has picked, brighter when that ship is one you have selected
+    if (shown) for (const s of b.ships) {
+      if (s.side === this.own || s.dead || s.gone || s.cls === 'platform') continue;
+      const id = s.order && s.order.k === 'attack' ? s.order.target : s.tgt, T = id != null ? b.get(id) : null; if (!T || T.dead || T.gone || T.side !== this.own) continue;
+      const k = this.sel.has(T.id) ? 0.8 : 0.35, c = SIDE_COL.b; seg(s.pos, T.pos, [c.r * k, c.g * k, c.b * k]);
+    }
     this.ordGeo.setDrawRange(0, on * 2); this.ordGeo.attributes.position.needsUpdate = true; this.ordGeo.attributes.color.needsUpdate = true;
     // selection rings
     let ri = 0;
