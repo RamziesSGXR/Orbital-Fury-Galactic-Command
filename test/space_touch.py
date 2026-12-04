@@ -47,7 +47,7 @@ def run(pw, W, H, which):
     def measure(stage):
         for s in pg.evaluate(SIZES):
             if min(s['w'], s['h']) < 40: small[f"{s['where']}: {s['label']}"] = f"{s['w']}x{s['h']} ({stage})"
-    pg.goto(BASE + '/?seed=13'); pg.wait_for_timeout(400); pg.evaluate('localStorage.clear()'); pg.reload(); pg.wait_for_timeout(700)
+    pg.goto(BASE + '/?seed=13'); pg.wait_for_timeout(400); pg.evaluate("localStorage.clear(); localStorage.setItem('ofgc.space.first', '1')"); pg.reload(); pg.wait_for_timeout(700)     # (the first fight seen: test/space_first.py has it)
     R['a touch screen (any-pointer: coarse)'] = str(pg.evaluate("matchMedia('(any-pointer: coarse)').matches"))
     note('PLAY tab', tapsel('#t-tabs [data-tab=play]')); pg.wait_for_timeout(250)
     note('fleet battle card', tapsel('#t-page .gcard[data-g=space]')); pg.wait_for_selector('.sp-setup', timeout=10000); pg.wait_for_timeout(300)

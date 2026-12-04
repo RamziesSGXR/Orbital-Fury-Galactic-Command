@@ -1427,3 +1427,5 @@ body:has(#th-stage.sp.paused) .sp-clock { animation: sp-blink 1s steps(2) infini
 #menu .gm-sub h3 { margin: 0; font: 700 14px var(--head); letter-spacing: 3px; color: var(--text); }
 #menu .gm-body .lvp { max-height: none; }
 #menu .gm-more { margin-top: 12px; }
+/* (0.99.14) PLAY NOW's line: what it starts, in one line */
+#s-title .hcon > p.hquick { margin-top: 8px; font: 500 12.5px/1.35 var(--read); color: rgba(230, 234, 220, 0.6); }
