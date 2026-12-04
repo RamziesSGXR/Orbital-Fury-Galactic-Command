@@ -257,6 +257,12 @@ export function brief(g, me, t, again = false) {     // (again: THE WAR on the m
   const cap = g.capitalOf('fed'), mine = g.worlds.filter((w) => w.owner === 'fed' && w.id !== cap.id).map((w) => w.name), fl = g.fleets.filter((f) => f.side === 'fed' && f.guard == null);
   const ships = fl.reduce((n, f) => n + f.ships.length, 0), caps = g.foes.map((s) => g.capitalOf(s)).filter(Boolean);
   const n = fl.length;
+  // (December 2026, PLAY NOW: FEEDBACK.md 3 December "difficult to get into") a guided first war opens on the short briefing: the
+  // goal in one line, the first order, one big button; the rest is on the map and in the guide
+  if (!again && t && g.guide && g.guide.on) return `<i>YOUR FIRST WAR</i><h2 class="wm-bq">Take ${esc(words(caps.map((c) => c.name)))}. Hold ${esc(cap.name)}.</h2>
+    <div class="wm-bk goal"><h4>TO WIN</h4><ul>${g.foes.map((s) => { const c = g.capitalOf(s); return `<li class="${s}">${shape(s)}<b>${esc(SIDE[s].name)}</b>${c ? ` hold ${esc(c.name)}, to the ${dirOf(cap, c)}` : ''}.</li>`; }).join('')}<li>${shape('fed')}Lose <b class="own">${esc(cap.name)}</b> and the war is lost.</li></ul></div>
+    <div class="wm-bk first"><h4>YOUR FIRST ORDER</h4><p>Claim <b>${esc(t.name)}</b> with your ${ships}-ship fleet. Worlds you hold pay you every day.</p></div>
+    <div class="row"><button class="plate btn go wm-bgo" data-b="go">SEND THE FLEET TO ${esc(t.name.toUpperCase())}</button><button class="plate btn sm" data-b="own">I'LL GIVE THE ORDERS</button></div>`;
   return `<i>THE WAR · DAY ${Math.floor(g.day) + 1}</i><h2>${esc(me && me.name ? me.name : 'Your command')}, for the Federation</h2>
     <p class="wm-bw">You command the Federation's war in this sector: its fleets, its stations, its ground.</p>
     <div class="wm-bk"><h4>YOU HOLD</h4><p>${shape('fed')}<b class="own">${esc(cap.name)}</b>, your capital${mine.length ? `, and ${esc(words(mine))}` : ''}: the worlds in your colour. ${again ? `${n} fleet${n === 1 ? '' : 's'}, ${ships} ship${ships === 1 ? '' : 's'}.` : `Your fleet waits at ${esc(cap.name)}, ${ships} ship${ships === 1 ? '' : 's'} with troops aboard.`}</p></div>

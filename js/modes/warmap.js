@@ -481,7 +481,9 @@ function start(a) {
   if (a.mode === 'new') { if (!ui.paused) $('th-pause').click(); } else if (ui.paused) $('th-pause').click();     // (a new war waits under its briefing)
   drawPanels(true); $('wm-news').textContent = P.tickerLine(g, 0);
   store();
-  if (a.mode === 'new') openBrief();
+  if (a.mode === 'new') { const c = g.capitalOf('fed'); if (c) { view.tx = c.x; view.tz = c.y; view.zoom = 3.4; view.place(); setTimeout(() => { if (g && !mode.off) view.home(); }, 450);
+    view.fx(c.x, c.y, { colour: ownColour(), rings: [{ r0: 1, r1: orbitOf(c) * 2.6, dur: 1.6, delay: 0.3 }, { r0: 1, r1: orbitOf(c) * 1.8, dur: 1.2, delay: 0.55 }] }); }
+    openBrief(); }
 }
 // (FEEDBACK.md, 1 December 2026: "During initial campaign play it's unclear what is going on") THE OPENING'S BRIEFING: a new war
 // waits, paused, under one card that says who you are, what you hold, who is against you and where, what wins, and the first
@@ -496,7 +498,9 @@ function openBrief(again = false) {
   el.innerHTML = P.brief(g, app.faction, t, again); el.hidden = false; briefOpen = true; hud.classList.add('opening');
   el.onclick = (e) => {
     const b = e.target.closest('[data-b]'); if (!b) return; audio.click();
-    if (b.dataset.b === 'go' && t) { const f = g.fleets.filter((x) => x.side === 'fed' && x.guard == null).sort((x, y) => g.value(y.ships) - g.value(x.ships))[0]; if (f) { selectFleet(f.id); send(t.id); sel = null; } }     // (the fleet's way drawn; the capital's panel not opened for it: the guide sends the player there next)
+    if (b.dataset.b === 'go' && t) { const f = g.fleets.filter((x) => x.side === 'fed' && x.guard == null).sort((x, y) => g.value(y.ships) - g.value(x.ships))[0]; if (f) { selectFleet(f.id); send(t.id); sel = null;
+      const c = g.W(f.at != null ? f.at : g.capitalOf('fed').id); view.fx(c.x, c.y, { colour: ownColour(), rings: [{ r0: orbitOf(c), r1: orbitOf(c) * 2.4, dur: 1 }], flash: orbitOf(c) * 0.8 }); view.shake(0.2);
+      snd('ui_confirm', () => audio.supLaunch(true)); view.focus(c.x + (t.x - c.x) * 0.55, c.y + (t.y - c.y) * 0.55, 1.7); } }     // (the fleet's way drawn; the capital's panel not opened for it: the guide sends the player there next)
     closeBrief();
   };
 }

@@ -396,3 +396,9 @@
 .wm-hist { display: flex; flex-wrap: wrap; gap: 4px 8px; margin: 4px 0 2px; }
 .wm-hist span { font: 10px var(--mono); letter-spacing: 1px; padding: 1px 6px; border: 1px solid rgba(255, 255, 255, 0.12); color: var(--dim); }
 .wm-hist span.won { color: var(--wm-own); border-color: rgba(127, 233, 224, 0.3); } .wm-hist span.lost { color: var(--wm-foe, #ff6a4d); border-color: rgba(255, 106, 77, 0.3); }
+
+/* (December 2026, PLAY NOW) the short briefing of a guided first war: the goal as the headline, one big button */
+#wm-brief h2.wm-bq { font-size: 30px; letter-spacing: 1px; margin: 4px 0 10px; color: var(--amber); animation: wm-slam-h 0.7s ease-out; }
+#wm-brief .wm-bk ul { margin: 0; padding: 0; list-style: none; }
+#wm-brief .wm-bk li { display: flex; align-items: center; gap: 6px; }
+#wm-brief .wm-bgo { font-size: 17px; padding: 16px 22px; animation: wm-throb 1.6s ease-in-out 1s infinite; }
