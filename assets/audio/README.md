@@ -1,0 +1,58 @@
+# The sound bank: recorded sounds and music
+
+Every game plays its sounds through `js/core/soundbank.js`. A sound listed in `manifest.json` with a file here plays
+the recording; a sound with no file plays the game's own made-in-code voice as before. So files can be added one at a
+time, and nothing breaks while the bank is empty.
+
+## Adding a sound
+
+1. Put the file in `sfx/` (effects) or `music/` (tracks). Use `.ogg` (Opus or Vorbis) or `.mp3`, mono for effects,
+   about -24 LUFS for music and no louder than the others for effects. Keep effects short and trimmed.
+2. List it in `manifest.json` under its id (the ids are below). Several files for one id: one is picked at random.
+
+```json
+{
+  "sfx": {
+    "explosion_big": { "files": ["sfx/explosion_big_1.ogg", "sfx/explosion_big_2.ogg"], "vol": 0.9, "max": 3 }
+  },
+  "music": {
+    "combat": { "files": ["music/combat_theme.ogg"], "vol": 0.7 }
+  }
+}
+```
+
+`vol` is its level (0 to 1), `max` how many copies may play at once (default 4), `rate` how far each copy's pitch may
+wander (default 0.05).
+
+3. Add a line to `CREDITS.md`: the file, its author, where it came from and its licence.
+
+## Licences (docs/BEST-PRACTICES.md, section 6)
+
+- **Fine here, in the public repo:** CC0 (Kenney, CC0 files on Freesound and OpenGameArt) and CC-BY with a credit in
+  `CREDITS.md` (Scott Buckley, Kevin MacLeod and other CC-BY music).
+- **Not in the public repo:** Sonniss GDC bundles, Zapsplat and Pixabay files may go in builds you ship, but not as loose
+  files in this public folder.
+- **Never:** anything marked non-commercial (NC), and BBC Sound Effects.
+
+## The ids
+
+Music states: `menu`, `calm`, `tension`, `combat`, `victory`, `defeat`.
+
+Shared effect ids (each game adds its own below as it wires them):
+
+| id | what |
+|---|---|
+| `ui_click` | a button pressed |
+| `ui_confirm` | a choice made, a game started |
+| `ui_alert` | something needs you (an alert, an attack coming) |
+| `explosion_small` | a grenade, a small blast |
+| `explosion_big` | a vehicle or building destroyed |
+| `explosion_huge` | a capital ship's reactor going, a big building falling |
+| `gun_rifle` | a rifle shot |
+| `gun_heavy` | a heavy gun, a turret |
+| `cannon_ship` | a warship's main gun, through the hull |
+| `missile_launch` | a missile or torpedo away |
+| `impact_metal` | a hit on armour or a hull |
+| `build_place` | something placed |
+| `build_done` | something finished building |
+| `dropship` | a dropship or shuttle passing, landing |
