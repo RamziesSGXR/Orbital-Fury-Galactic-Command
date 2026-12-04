@@ -11,6 +11,10 @@ It outranks the vision guides where they differ: a guide is a plan, this is what
 | What they said | Who | Where it stands |
 |---|---|---|
 | "so far it's rather difficult to get into" (Ramzies, passing on the first players' word) | hub | open: play it through as a first-time player from the website, note every place a newcomer stalls, fix those first |
+| "Mostly that there's so much to do. It's so information dense that it can be confusing. How to navigate get started and actually play and have fun." | hub | open: less on the screen at once, one clear first thing to do, a short way into playing |
+| "some of it might come down to how boring things feel and disconnected" | hub, each game | open |
+| "depth that needs to be added in the sense of effects and audio and such" | hub, each game | open |
+| "I'm trying to find more realistic audio than just computer generated chirps and some more Grand style music" | Ramzies sourcing, hub fits it | open: recorded sound effects and orchestral music in place of the made-in-code sounds |
 
 ## 1 December 2026, Ramzies, on 0.99.12 (the desktop app)
 
