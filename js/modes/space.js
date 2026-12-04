@@ -21,12 +21,13 @@ import { SpaceView, K } from '../space/view.js';
 import { SHIPS, CRAFT, WEAPONS, ABILITIES, BATTLE, FACTIONS } from '../space/config.js';
 import { livery } from '../core/livery.js';
 import { FleetSound } from '../space/sound.js';
-import { LADDER, ladderArgs, markWon } from '../space/ladder.js';
+import { LADDER, ladderArgs, markWon, firstArgs, markFirst } from '../space/ladder.js';
 import { STATION_KEY, stationParts, standIn, stationDef, registerStation, enemyStationDef, enemyStationKey, PART_NAME, stationPlatforms, enemyDefences } from '../space/station.js';
 
 let app, ui, audio, canvas, view = null, b = null, args = null, hud = null, sound = null;
 let sel = new Set(), focusEnemy = null, tool = null, disc = null, groups = {}, held = new Set(), hudT = 0, tactical = false, overShown = false, overT = null, lastTap = { id: null, t: 0 };
 let briefPending = false, dbf = { crippled: new Set(), crippledKills: 0, partsOut: 0 }, names = new Map(), v0 = { a: 1, b: 1 }, calls = [], shieldWas = new Map(), torpT = -99, own = '#7fe9e0', briefed = false;
+let guide = null, firstShotT = null;     // (December 2026) the first fight's guide: its step; when the first shot of a battle was fired (b.t)
 let told = new Set(), boardT = new Map(), quietT = 0, quietSaid = false;     // (GC 0.99.9) when anything last fired or hit, and whether the quiet has been called     // (GC 0.99.8) what the captains have told once a battle; when each ship's boarders were last called
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -72,12 +73,17 @@ function buildHud() {
   if (!document.getElementById('sp-touch-style')) { const st = document.createElement('style'); st.id = 'sp-touch-style';
     st.textContent = '@media (any-pointer: coarse) { #sp-hud .btn.sm, #sp-brief .btn, #sp-hud .btn { min-height: 44px; } #sp-hud .sp-row { min-height: 44px; } #sp-hval { width: 44px; } #sp-hud .sp-x { min-width: 44px; min-height: 44px; } body:has(#th-stage.sp) .thb .btn { min-height: 44px; min-width: 44px; } }';
     document.head.appendChild(st); }
+  // (December 2026) the first fight's guide: one line at the top, under the strip, what to do now; the control it means pulses
+  if (!document.getElementById('sp-guide-style')) { const st = document.createElement('style'); st.id = 'sp-guide-style';
+    st.textContent = '#sp-guide { position: absolute; left: 50%; top: 58px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-color: var(--amber-l, #ffc861); max-width: min(720px, calc(100% - 40px)); z-index: 4; pointer-events: none; } #sp-guide em { font: 700 12px var(--head, sans-serif); letter-spacing: 2px; color: var(--amber, #ffb340); font-style: normal; white-space: nowrap; } #sp-guide span { font-size: 14px; } #sp-guide span b { color: var(--amber, #ffb340); } #sp-guide.done { border-color: #7fe9a0; } #sp-guide.done em { color: #7fe9a0; } #sp-guide i { display: flex; gap: 6px; } #sp-guide i u { width: 8px; height: 8px; border: 1px solid var(--amber, #ffb340); transform: rotate(45deg); } #sp-guide i u.on { background: var(--amber, #ffb340); } @keyframes spPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,179,64,0); } 50% { box-shadow: 0 0 0 4px rgba(255,179,64,0.75); } } #sp-hud .sp-pulse { animation: spPulse 1s ease-in-out infinite; border-color: var(--amber, #ffb340) !important; }';
+    document.head.appendChild(st); }
   hud = document.createElement('div'); hud.id = 'sp-hud'; hud.className = 'hidden';
   hud.innerHTML = `<div id="sp-marks"></div><div id="sp-left"><div id="sp-fleet" class="plate"></div><div id="sp-calls"></div></div><div id="sp-box" class="hidden"></div>
     <div id="sp-target" class="plate hidden"></div>
     <div id="sp-height" class="plate hidden"><b>HEIGHT</b><input id="sp-hval" type="range" min="-3000" max="3000" step="50" value="0"><span id="sp-hnum">0 m</span><button class="plate btn sm" data-sp="go">GO</button><button class="plate btn sm" data-sp="cancel">CANCEL</button></div>
     <div id="sp-orders" class="plate"></div>
     <div id="sp-brief" class="plate hidden"></div>
+    <div id="sp-guide" class="plate hidden"></div>
     <div id="sp-tip"></div>`;
   $('th-stage').appendChild(hud);
   hud.addEventListener('click', onHudClick);
@@ -337,7 +343,7 @@ function askPull() {
 
 // the captains' callouts: what happened that matters, from the battle's events
 function hear(events) {
-  if (events.some((e) => e.t === 'fire' || e.t === 'hit' || e.t === 'beam')) { quietT = b.t; quietSaid = false; }
+  if (events.some((e) => e.t === 'fire' || e.t === 'hit' || e.t === 'beam')) { quietT = b.t; quietSaid = false; if (firstShotT == null) firstShotT = b.t; }
   // (GC 0.99.9, played through: with no orders given, a battle at their station sat for twenty minutes with nothing in reach)
   // a fight gone quiet for half a minute: what is left of them, where, and what to do about it; once a quiet spell
   if (!quietSaid && !b.over && b.t - quietT > 30) {
@@ -369,6 +375,32 @@ function hear(events) {
   if (!told.has('smoke') && b.clouds && b.clouds.some((c) => c.side === 'b')) { told.add('smoke'); call('Spore smoke: our guns fire into it only close up, and missiles lose their lock in it', 'warn', 'Spore smoke ahead', null, 2); }
   if (!told.has('run')) { const r = b.ships.find((s) => s.side === 'b' && s.run && !s.dead); if (r) { told.add('run'); call(`The ${nameOf(r)} is breaking off to bring its shield back: let it go, and keep at the ones still fighting`, '', 'One of them is running', null, 1); } }
   for (const s of mine()) { const was = shieldWas.get(s.id); if (s.shieldMax && was > 0 && s.shield <= 0) call(`Shields down on the ${nameOf(s)}`, 'bad', `${nameOf(s)}, shields down`, s.id); shieldWas.set(s.id, s.shield); }
+}
+
+// (December 2026; docs/FEEDBACK.md 3 December, "difficult to get into"; docs/BEST-PRACTICES.md 1.3 and 1.6) THE FIRST FIGHT'S GUIDE:
+// three things, each taught by doing it, one at a time: attack, aim at a part, an ability. A step is done by what the ships are
+// doing, however the order was given (mouse, touch, keys, the HUD); a step done early is passed over. Then: finish them.
+const touchy = () => { try { return matchMedia('(any-pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches; } catch { return false; } };
+const GUIDE = [
+  { say: () => (touchy() ? 'Your fleet is selected. <b>Tap an enemy ship</b> to attack it.' : 'Your fleet is selected. <b>Right click an enemy ship</b> to attack it.'),
+    done: (S) => S.some((s) => s.order && (s.order.k === 'attack' || s.order.k === 'amove')) },
+  { say: () => 'Now aim: on the target panel, click <b>ENGINES</b>. A ship that cannot move is a ship you can kill.',
+    done: (S) => S.some((s) => s.order && s.order.k === 'attack' && s.order.part != null), pulse: '#sp-target [data-kind=engine]' },
+  { say: () => (touchy() ? 'Fire an ability: tap a <b>round button</b> at the bottom.' : 'Fire an ability: press <b>1</b>, or click a <b>round button</b> at the bottom.'),
+    done: (S) => S.some((s) => s.ability && ((s.ability.cd || 0) > 0 || (s.ability.on || 0) > 0)), pulse: '#sp-orders .sp-ab' },
+];
+function drawGuide() {
+  const el = $('sp-guide'); if (!el) return;
+  if (!guide || !b) { el.classList.add('hidden'); if (hud) for (const p of hud.querySelectorAll('.sp-pulse')) p.classList.remove('sp-pulse'); return; }
+  const S = mine();
+  while (guide.i < GUIDE.length && GUIDE[guide.i].done(S)) { guide.i++; guide.t = performance.now(); }
+  const fin = guide.i >= GUIDE.length;
+  if (fin && performance.now() - guide.t > 9000) { guide = null; return drawGuide(); }
+  const h = fin ? '<em>GOOD</em><span>That is the fight. <b>Finish them.</b> SPACE pauses whenever you need to think.</span>'
+    : `<em>FIRST FIGHT</em><span>${GUIDE[guide.i].say()}</span><i>${GUIDE.map((_, k) => `<u class="${k < guide.i ? 'on' : ''}"></u>`).join('')}</i>`;
+  if (el.innerHTML !== h) el.innerHTML = h; el.classList.toggle('done', fin); el.classList.remove('hidden');
+  for (const p of hud.querySelectorAll('.sp-pulse')) p.classList.remove('sp-pulse');
+  const want = !fin && GUIDE[guide.i].pulse; if (want) for (const p of hud.querySelectorAll(want)) p.classList.add('sp-pulse');
 }
 
 // marks over the ships, framed in each side's shape: they fade in as ships grow small (ships close, icons far); at close
@@ -411,11 +443,11 @@ function showOver() {
     : !won && r.winner === 'b' && b.over.why === 'crippled' ? 'What is left of the fleet drifts dead in space. The news will call it a sacrifice, which is a word for it.'
     : won ? 'The enemy fleet is gone. The news will call it decisive, which for once it was.' : r.winner === 'b' ? (fled ? 'The fleet jumped out. The news will call it a repositioning.' : 'The fleet is lost. The news will call it a sacrifice, which is a word for it.') : 'Neither side could finish it.';
   // (GC 0.99.9) a set battle: won, it is marked and the next opens; lost, its lesson again; NEXT or TRY AGAIN
-  const lad = args.ladder, nx = lad && won ? LADDER[lad.i + 1] : null, ENAME = { foundry: 'the Foundry', talon: 'the Talon', molt: 'the Molt' };
+  const tut = !!args.tutorial, lad = args.ladder, nx = lad && won ? LADDER[lad.i + 1] : tut && won ? LADDER[0] : null, ENAME = { foundry: 'the Foundry', talon: 'the Talon', molt: 'the Molt' };
   if (lad && won) markWon(lad.id);
-  const ladLine = !lad ? '' : won ? `Set battle ${lad.i + 1} of ${LADDER.length} won.${nx ? ` Next: ${nx.name}, against ${ENAME[nx.enemy]}${nx.raid ? ', a raid on your station' : ''}.` : ' All the set battles are won: FLEET AGAINST FLEET and A RAID ON YOUR STATION are yours to play as you like.'}` : `Not this time. ${lad.lesson}`;
+  const ladLine = tut ? (won ? `First fight won. Next, the set battles: four battles, each teaching one enemy. First: ${LADDER[0].name}, against the Foundry.` : 'Not this time. Keep every gun on one ship at a time, and knock its engines out first.') : !lad ? '' : won ? `Set battle ${lad.i + 1} of ${LADDER.length} won.${nx ? ` Next: ${nx.name}, against ${ENAME[nx.enemy]}${nx.raid ? ', a raid on your station' : ''}.` : ' All the set battles are won: FLEET AGAINST FLEET and A RAID ON YOUR STATION are yours to play as you like.'}` : `Not this time. ${lad.lesson}`;
   const btns = args.campaign ? `<button class="plate btn go" data-x="map">BACK TO THE ${args.home || 'MAP'}</button>`     // (home: 'STATION', a raid on the station played alone)
-    : lad && !won ? '<button class="plate btn go" data-x="retry">TRY AGAIN</button><button class="plate btn" data-x="menu">MAIN MENU</button>'
+    : (lad || tut) && !won ? '<button class="plate btn go" data-x="retry">TRY AGAIN</button><button class="plate btn" data-x="menu">MAIN MENU</button>'
     : nx ? `<button class="plate btn go" data-x="next">NEXT: ${esc(nx.name)}</button><button class="plate btn" data-x="menu">MAIN MENU</button>`
     : '<button class="plate btn go" data-x="again">FIGHT AGAIN</button><button class="plate btn" data-x="menu">MAIN MENU</button>';
   $('modal').innerHTML = `<div class="plate mbox sp-end"><h2>${title}</h2>${ladLine ? `<p class="sp-lesson">${esc(ladLine)}</p>` : ''}<p>${esc(line)}</p><p class="dim">${esc(args.title || 'The battle')} · ${Math.floor(r.t / 60)} min ${Math.floor(r.t % 60)} s.</p>
@@ -427,7 +459,7 @@ function showOver() {
   if (args.campaign) { $('modal').querySelector('[data-x=map]').onclick = () => { $('modal').hidden = true; audio.click(); app.leavePost(); }; audio[won ? 'win' : 'lose'] ? audio[won ? 'win' : 'lose']() : audio.click(); return; }
   const on = (x, f) => { const el = $('modal').querySelector(`[data-x=${x}]`); if (el) el.onclick = () => { $('modal').hidden = true; audio.click(); f(); }; };
   on('again', () => start(lad ? ladderArgs(lad.i) : { ...args, seed: (args.seed || 1) + 1 }));     // (a set battle is the same battle every time)
-  on('retry', () => start(ladderArgs(lad.i))); on('next', () => start(ladderArgs(lad.i + 1)));
+  on('retry', () => start(tut ? firstArgs() : ladderArgs(lad.i))); on('next', () => start(ladderArgs(tut ? 0 : lad.i + 1)));
   $('modal').querySelector('[data-x=menu]').onclick = () => { $('modal').hidden = true; audio.click(); app.leavePost(); };
   audio[won ? 'win' : 'lose'] ? audio[won ? 'win' : 'lose']() : audio.click();
 }
@@ -435,7 +467,7 @@ function showOver() {
 // ---------------------------------------------------------------- a battle
 let Sim = null;
 async function start(a) {
-  args = a; overShown = false; clearTimeout(overT); overT = null; sel = new Set(); focusEnemy = null; groups = {}; tool = null; disc = null; calls = []; shieldWas = new Map(); torpT = -99; told = new Set(); boardT = new Map(); quietT = 0; quietSaid = false; endTool();
+  args = a; overShown = false; clearTimeout(overT); overT = null; sel = new Set(); focusEnemy = null; groups = {}; tool = null; disc = null; calls = []; shieldWas = new Map(); torpT = -99; told = new Set(); boardT = new Map(); quietT = 0; quietSaid = false; guide = null; firstShotT = null; endTool();
   if (!Sim) Sim = await import('../space/sim.js');
   // (GC 0.99.5) over a station of ours (the war map's hand-off: a.station = { side, faction, level, world, name, save }): the station
   // game's own, from its save, or a stand-in of its level; a Foundry station is left out of a fought battle until it has a model
@@ -450,7 +482,7 @@ async function start(a) {
   // Foundry's, the Talon's or the Molt's, by the station's faction, or the enemy's)
   let sideB = a.b;
   if (a.station && a.station.side === 'b') { const fac = a.station.faction || a.b.faction, key = enemyStationKey(fac); registerStation(enemyStationDef(fac, a.station.level || 3, a.station.name || null), key); sideB = { ...a.b, ships: [...a.b.ships, key, ...enemyDefences(fac, a.station.level || 3)] }; }     // (GC 0.99.9: and its defences, its side's own way)
-  b = new Sim.Battle({ seed: a.seed || 1, a: sideA, b: sideB, ai: { a: false, b: true }, raid: !!(a.raid && stDef) });     // (GC 0.99.8: a raid is lost with the station)
+  b = new Sim.Battle({ seed: a.seed || 1, a: sideA, b: sideB, ai: { a: false, b: true }, raid: !!(a.raid && stDef), start: a.start || 0 });     // (GC 0.99.8: a raid is lost with the station)
   if (stDef) { const st = b.ships.find((s) => s.cls === 'station'); if (st) for (const i of stDef.faults) { st.parts[i].alive = false; st.parts[i].hp = 0; } }     // (its dark parts do not work)
   // names: ours from the list, theirs a designation; the battle is named for the world
   names = new Map(); let ni = (a.seed || 1) % FED_NAMES.length;
@@ -474,7 +506,8 @@ async function start(a) {
   briefed = false; briefPending = true; dbf = { crippled: new Set(), crippledKills: 0, partsOut: 0 };
   if (!ui.paused) $('th-pause').click();
   // (GC 0.99.4) the fleets arrive on a hard burn (five seconds; a click or space ends it), then the paused briefing
-  $('sp-brief').classList.add('hidden'); view.arrive(5); sound.arrive && setTimeout(() => sound.arrive(5), 50);
+  const arr = a.tutorial ? 2.5 : 5; $('sp-brief').classList.add('hidden'); view.arrive(arr); sound.arrive && setTimeout(() => sound.arrive(arr), 50);
+  if (a.tutorial) markFirst();     // (December 2026: the first fight is seen once; TUTORIAL on the card or FIRST FIGHT in the setup again)
   select(mine().map((s) => s.id)); drawHud(true);
   // (GC 0.99.2) the sound: the hull's hum, the score, the sensors; a torpedo locked on one of ours is called out
   sound.start(); sound.onTorp = (T) => call(`Torpedoes inbound on the ${nameOf(T)}`, 'warn', 'Torpedoes inbound', T.id, 2);
@@ -504,7 +537,7 @@ const mode = {
   },
   // (the war map) left before the end: what is still alive got away, and the battle is lost
   report() { const r = b ? b.result() : null; if (r && args && args.campaign && !b.over) r.winner = 'b'; return { space: true, campaign: !!(args && args.campaign), result: r }; },
-  leave() { mode.off = true; if (sound) sound.stop(); hud.classList.add('hidden'); $('th-stage').classList.remove('sp', 'paused'); clearTimeout(overT); overT = null; endTool(); held.clear(); $('modal').hidden = true; b = null; },
+  leave() { guide = null; drawGuide(); mode.off = true; if (sound) sound.stop(); hud.classList.add('hidden'); $('th-stage').classList.remove('sp', 'paused'); clearTimeout(overT); overT = null; endTool(); held.clear(); $('modal').hidden = true; b = null; },
   frame(dt, now, real) {
     if (!b) return;
     if (dt > 0 && !b.over) { try { b.step(Math.min(dt, 0.25)); } catch (err) { console.error(err); } }     // (the battle runs every step owed: a long frame is clamped here)
@@ -515,12 +548,13 @@ const mode = {
     // paused: the frame says so (tinted, the clock blinking); the briefing goes once the battle begins
     $('th-stage').classList.toggle('paused', !!ui.paused);
     if (view.arriving && !ui.paused) view.arriving = null;      // (begun before the fleets were in: the arrival ends)
+    if (!view.arriving && briefPending && args && args.tutorial) { briefPending = false; briefed = true; guide = { i: 0, t: performance.now() }; if (ui.paused) $('th-pause').click(); }     // (December 2026: the first fight needs no briefing: it begins, and the guide says what to do)
     if (!view.arriving && briefPending) { briefPending = false; if (ui.paused && !briefed) { $('sp-brief').classList.remove('hidden'); b._briefed = true; } }
     if (!ui.paused && !briefed) { briefed = true; $('sp-brief').classList.add('hidden'); }
     if (!ui.paused && b._briefed && args && args.ladder) { b._briefed = false; call(args.ladder.lesson, 'cmd'); }     // (GC 0.99.9: a set battle's lesson, said again as it begins, once)
-    if ((hudT -= real) <= 0) { hudT = 0.2; drawHud(); }
+    if ((hudT -= real) <= 0) { hudT = 0.2; drawHud(); drawGuide(); }
     if (b.over && !overShown && !overT) overT = setTimeout(() => { overT = null; if (b && !overShown) showOver(); }, 4200);     // (the camera holds on the field a few seconds first)
   },
-  get battle() { return b; }, get view() { return view; }, get sound() { return sound; },
+  get battle() { return b; }, get guide() { return guide && { step: guide.i, of: GUIDE.length }; }, get firstShot() { return firstShotT; }, get view() { return view; }, get sound() { return sound; },
 };
 export default mode;

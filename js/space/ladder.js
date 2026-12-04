@@ -40,3 +40,16 @@ export function ladderArgs(i) {
     a: { faction: 'fed', ships: stationGuard(S.level) }, b: { faction: S.enemy, ships: raidFleet(S.enemy, Math.round(raidBudget(S.level) * (S.k || 1)), S.seed) } };
   return { ...base, station: null, a: { faction: 'fed', ships: S.a.slice() }, b: { faction: S.enemy, ships: S.b.slice() } };
 }
+
+// THE FIRST FIGHT (December 2026; docs/FEEDBACK.md, 3 December: "rather difficult to get into", "How to navigate get started and
+// actually play and have fun"; docs/BEST-PRACTICES.md 1.1 to 1.6): a newcomer opening the fleet battle is put straight into a
+// small fight, no setup, the fleets jumping in close enough to shoot within seconds, with three things taught by doing them
+// (attack, aim at a part, an ability; js/modes/space.js, the guide). Then the set battles. Seen once, kept in this browser.
+const FIRST_KEY = 'ofgc.space.first';
+export function firstDone() { try { return !!localStorage.getItem(FIRST_KEY) || ladderWon().length > 0 || !!localStorage.getItem('ofgc.space.setup'); } catch { return true; } }
+export function markFirst() { try { localStorage.setItem(FIRST_KEY, '1'); } catch { /* no storage: shown again next time */ } }
+export function firstArgs() {
+  return { seed: 501, title: 'FIRST FIGHT', world: 'highlands', orbit: 'day', level: 'easy', station: null, tutorial: true, start: 5200,
+    a: { faction: 'fed', ships: ['fed_destroyer', 'fed_frigate', 'fed_frigate', 'fed_corvette', 'fed_corvette'] },
+    b: { faction: 'foundry', ships: ['foundry_destroyer', 'foundry_corvette', 'foundry_corvette'] } };
+}
