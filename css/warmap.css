@@ -402,3 +402,8 @@
 #wm-brief .wm-bk ul { margin: 0; padding: 0; list-style: none; }
 #wm-brief .wm-bk li { display: flex; align-items: center; gap: 6px; }
 #wm-brief .wm-bgo { font-size: 17px; padding: 16px 22px; animation: wm-throb 1.6s ease-in-out 1s infinite; }
+/* (December 2026, a clear screen) the station types as three names; the refit folded away */
+.wm-stypes.slim { grid-template-columns: repeat(3, 1fr); }
+.wm-stypes.slim button { padding: 6px 4px; }
+.wm-refit-d { margin: 4px 0; } .wm-refit-d summary { cursor: pointer; font: 10.5px var(--mono); letter-spacing: 1.5px; color: var(--dim); list-style: none; }
+.wm-refit-d summary::before { content: '▸ '; } .wm-refit-d[open] summary::before { content: '▾ '; }
