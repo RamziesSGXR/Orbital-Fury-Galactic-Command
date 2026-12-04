@@ -28,7 +28,7 @@ export function firstTarget(g) {
 // in order; urgent ones come first whenever they apply (when), the rest one after another. (FEEDBACK.md: the first order first,
 // led by the hand: the briefing's button gives it; the prompt points at the fleet and the world if it was not)
 export const STEPS = [
-  { id: 'send', text: (c) => { const t = firstTarget(c.g); return `Claim ${t ? t.name : 'a grey world'}: click your fleet, SEND (M), then ${t ? t.name : 'the world'}.`; },
+  { id: 'send', text: (c) => { const t = firstTarget(c.g); return `First order: claim ${t ? t.name : 'a grey world'}. Click your fleet, SEND (M), then ${t ? t.name : 'the world'}.`; },
     hl: (c) => { const f = mainFleet(c.g), t = firstTarget(c.g); return f ? { fleet: f.id, ...(t ? { world: t.id } : {}), sel: '#wm-world [data-act="send"]' } : null; }, done: (c) => c.g.fleets.some((f) => f.side === 'fed' && (f.lane || f.path.length)) },
   { id: 'claim', text: () => 'On its way. In orbit, its troops claim the world in a day, and it pays you every day after.',
     done: (c) => c.g.holds('fed').length > c.G.held || c.g.worlds.some((w) => w.claim && w.claim.side === 'fed') },

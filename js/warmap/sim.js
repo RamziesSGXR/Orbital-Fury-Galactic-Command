@@ -672,7 +672,7 @@ export class War {
   // (V: the station's guns the resolve counted, by side: they took the first losses of their kind, and are not ships)
   applySpace(id, r, how = 'resolved', est = null, V = null) {
     const b = this.B(id); if (!b) return null;
-    const w = this.worlds[b.world], S = this.sides(b), lost = { fed: this.losses(w.id, 'fed', r.a, (V && V.fed) || [], S.fed), foe: this.losses(w.id, b.foe, r.b, (V && V.foe) || [], S.foe) };
+    const w = this.worlds[b.world], S = this.sides(b), was = this.fleetsAt('fed', w.id).map((f) => ({ id: f.id, name: f.name, n: f.ships.length })), lost = { fed: this.losses(w.id, 'fed', r.a, (V && V.fed) || [], S.fed), foe: this.losses(w.id, b.foe, r.b, (V && V.foe) || [], S.foe) };
     this.battles = this.battles.filter((x) => x !== b);
     const winner = r.winner === 'a' ? 'fed' : r.winner === 'b' ? b.foe : null, loser = winner ? (winner === 'fed' ? b.foe : 'fed') : b.attacker;
     if (this.shipsAt(loser, w.id).length) this.retreat(loser, w.id, false, !!b.raid);     // (a raid's raiders go home, win or lose: the station's guard stays)
@@ -685,7 +685,7 @@ export class War {
       if (w.post && w.post.orbit) w.post.orbit.hurt = (w.post.orbit.hurt || 0) + 1; else w.station = Math.max(0, w.station - 1);
       if (w.owner === 'fed' || this._vis.has(w.id)) this.note(`The station at ${w.name} is crippled${w.post && w.post.orbit ? ': open it to mend it' : `: level ${w.station} now`}.`, { world: w.id, tone: w.owner === 'fed' ? 'bad' : 'good', kind: 'battle' });
     }
-    const out = { kind: 'space', world: w.id, winner, lost, how, est };
+    const out = { kind: 'space', world: w.id, foe: b.foe, winner, lost, how, est, fleets: this.chronicle(w, 'space', winner === 'fed', b.foe, was) };
     this.events.push({ t: 'result', ...out });
     // fought, it says how it went against the resolve (docs/vision/war-map.md section 5: feedback for good play)
     const vs = how === 'played' && est != null ? ` Resolved, it would have cost about ${Math.round(est)} ship${Math.round(est) === 1 ? '' : 's'}; you lost ${lost.fed.length}.` : '';
@@ -730,12 +730,23 @@ export class War {
     else { w.hurt = Math.min(this.garrison(w) - 1, w.hurt + L.A * 0.5); if (this._vis.has(w.id)) this.note(`${cap1(theName(y))} landed on ${w.name}, ${theName(w.owner)}'s, and was thrown back.`, { world: w.id, tone: 'warn', kind: 'clash' }); }
   }
   // (piece 2) team: how each member of the landing's Vanguard team came out of a fought landing (the ground fight's res.team)
+  // (December 2026, FEEDBACK.md 3 December "disconnected"; docs/BEST-PRACTICES.md 5.2: results written back) a world keeps its
+  // last battles (w.hist: { d: day, k: space|land|rise, won: ours, foe, us: we attacked }), a fleet of ours its battles (f.fought)
+  // and its victories (f.hon, and the last three worlds in f.honours). was: our fleets there before, { id, name, n }; returns
+  // each one's fate { name, lost, left, hon, gone }
+  chronicle(w, k, won, foe, was, us = false) {
+    (w.hist ||= []).unshift({ d: Math.floor(this.day) + 1, k, won, foe, us }); if (w.hist.length > 4) w.hist.length = 4;
+    return was.map((x) => { const f = this.F(x.id), left = f ? f.ships.length : 0;
+      if (f) { f.fought = (f.fought || 0) + 1; if (won) { f.hon = (f.hon || 0) + 1; (f.honours ||= []).push(w.name); if (f.honours.length > 3) f.honours.shift(); } }
+      return { name: x.name, lost: Math.max(0, x.n - left), left, hon: f ? f.hon || 0 : 0, gone: !f }; });
+  }
   applyLand(id, won, how = 'resolved', est = null, team = null) {
     const b = this.B(id); if (!b) return null;
     const w = this.worlds[b.world], att = b.attacker, L = this.landing(b), vt = this.landTeam(b);
     for (const s of this.shipsAt(att, w.id)) if (s.troops) s.troops = 0;     // the troops went down: they hold the world now, or they are lost
     this.battles = this.battles.filter((x) => x !== b);
     const out = { kind: 'land', world: w.id, winner: won ? att : b.def || w.owner, attacker: att, foe: b.foe, how, est };
+    out.fleets = this.chronicle(w, b.rise ? 'rise' : 'land', out.winner === 'fed', b.foe, this.fleetsAt('fed', w.id).map((f) => ({ id: f.id, name: f.name, n: f.ships.length })), att === 'fed');
     this.events.push({ t: 'result', ...out });
     // fought, it says what the odds were if it had been resolved
     const fought = how === 'played' || how === 'wave', vs = fought && est != null ? ` Resolved, the odds were ${Math.round(est * 100)} in 100.` : '', at = how === 'wave' ? `The wave at Fort ${w.name}` : `The ground fight at ${w.name}`;

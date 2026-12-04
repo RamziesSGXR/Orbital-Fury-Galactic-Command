@@ -45,11 +45,12 @@ function ownColour() {
 function buildHud() {
   hud = document.createElement('div'); hud.id = 'wm-hud'; hud.className = 'hidden';
   hud.innerHTML = `<div id="wm-marks"></div><aside id="wm-list" class="plate"></aside><aside id="wm-world" class="plate hidden"></aside>
-    <div id="wm-tip" class="hidden"></div><div id="wm-battle" class="hidden"></div><div id="wm-guide" class="hidden"></div><button id="wm-alert" class="hidden" type="button"></button><div id="wm-vg" class="hidden"></div>
+    <div id="wm-tip" class="hidden"></div><div id="wm-battle" class="hidden"></div><div id="wm-guide" class="hidden"></div><div id="wm-result" class="hidden"></div><button id="wm-alert" class="hidden" type="button"></button><div id="wm-vg" class="hidden"></div>
     <div id="wm-ticker"><b>NEWS</b><span id="wm-news"></span></div>`;
   $('th-stage').appendChild(hud);
   hud.addEventListener('click', onClick);
   $('wm-alert').addEventListener('click', (e) => { e.stopPropagation(); jumpAlert(); });
+  $('wm-result').addEventListener('click', (e) => { e.stopPropagation(); hideResult(); });
   hud.addEventListener('change', (e) => { const c = e.target.closest('[data-pick]'); if (c) { const i = +c.dataset.pick; if (c.checked) pick.add(i); else pick.delete(i); drawPanels(true); } });
   // (step 4) a name changed on the Vanguards screen: kept as it is typed; Enter is done
   hud.addEventListener('input', (e) => { const c = e.target.closest('#wm-vg input[data-vg]'); if (c) vgName(c); });
@@ -117,6 +118,38 @@ function jumpAlert() {
   if (!alerts.length) return audio.deny();
   jumpI = now - jumpT < 4 && jumpI > 0 ? jumpI - 1 : alerts.length - 1; jumpT = now;
   const a = alerts[jumpI]; if (!a || a.world == null) return; audio.click(); swoop(a.world); selectWorld(a.world, false);
+}
+
+// ---------------------------------------------------------------- (December 2026) battles as events, results with consequences
+// (FEEDBACK.md 3 December: "boring things feel and disconnected"; docs/BEST-PRACTICES.md 5.2, 5.11): a battle arriving slams its
+// panel in with the camera on it; its result comes back as a card that says what it cost and what it changed: each fleet of
+// ours by name (lost, left, its battle honours ★), the enemy's losses, the world taken, held or lost, the Vanguards, and how a
+// fought battle did against the odds. The world keeps the battle in its history, the fleet its honours (js/warmap/sim.js).
+let resultT = null;
+function hideResult() { const el = $('wm-result'); if (el) { el.className = 'hidden'; el.innerHTML = ''; } clearTimeout(resultT); }
+function showResult(out, vgw = '') {
+  const el = $('wm-result'), w = g.W(out.world); if (!el || !w) return;
+  const won = out.kind !== 'pull' && out.winner === 'fed', foe = out.foe || null;
+  const head = out.kind === 'pull' ? 'PULLED BACK' : won ? 'VICTORY' : out.winner ? 'DEFEAT' : 'NO WINNER';
+  const what = out.kind === 'land' ? (out.attacker === 'fed' ? `THE LANDING AT ${w.name}` : `THE DEFENCE OF ${w.name}`) : `THE BATTLE OF ${w.name}`;
+  const L = [];
+  for (const f of out.fleets || []) L.push(`<li class="${f.gone ? 'bad' : ''}">${P.shape('fed')}<b>${P.esc(f.name)}</b> ${f.gone ? 'lost with all hands' : `${f.lost ? `${f.lost} lost` : 'no losses'}, ${f.left} left`}${f.hon && won && !f.gone ? ` <span class="wm-hon">★${f.hon}</span>` : ''}</li>`);
+  if (out.kind === 'space' && out.lost) L.push(`<li>${P.shape(foe)}${P.esc(foe ? `The ${adjOf(foe)}` : 'The enemy')} lost <b>${out.lost.foe.length}</b> ship${out.lost.foe.length === 1 ? '' : 's'}</li>`);
+  if (out.kind === 'pull' && out.lost) L.push(`<li>${out.lost.length ? `${out.lost.length} lost on the way out` : 'every ship took a hit'}</li>`);
+  if (out.kind === 'land') L.push(`<li class="${won ? 'good' : 'bad'}">${out.winner === 'fed' ? (out.attacker === 'fed' ? `${P.esc(w.name)} is ours` : `${P.esc(w.name)} holds`) : out.attacker === 'fed' ? 'thrown back: the troops are lost' : `${P.esc(w.name)} has fallen`}</li>`);
+  if (vgw) L.push(`<li>${P.esc(vgw.trim())}</li>`);
+  if (out.how === 'played' && out.est != null) L.push(`<li class="dim">${out.kind === 'space' ? `fought: the odds said about ${Math.round(out.est)} ship${Math.round(out.est) === 1 ? '' : 's'} lost` : `fought: the odds were ${Math.round(out.est * 100)} in 100`}</li>`);
+  el.innerHTML = `<i>DAY ${Math.floor(g.day) + 1} · ${P.esc(what.toUpperCase())}</i><h3>${head}</h3><ul>${L.join('')}</ul>`;
+  el.className = `plate ${out.kind === 'pull' ? 'pull' : won ? 'won' : 'lost'}`;
+  clearTimeout(resultT); resultT = setTimeout(hideResult, 7000);
+}
+// the music follows the war (js/core/soundbank.js states): calm; tension with an enemy heading for us or in our orbit; combat
+// while a battle waits on us; victory or defeat at the end. Silent until assets/audio has the tracks.
+let musicSt = null;
+function score(alert, thr) {
+  if (!audio.ctx || !audio.musBus) return;
+  const st = g.over ? (g.over.winner === 'fed' ? 'victory' : 'defeat') : battleOpen != null ? 'combat' : alert || (thr && thr.size) ? 'tension' : 'calm';
+  if (st !== musicSt) { musicSt = st; bankMusic(audio.ctx, audio.musBus, st, { fade: st === 'combat' ? 1.2 : 3 }); }
 }
 
 // ---------------------------------------------------------------- choosing things
@@ -271,7 +304,8 @@ function openBattle(id) {
   const w0 = g.W(b.world), hold = b.kind === 'land' && b.attacker !== 'fed' && w0.post && w0.post.base;
   // (both sides' stations fight in the fleet battle)
   $('wm-battle').innerHTML = P.battleHtml(g, b, odds, { fight: { ...fightOk(b), label: hold ? 'HOLD THE BASE' : null } }); $('wm-battle').classList.remove('hidden'); hud.classList.add('dim');
-  tip('');
+  tip(''); hideResult();
+  const st = $('th-stage'); st.classList.remove('wm-kick'); void st.offsetWidth; st.classList.add('wm-kick'); setTimeout(() => st.classList.remove('wm-kick'), 900);
 }
 function closeBattle() { battleOpen = null; odds = null; $('wm-battle').classList.add('hidden'); $('wm-battle').innerHTML = ''; hud.classList.remove('dim'); }
 // after a fight: straight back to the paused map, the change shown, the result written plainly (and the next battle, if one waits)
@@ -282,7 +316,8 @@ function settled(out) {
     const t = out.kind === 'pull' ? `Pulled back from ${w.name}.` : out.kind === 'land' ? `${w.name}: the landing ${out.winner === out.attacker ? (out.attacker === 'fed' ? 'took the world' : 'took the world from us') : 'was thrown back'}.` : `Battle at ${w.name}: ${good ? 'won' : out.winner ? 'lost' : 'no winner'}.`;
     // (piece 2) and the Vanguards in it, in a few words (the log has their names)
     const T = out.team, vgw = T && T.went ? ` Vanguards: ${[T.gone.length ? `${T.gone.length} not brought out` : '', T.wounded.length ? `${T.wounded.length} in repair` : ''].filter(Boolean).join(', ') || 'all back'}.` : '';
-    ui.message(t + vgw, 4200);     // (its sound and its mark on the board: impact, from the result's event)
+    showResult(out, vgw);     // (its sound and its mark on the board: impact, from the result's event)
+    void t;
   }
   const nxt = g.waiting(); if (nxt) setTimeout(() => { if (g && g.waiting() === nxt && battleOpen == null) openBattle(nxt.id); }, 900);
 }
@@ -632,7 +667,7 @@ const mode = {
   escape,
   report() { return { warmap: true }; },
   store,
-  leave() { store(); if (vg) { vg = null; vgPaused = false; $('wm-vg').classList.add('hidden'); $('wm-vg').innerHTML = ''; } mode.off = true; hud.classList.add('hidden'); $('th-stage').classList.remove('wm', 'paused', 'alert', 'vgopen'); closeBattle(); $('modal').hidden = true; tool = null; },
+  leave() { store(); if (musicSt && audio.ctx) bankMusic(audio.ctx, audio.musBus, null); musicSt = null; hideResult(); if (vg) { vg = null; vgPaused = false; $('wm-vg').classList.add('hidden'); $('wm-vg').innerHTML = ''; } mode.off = true; hud.classList.add('hidden'); $('th-stage').classList.remove('wm', 'paused', 'alert', 'vgopen'); closeBattle(); $('modal').hidden = true; tool = null; },
   frame(dt, t, real) {
     if (!g) return; now += real; sndN = 0;
     if (view) { view.shakeK = app.settings ? Math.max(0, Math.min(1, app.settings.shake ?? 1)) : 1; view.soft = !!(app.settings && app.settings.reduceFlash); }
@@ -659,7 +694,7 @@ const mode = {
     if (guideHl && (guideHl.world != null || guideHl.fleet != null)) for (const [k, el] of els) el.classList.toggle('wm-hl', k === `w${guideHl.world}` || k === `f${guideHl.fleet}`);
     else if (guideSig) for (const el of els.values()) el.classList.remove('wm-hl');
     $('th-stage').classList.toggle('paused', !!ui.paused);
-    if ((hudT -= real) <= 0) { hudT = 0.25; if (fleet != null && !g.F(fleet)) { fleet = null; tool = null; } watchAlerts(); drawPanels(); drawGuide(); drawAlert(); }
+    if ((hudT -= real) <= 0) { hudT = 0.25; if (fleet != null && !g.F(fleet)) { fleet = null; tool = null; } watchAlerts(); score(alert, thr); drawPanels(); drawGuide(); drawAlert(); }
     if ((tickT -= real) <= 0) { tickT = 9; $('wm-news').textContent = P.tickerLine(g, tickN++); }
     if ((saveT -= real) <= 0) { saveT = 10; store(); }
     if (g.over && !overShown) { overShown = true; setTimeout(showOver, 1200); }

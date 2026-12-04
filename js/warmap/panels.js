@@ -87,7 +87,7 @@ const hullBar = (h) => `<i class="wm-hb"><u style="width:${Math.round(Math.max(0
 function fleetCard(g, f, ui) {
   const mine = f.side === 'fed', on = ui.fleet === f.id, tr = g.troopsOf(f.ships);
   const where = f.lane ? `on the way to ${g.W(g.goal(f)).name}, ${days(g.eta(f))}` : f.path.length ? `leaving for ${g.W(g.goal(f)).name}` : 'in orbit';
-  let h = `<div class="wm-fl${on ? ' on' : ''} ${f.side}" data-fleet="${f.id}"><div class="hd">${shape(f.side)}<b>${esc(mine ? f.name : `${adjOf(f.side)} ${f.name}`)}</b><small>${f.ships.length} ship${f.ships.length === 1 ? '' : 's'}${tr > 0.05 ? ` · ${tr.toFixed(1)} companies aboard` : ''} · ${esc(where)}</small></div>`;
+  let h = `<div class="wm-fl${on ? ' on' : ''} ${f.side}" data-fleet="${f.id}"><div class="hd">${shape(f.side)}<b>${esc(mine ? f.name : `${adjOf(f.side)} ${f.name}`)}${mine && f.hon ? ` <span class="wm-hon" title="${esc(`${f.hon} battle${f.hon === 1 ? '' : 's'} won: ${(f.honours || []).join(', ')}`)}">★${f.hon}</span>` : ''}</b><small>${f.ships.length} ship${f.ships.length === 1 ? '' : 's'}${tr > 0.05 ? ` · ${tr.toFixed(1)} companies aboard` : ''} · ${esc(where)}</small></div>`;
   if (mine && g.teams) h += teamsWith(g, f.id).map((t) => teamLine(t, ' aboard')).join('');
   // (the station's guide) a station's guard: its own, built by itself; it stays with the station
   if (f.guard != null) return h + `<p class="dim sm">The station's own guard: it builds itself a ship every ${GUARD.every} days while the orbit is clear, and stays with the station.</p>${on ? `<div class="wm-ships">${f.ships.map((s) => `<label class="wm-sr"><span>${esc(shipName(s.key))}</span>${hullBar(s.hull)}</label>`).join('')}</div>` : ''}</div>`;
@@ -102,6 +102,8 @@ export function worldHtml(g, id, ui) {
   const bonus = w.bonus ? `<span class="wm-bonus" title="${esc(BONUS[w.bonus].text)}">${esc(BONUS[w.bonus].name.toUpperCase())}</span>` : '';
   let h = `<button class="wm-x" data-act="close" aria-label="Close">×</button><div class="wm-wh">${shape(owner, 'big')}<div><h2>${esc(w.name)}</h2><p>${esc(w.capital === owner && owner ? (owner === 'fed' ? 'Your capital' : `${Cap(theName(owner))}'s capital`) : ownerName(owner))} · ${esc(T.name)} · size ${w.size} ${bonus}</p>
     <p class="dim">${w.owner && vis ? `${mine ? '+' : ''}${Math.round(g.incomeOf(w))} credits a day${mine ? '' : ' to them'} · ` : ''}garrison ${vis ? Math.round(g.garrison(w)) : '?'}</p></div></div>`;
+  // (December 2026: worlds carry their history) its last battles, won or lost, under its name
+  if (w.hist && w.hist.length) h += `<p class="wm-hist">${w.hist.slice(0, 3).map((x) => `<span class="${x.won ? 'won' : 'lost'}" title="${esc(`Day ${x.d}: ${x.won ? 'won' : 'lost'}, against ${theName(x.foe)}`)}">${x.won ? '✓' : '✗'} ${x.k === 'space' ? 'BATTLE' : x.k === 'rise' ? 'RISING' : x.us ? 'OUR LANDING' : 'LANDING'} · DAY ${x.d}</span>`).join('')}</p>`;
   if (w.key) h += `<p class="wm-forge">${w.keyTaken ? `A ${esc(keyOf(w).key)}: its secrets are ours.` : `A ${esc(keyOf(w).key)}: take it, and what it holds raises your clearance at once.`}</p>`;
   if (!vis) return h + `<p class="wm-fog">${w.seen ? `Last seen on day ${Math.floor(w.seen.day) + 1}: ${esc(ownerName(w.seen.owner).toLowerCase())}${w.seen.foe ? `, ${w.seen.foe} ${esc(adjOf(w.seen.foeSide || 'foundry'))} ship${w.seen.foe === 1 ? '' : 's'} in orbit` : ''}.` : 'Never seen.'} Send a ship to look.</p>`;
   // (step 5) the Molt's infestation: how far it has got, and what stops it

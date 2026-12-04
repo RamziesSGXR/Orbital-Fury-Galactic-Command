@@ -373,3 +373,26 @@
 @media (max-width: 1300px) { #wm-alert { max-width: calc(100% - 460px); } }
 .wm-more { display: block; width: 100%; margin: 2px 0 6px; padding: 4px; background: none; border: 1px dashed rgba(127, 233, 224, 0.25); color: var(--dim); font: 10.5px var(--mono); letter-spacing: 1.5px; cursor: pointer; }
 .wm-more:hover { color: var(--text); border-color: var(--cyan-l); }
+
+/* (December 2026) battles as events: the battle panel slams in, the frame kicks red; the result comes back as a card */
+#wm-battle .wm-bp { animation: wm-slam 0.42s cubic-bezier(.15, 1.5, .35, 1); }
+#wm-battle .wm-bp h2 { animation: wm-slam-h 0.6s ease-out; }
+@keyframes wm-slam { from { opacity: 0; transform: scale(1.18); filter: brightness(2.2); } }
+@keyframes wm-slam-h { from { letter-spacing: 14px; opacity: 0; } }
+#th-stage.wm-kick::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 3; animation: wm-kick 0.85s ease-out forwards; }
+@keyframes wm-kick { from { box-shadow: inset 0 0 0 4px rgba(255, 90, 60, 0.9), inset 0 0 160px 40px rgba(255, 60, 30, 0.35); } to { box-shadow: inset 0 0 0 0 rgba(255, 90, 60, 0), inset 0 0 160px 40px rgba(255, 60, 30, 0); } }
+#wm-result { position: absolute; left: 50%; top: 46px; transform: translateX(-50%); z-index: 6; min-width: 340px; max-width: 460px; padding: 12px 18px 12px; background: rgba(5, 9, 10, 0.94); border: 1px solid var(--cyan-l); cursor: pointer; animation: wm-res-in 0.5s cubic-bezier(.2, 1.4, .4, 1); }
+#wm-result.won { border-color: var(--wm-own); box-shadow: 0 0 26px rgba(127, 233, 224, 0.25); }
+#wm-result.lost { border-color: var(--wm-foe, #ff6a4d); box-shadow: 0 0 26px rgba(255, 106, 77, 0.25); }
+#wm-result i { display: block; font: 10.5px var(--mono); font-style: normal; letter-spacing: 2px; color: var(--dim); }
+#wm-result h3 { margin: 2px 0 6px; font: 700 30px var(--head); letter-spacing: 6px; color: var(--amber); }
+#wm-result.won h3 { color: var(--wm-own); } #wm-result.lost h3 { color: var(--wm-foe, #ff6a4d); }
+#wm-result ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; }
+#wm-result li { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text); }
+#wm-result li .wm-sh { width: 13px; height: 13px; flex: none; }
+#wm-result li.bad { color: var(--wm-foe, #ff6a4d); } #wm-result li.good { color: var(--wm-own); } #wm-result li.dim { color: var(--dim); font-size: 12px; }
+@keyframes wm-res-in { from { opacity: 0; transform: translate(-50%, -16px) scale(0.9); } }
+.wm-hon { font: 700 11px var(--mono); color: var(--amber); letter-spacing: 0.5px; }
+.wm-hist { display: flex; flex-wrap: wrap; gap: 4px 8px; margin: 4px 0 2px; }
+.wm-hist span { font: 10px var(--mono); letter-spacing: 1px; padding: 1px 6px; border: 1px solid rgba(255, 255, 255, 0.12); color: var(--dim); }
+.wm-hist span.won { color: var(--wm-own); border-color: rgba(127, 233, 224, 0.3); } .wm-hist span.lost { color: var(--wm-foe, #ff6a4d); border-color: rgba(255, 106, 77, 0.3); }
