@@ -19,6 +19,9 @@ import { makePanels, ROLE, ROLE_ONE, READOUT } from './orbit-panels.js';
 import { SLOTS } from '../orbit/parts.js';
 import { stationDefOf } from '../warmap/config.js';     // (the station's guide: what it fights a resolved battle on the war map with)
 import { paintHex } from '../core/livery.js';     // (GC 0.99.7) the station's hull paint
+import { sfx as bankSfx } from '../core/soundbank.js';     // (December 2026) recorded sounds where assets/audio has them
+// a sound from the bank (js/core/soundbank.js), the synth voice where it has no file yet
+const snd = (id, synth) => { if (!(audio.ctx && bankSfx(audio.ctx, audio.sfxBus, id))) synth(); };
 const KB = binds('orbit');     // (GC 0.73) the player's own keys
 
 const $ = (id) => document.getElementById(id);
@@ -39,10 +42,10 @@ let app, ui, audio, canvas, view = null, st = null, args = null;
 let tut = null, tut0 = 0; const TUT_KEY = 'ofgc.guide.orbit';
 const has = (g) => [...st.parts.values()].some((p) => C.parts[p.type] && C.parts[p.type].group === g && !C.parts[p.type].fixed);
 const TUT = [
-  { t: 'CHOOSE A PART', x: 'A station is built part by part, outward from Station Command. Under <b>BUILD</b> below, pick a <b>Core Segment</b>.', done: () => !!tool || st.parts.size > tut0 },
-  { t: 'BUILD IT ON A GREEN RING', x: 'Every free port is marked: a <b>green ring</b> where the part fits, a red dot where it does not. Point at a ring to see the part there, <b>TURN</b> it if you like, then <b>BUILD</b>.', done: () => st.parts.size > tut0 },
-  { t: 'SOMEWHERE TO LIVE', x: 'People run the station, and they need beds. Open <b>LIVE</b> and build a <b>Hab Module</b> on a side port: on the still spine there is no gravity, so its rooms are bunks. Quarters, the mess and the medbay need a part that turns.', done: () => has('habitation') },
-  { t: 'KEEP THE LIGHTS ON', x: 'Every part draws power. Open <b>POWER</b> and add a <b>Solar Array</b> or a <b>Reactor Core</b> before the station runs short.', done: () => has('power') },
+  { t: 'CHOOSE A PART', x: 'Under <b>BUILD</b>, pick a <b>Core Segment</b>.', done: () => !!tool || st.parts.size > tut0 },
+  { t: 'BUILD IT ON A GREEN RING', x: 'Point at a <b>green ring</b> and click: it locks on. <b>TURN</b> turns it first.', done: () => st.parts.size > tut0 },
+  { t: 'SOMEWHERE TO LIVE', x: 'Your people need beds: <b>LIVE</b>, then a <b>Hab Module</b> on a side port.', done: () => has('habitation') },
+  { t: 'KEEP THE LIGHTS ON', x: 'Every part draws power: <b>POWER</b>, then a <b>Solar Array</b>.', done: () => has('power') },
   { t: 'CHECK ON A PART', x: 'With no part in hand, tap a part of the station to step inside it: its rooms and its people. <b>Esc</b> steps back out. <b>LENS</b> (or <b>L</b>) draws power, spin, traffic and more on the hull, or shows the blueprint and the life signs.', done: () => !!sel },
   { t: 'WHAT MATTERS', x: 'Keep the station in profit and its people housed and fed: that raises its tier, and a higher tier opens bigger parts. Drag to turn the view, wheel or pinch to zoom. <b>II</b> pauses and <b>1×</b> speeds time up. Requests land on your desk at the side.', last: true },
 ];
@@ -347,7 +350,7 @@ function where(r) { const pl = st.placement(tool, st.parts.get(hot.part), hot.i,
 function buildHot() {
   if (!tool || !hot) return;
   const f = view.fitAt(tool, hot, rot), r = f.ok ? st.build(tool, hot.part, hot.i, f.rot) : f;
-  if (r.ok) { audio.podLand(); hot = null; hotFit = null; view.setGhost(null, null, 0); portsDirty = true; card(true); }
+  if (r.ok) { view.snap(r.id); view.shakeK = app.settings.shake ?? 1; snd('build_place', () => { audio.podLand(); audio.boom(9, 0.55); }); hot = null; hotFit = null; view.setGhost(null, null, 0); portsDirty = true; card(true); }
   else { audio.deny(); app.toast(r.why || 'It will not fit there.'); }
 }
 function desk() {
@@ -361,7 +364,7 @@ function desk() {
 function drain() {
   for (const e of st.events) {
     switch (e.type) {
-      case 'built': case 'auto': audio.podLand(); if (e.part && e.type === 'built') note(app.tutorial ? {} : { parts: 1 }, [['part', e.part.type]]); break;
+      case 'built': case 'auto': if (e.type === 'built' && e.part) { view.done(e.part.id); snd('build_done', () => audio.sideDone()); } else audio.podLand(); if (e.part && e.type === 'built') note(app.tutorial ? {} : { parts: 1 }, [['part', e.part.type]]); break;
       case 'crate': break;
       case 'comms': case 'order': {     // (0.76) into the comms log; while it is shut, the corner shows the line too
         const shown = P.radio(e.from, e.text, e.type === 'comms' ? e : {});
@@ -547,6 +550,9 @@ const mode = {
     $('th-where').textContent = `${st.faction.station} · ${C.types[st.typeOf()].name.toUpperCase()}`;     // (the station's guide: built for a job)
     tabs(); bar(true); stats(); desk(); selBar();
     tut0 = st.parts.size; tut = app.tutorial || (!loaded && app.settings.hints && !guideSeen(TUT_KEY)) ? makeGuide(TUT, { key: TUT_KEY, tutorial: app.tutorial, words, audio, exit: () => app.leavePost() }) : null; if (tut) tut.tick(); else { const co = $('th-coach'); if (co) co.hidden = true; }
+    // (December 2026, FEEDBACK.md 3 December: a quicker way into the fun) a first station opens with a Core Segment in hand and the
+    // green rings showing: the first click builds
+    if (tut && !app.tutorial && !loaded && st.partOpen('core')) setTimeout(() => { if (!mode.off && st && !tool) { group = 'structure'; buildOpen = true; tabs(); setTool('core'); } }, 700);
     if (!loaded) { ui.message('A NEW STATION', 2600); P.radio('office', `Welcome aboard, Commander. ${st.faction.station} is yours, with an Outpost permit and ${Math.round(st.credits).toLocaleString('en-US')} CR. Start with a gun from FIRE SUPPORT, a Docking Port, and somewhere to put the cargo.`); P.radio('office', 'Lay the station out, then let your people at it. They will change it to suit themselves, and only trouble will reach your desk. The accounts are under COMMANDER.', { dim: true }); }
     else P.radio('office', `Welcome back, Commander. Week ${st.week()}, day ${st.dow()}.${st._away >= 0.5 ? ` The station kept working while you were away: ${Math.round(st._away)} day${Math.round(st._away) === 1 ? '' : 's'} of it, at half pace.` : ''}`); st._away = 0;
     if (loaded) st.takeDamage();     // (the war map: what a fought battle over it shot away is repair work now)
