@@ -27,7 +27,8 @@ const MIXES = {
   carrier:  { name: 'CARRIER GROUP', list: ['carrier', 'corvette', 'frigate', 'corvette', 'destroyer', 'carrier', 'corvette', 'frigate'] },
   wolves:   { name: 'WOLF PACK', list: ['destroyer', 'corvette', 'destroyer', 'frigate', 'corvette', 'destroyer', 'corvette'] },
 };
-const CLASSES = ['corvette', 'frigate', 'destroyer', 'cruiser', 'carrier'];
+const CLASSES = ['corvette', 'frigate', 'destroyer', 'cruiser', 'carrier', 'battleship'];     // (GC 0.99.13: the battleship, one at most)
+const MAXOF = { battleship: 1 };
 const keyOf = (faction, cls) => `${faction}_${cls}`;
 export function buildFleet(faction, budget, mix = 'balanced') {
   const list = (MIXES[mix] || MIXES.balanced).list, out = []; let left = budget, i = 0, miss = 0;
@@ -67,7 +68,7 @@ export function openSetup({ app, audio, modal }, go) {
     const fleetPart = `
       <h3>HOW BIG</h3><div class="row wrap">${Object.entries(SIZES).map(([k, z]) => chip('size', k, `${z.name} <small>${z.budget.toLocaleString('en-US')} CR · ${z.note}</small>`, size() === k, !siege() || k === 'large')).join('')}</div>${siege() ? '<p class="dim">A station is a fortress: attacking one takes a large fleet. Their own fleet there is half yours; the station and its defences are the rest.</p>' : ''}
       <h3>YOUR FLEET</h3><div class="row wrap">${Object.entries(MIXES).map(([k, m]) => chip('mix', k, m.name, S.mix === k)).join('')}${chip('mix', 'custom', 'YOUR OWN', S.mix === 'custom')}</div>
-      <div class="sp-build">${CLASSES.map((c) => { const D = SHIPS[keyOf('fed', c)], n = counts[c] || 0; return `<div class="sp-cls"><b>${D.name.toUpperCase()}</b><small>${D.cost} CR · ${D.role}</small><span class="row"><button class="plate btn sm" data-g="dec" data-k="${c}">−</button><i>${n}</i><button class="plate btn sm" data-g="inc" data-k="${c}" ${spent + D.cost > budget() ? 'disabled' : ''}>+</button></span></div>`; }).join('')}</div>
+      <div class="sp-build">${CLASSES.map((c) => { const D = SHIPS[keyOf('fed', c)], n = counts[c] || 0; return `<div class="sp-cls"><b>${D.name.toUpperCase()}</b><small>${D.cost} CR · ${D.role}</small><span class="row"><button class="plate btn sm" data-g="dec" data-k="${c}">−</button><i>${n}</i><button class="plate btn sm" data-g="inc" data-k="${c}" ${spent + D.cost > budget() || n >= (MAXOF[c] ?? 99) ? 'disabled' : ''}>+</button></span></div>`; }).join('')}</div>
       <p class="${over ? 'warn' : 'dim'}">${spent.toLocaleString('en-US')} of ${budget().toLocaleString('en-US')} CR · ${f.length} ship${f.length === 1 ? '' : 's'}${over ? ' · over the budget' : ''}</p>`;
     const raidPart = `
       <h3>YOUR STATION</h3><div class="row wrap">${Object.entries(RAID_STATION).map(([k, r]) => chip('rstation', k, `${r.name} <small>LEVEL ${r.level}${k === 'yours' && !mine ? ' · NONE SAVED' : ''}</small>`, rst() === k, k !== 'yours' || !!mine)).join('')}</div>
@@ -120,7 +121,7 @@ export function openSetup({ app, audio, modal }, go) {
     }
     if (g === 'inc' || g === 'dec') {
       if (S.mix !== 'custom') { const c = {}; for (const key of fleet()) c[SHIPS[key].cls] = (c[SHIPS[key].cls] || 0) + 1; S.counts = c; S.mix = 'custom'; }
-      S.counts = S.counts || {}; S.counts[k] = Math.max(0, (S.counts[k] || 0) + (g === 'inc' ? 1 : -1));
+      S.counts = S.counts || {}; S.counts[k] = Math.min(MAXOF[k] ?? 99, Math.max(0, (S.counts[k] || 0) + (g === 'inc' ? 1 : -1)));
     } else if (g === 'step') S.step = +k;
     else S[g] = k;
     draw();

@@ -5,6 +5,7 @@ export const VERSION = '0.23.0';
 export const C = {
   N: 1725,                  // the map is N x N cells of 8 m: a 13.8 km section of the planet, GRID x GRID parcels of PARCEL cells each
   WALL: 4,
+  GATE: 20,                 // supplies for a gate put into a wall
   WALL_SLAB: 1.4,           // (GC 0.96) a wall on a finished foundation stands taller and counts this much stronger
   // (GC 0.64) FIELD WORKS, laid along a line like a wall, with the ground fight's own models: supplies a tile, raid strength a
   // tile, the model and its size here (x is stretched to the length; y tall, z deep, as shares of the model). WORKS_MAX: the most
@@ -16,17 +17,18 @@ export const C = {
   },
   WORKS_MAX: 20,
   SILO: { days: 3, fuel: 12, max: 2, raid: 90, cr: 450, def: 4, salvage: 2 },     // (GC 0.64) the Missile Silo: days to a warhead, fuel a day, held, raid strength it adds, what shipping one pays, salvage times a raid's size
-  BRIDGE: 3,               // a road tile over water costs this many times as much
-  // the charter: how much land the Bureau lets you hold. parcels: the most parcels of LAND you may own at once
-  // four steps, after the design doc: a camp in an action area, a forward operating base behind a closed wall, a walled
-  // garrison town, a major installation. Each is granted for recruits, Growth standing and a fee in credits and supplies
+  // THE FOUR STANDINGS (docs/vision/fob-commander.md section 3a; Ramzies, 1 December 2026: "It should go from a foothold to a
+  // type of planetary defense"). The Command Post is raised to the next from its own card (sim.raise), for supplies, once the
+  // buildings it asks for stand. Each opens buildings (TIER), a foundation (SLABS) and more ground. needs: buildings that
+  // must stand; sup: what raising it costs; land: the ground it holds, in parcels a side; flight: supplies a day the supply
+  // flight brings while a Landing Pad stands; what: said when it is reached. (troops: only for the old POPULATION page's
+  // ladder, until the screen's own piece takes that page away)
   STAGES: [
-    // needs: buildings the Bureau wants standing before it grants the charter; store: total storage (rations, fuel, ammo)
-    { name: 'Outpost', parcels: 12 },
-    { name: 'Forward Operating Base', short: 'FOB', parcels: 20, needs: ['depot', 'barracks', 'range', 'yard'], store: 400, troops: 30, pro: 50, cr: 600, sup: 600, alloc: 0.15 },
-    { name: 'Fort', parcels: 36, needs: ['batch', 'motorpool', 'medbay', 'comms'], store: 900, troops: 60, pro: 60, cr: 1200, sup: 1500, alloc: 0.3 },
-    { name: 'Major Base', parcels: 441, needs: ['treatment', 'command', 'fuelfarm'], store: 1300, troops: 110, pro: 70, cr: 2000, sup: 3000, alloc: 0.5 },
-  ],                  // supplies per tile of wall
+    { name: 'Foothold', short: 'FOOTHOLD', land: 3, flight: 0, troops: 0, what: 'Tents on dirt behind barrier baskets.' },
+    { name: 'Outpost', short: 'OUTPOST', land: 5, needs: ['barracks', 'depot', 'mine'], sup: 400, flight: 150, troops: 12, what: 'Prefab on gravel, the first guns, and the pad: recruits and the supply flight come in.' },
+    { name: 'Fortress', short: 'FORTRESS', land: 7, needs: ['range', 'batch', 'turret'], sup: 1500, flight: 220, troops: 30, what: 'Concrete, mortars, the bunker and the shield dome.' },
+    { name: 'Planetary Defence', short: 'PLANETARY DEFENCE', land: 9, needs: ['shield', 'mortar', 'comms'], sup: 4000, flight: 300, troops: 60, what: 'Reinforced concrete and the silo: the base reaches out past its own wall.' },
+  ],
   DAY: 120,                 // a watch: four calendar hours of simulation time; each closes its own books (upkeep, food, fuel)
   WEEK: 720,                // a calendar day: six four-hour watches (C.DAY each); the allocation comes every day
   T: 840 / 150,             // the economy was tuned on a 150 s week; every rate is stretched by this much
@@ -37,8 +39,8 @@ export const C = {
   // calendar hour is C.WEEK / 24 of simulation time, and at 1x it takes REAL_HOUR seconds. Inside a calendar day the
   // simulation runs six watches (C.DAY each, four hours), each closing its own books. People and vehicles move at their own pace.
   REAL_HOUR: 180,
-  START: { supplies: 4500, credits: 600, troops: 6, morale: 55 },
-  WAGE: 2,                 // credits a day for every colonist on the staff
+  START: { supplies: 1600, credits: 600, troops: 6, morale: 55 },     // (the landing's stock: enough for a foothold, not for an outpost)
+  WAGE: 0,                 // (no colonist wages: nothing in a base alone is paid in credits)
   OVERDRAFT: 800,          // how far credits may go below zero before the Bureau stops lending
   REFIT: 0.15,             // a refit costs the difference in price plus this share of the base price
   ODFEE: 0.03,             // a week's fee on any overdraft
@@ -112,10 +114,10 @@ export const SUPPLY_MODES = {
   hold:  { name: 'Hold', short: 'HOLD', desc: 'Buys nothing. Recruits still fly in. The base lives on what it has.' },
 };
 export const SUPPLY_CAPS = [0.25, 0.5, 1];
-// Roads: tiles laid on the grid. People and vehicles move this many times faster on them.
-export const ROADS = { 1: { name: 'Dirt Road', cost: 1, speed: 1.6, walk: 1.25 }, 2: { name: 'Paved Road', cost: 4, speed: 2.4, walk: 1.4 },
-  3: { name: 'Footpath', cost: 2, speed: 1, walk: 1.4 } };   // paved for boots: vehicles get nothing from it
-// Vehicles: speed in tiles per game second off-road, and what they carry.
+// (no roads: Ramzies, 1 December 2026) How fast people and vehicles go over each kind of ground: open ground, a gate's
+// apron, a finished foundation. People and vehicles go wherever the ground lets them; a foundation is the best going.
+export const GOING = { walk: [1, 1.15, 1.3], drive: [0.8, 1, 1.4] };
+// Vehicles: speed in tiles per game second on open ground, and what they carry.
 export const VEHICLES = {
   lift: { name: 'Forklift', speed: 0.7, load: 12 }, truck: { name: 'Supply Truck', speed: 1.0, load: 30 },
   // armour sits in a Vehicle Bay until a special operation takes it along. bonus: added to the odds. fuel: burned per operation.
@@ -132,7 +134,6 @@ export const TECH = {
   solar:    { pop: 45, name: 'Brand-Approved Photovoltaics', tier: 1, cost: 160, hrs: 24, desc: 'Solar Arrays make 6 power instead of 4.' },
   cargo:    { stage: 2, name: 'Heavy-Lift Dropships', tier: 2, cost: 260, hrs: 36, needs: ['radio'], desc: 'Every dropship carries 60 more goods and 4 more recruits or troopers.' },
   trucks:   { pop: 45, name: 'Third Truck', tier: 2, cost: 240, hrs: 30, needs: ['shelving'], desc: 'Every Motor Pool gets a third supply truck.' },
-  asphalt:  { pop: 45, name: 'Bureau Asphalt', tier: 2, cost: 180, hrs: 24, needs: ['shelving'], desc: 'Paved road costs half. The Bureau supplies the asphalt, at a price it would rather not discuss.' },
   lrv:      { stage: 1, name: 'Scout Rovers', tier: 2, cost: 300, hrs: 36, needs: ['drill'], desc: 'Unlocks the Vehicle Bay and its rover, which special operations can take along.' },
   highrise: { stage: 1, name: 'Vertical Housing', tier: 2, cost: 280, hrs: 36, needs: ['shelving'], desc: 'Unlocks the Hab Block: three storeys, thirty bunks, one plot.' },
   broadcast:{ stage: 2, name: 'Planetary Broadcast', tier: 2, cost: 300, hrs: 36, needs: ['radio'], desc: 'Unlocks the Broadcast Mast: a very tall mast that runs four landing pads and carries the Publicity Office to every ear.' },
@@ -156,45 +157,49 @@ export const MIN = {
 // The build bar is grouped by the Head Office that owns each building. Humanity has no standing yet; it arrives later.
 // the build menu, by what a building is for: [key, label, what the section is for, the buildings in it]
 export const GROUPS = [
-  ['roads', 'ROADS', 'Roads join everything up: tents go along one, door to the street, and every foundation needs a road to it.', []],
-  ['found', 'FOUNDATIONS', 'Lay a concrete foundation first, then build on it. Its kind says what can stand on it; raise it for height. Tents, the landing pad, field works, flags and trees can go on bare ground.', []],     // (GC 0.87: the zones were here)
-  ['landscape', 'LANDSCAPE', 'Shape the ground and paint its surface, for supplies. Buildings level their own footprint as they go down; roads need a gentle grade; dig below the waterline and it floods.', []],
-  // buildings, by the foundation they stand on (the tab carries its colour); then what goes anywhere
-  ['living', 'LIFE SUPPORT', 'On a Living foundation: house and look after your people (they eat from the depots). Empty bunks are what bring recruits in. Tents can go on bare ground by a road.', ['barracks', 'hab', 'block', 'dome'], 'life'],
-  ['logistics', 'LOGISTICS', 'On a Logistics foundation: bring supplies and recruits in and store them. The landing pad goes anywhere; tents by a road.', ['pad', 'depot', 'fueldepot', 'shed'], 'logi'],
-  ['income', 'CIVIC', 'On a Civic foundation: shops and clubs that earn credits and keep people content.', ['vend', 'club', 'burger', 'chicken', 'cola', 'mart', 'casino'], 'civic'],
-  ['training', 'TRAINING', 'On a Training foundation: turn recruits into troopers. The front pays supplies and credits for every one you ship.', ['range', 'course', 'parade', 'lecture'], 'train'],
-  ['command', 'OPERATIONS', 'On an Operations foundation: patrols, command, medicine and records.', ['patrol', 'medbay', 'comms', 'mast', 'armory', 'vbay', 'command', 'warroom', 'vault', 'truth', 'hdbarracks', 'brig', 'cryo', 'eob'], 'ops'],
-  ['industry', 'INDUSTRY', 'On an Industry foundation: the engineers and their plant, and whatever digs, pumps or makes. Noisy: keep it away from the bunks.', ['yard', 'batch', 'motorpool', 'extractor', 'mine', 'factory'], 'ind'],
-  ['power', 'UTILITIES', 'On a Utilities foundation: power, water, sewage and fuel. They run through the foundations and the paved roads between them (dirt roads carry nothing): a building no power reaches goes dark, and bunks without water or sewage lose morale and fall sick.', ['gen', 'solar', 'substation', 'well', 'tower', 'rowpu', 'lagoon', 'treatment', 'fuelfarm'], 'util'],
-  ['defence', 'DEFENCE', 'Close the wall, watch it and light it. Inside a closed wall everything works 5% better and morale is +3; with a Lookout Tower, 10% and +6.', ['lookout', 'flood', 'shelter']],
-  // (the Mortar Pit made DEFENCE one card too many for the bar at 1280 wide: the guns are a group of their own under DEFEND)
-  ['guns', 'GUNS', 'Fight the waves off: a turret on the wall, mortars over it, the shield dome over the base. Each needs crew, and the guns ammunition.', ['turret', 'mortar', 'shield']],
-  ['beauty', 'BEAUTY', 'How good the base looks lifts morale, where people can see it: within ten tiles of the bunks it counts in full, further off by half, and not at all on an Industry foundation. Trees go anywhere; the rest on any foundation. Gardens, fountains and parks are on air too.', ['tree', 'planter', 'garden', 'fountain', 'park']],     // (GC 0.84)
-  ['truth', 'PROPAGANDA', 'Morale and propaganda: banners, loudspeakers, monuments. In a campaign they help pacify the world.', ['flag', 'banner', 'hdbanner', 'speaker', 'billboard', 'pool', 'plaque', 'statue', 'memorial', 'halls', 'partyhq', 'palace', 'monument']],
+  ['found', 'GROUND', 'Lay a foundation, then build on it: dirt, gravel, concrete, reinforced concrete. Each carries heavier buildings, and carries power to whatever stands on it. Walls, wire and flags go on bare ground.', []],
+  ['gather', 'GATHER', 'What the land gives, and where it is kept: supplies out of an Ore Mine, fuel out of a seep, the stores, and the pad the supply flight and the recruits come in on.', ['depot', 'mine', 'extractor', 'fueldepot', 'pad', 'motorpool', 'factory']],
+  ['works', 'BUILD', 'What builds the base and powers it: engineers, concrete, power. Power needs no wiring: whatever stands on a foundation, or on the wall, draws on it.', ['yard', 'batch', 'solar', 'gen']],
+  ['house', 'HOUSE', 'Bunks bring people, the range makes troopers of them, the Medical Bay mends them, and flags and loudspeakers keep their spirits up.', ['barracks', 'block', 'range', 'medbay', 'armory', 'flag', 'banner', 'speaker', 'billboard', 'memorial']],
+  ['walls', 'WALLS', 'Close the base in. Draw a wall all the way round, put a gate in it for your own people, and the base is closed: everything inside works 5% better and morale is +3; with a Lookout Tower, 10% and +6.', []],
+  ['defence', 'TOWERS', 'Wire and field works in front of the wall; towers to watch it, light it and hear what is coming; the bunker for everyone who does not fight. A tower goes on a foundation, or on the wall itself.', ['lookout', 'flood', 'comms', 'shelter']],
+  ['guns', 'GUNS', 'Fight the waves off: a turret on the wall, mortars over it, the shield dome over the base, the silo for the day it is needed. The guns eat ammunition.', ['turret', 'mortar', 'shield', 'silo']],
 ];
-// (GC 0.87) Foundations (Ramzies: "build a foundation and then build the things on top"). A slab of one kind at one
-// height; what stands on it must be of its kind (js/base/slabs.js). Zones are gone: every building is placed by hand.
+// THE UNLOCK ORDER (docs/vision/fob-commander.md section 3a; Ramzies, 1 December 2026: "gray out things that can't be built yet,
+// and allow for things to be unlocked in an order"): the standing each building opens at (0 Foothold, 1 Outpost, 2 Fortress,
+// 3 Planetary Defence). What is not named here is not built any more (a hold-over of the base-management game: an old
+// save's still stands and works, and can be taken down). CAMPAIGN: slot buildings offered only in a war (the map's slots)
+export const TIER = {
+  hq: 0, depot: 0, barracks: 0, mine: 0, solar: 0, yard: 0, lookout: 0, flag: 0,
+  pad: 1, range: 1, extractor: 1, fueldepot: 1, gen: 1, medbay: 1, batch: 1, motorpool: 1, turret: 1, flood: 1, banner: 1, speaker: 1, lab: 1,
+  block: 2, armory: 2, comms: 2, factory: 2, mortar: 2, shelter: 2, shield: 2, vbay: 2, memorial: 2, billboard: 2,
+  silo: 3,
+};
+export const CAMPAIGN = { lab: 'works', vbay: 'guns' };     // the group each is offered in, in a war
+// the same for the walls and field works
+export const LINE_TIER = { fence: 0, wall: 0, gate: 0, wire: 0, bags: 0, trench: 0, cwall: 1, rampart: 2 };
+// FOUNDATIONS (docs/vision/fob-commander.md section 3a). Ramzies, 1 December 2026: "let's make the foundations 4 types, dirt,
+// gravel, concrete, and let's say reinforced concrete, you build them out and then can place the right buildings on them, no
+// need for the zone types"; "the foundations transfer power to whatever is on them". A rectangle of one kind, dragged out
+// anywhere on your ground (js/base/slabs.js). g: its grade; a building names the least grade it stands on (FOUND) and a
+// better one always does. cost and time (the engineers'): a tile. equip, stage: what opens it.
 export const SLABS = {
-  life:  { name: 'Living', short: 'LIVING', col: '#4fb4ff', groups: ['living'], desc: 'Bunks, mess halls, latrines and the hydro dome. Keep it away from noise and fuel.' },
-  logi:  { name: 'Logistics', short: 'LOGISTICS', col: '#f0c84a', groups: ['logistics'], desc: 'Depots, fuel depots and bunkers. Near the landing pad they hold more.' },
-  civic: { name: 'Civic', short: 'CIVIC', col: '#59e08a', groups: ['income'], desc: 'Shops, clubs and your franchise.' },
-  train: { name: 'Training', short: 'TRAINING', col: '#ff9a3a', groups: ['training'], desc: 'Ranges, courses, the parade ground and the lecture hall. Noisy.' },
-  ops:   { name: 'Operations', short: 'OPERATIONS', col: '#c98bff', groups: ['command'], also: ['silo', 'shield'], desc: 'Patrols, comms, medicine, command and records.' },
-  ind:   { name: 'Industry', short: 'INDUSTRY', col: '#c8735a', groups: ['industry'], desc: 'The engineers\' yard, the batch plant, the motor pool and whatever digs or makes. Noisy and hazardous.' },
-  util:  { name: 'Utilities', short: 'UTILITIES', col: '#8fd0d8', groups: ['power'], desc: 'Power, water, sewage and fuel.' },
+  dirt:     { g: 0, name: 'Dirt', short: 'DIRT', col: '#8a6b4c', cost: 1, time: 0.04, what: 'Tents, stores, mines, field defences', desc: 'Scraped, levelled and rolled ground: the cheapest, down in minutes. What a foothold is made of.' },
+  gravel:   { g: 1, name: 'Gravel', short: 'GRAVEL', col: '#a8a294', cost: 2, time: 0.06, what: 'Prefab buildings, the first guns', desc: 'A compacted gravel pad in a timber edge. Prefab buildings stand on it, and most of an outpost.' },
+  concrete: { g: 2, name: 'Concrete', short: 'CONCRETE', col: '#9a958b', cost: 5, time: 0.12, equip: 'batch', stage: 1, what: 'Permanent buildings, mortars, vehicles', desc: 'Poured bays. Permanent buildings and the heavy works, and a wall on it stands taller and stronger. Needs an Outpost and a Concrete Batch Plant.' },
+  rcon:     { g: 3, name: 'Reinforced Concrete', short: 'REINFORCED', col: '#6f7375', cost: 9, time: 0.2, equip: 'batch', stage: 2, what: 'The shield, the silo, the heaviest works', desc: 'Steel in the pour, edged in plate. The shield, the silo and whatever a planetary defence needs. Needs a Fortress and a Concrete Batch Plant.' },
 };
 export const SKEYS = Object.keys(SLABS);
-// heights: h in world units (x 8 m, like every other height here), cost and engineers' time per tile
-export const SLAB_LV = [
-  { name: 'GROUND', h: 0.05, cost: 2, time: 0.06, desc: 'A slab on the levelled ground: walk and drive straight on.' },
-  { name: 'RAISED', h: 0.4, cost: 5, time: 0.12, desc: 'A storey up. Reached by ramps where a road or footpath meets its edge; harder to rush.' },
-  { name: 'HIGH', h: 0.8, cost: 9, time: 0.2, stage: 1, desc: 'Two storeys up: a strongpoint. Needs a Forward Operating Base charter.' },
-];
+export const SLAB_H = 0.05;   // every foundation lies at the ground: its top, in world units (x 8 m), over the levelled ground under it
 export const SLAB_MAX = 24;   // tiles on a side, for one slab: lay more beside it to grow the foundation
-// what a new base builds before anything else: these are what bring money in. Everything else waits for them
-export const FOUNDATION = ['pad', 'depot', 'barracks', 'range'];     // (FOB Commander's guide, item 2: no mess hall)
-export const EARLY = new Set([...FOUNDATION, 'gen', 'solar', 'potty', 'hab', 'yard', 'substation', 'well', 'tower', 'lagoon', 'rowpu']);
+// the least foundation each building stands on, as a grade (0 dirt, 1 gravel, 2 concrete, 3 reinforced concrete). What is
+// not named here stands on gravel. Buildings that come in three forms take the form from their ground (STD: a tent on
+// dirt, a prefab on gravel, permanent on concrete or better)
+export const FOUND = { hq: 0, depot: 0, barracks: 0, shed: 0, mine: 0, solar: 0, lookout: 0, parade: 0, course: 0, potty: 0, vend: 0, planter: 0, garden: 0, park: 0, speaker: 0, billboard: 0, memorial: 0, mess: 0,
+  block: 2, armory: 2, vbay: 2, command: 2, mast: 2, mortar: 2, shelter: 2, factory: 2, mart: 2, casino: 2, statue: 2, monument: 2, halls: 2, partyhq: 2, brig: 2, cryo: 2, hdbarracks: 2, vault: 2, warroom: 2, pool: 2, fountain: 2,
+  shield: 3, silo: 3, eob: 3, palace: 3 };
+// bare ground will do for these; walls, gates and field works are lines and need none either
+export const BARE = new Set(['seflag', 'flag', 'banner', 'hdbanner', 'tree']);
 
 // w x d is the footprint before rotation. pw: power made (+) or used (-). up: upkeep each week. crew: troops it needs to run.
 // mor: morale it adds. prop: propaganda it adds. needs: buildings that must stand first (the tech tree).
@@ -203,27 +208,27 @@ export const B = {
   // wave comes for. It is not built from the bar like the rest and cannot be demolished, but it can always be moved
   hq:       { staff: 2, name: 'Command Post', group: 'core', w: 3, d: 3, cost: 0, stdCost: 600, up: 0, pw: 6, beds: 8, unique: true, fixed: true, eat: 8, lifts: 1,
               store: { rations: 40, fuel: 20, ammo: 20 },
-              desc: 'The heart of the base, set down where you chose: houses and feeds eight (six while it is still tents), keeps a little of everything and a forklift. A wave comes for it. MOVE strikes it and sets it up somewhere else.' },
+              desc: 'The heart of the base, set down where you chose: bunks for eight, a little of everything in store, a forklift. A wave comes for it. Raise it to the next standing from its card; MOVE strikes it and sets it up somewhere else.' },
   // (an old save's Head Office flag: no longer placed for anyone; it can be taken down)
   seflag:   { name: 'Head Office Flag', group: 'core', w: 2, d: 2, cost: 0, up: 0, prop: 6, mor: 2, unique: true,
               desc: 'A flag from an older posting. Troops salute it. It can be taken down.' },
   slab:     { name: 'Foundation', group: 'found', w: 1, d: 1, cost: 0, up: 0, slab: true },     // (GC 0.87) laid by FOUNDATIONS, any size
   pad:      { name: 'Landing Pad', group: 'core', w: 3, d: 3, cost: 300, up: 20, pw: -1, pad: true,
-              desc: 'The supply dropship lands here every morning, and transports take trained troopers to the front every afternoon. More pads, bigger loads.' },
+              desc: 'The supply flight lands here: supplies every day, fuel and ammunition for the stores, and recruits for every empty bunk. Without a pad nothing comes in.' },
   depot:    { name: 'Supply Depot', group: 'core', w: 2, d: 2, cost: 180, up: 12, lifts: 1, store: { rations: 150, ammo: 100 },
               desc: 'Stores rations and ammo, and comes with a forklift to move them.' },
   fueldepot: { name: 'Fuel Depot', group: 'core', w: 2, d: 2, cost: 200, up: 12, store: { fuel: 160 },
               desc: 'Tanks of Biofuel, delivered not pumped. Generators and trucks run on it.' },
   motorpool: { name: 'Motor Pool', group: 'core', w: 3, d: 2, cost: 320, up: 20, crew: 1, trucks: 2, need: { fuel: 30 }, burn: { fuel: 4 },
-              desc: 'Two supply trucks: faster and bigger than forklifts, and faster still on paved roads. Burns fuel.' },
+              desc: 'Two supply trucks: faster and bigger than forklifts. Burns fuel.' },
   comms:    { name: 'Comms Tower', group: 'core', w: 2, d: 2, cost: 260, up: 12, pw: -2, prop: 2,
-              desc: 'A tall mast and a lot of static. Your first landing pad needs none; every tower lets you run two more.' },
+              desc: 'A tall mast and a lot of static. With it the base hears a wave coming: the hour, how many, and from which side. Every tower also lets you run two more landing pads.' },
   mast:     { name: 'Broadcast Mast', group: 'core', w: 2, d: 2, cost: 520, up: 22, pw: -5, prop: 9, tech: 'broadcast', needs: ['comms'], pads: 4, staff: 1,
               desc: 'Twice the height of a Comms Tower. Runs four more landing pads, and the evening broadcast reaches the whole base.' },
   yard:     { name: 'Engineer Yard', group: 'core', w: 3, d: 2, cost: 280, up: 14, pw: -1, crews: 1, needs: ['barracks'],
               desc: 'A shed, a stack of HESCO and a bulldozer. Takes three of your recruits and trains them as an engineer crew in a watch: one more building job at a time.' },
   batch:    { name: 'Concrete Batch Plant', group: 'core', w: 3, d: 2, cost: 340, up: 16, pw: -2, crew: 1, needs: ['yard'], noisy: true,
-              desc: 'Cement silos, an aggregate hopper and a mixer truck. Until it stands the engineers can only scrape dirt: with it they pour paved roads, footpaths, bridges and permanent buildings.' },
+              desc: 'Cement silos, an aggregate hopper and a mixer truck. Until it stands the engineers can only scrape dirt and roll gravel: with it they pour concrete foundations and concrete walls.' },
   shed:     { name: 'Infantry Bunker', group: 'core', w: 2, d: 2, cost: 120, up: 6, store: { rations: 50, fuel: 50, ammo: 50 },
               desc: 'A standard-issue storage bunker. Holds a little of everything, and looks exactly like a shed.' },
 
@@ -240,27 +245,27 @@ export const B = {
   parade:   { name: 'Parade Ground', group: 'military', w: 4, d: 3, cost: 150, up: 5, needs: ['barracks'], drill: true, train: 'parade', slots: 12,
               desc: 'Recruits drill here in the morning. Slow training, but it takes twelve at once.' },
   range:    { name: 'Firing Range', group: 'military', w: 4, d: 2, cost: 280, up: 15, crew: 1, needs: ['barracks'], train: 'range', slots: 6, need: { ammo: 40 },
-              desc: 'The fastest training there is. Needs an instructor and burns through ammo.' },
+              desc: 'Makes troopers of recruits: a trained trooper takes a post on the wall when a wave comes. Needs an instructor and burns through ammo.' },
   course:   { name: 'Obstacle Course', group: 'military', w: 3, d: 3, cost: 200, up: 8, needs: ['barracks'], train: 'course', slots: 8,
               desc: 'Walls, nets and mud. Good training, no ammo needed.' },
   patrol:   { name: 'Patrol Office', group: 'military', w: 2, d: 2, cost: 240, up: 12, crew: 1, needs: ['barracks'], need: { ammo: 24 }, squads: 1,
               desc: 'Sends out standing patrols of three trained troopers every morning and brings them home. Set how many squads it keeps out.' },
   lookout:  { name: 'Lookout Tower', group: 'military', w: 1, d: 1, cost: 90, up: 4, crew: 1, watch: 9, atWall: true,
-              desc: 'A trooper with binoculars and a thermos. Stands at the wall, or on it, and watches nine tiles of it either way. Unwatched wall costs Operations standing.' },
+              desc: 'A trooper with binoculars and a thermos. On a foundation, or on the wall itself. Watches nine tiles of wall either way, and gives a day\'s notice of a wave.' },
   medbay:   { name: 'Medical Bay', group: 'military', w: 3, d: 2, cost: 300, up: 16, pw: -2, crew: 1, needs: ['barracks'], ward: 4, mor: 2, staff: 1,
               desc: 'A medic and four beds. Troopers hurt on patrol are treated here and return to duty in a few watches; without one they are flown off planet, or worse.' },
   command:  { name: 'Command Tower', group: 'military', w: 3, d: 3, cost: 700, up: 30, pw: -5, crew: 2, unique: true, tech: 'command', watch: 16, prop: 10, mor: 4, staff: 2,
               desc: 'Five storeys of concrete with a glass crown. Its watch officers see sixteen tiles of wall, and everyone can see it.' },
   armory:   { name: 'Armory', group: 'military', w: 2, d: 2, cost: 320, up: 20, pw: -2, crew: 1, needs: ['barracks'],
-              desc: 'Staffed, it makes every patrol more likely to succeed.' },
+              desc: 'Racks, a workshop and an armourer. Staffed, the troopers on the wall hit a quarter harder.' },
   hdbarracks: { name: 'Vanguard Barracks', group: 'military', w: 3, d: 2, cost: 420, up: 22, pw: -4, crew: 1, needs: ['barracks'], cryo: true,
               desc: 'Vanguards pass through on their way to the front, kept in cryo until needed. Staffed and powered, it earns +3 Operations standing every day.' },
   vbay:     { name: 'Vehicle Bay', group: 'military', w: 3, d: 3, cost: 380, up: 20, crew: 1, needs: ['motorpool'], tech: 'lrv', need: { fuel: 40 }, armour: true,
-              desc: 'Keeps a rover, and a tank once Armoured Doctrine is researched. Special operations can take them along. A wrecked vehicle is replaced in two watches.' },
+              desc: 'In a campaign, built on one of the world\'s sites: the war\'s vehicle factory on this world. Keeps a rover, and a tank at a Fortress.' },
   silo:     { name: 'Missile Silo', group: 'military', w: 3, d: 3, cost: 1400, up: 36, pw: -6, crew: 3, unique: true, tech: 'fortworks', needs: ['yard'], need: { fuel: 40 }, large: true,
-              desc: 'The launch site from the ground fight. Crewed, powered and fuelled, it assembles a mini-nuke over three days and holds two. A warhead in the silo is fired at the next raid before it reaches the wire; or ship it to the front for credits and Operations standing.' },
+              desc: 'The launch site from the ground fight. Crewed, powered and fuelled, it assembles a warhead over three days and holds two. A warhead in the silo is fired at the next wave as it forms up, before it reaches the wire.' },
   shelter:  { name: 'Underground Bunker', group: 'military', w: 2, d: 2, cost: 280, up: 10, pw: -1, mor: 3, needs: ['barracks'],
-              desc: 'A blast door and a long stairway down. Knowing it is there helps everyone sleep.' },
+              desc: 'A blast door and a long stairway down. When a wave comes, everyone who does not fight goes below. Knowing it is there helps everyone sleep.' },
 
   block:    { name: 'Hab Block', group: 'living', w: 3, d: 3, cost: 520, up: 26, pw: -3, beds: 30, mor: 3, tech: 'highrise',
               desc: 'Three storeys of bunks with a trim band in your colours. Houses thirty recruits on one plot.' },
@@ -286,15 +291,15 @@ export const B = {
   truth:    { staff: 1, name: 'Publicity Studio', group: 'propaganda', w: 2, d: 2, cost: 220, up: 15, pw: -2, crew: 1, prop: 6, mor: 1,
               desc: 'A Publicity Office branch office. Unlocks loudspeakers, billboards and statues.' },
   flag:     { name: 'Faction Flag', group: 'propaganda', w: 1, d: 1, cost: 40, up: 1, prop: 4, mor: 1,
-              desc: 'Your colours and crest, flying beside the Head Office flag. Troops salute it.' },
+              desc: 'Your colours and crest. Plant it where you like: troops salute it. Good for morale.' },
   banner:   { name: 'Banner', group: 'propaganda', w: 1, d: 1, cost: 30, up: 1, prop: 3,
               desc: 'Your logo on a hanging banner. Place them anywhere.' },
   hdbanner: { name: 'Vanguards Banner', group: 'propaganda', w: 1, d: 1, cost: 35, up: 1, prop: 3, mor: 1,
               desc: 'The banner of the Vanguards, who are everyone\'s and no one\'s. Counts separately from your own banners.' },
-  speaker:  { name: 'Loudspeaker', group: 'propaganda', w: 1, d: 1, cost: 70, up: 3, pw: -1, prop: 5, mor: 2, needs: ['truth'],
-              desc: 'Plays the anthem on the hour, every hour.' },
-  billboard:{ name: 'Logo Billboard', group: 'propaganda', w: 2, d: 1, cost: 140, up: 6, pw: -1, prop: 9, needs: ['truth'],
-              desc: 'Your logo, name and motto, lit up at night.' },
+  speaker:  { name: 'Loudspeaker', group: 'propaganda', w: 1, d: 1, cost: 70, up: 3, pw: -1, prop: 5, mor: 2,
+              desc: 'Plays the anthem on the hour, every hour. Good for morale.' },
+  billboard:{ name: 'Logo Billboard', group: 'propaganda', w: 2, d: 1, cost: 140, up: 6, pw: -1, prop: 9,
+              desc: 'Your logo, name and motto, lit up at night. Good for morale.' },
   // (GC 0.84) BEAUTY: look is what it adds to how the base looks (morale, where the bunks can see it)
   tree:     { name: 'Planted Tree', group: 'beauty', w: 1, d: 1, cost: 20, up: 0.5, look: 2,
               desc: 'Shade, birdsong (recorded), and something green to look at. Place them anywhere.' },
@@ -302,8 +307,8 @@ export const B = {
               desc: 'Regulation flowers in your colours. Place them anywhere.' },
   garden:   { name: 'Garden', group: 'beauty', w: 2, d: 2, cost: 90, up: 3, look: 7,
               desc: 'Hedges, a bench and a bed of flowers by the road. Troops sit here off duty.' },
-  fountain: { name: 'Fountain', group: 'beauty', w: 2, d: 2, cost: 180, up: 6, look: 10, needs: ['well'],
-              desc: 'A round basin and a jet of clean water. Needs a Water Well on the base to run.' },
+  fountain: { name: 'Fountain', group: 'beauty', w: 2, d: 2, cost: 180, up: 6, look: 10,
+              desc: 'A round basin and a jet of clean water.' },
   park:     { stage: 1, name: 'Park', group: 'beauty', w: 3, d: 3, cost: 260, up: 8, look: 15, mor: 2,
               desc: 'Lawns, trees, a path and benches: the best thing on the base to look at, and good footage.' },
   pool:     { name: 'Reflecting Pool', group: 'propaganda', w: 3, d: 2, cost: 200, up: 8, prop: 8, mor: 4,
@@ -314,7 +319,7 @@ export const B = {
   flood:    { name: 'Floodlight Tower', group: 'military', w: 1, d: 1, cost: 110, up: 4, pw: -2, watch: 7, atWall: true, tech: 'fortworks',
               desc: 'Luminite-core emitters that cut through fog, sandstorms and bio-acid haze. Lights the wall at night and watches seven tiles of it. Goes up on the wall itself, its searchlight sweeping the ground outside.' },
   shield:   { name: 'Shield Generator', group: 'military', w: 2, d: 2, cost: 380, up: 12, pw: -8, tech: 'fortworks',     // (GC 0.98)
-              desc: 'A Luminite field projector on an Operations foundation. In a wave it throws a dome ten tiles round it: dropships cannot land under it, shells burst on it, Leapers bounce off. Every hit drains it; it recharges from the grid. Hungry for power.' },
+              desc: 'A Luminite field projector on reinforced concrete. In a wave it throws a dome ten tiles round it: dropships cannot land under it, shells burst on it, Leapers bounce off. Every hit drains it; it recharges from the power the base makes. Hungry for power.' },
   // (FOB Commander's guide, section 9 item 8: our own artillery in the fight; decided by the direction, the hub, 1 December 2026)
   mortar:   { name: 'Mortar Pit', group: 'military', w: 2, d: 2, cost: 260, up: 6, crew: 2, tech: 'fortworks', need: { ammo: 20 },
               desc: 'Two tubes in a pit walled with barrier baskets, and a spotter\'s screen. In a wave it shells the thickest knot of the enemy between four and sixteen tiles out, over the wall. It eats ammunition.' },
@@ -352,21 +357,6 @@ export const B = {
               desc: 'Turns Biofuel and labour into supplies: about 45 a watch while crewed, powered and fuelled. Trucks bring the fuel.' },
   memorial: { name: 'Memorial Wall', group: 'propaganda', w: 3, d: 1, cost: 180, up: 4, prop: 6, mor: 2, needs: ['barracks'],
               desc: 'A plaque for every trooper who fell. Halves the grief of each loss.' },
-  // ---------------------------------------------------------------- utilities (0.15). cover: tiles of reach (power, water, sewage, fuel)
-  substation: { name: 'Substation', group: 'power', w: 1, d: 1, cost: 110, up: 4, cover: { pw: 10 },
-              desc: 'Transformers behind a fence. Joins every power network within ten tiles into one, so a foundation across open ground can draw from your generators without a paved road to it.' },
-  well:     { name: 'Water Well', group: 'power', w: 1, d: 1, cost: 90, up: 3, pw: -1, water: 40, cover: { wa: 6 },
-              desc: 'A borehole, a pump and a chlorine drum. About forty recruits\' water a watch for everything on its network. Keep it away from a sewage lagoon.' },
-  tower:    { name: 'Water Tower', group: 'power', w: 1, d: 1, cost: 160, up: 5, cover: { wa: 9 }, relay: 'wa',
-              desc: 'A tank on legs. Adds no water of its own, but joins every water network within nine tiles into one.' },
-  rowpu:    { name: 'Water Purification Unit', group: 'power', w: 2, d: 2, cost: 340, up: 12, pw: -3, crew: 1, water: 160, cover: { wa: 9 }, atWater: true,
-              desc: 'A reverse-osmosis unit on a trailer, drawing from a river, lake or the sea (it must stand within two tiles of water). A hundred and sixty recruits\' water a watch.' },
-  lagoon:   { name: 'Sewage Lagoon', group: 'power', w: 3, d: 2, cost: 160, up: 4, sewer: 150, cover: { se: 8 }, smell: 4,
-              desc: 'A lined pit with a berm round it. Cheap and it works, but bunks within four tiles smell it, and a well within six tiles is contaminated.' },
-  treatment:{ stage: 2, name: 'Waste Treatment Plant', group: 'power', w: 3, d: 3, cost: 620, up: 16, pw: -4, crew: 1, sewer: 400, cover: { se: 12 },
-              desc: 'Clarifiers, aeration and a lab that tests the outflow. Four hundred recruits\' waste a watch, no smell, nothing in the water. Needs a Fort charter.' },
-  fuelfarm: { name: 'Fuel Farm', group: 'power', w: 3, d: 3, cost: 380, up: 12, store: { fuel: 300 }, cover: { fu: 9 },
-              desc: 'Bermed fuel bladders and a pump house. Holds three hundred fuel and pipes it to every generator, motor pool and vehicle bay on its network, so the trucks only have to fill the farm.' },
   statue:   { name: 'Victory Statue', group: 'propaganda', w: 2, d: 2, cost: 360, up: 10, prop: 16, mor: 4, needs: ['truth', 'parade'],
               desc: 'A hero in bronze on your crest. Inspectors love it.' },
 };
@@ -374,7 +364,7 @@ export const B = {
 // Crew is filled in this order when there aren't enough troops for everything.
 // (GC 0.78) the water purifier, the treatment plant, the Concrete Batch Plant and the Missile Silo were missing here, so they were
 // never crewed: no water, no sewage treated, no warheads. Anything crewed and not named here is crewed last (sim.js recalc)
-export const CREW_ORDER = ['gen', 'rowpu', 'treatment', 'motorpool', 'batch', 'factory', 'extractor', 'mine', 'mess', 'range', 'patrol', 'medbay', 'lookout', 'turret', 'mortar', 'flood', 'silo', 'command', 'warroom', 'eob', 'cryo', 'brig', 'vault', 'lab', 'vbay', 'armory', 'lecture', 'truth', 'hdbarracks', 'dome'];
+export const CREW_ORDER = ['gen', 'motorpool', 'batch', 'factory', 'extractor', 'mine', 'mess', 'range', 'patrol', 'medbay', 'lookout', 'turret', 'mortar', 'flood', 'silo', 'command', 'warroom', 'eob', 'cryo', 'brig', 'vault', 'lab', 'vbay', 'armory', 'lecture', 'truth', 'hdbarracks', 'dome'];
 
 // Patrol missions the Operations Office offers. diff 1-5.
 export const MISSIONS = [
@@ -464,9 +454,9 @@ export const DEBT_MAX = 6000;   // the most the Bureau will have outstanding wit
 // charter: the Founding Charter's size and weekly rate. sup: supplies you land with. rivals: how hard the other factions
 // push. pen: how much standing losses bite. od: how far credits may run overdrawn
 export const DIFF = {
-  recruit:   { name: 'Recruit', desc: 'A gentle Bureau. A smaller Charter at a lower rate, slower rivals, softer penalties.', charter: 2000, rate: 0.008, sup: 4200, rivals: 0.85, pen: 0.6, od: 1200 },
-  veteran:   { name: 'Veteran', desc: 'The standard posting.', charter: 3000, rate: 0.012, sup: 3600, rivals: 1, pen: 1, od: 800 },
-  vanguard: { name: 'Vanguard', desc: 'A big Charter at a steep rate, hungry rivals, and a Bureau that remembers everything.', charter: 4200, rate: 0.018, sup: 3600, rivals: 1.15, pen: 1.4, od: 400 },
+  recruit:   { name: 'Recruit', desc: 'A gentle Bureau. A smaller Charter at a lower rate, slower rivals, softer penalties.', charter: 2000, rate: 0.008, sup: 1600, rivals: 0.85, pen: 0.6, od: 1200 },
+  veteran:   { name: 'Veteran', desc: 'The standard posting.', charter: 3000, rate: 0.012, sup: 1400, rivals: 1, pen: 1, od: 800 },
+  vanguard: { name: 'Vanguard', desc: 'A big Charter at a steep rate, hungry rivals, and a Bureau that remembers everything.', charter: 4200, rate: 0.018, sup: 1200, rivals: 1.15, pen: 1.4, od: 400 },
 };
 
 // ---------------------------------------------------------------- construction standards (design §7, after US base camp doctrine)
@@ -476,11 +466,11 @@ export const DIFF = {
 // morale and propaganda are worth. stage: the charter it needs (1 = Fort)
 export const STD = [
   { key: 'tent', name: 'Tent', doctrine: 'Initial', cost: 0.4, time: 0.35, cap: 0.75, up: 0.75, wear: 5, mor: 0.5, prop: 0.4,
-    desc: 'Canvas, poles and sandbags. Cheap and up in hours, but it holds fewer, wears out without constant upkeep and nobody is proud of it.' },
+    desc: 'Canvas, poles and sandbags, on dirt. Cheap and up in hours, but it holds fewer, wears out without constant upkeep and nobody is proud of it.' },
   { key: 'prefab', name: 'Prefab', doctrine: 'Temporary', cost: 0.7, time: 0.65, cap: 0.9, up: 0.9, wear: 2.5, mor: 0.8, prop: 0.75,
-    desc: 'Plywood huts and shipping containers off the dropship. A proper roof, near-standard capacity, moderate upkeep.' },
-  { key: 'perm', name: 'Permanent', doctrine: 'Semi-permanent', cost: 1, time: 1, cap: 1, up: 1, wear: 1, mor: 1, prop: 1, stage: 2,
-    desc: 'Concrete and steel. Dear and slow, but it holds the most, barely wears, and the Publicity Office approves. Needs a Fort charter.' },
+    desc: 'Plywood huts and shipping containers off the dropship, on gravel. A proper roof, near-standard capacity, moderate upkeep.' },
+  { key: 'perm', name: 'Permanent', doctrine: 'Semi-permanent', cost: 1, time: 1, cap: 1, up: 1, wear: 1, mor: 1, prop: 1,
+    desc: 'Concrete and steel, on a concrete foundation or better. Dear and slow, but it holds the most and barely wears.' },
 ];
 // the buildings that come in all three standards; everything else has one (and counts as permanent)
 export const STANDARDS = new Set(['hq', 'depot', 'fueldepot', 'shed', 'motorpool', 'yard', 'barracks', 'range', 'course', 'patrol', 'medbay',
@@ -505,49 +495,7 @@ export const LAND = { PARCEL: 75, GRID: 23, TILE_M: 8, START: 3, sup: 150, supSt
 // construction equipment: what the engineers need on the base before they can do each kind of work. The Engineer Yard
 // brings the bulldozers and graders (earthworks, prefabs); the Concrete Batch Plant brings concrete (paving, bridges,
 // permanent buildings). Dirt tracks, tents, walls of HESCO and scrub clearing need nothing but hands
-export const EQUIP = { landscape: 'yard', std1: 'yard', paved: 'batch', path: 'batch', bridge: 'batch', std2: 'batch', cwall: 'batch', rampart: 'batch' };     // (GC 0.89: the concrete walls too)
+export const EQUIP = { cwall: 'batch', rampart: 'batch' };     // (GC 0.89: the concrete walls)
 export const SWEEP = { dur: 42, salvage: [60, 140] };
 
-// ---------------------------------------------------------------- zones (0.14, design §8, after doctrine's functional areas)
-// Paint zones along roads. Everyday buildings grow in them by themselves as the base needs them (and only there); the rest
-// you place by hand, and they work a little better standing in their own zone (fits). Buffer is kept clear.
-// n: the number stored per tile. col: its colour on the ground. grows: what the zone builds itself ('chain' = your franchise)
-export const ZONES = {
-  life:   { n: 1, name: 'Life Support', short: 'LIFE', col: '#4fb4ff', grows: ['barracks', 'block', 'hab', 'mess', 'potty'],
-            desc: 'Where people live, eat and wash. Bunks, mess halls and latrines grow here as the base needs them. Keep it away from noise and fuel.' },
-  logi:   { n: 2, name: 'Logistics', short: 'LOGI', col: '#f0c84a', grows: ['depot', 'fueldepot', 'shed'],
-            desc: 'Storage. Depots and fuel depots grow here when the base runs short of room. Near a landing pad they hold more.' },
-  comm:   { n: 3, name: 'Civic and Commerce', short: 'COMM', col: '#59e08a', grows: ['vend', 'club', 'chain'],
-            desc: 'Vending machines, the Workers\' Club and your franchise grow here as the base fills up.' },
-  train:  { n: 4, name: 'Training', short: 'TRAIN', col: '#ff9a3a', grows: [], fits: ['range', 'course', 'parade', 'lecture'],
-            desc: 'Ranges, courses, parade grounds and halls you place here work 5% better. Noisy: keep it clear of Life Support.' },
-  ops:    { n: 5, name: 'Operations', short: 'OPS', col: '#c98bff', grows: [], fits: ['patrol', 'armory', 'command', 'warroom', 'comms', 'mast', 'lab', 'vault', 'eob', 'vbay', 'hdbarracks', 'medbay', 'truth', 'brig', 'cryo', 'yard'],
-            desc: 'Command, comms, patrols and research. Buildings you place here work 5% better.' },
-  ind:    { n: 6, name: 'Industry', short: 'IND', col: '#c8735a', grows: [], fits: ['gen', 'solar', 'motorpool', 'extractor', 'mine', 'factory'],
-            desc: 'Power, vehicles and industry. Buildings you place here work 5% better. Noisy and hazardous: keep it clear of Life Support.' },
-  buffer: { n: 7, name: 'Buffer', short: 'BUFFER', col: '#9aa3a0', grows: [],
-            desc: 'Kept clear: nothing can be built or grow here. Use it for standoff between the wall, the fuel and the bunks.' },
-};
-export const ZKEYS = Object.keys(ZONES);   // index + 1 = n
 export const CHAINS = ['burger', 'chicken', 'cola'];
-// every type that only appears through zones, and the zone it grows in
-export const GROWS = new Map(Object.entries(ZONES).flatMap(([k, z]) => z.grows.flatMap(t => t === 'chain' ? CHAINS.map(c => [c, k]) : [[t, k]])));
-// growth: checked every game hour; never spends the base below `reserve` supplies; one building at a time per zone
-export const GROW = { reserve: 500, head: 0.25, shop: 10, fit: 1.05, pad: 6, padBonus: 1.15 };
-// what disturbs housing nearby (tiles of reach): noise costs morale, hazards cost morale and worry the inspector
-export const NOISE = { range: 4, course: 3, parade: 3, motorpool: 3, gen: 3, vbay: 3, factory: 5, mine: 4, pad: 3 };
-export const HAZARD = { fueldepot: 3, gen: 2, armory: 3, extractor: 3 };
-
-// ---------------------------------------------------------------- utilities (0.15, design §9): coverage areas
-// What already covers ground: power sources carry the grid round themselves; the HQ has a water bladder and burn latrines
-// enough for the first tents. hq: what the HQ supplies. use: water (and sewage) a day per vote, and per building that needs
-// more. grace: days an old base gets to build its utilities before they count. relay: a tower reaches only if a source is
-// this close. outbreak: the daily chance, from what's missing, halved by a staffed Medical Bay
-export const UTIL = {
-  powCover: { gen: 9, solar: 5, hq: 8, eob: 8 },
-  hq: { wa: 6, se: 6, water: 24, sewer: 24 },
-  use: { vote: 1, eat: 8, ward: 4, dome: 6, potty: 0 },
-  relay: 14, grace: 7, badWell: 6,
-  outbreak: { base: 0.01, water: 0.22, sewer: 0.18, bad: 0.15, min: 10, medbay: 0.5, sick: [2, 6], hurt: 160 },
-  mor: { water: 10, sewer: 8, smell: 4, sick: 1 },
-};

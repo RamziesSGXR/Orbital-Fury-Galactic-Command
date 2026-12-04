@@ -101,7 +101,10 @@ the map, in orbit, on the ground and at the base.
   masts (`s_flood`) and a cradle down its floor, and the cradle's place in the model (`nodes.slip_cradle`: the bay's centre,
   +x along it, and the room a hull has there, 14 x 3.6 x 4.2 units); `greatslip`, its level-5 great slip, the same twice as
   long (29 units of hull); `gundeck`, the Fortress's gun deck, an armoured octagon with longcore's length and spine joins,
-  armour rings and seams, four gun ports on its flats (ring4(1.2, 1.6)) with a pad and hazard paint round each. The
+  armour rings and seams, four gun ports on its flats (ring4(1.2, 1.6)) with a pad and hazard paint round each.
+  `jumpgate`, the Harbour's jump gate (0.99.13): a join block and a braced pylon out along +x (the pylon's one port), a great
+  ring past it about the docking ring's size and twice its depth, its axis across the pylon's line, sixteen emitter clamps
+  round it and its inner face lit (`s_gate`, cyan while open). The
   station game adds `greatslip` and `gundeck` to its parts when it draws them (they have no code shapes: all their roles
   come from the model).
 
@@ -195,6 +198,7 @@ stand-ins) is not a model: it shows only until the model's file has loaded, or w
 | Model | Made by (tools/blender/) | Used by |
 |---|---|---|
 | `sp_fed_bomber` | space.py | space battle, ground fight (strikes), station (Striker Hangar) |
+| `sp_fed_battleship` | space.py (space_fed.py; 0.99.13, the capital ship: keel and frame at its greatest, 420 m) | space battle; the war map's and the station's great slip, once their sessions draw it |
 | `sp_fed_carrier` | space.py (space_fed.py) | space battle, war map (small, the fleet's biggest ship) |
 | `sp_fed_corvette` | space.py (space_fed.py) | space battle, station (drydock), war map (small, the fleet's biggest ship) |
 | `sp_fed_cruiser` | space.py (space_fed.py) | space battle, menu (the war room, the war's line art), war map (small, the fleet's biggest ship) |
@@ -262,6 +266,7 @@ stand-ins) is not a model: it shows only until the model's file has loaded, or w
 | `molt_L` | molt.py | ground fight, COLLECTION |
 | `molt_M` | molt.py | ground fight, COLLECTION |
 | `molt_elder` | molt_more.py | ground fight, COLLECTION |
+| `molt_flier` | molt_flier.py (0.99.13, to the ground session's spec: the thorn on two pairs of membrane wings, a 1.6 m body, 2.8 m across; stand (hovering), w0..w7 (a wing beat), atk (the dive), dead, perch; fit 2.826) | ground fight (the Molt's fliers, `'bugs:fly'`) |
 | `molt_leaper` | molt_more.py | ground fight, FOB Commander, COLLECTION |
 | `molt_shellback` | molt_more.py | ground fight, COLLECTION |
 

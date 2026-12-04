@@ -2,7 +2,7 @@
 #   - barbed wire drawn along a wall runs along its top; sandbags and trenches are kept out of walls, and walls out of them
 #   - the numbers at the top right are there after the main menu and back (they were drawn only when they changed)
 #   - a 3D view the graphics driver drops comes back: given back by the browser, or built again if it is not
-#   - the water purifier, treatment plant, Concrete Batch Plant and Missile Silo get crews (they never did)
+#   - the Concrete Batch Plant, the Missile Silo, the Mortar Pit and the Medical Bay get crews (GC 0.78: some never did)
 #   - a building's card: condition always shown and explained, REPAIR, CREW FIRST, SWITCH OFF; CONDITION on the HAPPINESS page
 import io, sys
 from PIL import Image
@@ -60,7 +60,7 @@ with sync_playwright() as pw:
     assert pg.evaluate('gc.mode.view.zoomT') != z0, 'the view built again does not take the mouse'
     # --- crews for the four that never had one; a card's controls
     c = pg.evaluate("""(() => { const s = gc.mode.sim, hq = s.b.find(b => b.type === 'hq'), put = [];
-      for (const t of ['batch', 'rowpu', 'treatment', 'silo']) { let b = null; for (let k = 0; k < 600 && !b; k++) { const r = s.place(t, hq.x - 20 + (k % 30) * 2, hq.z + 10 + Math.floor(k / 30) * 2, 0, true); if (r && r.id) b = r; } if (b) { b.done = true; b.prog = 1; put.push(b); } }
+      for (const t of ['batch', 'medbay', 'mortar', 'silo']) { let b = null; for (let k = 0; k < 600 && !b; k++) { const r = s.place(t, hq.x - 20 + (k % 30) * 2, hq.z + 10 + Math.floor(k / 30) * 2, 0, true); if (r && r.id) b = r; } if (b) { b.done = true; b.prog = 1; put.push(b); } }
       for (let i = 0; i < 8; i++) s.addRecruit ? s.addRecruit() : null;
       s.recalc(); for (const b of put) b.cond = 55; const g = put[0]; const v = gc.mode.view; v.lookAt(g.x + g.w / 2, g.z + g.d / 2); v.zoom = v.zoomT = 7;
       return { crew: put.map(b => [b.type, b.crew, b.off]), ids: put.map(b => b.id), id: g.id, x: g.x + g.w / 2, z: g.z + g.d / 2, troops: s.troops.length }; })()""")
@@ -77,8 +77,9 @@ with sync_playwright() as pw:
     c['id'] = fixed[0]     # the one on the card
     pg.evaluate("document.querySelector('#fb-selp [data-fb=first]').click()"); pg.wait_for_timeout(300); assert pg.evaluate(f"gc.mode.sim.byId({c['id']}).first") is True, 'CREW FIRST'
     pg.evaluate("document.querySelector('#fb-selp [data-fb=off]').click()"); pg.wait_for_timeout(300); assert pg.evaluate(f"[gc.mode.sim.byId({c['id']}).off, gc.mode.sim.byId({c['id']}).crew]") == [True, 0], 'SWITCH OFF frees its crew'
-    pg.click('#fb-dock [data-mt=hap]'); pg.wait_for_timeout(500)     # (GC 0.83) the report's CONDITION is on the Offices' HAPPINESS page now
-    assert pg.evaluate("[...document.querySelectorAll('#fb-mi-body .om')].some(r => r.textContent.startsWith('CONDITION') && r.title.includes('upkeep you pay mends it'))"), 'HAPPINESS has no CONDITION, explained'
+    # (FOB piece 7: no Offices window) a building's CONDITION is on its own card, explained
+    assert pg.evaluate("[...document.querySelectorAll('#fb-selp .kv')].some(r => r.textContent.startsWith('CONDITION') && r.title.includes('upkeep you pay mends it'))"), 'the card has no CONDITION, explained'
+    assert pg.evaluate("!document.querySelector('#fb-dock [data-mt]')"), 'the Offices dock is still there'
     br.close()
 assert not errs, errs
 print('no page errors · base fixes ok')

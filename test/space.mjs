@@ -50,6 +50,7 @@ const run = (b, sec, each) => { const n = Math.round(sec / DT); for (let i = 0; 
 const lostShare = (r, k, list) => (r[k].lost.reduce((a, x) => a + SHIPS[x].cost, 0) + r[k].left.reduce((a, x) => a + SHIPS[x.key].cost * (1 - x.hull), 0)) / cost(list);
 
 // ---------------------------------------------------------------- AI against AI, to the end
+// (DIRECTION.md: battles stay two to six minutes) none past BATTLE.length.max
 try {
   for (const [n, seed] of [[5, 11], [8, 23], [12, 37], [16, 41], [20, 53], [25, 67]]) {
     const A = fleet('fed', n, seed), B = fleet('foundry', n, seed + 1), where = `battle ${n}v${n} seed ${seed}`;
@@ -59,6 +60,7 @@ try {
     finite(b, where);
     const r = sane(b, A, B, where);
     if (!ev.fire || !ev.hit || !ev.kill) fault(`${where}: a battle with no ${!ev.fire ? 'fire' : !ev.hit ? 'hits' : 'kills'}`);
+    if (r.t > BATTLE.length.max) fault(`${where}: it took ${Math.round(r.t)} s (battles stay two to six minutes: BATTLE.length)`);
     say({ check: 'battle', n, seed, winner: r.winner, why: b.over && b.over.why, t: Math.round(r.t), lost: [r.a.lost.length, r.b.lost.length], value: [cost(A), cost(B)], craftLost: b.stats.craftLost, events: ev });
   }
 } catch (e) { fault('AI battles threw: ' + e.message + ' ' + String(e.stack).split('\n')[1]); }
@@ -575,7 +577,7 @@ try {
     finite(b, where); const r = sane(b, A, B, where);
     say({ check: E + ' battle', n, seed, winner: r.winner, why: b.over && b.over.why, t: Math.round(r.t), lost: [r.a.lost.length, r.b.lost.length], shieldSoaked: Math.round(b.stats.shield.b), clouds, boarded: b.stats.boarded.a, taken: b.stats.taken.a, beams: ev.beam || 0 });
     if (!ev.fire || !ev.hit || !ev.kill) fault(`${where}: a battle with no ${!ev.fire ? 'fire' : !ev.hit ? 'hits' : 'kills'}`);
-    if (r.t > 480) fault(`${where}: it took ${Math.round(r.t)} s (battles stay a few minutes)`);
+    if (r.t > BATTLE.length.max) fault(`${where}: it took ${Math.round(r.t)} s (battles stay two to six minutes: BATTLE.length)`);
     if (E === 'talon' && (!ev.beam || !(b.stats.shield.b > 0))) fault(`${where}: no beams fired or nothing soaked by their shields`);
     if (E === 'molt' && (!clouds || !ev.board)) fault(`${where}: no smoke or no boarders`);
   }

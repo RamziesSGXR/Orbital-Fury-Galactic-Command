@@ -1002,6 +1002,7 @@ button.twho:hover .twn small, button.twho.on .twn small { color: var(--amber); }
 #fb-build > * { pointer-events: auto; }
 #fb-groups { display: flex; justify-content: center; gap: 2px; padding: 3px 8px; height: 48px; background: rgba(8, 11, 10, 0.93); border-top: 1px solid var(--amber-l); overflow-x: auto; scrollbar-width: none; }
 #fb-groups.landing .bg { opacity: 0.32; }     /* (the landing: nothing is offered until the Command Post stands) */
+#fb-items .bi-turn { margin-left: 4px; }     /* (the TURN button, beside the group's name while a building is in hand) */
 .bg { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 74px; padding: 2px 6px; border: 1px solid transparent; background: none; color: var(--dim); font: 600 9.5px var(--head); letter-spacing: 1.2px; cursor: pointer; }
 .bg:hover { color: var(--text); border-color: var(--cyan-l); } .bg.on { color: var(--amber); border-color: var(--amber-l); } .bg.open { background: rgba(40, 36, 10, 0.9); }
 #fb-items { margin: 0 8px 6px; padding: 6px 8px 8px; background: rgba(10, 13, 12, 0.82); border-top: 1px solid var(--amber-l); border-left: 2px solid var(--amber); display: flex; flex-direction: column; gap: 6px; align-self: flex-start; max-width: calc(100% - 16px); }
@@ -1344,7 +1345,7 @@ button, [role=button], .plate, .btn, .tab, a { touch-action: manipulation; }
 .sp-str u { display: block; height: 100%; text-decoration: none; transition: width 0.4s; }
 .sp-str.own u { background: var(--sp-own, #7fe9e0); } .sp-str.foe u { background: var(--sp-foe, #ff6a4d); }
 .sp-clock { font: 700 16px var(--mono); color: var(--text); border: 0 !important; min-width: 52px !important; }
-#th-stage.sp.paused::after { content: 'PAUSED'; position: absolute; inset: 0; pointer-events: none; border: 3px solid var(--amber); background: rgba(245, 213, 71, 0.04);
+#th-stage.paused::after { content: 'PAUSED'; position: absolute; inset: 0; pointer-events: none; border: 3px solid var(--amber); background: rgba(245, 213, 71, 0.04);
   display: flex; align-items: flex-start; justify-content: center; padding-top: 8px; font: 700 13px var(--head); letter-spacing: 4px; color: var(--amber); z-index: 3; }
 body:has(#th-stage.sp.paused) .sp-clock { animation: sp-blink 1s steps(2) infinite; }
 @keyframes sp-blink { 50% { opacity: 0.25; } }
@@ -1406,3 +1407,23 @@ body:has(#th-stage.sp.paused) .sp-clock { animation: sp-blink 1s steps(2) infini
 #th-bar .bw-g { display: flex; flex-direction: column; gap: 4px; justify-content: center; padding-right: 6px; margin-right: 2px; border-right: 1px solid var(--cyan-l); flex: 0 0 auto; } #th-bar .bw-g .btn.on { border-color: var(--amber); color: var(--amber); }
 #op-views { display: grid; grid-template-columns: repeat(3, auto); gap: 5px; align-items: stretch; } #op-views b { grid-column: 1 / -1; font: 600 11px var(--head); letter-spacing: 1.2px; color: var(--cyan); } #op-views .sep { grid-column: 1 / -1; width: auto; height: 1px; margin: 2px 0; }
 #or-lens .say { display: block; max-width: 230px; color: var(--text); line-height: 1.35; }
+
+/* (FEEDBACK.md, 1 December 2026: "can you move menus to be more center and have them all match") THE MENU INSIDE EVERY GAME:
+   one panel in the middle of the screen (js/main.js openMenu); its pages open in the same panel, wider. The frame's PAUSED, above,
+   is every game's. */
+#menu:not([hidden]) { display: flex; flex-direction: column; align-items: center; justify-content: safe center; padding: 24px 16px; }
+#menu .gm-box { position: relative; width: min(400px, 100%); padding: 20px 22px 16px; }
+#menu .gm-box.wide { width: min(1010px, 100%); }
+#menu .gm-head { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+#menu .gm-head .tlogo { width: 40px; height: 40px; }
+#menu .gm-head .tname { display: flex; flex-direction: column; }
+#menu .gm-head .tname span { font: 400 11px var(--mono); letter-spacing: 2px; color: var(--dim); }
+#menu .gm-head .tname b { font: 700 22px var(--head); letter-spacing: 5px; color: var(--amber); }
+#menu .gm-list { display: flex; flex-direction: column; gap: 8px; }
+#menu .gm-list .btn { width: 100%; min-height: 44px; }
+#menu .gm-list .gm-out { border-color: rgba(255, 106, 77, 0.6); }
+#menu .gm-note { margin: 14px 0 0; text-align: center; font: 11px var(--mono); color: var(--dim); }
+#menu .gm-sub { display: flex; align-items: center; gap: 14px; margin: -4px 0 14px; padding-bottom: 10px; border-bottom: 1px solid var(--hair); }
+#menu .gm-sub h3 { margin: 0; font: 700 14px var(--head); letter-spacing: 3px; color: var(--text); }
+#menu .gm-body .lvp { max-height: none; }
+#menu .gm-more { margin-top: 12px; }

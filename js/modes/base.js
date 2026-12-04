@@ -1,10 +1,10 @@
 // THE BASE: the base on a system's key world. The rules and the 3D are FOB Super Commander's (js/base); this file is how
-// the commander meets them inside Galactic Command: one base for each system, roads, zones and buildings from the shared
-// tool bar, requests on the shared desk, and its charter reported back to the map (the system pays more into the war).
+// the commander meets them inside Galactic Command: one base for each system, foundations, walls and buildings from the
+// build bar, and its state reported back to the map.
 import { C, B, GROUPS, GOODS, SUPPLY_MODES, SUPPLY_CAPS } from '../base/config.js';
 import { makeGuide } from './guide.js';
-import { Sim, LOOSE } from '../base/sim.js';
-import { KIND } from '../base/slabs.js';     // (GC 0.87) foundations
+import { Sim } from '../base/sim.js';
+import { kindOf } from '../base/slabs.js';     // foundations
 import { isLine } from '../base/net.js';
 import { Life } from '../base/life.js';
 import { makeSites, SITE_KINDS } from '../base/sites.js';     // (the war map) the world's sites, in a campaign
@@ -19,16 +19,16 @@ const KB = binds('base');     // (GC 0.73) the player's own keys
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
-const ROADS = LINES;     // (GC 0.81) the line tools: roads, walls and field works, with the standalone game's cards (base-hud.js)
+const ROADS = LINES;     // the line tools: walls, a gate, field works and taking them down (base-hud.js). There are no roads
 // (GC 0.88) who is talking on the feed, by our own names (the codes are the Offices': operations, growth, publicity)
 const CH = { def: 'COMMAND', pro: 'COMMAND', tru: 'COMMAND', bur: 'COMMAND', log: 'LOGISTICS', riv: 'COMMAND', base: 'BASE' };     // (FOB Commander's guide, item 2: one voice, the base's command, in place of the Offices)
 const isSlabT = (t) => !!t && t.startsWith('slab:'), isRoad = (t) => !!ROADS[t];     // (GC 0.87) laying a foundation (the zones were here)
 
 let app, ui, audio, canvas, view = null, sim = null, life = null, args = null;
 let acc = 0, tool = null, rot = 0, sel = 0, hudT = 0, saveT = 25;
-let roadDrag = null, slabDrag = null, slabLv = 0, drag = null, pinch = null; const ptrs = new Map(), held = new Set();
+let roadDrag = null, slabDrag = null, drag = null, pinch = null; const ptrs = new Map(), held = new Set();
 let mapWave = null;     // (the war map) a Foundry landing on this world, fought here as its wave: { out, text } once it is over
-let hover = null, tut = null, zsel = null, hud = null;     // zsel: (GC 0.79) the zone picked, by key (GC 0.87: no zones; always null)
+let hover = null, tut = null, hud = null;
 const TUT_KEY = 'ofgc.guide.base';
 
 const baseFaction = (sys) => ({ ...structuredClone(app.faction), base: `Fort ${sys.worlds[sys.key].name}`, diff: 'recruit' });
@@ -54,12 +54,24 @@ function holdSites(n, side) {
 const inReach = (q) => sim.b.some((b) => b.done && HOLD.types.includes(b.type) && Math.hypot(b.x + b.w / 2 - q.x - 0.5, b.z + b.d / 2 - q.z - 0.5) <= HOLD.reach);
 const propPace = () => Math.max(0, Math.min(1, (sim.prop || 0) / 100)) * HOLD.prop;     // (propaganda pacifies: banners, loudspeakers, monuments)
 let siteT = null;
+// THE SITE MARKS (player feedback on 0.99.12: "these weird suggested locations for things when you start and it doesn't make
+// visual sense and can't get rid of them"). A site is marked only while it matters: one an enemy's remnants hold is a thing
+// to deal with, and stays marked until it is taken; a free one is marked, in a campaign only, while the LAND view is on (key
+// 5) or a slot building is in hand, and put away again after. Played alone no free site is ever marked: there are no slots
+// to fill, and the land's ore and seeps show as what they are.
+let landOn = false;
+function showSites() {
+  if (!view || !sim) return;
+  const free = !!(args && args.warmap) && (landOn || !!SLOT_OF[tool]);
+  const list = sim.sites && sim.sites.length ? siteMarks().filter((m) => m.held || free) : [];
+  view.showSites(list.length ? list : null);
+}
 function takeSites() {
   if (!sim || !sim.sites) return;     // (a campaign's sites, or a base alone that was set up)
   const t = sim.t; if (siteT == null) { siteT = t; return; } const d = t - siteT; siteT = t; if (!(d > 0)) return;
   let took = 0; const pr = propPace();
   for (const q of sim.sites) if (q.held) { const r = (inReach(q) ? 1 : 0) + pr; if (!r) { q.take = Math.max(0, (q.take || 0) - d * 0.25); continue; } if ((q.take = (q.take || 0) + d * r) >= HOLD.take) { q.held = null; q.take = 0; took++; } }
-  if (took) { ui.feed(`OPERATIONS: ${took > 1 ? `${took} sites` : 'A site'} taken back from the remnants, free to build on.`, 'radio'); audio.ready(); view.showSites(siteMarks()); }
+  if (took) { ui.feed(`OPERATIONS: ${took > 1 ? `${took} sites` : 'A site'} taken back from the remnants, free to build on.`, 'radio'); audio.ready(); showSites(); }
 }
 // what stands on each site, as the map's slot kinds (null: nothing)
 const siteSlots = () => (sim.sites || []).map((q) => { const b = siteHolds(q); return b ? SLOT_OF[b.type] : null; });
@@ -85,6 +97,8 @@ function deliverSlots(want) {
       best = [x, z]; break;
     }
     if (!best) continue;
+    { const need = sim.slabNeed(type), w = B[type].w, d = B[type].d; let bare = true; for (let j = 0; j < d && bare; j++) for (let i = 0; i < w; i++) if (sim.slabAt(best[0] + i, best[1] + j)) { bare = false; break; }
+      if (need != null && bare) sim.lay(best[0], best[1], best[0] + w - 1, best[1] + d - 1, kindOf(need), true); }
     const b = sim.place(type, best[0], best[1], 0, true); if (!b) continue;
     b.done = false; b.prog = 0; b.paid = true; sim.events.push({ t: 'placed', id: b.id }); n++;
   }
@@ -93,7 +107,8 @@ function deliverSlots(want) {
 
 // ---------------------------------------------------------------- the shared frame: the readouts, the build bar, the desk and the
 // building card are FOB Commander's own now (base-hud.js); the frame keeps the top bar's name, MENU and TO THE MAP
-const specOf = (k) => (sim.designable(k) ? { design: 0, parts: [] } : sim.hasStd(k) ? { std: sim.std } : null);
+// (the form follows the ground: a building of three forms is not given one here; sim.canPlace says which it would take)
+const specOf = (k) => (sim.designable(k) ? { design: 0, parts: [] } : null);
 // (GC 0.82) the base report that was here (the charter, the standings, the layout, condition and defence) is the Offices'
 // windows now: EXPANSION, STANDING, PUBLICITY and DEFENCE (base-offices.js)
 // what a standing building is doing right now, as short labels: [text, tone] with tone 'g' good, 'r' trouble, '' plain
@@ -122,30 +137,34 @@ function waveBar() {
 // ---------------------------------------------------------------- the guide: how a base is played (js/modes/guide.js)
 const TUT = [
   { t: 'THE LANDING', x: 'Nothing is built. The <b>Command Post</b> is in your hand: move the pointer over open ground and click to set it down. <b>R</b> turns it. It can be moved later from its card.', done: () => !sim.callIn },
-  { t: 'ROADS FIRST', x: 'Everything is built along a road. Pick <b>DIRT ROAD</b> below and drag from the command post across open ground.', done: () => sim.net.segs.some((g) => !isLine(g.k)) },
-  { t: 'LAY A FOUNDATION', x: 'Open <b>BUILD</b>, then <b>FOUNDATIONS</b>, pick a kind and drag on the ground beside your road. Anything better than a tent stands on a foundation of its kind; tents go on bare ground with their door on a road.', done: () => sim.slabs().length > 0 },
-  { t: 'POWER, WATER, SEWAGE', x: 'Lay a <b>Utilities</b> foundation, then open <b>POWER</b> and put a <b>Biofuel Generator</b> on it. It powers its foundation and every foundation a <b>paved road</b> joins to it (dirt roads carry nothing). Keep wells away from a sewage lagoon.', done: () => sim.b.some((b) => B[b.type].group === 'power') },
+  { t: 'LAY SOME GROUND', x: 'Everything is built on a foundation. Open <b>BUILD</b>, pick <b>DIRT</b> and drag on the ground beside the Command Post. Dirt takes tents, stores and mines; <b>gravel</b> takes prefab buildings; concrete and reinforced concrete come later.', done: () => sim.slabs().filter((x) => x.cost > 0).length > 0 },
+  { t: 'BUILD ON IT', x: 'Pick a building and put it on ground good enough for it (its card says which). <b>R</b> turns it before you set it down. Power needs no wiring: whatever stands on a foundation draws on the base\'s power.', done: () => sim.b.some((b) => b.type !== 'hq' && b.type !== 'slab') },
   { t: 'CHECK ON A BUILDING', x: 'With no tool in hand, tap any building: its card shows its crew, whether it has power, water and sewage, its condition and what is wrong with it. <b>CREW FIRST</b> staffs it before the rest; <b>REPAIR</b> puts a worn one back to 100%.', done: () => !!sel },
-  { t: 'WHAT MATTERS', x: 'Keep morale up and the books in profit: troops need beds, food, water and power, and every charter you earn makes the base worth more. Drag to move, right-drag or Q and E to turn, wheel or pinch to zoom. <b>II</b> pauses and <b>1×</b> speeds time up. Requests land on your desk at the side: answer them or they are filed without you. A supply dropship lands every watch, six times a day, and bills you for what it brings: tap the command post to choose what it buys and how much it may spend.', last: true },
+  { t: 'WHAT MATTERS', x: 'Keep morale up and the books in profit: troops need beds, food, water and power, and every charter you earn makes the base worth more. Drag to move, right-drag or Q and E to turn, wheel or pinch to zoom. <b>II</b> pauses and <b>1×</b> speeds time up. A foundation can be made better where it lies: tap it and <b>RELAY</b> it. Requests land on your desk at the side: answer them or they are filed without you. A supply dropship lands every watch, six times a day, and bills you for what it brings: tap the command post to choose what it buys and how much it may spend.', last: true },
 ];
+// PHOTO MODE (Ramzies, 1 December 2026: "Photo mode is gone I'd like it back"), as in the ground fight: the base stops, the
+// interface goes away, and the camera is yours: drag to go round and tilt down to the ground, right-drag to move over it,
+// the wheel to come closer. F4, Esc or DONE puts everything back as it was. js/base/view.js setPhoto is the camera
+let photo = false, photoWas = false;
+function setPhoto(on) {
+  on = !!on; if (on === photo || !sim || !view) return;
+  if (on && sim.callIn) { app.toast('Set down the Command Post first.'); return; }
+  photo = on;
+  if (on) { photoWas = ui.paused; if (!ui.paused) $('th-pause').click(); if (tool) setTool(tool); clearSel(); }
+  else if (!photoWas && ui.paused) $('th-pause').click();
+  view.setPhoto(on);
+  for (const id of ['fob', 'th-top', 'th-feed', 'th-msg']) { const el = $(id); if (el) el.style.visibility = on ? 'hidden' : ''; }
+  let bar = $('fb-photo');
+  if (on && !bar) { bar = document.createElement('div'); bar.id = 'fb-photo'; bar.innerHTML = '<span>PHOTO MODE · drag to go round and tilt · right-drag to move · wheel to come closer · H hides this</span><button class="plate btn sm">DONE · F4</button>'; bar.style.cssText = 'position:absolute;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:12px;align-items:center;padding:6px 10px;background:rgba(8,12,14,.72);border:1px solid rgba(255,255,255,.18);font:12px/1.2 var(--mono, monospace);letter-spacing:.08em;color:#e6eadc;z-index:30'; bar.querySelector('button').onclick = () => setPhoto(false); $('th-stage').appendChild(bar); }
+  if (bar) bar.hidden = !on;
+}
 function setTool(t) {
-  tool = tool === t ? null : t; sel = 0; zsel = null; view.select(null);
-  view.setGhost(null); view.showLine(null); view.setSlabGhost(null); view.showPlots(tool && !isRoad(tool) && !isSlabT(tool) ? plotsFor(tool) : null);
-  audio.click(); hud.buildBar(true); hud.selPanel(); hud.pointerTip(null); hud.slabCard(null);
+  tool = tool === t ? null : t; sel = 0; view.select(null);
+  view.setGhost(null); view.showLine(null); view.setSlabGhost(null);
+  audio.click(); hud.buildBar(true); hud.selPanel(); hud.pointerTip(null); hud.slabCard(null); showSites();
+  view.showResources(!!(tool && B[tool]?.deposit));     // (piece 4) a mine or an extractor in hand: the ore and the seeps marked on the ground
 }
-// (GC 0.87) where a building could go: free tiles on foundations of its kind, and for a tent the roadsides too
-function plotsFor(t) {
-  if (t === 'hq') return null;     // (the Command Post goes anywhere: nothing is marked out for it)
-  const need = sim.slabNeed(t, specOf(t)), want = KIND[t], out = [], N = sim.N;
-  if (!need && LOOSE.has(t)) return null;
-  for (const sl of sim.slabs()) {
-    if (want && sl.k !== want) continue; if (B[t].look && sl.k === 'ind') continue;
-    for (let j = 0; j < sl.d; j++) for (let i = 0; i < sl.w; i++) { const x = sl.x + i, z = sl.z + j; if (!sim.occ[z * N + x] && !sim.roads[z * N + x]) out.push([x, z, 1]); }
-  }
-  if (!need && !LOOSE.has(t)) out.push(...sim.plotTiles());
-  return out;
-}
-const clearSel = () => { sel = 0; zsel = null; view.select(null); hud.selPanel(); };
+const clearSel = () => { sel = 0; view.select(null); hud.selPanel(); };
 function demolish() { const b = sim.byId(sel), s0 = sim.supplies, r = sim.demolish(sel); if (r === false || (r && r.ok === false)) { audio.deny(); if (r && r.why) app.toast(r.why); } else { audio.baseDown(); if (b && sim.supplies > s0) hud.floatWorld(b.x + b.w / 2, b.z + b.d / 2, 1, `+${Math.round(sim.supplies - s0)} SUP`, 'up'); clearSel(); } }     // (GC 0.85: the refund rises off it)
 
 // ---------------------------------------------------------------- pointing: roads, zones, buildings, the camera
@@ -153,15 +172,30 @@ const tileOf = (e) => { const p = view.pick(e.clientX, e.clientY); return [Math.
 function tileAt(e) {
   const p = view.pick(e.clientX, e.clientY);
   if (!tool) return p;
-  if (tool !== 'hq') { const sp = specOf(tool), pl = sim.slabPlot(tool, p.x, p.z, rot, sp?.design || 0, sp); if (pl) return { ...p, tx: pl.tx, tz: pl.tz, rot: pl.rot }; }     // (GC 0.87) on a foundation: where the pointer is
-  if (tool !== 'hq' && !LOOSE.has(tool)) { const pl = sim.plotFor(tool, p.x, p.z, 0); if (pl) return { ...p, tx: pl.tx, tz: pl.tz, rot: pl.rot }; }
+  // (free placement: Ramzies, 1 December 2026) centred on the pointer, turned the way it was turned by hand (R), on any
+  // foundation good enough for it. Nothing snaps it to a plot, and nothing turns it for you
   const d = B[tool], w = rot % 2 ? d.d : d.w, dd = rot % 2 ? d.w : d.d;
   return { ...p, tx: Math.round(p.x - w / 2), tz: Math.round(p.z - dd / 2), rot };
 }
-const lineEnd = (e) => { const p = view.pick(e.clientX, e.clientY); return sim.snapLine({ x: p.x, z: p.z }, e.shiftKey ? 'free' : hud.snap(), ROADS[tool].k || 'dirt', roadDrag); };   // SNAP on the ROADS tab (G); Shift draws free
+// the blueprint of the building in hand, where the pointer is: drawn, and labelled with whether it can go there
+let lastPt = null;
+function showGhost(x, y) {
+  lastPt = { x, y }; const e = { clientX: x, clientY: y }, t = tileAt(e), sp = specOf(tool), c = sim.canPlace(tool, t.tx, t.tz, t.rot, sp);
+  view.setGhost(tool, t.tx, t.tz, t.rot, c.ok, ghostSpec(t, c, sp)); hud.placeCard(tool, c, x, y, { x: t.tx, z: t.tz, rot: t.rot });
+}
+// (player feedback on 0.99.12: "We lost the manual ability to rotate buildings") a quarter turn, by the key (R) or the TURN
+// button on the build bar: the blueprint turns where it is
+function turn() { rot = (rot + 1) % 4; audio.click(); if (tool && !isRoad(tool) && !isSlabT(tool)) { if (lastPt) showGhost(lastPt.x, lastPt.y); hud.buildBar(true); } }
+// what the blueprint is drawn as: a building of three forms in the form the ground under the pointer gives it
+const ghostSpec = (t, c, sp) => (sim.hasStd(tool) ? { std: c.std ?? sim.formAt(tool, t.tx, t.tz, t.rot) } : sp);
+// things put up several at a time: the tool stays in hand after each (Shift keeps any tool in hand)
+const KEEP = new Set(['flag', 'banner', 'hdbanner', 'tree', 'planter', 'lookout', 'turret', 'flood', 'solar', 'speaker', 'vend']);
+const lineEnd = (e) => { const p = view.pick(e.clientX, e.clientY); return sim.snapLine({ x: p.x, z: p.z }, e.shiftKey ? 'free' : hud.snap(), ROADS[tool].k || 'wall', roadDrag); };   // SNAP on the WALLS tab (G); Shift draws free
 // (GC 0.87) laying a foundation: from where the drag began (or the tile under the pointer) to the tile under it now
-const slabNow = (e) => { const t = tileOf(e), a = slabDrag || t, k = tool.slice(5); return { k, c: sim.layCheck(a[0], a[1], t[0], t[1], k, slabLv) }; };
-function slabHover(e) { const { k, c } = slabNow(e); view.setSlabGhost(c, slabLv, c.ok); hud.slabCard(c, k, slabLv, e.clientX, e.clientY); }
+const slabNow = (e) => { const t = tileOf(e), a = slabDrag || t, k = tool.slice(5); return { k, c: sim.layCheck(a[0], a[1], t[0], t[1], k) }; };
+function slabHover(e) { const { k, c } = slabNow(e); view.setSlabGhost(c, k, c.ok); hud.slabCard(c, k, e.clientX, e.clientY); }
+// (a gate is put into a wall with a click) where it would open, and whether it can
+function gateHover(e) { const p = view.pick(e.clientX, e.clientY), c = sim.checkGate(p.x, p.z); if (c.a) view.showLine(c.a, c.b, 1, c.ok, false); else view.showLine(null); hud.pointerTip(c.ok ? `A gate here · ${c.cost} supplies` : c.why, e.clientX, e.clientY); }
 // (GC 0.78) a graphics driver can drop the 3D view, most often while the browser tab is in the background: the HUD keeps
 // working over a black screen. The browser is asked for the view back; if it has not given it back in a few seconds, the
 // view is built again on a fresh canvas, where it was looking. Coming back to the tab, the view is sized and checked again.
@@ -195,7 +229,7 @@ function bind(canvasOnly = false) {     // (GC 0.78: canvasOnly, for a view buil
     canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), ang: Math.atan2(b.y - a.y, b.x - a.x) }; drag = null; roadDrag = null; slabDrag = null; view.showLine(null); return; }
     if (isSlabT(tool) && e.button === 0) { slabDrag = tileOf(e); drag = null; slabHover(e); return; }
-    if (isRoad(tool) && e.button === 0) { roadDrag = tool === 'unroad' ? { bull: true } : lineEnd(e); drag = null; return; }
+    if (isRoad(tool) && e.button === 0) { roadDrag = tool === 'unroad' || tool === 'gate' ? { bull: true } : lineEnd(e); drag = null; return; }
     drag = { x: e.clientX, y: e.clientY, btn: e.button, moved: false };
   });
   canvas.addEventListener('pointermove', (e) => {
@@ -204,26 +238,30 @@ function bind(canvasOnly = false) {     // (GC 0.78: canvasOnly, for a view buil
     if (p0) {
       const dx = e.clientX - p0.x, dy = e.clientY - p0.y; p0.x = e.clientX; p0.y = e.clientY;
       if (pinch && ptrs.size === 2) { const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y), ang = Math.atan2(b.y - a.y, b.x - a.x); view.zoomBy(pinch.d / Math.max(1, d)); view.spin(-(ang - pinch.ang)); pinch.d = d; pinch.ang = ang; return; }
-      if (drag) { if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 6) drag.moved = true; if (drag.moved) { if (drag.btn === 2 || drag.btn === 1) view.spin(-dx * 0.008); else view.pan(dx, dy); } }
+      if (drag) { if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 6) drag.moved = true; if (drag.moved) { if (photo) { if (drag.btn === 2 || drag.btn === 1) view.pan(dx, dy); else { view.spin(-dx * 0.008); view.tiltBy(dy * 0.006); } } else if (drag.btn === 2 || drag.btn === 1) view.spin(-dx * 0.008); else view.pan(dx, dy); } }
     }
+    if (photo) return;
     if (isSlabT(tool) && !drag?.moved) { slabHover(e); return; }
-    if (roadDrag && !roadDrag.bull) { const end = lineEnd(e), c = sim.checkLine(roadDrag, end, ROADS[tool].k); view.showLine(roadDrag, end, ROADS[tool].k === 'paved' ? 2 : 1, c.ok, isLine(ROADS[tool].k)); hud.pointerTip(!c.ok && c.why && c.why !== 'Too short' ? c.why : null, e.clientX, e.clientY); return; }
-    if (tool && !isRoad(tool) && !isSlabT(tool)) { const t = tileAt(e), sp = specOf(tool), c = sim.canPlace(tool, t.tx, t.tz, t.rot, sp); view.setGhost(tool, t.tx, t.tz, t.rot, c.ok, sp); hud.placeCard(tool, c, e.clientX, e.clientY, { x: t.tx, z: t.tz, rot: t.rot }); }     // (GC 0.84) and why not, at the pointer; (GC 0.86) on a blueprint's label
+    if (roadDrag && !roadDrag.bull) { const end = lineEnd(e), c = sim.checkLine(roadDrag, end, ROADS[tool].k); view.showLine(roadDrag, end, 1, c.ok, isLine(ROADS[tool].k)); hud.pointerTip(!c.ok && c.why && c.why !== 'Too short' ? c.why : null, e.clientX, e.clientY); return; }
+    if (tool === 'gate' && !drag?.moved) { gateHover(e); return; }
+    if (tool && !isRoad(tool) && !isSlabT(tool)) showGhost(e.clientX, e.clientY);     // (GC 0.84) and why not, at the pointer; (GC 0.86) on a blueprint's label
     else hud.pointerTip(null);
   });
   const up = (e) => {
     if (mode.off) return;
     ptrs.delete(e.pointerId);
+    if (photo) { drag = null; pinch = null; return; }
     if (slabDrag) {     // (GC 0.87) lay it
       const { k, c } = slabNow(e); slabDrag = null;
       if (!c.ok) { audio.deny(); app.toast(c.why || 'It cannot go there.'); slabHover(e); return; }
-      const sl = sim.lay(c.x, c.z, c.x + c.w - 1, c.z + c.d - 1, k, slabLv); audio.podLand(); hud.buildBar();
+      const sl = sim.lay(c.x, c.z, c.x + c.w - 1, c.z + c.d - 1, k); audio.podLand(); hud.buildBar();
       if (sl) hud.floatWorld(sl.x + sl.w / 2, sl.z + sl.d / 2, 0.5, `−${sl.cost} SUP`, 'down');
       slabHover(e); return;
     }
     if (roadDrag) {
       let ok;
       if (tool === 'unroad') { const p = view.pick(e.clientX, e.clientY); ok = sim.removeLine(p.x, p.z); if (!ok && sim.why) { app.toast(sim.why); sim.why = null; } }
+      else if (tool === 'gate') { const p = view.pick(e.clientX, e.clientY), c = sim.checkGate(p.x, p.z); ok = c.ok && !!sim.openGate(p.x, p.z); if (!ok && c.why) app.toast(c.why); }
       else { const end = lineEnd(e), c = sim.checkLine(roadDrag, end, ROADS[tool].k); ok = c.ok && sim.drawLine(roadDrag, end, ROADS[tool].k); if (!ok && c.why && c.why !== 'Too short') app.toast(c.why); }
       roadDrag = null; view.showLine(null); if (ok) audio.podLand(); else audio.deny(); hud.buildBar(); return;
     }
@@ -235,25 +273,26 @@ function bind(canvasOnly = false) {     // (GC 0.78: canvasOnly, for a view buil
       if (!ok.ok) { audio.deny(); app.toast(ok.why || 'It cannot go there.'); return; }
       const s0 = sim.supplies, nb = sim.place(tool, t.tx, t.tz, t.rot, false, sp); audio.podLand(); hud.buildBar();
       if (nb && sim.supplies < s0) hud.floatWorld(nb.x + nb.w / 2, nb.z + nb.d / 2, 1, `−${Math.round(s0 - sim.supplies)} SUP`, 'down');     // (GC 0.85) what it cost, where it went
-      if (!LOOSE.has(tool) && !e.shiftKey) setTool(tool);
+      if (!KEEP.has(tool) && !e.shiftKey) setTool(tool);
       return;
     }
     const p = view.pick(e.clientX, e.clientY); sel = p.bid || 0; view.select(sel ? sim.byId(sel) : null);
-    zsel = null;
     if (sel) audio.click(); hud.selPanel();
   };
   canvas.addEventListener('pointerup', up);
   canvas.addEventListener('pointerleave', () => { if (hud) { hud.pointerTip(null); hud.slabCard(null); } if (view && !slabDrag) view.setSlabGhost(null); });     // (GC 0.84)
   canvas.addEventListener('pointercancel', (e) => { ptrs.delete(e.pointerId); drag = null; pinch = null; roadDrag = null; slabDrag = null; });
-  canvas.addEventListener('wheel', (e) => { e.preventDefault(); view.zoomBy(Math.exp(e.deltaY * 0.0012)); }, { passive: false });
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (photo) view.dolly(Math.exp(e.deltaY * 0.0012)); else view.zoomBy(Math.exp(e.deltaY * 0.0012)); }, { passive: false });
   if (canvasOnly) return;
   window.addEventListener('keydown', (e) => {
     if (mode.off || e.target.tagName === 'INPUT') return;
+    if (e.code === 'F4' && !e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); setPhoto(!photo); return; }
+    if (photo) { e.stopImmediatePropagation(); if (e.code === 'Escape') { e.preventDefault(); setPhoto(false); } else if (e.code === 'KeyH') { const b = $('fb-photo'); if (b) b.style.visibility = b.style.visibility === 'hidden' ? '' : 'hidden'; } else if (!['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyQ', 'KeyE'].includes(e.code)) return; else held.add(e.code); if (e.code === 'KeyQ') view.spin(-0.3); else if (e.code === 'KeyE') view.spin(0.3); return; }
     held.add(e.code); const a = KB.actionOf(e.code);     // (GC 0.73) the player's own keys (js/core/binds.js)
-    if (a === 'rotate') rot = (rot + 1) % 4; else if (a === 'turnLeft') view.spin(-0.3); else if (a === 'turnRight') view.spin(0.3);
+    if (a === 'rotate') turn(); else if (a === 'turnLeft') view.spin(-0.3); else if (a === 'turnRight') view.spin(0.3);
     else if (e.code === 'Escape' && hud && hud.offices() && hud.offices().isOpen()) { e.stopImmediatePropagation(); hud.offices().close(); }     // (GC 0.82)
-    else if (e.code === 'Escape' && tool) { e.stopImmediatePropagation(); setTool(tool); } else if (a === 'pause') { e.preventDefault(); $('th-pause').click(); }
-    else if (a === 'offices') hud.offices().toggle(); else if (a && a.startsWith('lens')) hud.lensKey(a); else if (a === 'snap') hud.cycleSnap(); else if (a === 'slower' || a === 'faster') { const b = document.querySelector(`#fob [data-fb="${a === 'slower' ? 'slow' : 'fast'}"]`); if (b) b.click(); }     // (GC 0.81)
+    else if (e.code === 'Escape' && tool) { e.stopImmediatePropagation(); setTool(tool); } else if (e.code === 'Escape' && sel) { e.stopImmediatePropagation(); clearSel(); } else if (a === 'pause') { e.preventDefault(); $('th-pause').click(); }
+    else if (a && a.startsWith('build') && !e.repeat) hud.word(+a.slice(5) - 1); else if (a === 'land') hud.lensKey('lens5'); else if (a === 'snap') hud.cycleSnap(); else if (a === 'slower' || a === 'faster') { const b = document.querySelector(`#fob [data-fb="${a === 'slower' ? 'slow' : 'fast'}"]`); if (b) b.click(); }     // (GC 0.81)
   }, true);
   window.addEventListener('keyup', (e) => held.delete(e.code));
   window.addEventListener('blur', () => held.clear());
@@ -328,27 +367,27 @@ const mode = {
     await ensureLogo(sim.faction.logo);
     if (!view) { view = new View(canvas); bind(); watchView(); }
     view.setQuality(app.settings.quality || 'auto');     // (GC 0.75) GRAPHICS, in OPTIONS
-    life = new Life(sim); view.attach(sim, life); view.showSites(sim.sites && sim.sites.length ? siteMarks() : null);
+    life = new Life(sim); view.attach(sim, life); landOn = false; showSites();
     if (delivered) ui.message(`${delivered} BUILDING${delivered > 1 ? 'S' : ''} FROM THE MAP`, 3000);
     view.lookAt(...sim.heart());
     view.zoomT = view.zoom = sim.callIn ? 11 : 16;
     view.resize();
-    acc = 0; tool = null; sel = 0; zsel = null; hover = null; saveT = 25; ui.speeds = [1, 2, 4];
-    if (!hud) { hud = makeHud({ app, ui, audio, sim: () => sim, view: () => view, tool: () => tool, setTool, sel: () => sel, zsel: () => zsel, clearSel, demolish, specOf, supplyRow, siloRow, slabLv: () => slabLv, setSlabLv: (k) => { slabLv = k; }, select: (id) => { sel = id; zsel = null; view.select(sim.byId(id)); audio.click(); hud.selPanel(); }, toast: (t) => app.toast(t) }); hud.mount(); }
+    acc = 0; tool = null; sel = 0; hover = null; saveT = 25; ui.speeds = [1, 2, 4];
+    if (!hud) { hud = makeHud({ app, ui, audio, sim: () => sim, view: () => view, tool: () => tool, setTool, sel: () => sel, clearSel, demolish, specOf, supplyRow, siloRow, turn, photo: (on) => setPhoto(on), rot: () => rot, onLens: (k) => { landOn = k === 'land'; showSites(); }, select: (id) => { sel = id; view.select(sim.byId(id)); audio.click(); hud.selPanel(); }, toast: (t) => app.toast(t) }); hud.mount(); }
     hud.show(true);
     if (a.warmap && a.warmap.wave && mapWave && !mapWave.out) setTimeout(() => { if (!mode.off && mapWave && !mapWave.out) mapBrief(a.warmap.wave); }, 700);     // (the landing's briefing card)
     tut = app.tutorial ? makeGuide(TUT, { key: TUT_KEY, tutorial: app.tutorial, words, audio, exit: () => app.leavePost() }) : null;     // (GC 0.81) outside the tutorial, the task board's ORDERS teach the base
     $('th-where').textContent = sim.faction.base;
     hud.reset(); if (tut) tut.tick(); else { const co = $('th-coach'); if (co) co.hidden = true; }
     // (the landing) nothing stands: the Command Post is in hand from the first moment, to be set down where the Commander chooses
-    if (sim.callIn) { tool = 'hq'; view.showPlots(null); hud.buildBar(true); }
+    if (sim.callIn) { tool = 'hq'; hud.buildBar(true); }
     if (!loaded) ui.message('THE LANDING', 2600);
     if (sim.callIn) ui.feed('BASE: You are down, Commander. Choose where the base begins: set down the Command Post (R turns it). Nothing else is placed for you.', 'radio');
     else ui.feed(`BASE: Welcome back, Commander. Day ${(sim.time && sim.time.cday) || 1}.${away >= 0.5 ? ` The base kept working while you were away: ${Math.round(away)} day${Math.round(away) === 1 ? '' : 's'} of it, at half pace.` : ''}`, 'radio');     // (GC 0.79: the day the top bar shows)
   },
   store() { if (sim && args) { try { app.siteSave('base', args.system.id, sim.save()); } catch (err) { console.error(err); } } },
   report() { const s = sim.stage || 0, r = sim.rates(), net = r.crNet + r.supNet; return { ...(args && args.warmap ? { credits: sim.credits, def: sim.raidStrength(), troops: sim.troops.length, wave: mapWave ? mapWave.out || 'unfinished' : null, waveLeft: mapWave && !mapWave.out ? waveLeft() : null, slots: siteSlots(), held: (sim.sites || []).filter((q) => q.held).length } : {}), profit: sim.flow.days.length > 0 ? net > 0 : null, net,     /* (GC 0.98.1) null: no day closed yet, too soon to say */ level: Math.min(4, s + 1), charter: C.STAGES[s].name, troops: sim.troops.length }; },
-  leave() { mode.store(); mode.off = true; held.clear(); if ($('wavebar')) $('wavebar').hidden = true; if (hud) hud.show(false); if (tut) tut.hide(); tut = null; if (view) { view.setGhost(null); view.showLine(null); view.showPlots(null); view.setSlabGhost(null); } },
+  leave() { setPhoto(false); mode.store(); mode.off = true; held.clear(); if ($('wavebar')) $('wavebar').hidden = true; if (hud) hud.show(false); if (tut) tut.hide(); tut = null; if (view) { view.setGhost(null); view.showLine(null); view.setSlabGhost(null); } },
   frame(dt, now, real) {
     if (!sim) return;
     const fx = (KB.held('panRight', held) ? 1 : 0) - (KB.held('panLeft', held) ? 1 : 0), fz = (KB.held('panUp', held) ? 1 : 0) - (KB.held('panDown', held) ? 1 : 0);
@@ -362,7 +401,7 @@ const mode = {
       for (const ev of sim.drain()) {
         life.event(ev);
         if (ev.t === 'say') ui.feed(`${CH[ev.ch] || String(ev.ch || 'base').toUpperCase()}: ${ev.text}`, 'radio');
-        else if (ev.t === 'built') { if (sim.sites && sim.sites.length) view.showSites(siteMarks()); audio.ready(); hud.buildBar(); const b = sim.b.find((o) => o.id === ev.id); if (b && !ev.refit) note(app.tutorial ? {} : { built: 1 }, [['building', b.type]]); }
+        else if (ev.t === 'built') { showSites(); audio.ready(); hud.buildBar(); const b = sim.b.find((o) => o.id === ev.id); if (b && !ev.refit) note(app.tutorial ? {} : { built: 1 }, [['building', b.type]]); }
         else if (ev.t === 'week') { audio.objective(); hud.buildBar(); if (!app.tutorial) note({ baseDays: 1, baseFirst: ev.rank === 0 ? 1 : 0, baseReview: ev.review || 0 }); }
         else if (ev.t === 'desk') audio.chirp();
         else if (ev.t === 'cash') hud.cash(ev);     // (GC 0.85) money made, rising off where it was made
@@ -394,19 +433,15 @@ const mode = {
   settle() { if (!sim || !sim.callIn) return false; sim.autoPost(true); if (tool === 'hq') setTool('hq'); hud.buildBar(true); view.lookAt(...sim.heart()); return true; },
   fast() {
     mode.settle();
-    const hq = sim.b.find((b) => b.type === 'hq'), [dx, dz] = sim.door(hq); let drew = false, zoned = null;
-    for (const [ox, oz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const a = sim.snapLine({ x: dx + 0.5, z: dz + 0.5 }, 'free', 'dirt'), b = sim.snapLine({ x: dx + 0.5 + ox * 12, z: dz + 0.5 + oz * 12 }, 'free', 'dirt', a);
-      if (!sim.checkLine(a, b, 'dirt').ok) continue;
-      drew = !!sim.drawLine(a, b, 'dirt');
-      // (GC 0.87) a Living foundation along it, the side away from the command post
-      const sx = ox ? Math.floor(dx + ox * 3) : Math.floor(dx - 3), sz = oz ? Math.floor(dz + oz * 3) : Math.floor(dz + 1);
-      zoned = sim.lay(sx, sz, sx + (ox ? ox * 7 : 6), sz + (oz ? oz * 7 : 4), 'life', 0, true); break;
-    }
+    const hq = sim.post(); let laid = null;
+    for (const [ox, oz] of [[hq.w + 2, 0], [-9, 0], [0, hq.d + 2], [0, -7]]) { const x = hq.x + ox, z = hq.z + oz; if (sim.layCheck(x, z, x + 6, z + 4, 'dirt').ok) { laid = sim.lay(x, z, x + 6, z + 4, 'dirt', true); break; } }
     for (let i = 0; i < 4000; i++) sim.step(0.1);
     sim.drain();
-    return { drew, laid: !!zoned, buildings: sim.b.length, day: sim.time && sim.time.day };
+    return { laid: !!laid, at: laid ? [laid.x, laid.z, laid.w, laid.d] : null, buildings: sim.b.length, day: sim.time && sim.time.day };
   },
+  // the tests: a building's card opened as a click on it would
+  photo(on) { setPhoto(on); return photo; },
+  select(id) { sel = id || 0; view.select(sel ? sim.byId(sel) : null); hud.selPanel(); },
   get sim() { return sim; }, get view() { return view; },
 };
 export default mode;

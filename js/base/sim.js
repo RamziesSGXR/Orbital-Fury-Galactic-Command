@@ -1,40 +1,42 @@
-// The simulation: the base, its troops, its supply lines, the three Offices, the rival factions and the week.
+// The simulation: the base, its people, its stores, its defences and the day.
+// (1 December 2026, docs/vision/fob-commander.md: a defence game, from a foothold to a planetary defence. The base-management
+// game's Offices, desk, deployment orders, patrol missions and charters are not run any more; what is left of their code
+// below is not called, and is to be cleared out.)
 // No DOM and no 3D here, so it runs in Node for balance tests (test/headless.mjs).
 //
 // The base is a training and staging camp. Recruits arrive with the daily supply dropship, train at the range, the
 // obstacle course, the parade ground and the Orientation Hall, and Defence's deployment orders ship the trained ones
 // to the front. Rations, fuel and ammo arrive by dropship every morning, billed automatically, and forklifts and trucks
-// carry them along your roads to where they are used. Nothing needs a click to keep moving.
+// carry them to where they are used. Nothing needs a click to keep moving.
+// (1 December 2026, docs/vision/fob-commander.md: no roads, no zones, no grid. Foundations of four kinds are all that lies
+// under a base (slabs.js), and they carry power to what stands on them.)
 import { Raids } from './raids.js';
 import { Waves } from './waves.js';     // (GC 0.97) defensive waves
-import { FOUNDATION, EARLY } from './config.js';
+import { TIER, LINE_TIER, CAMPAIGN } from './config.js';
 import { LAND, EQUIP } from './config.js';
-import { C, B, MIN, CREW_ORDER, MISSIONS, OP_A, OP_B, RIVALS, SURNAMES, RANKS, PLANETS, FACTION_DEFAULT, GOODS, GKEYS, SUPPLY_MODES, SUPPLY_CAPS, ROADS, VEHICLES, TRAIN, TECH, DESIGNS, PARTS, PARTS_FOR, LOANS, DEBT_MAX, DIFF, STD, ZONES, GROWS, GROW, UTIL } from './config.js';
+import { C, B, MIN, CREW_ORDER, MISSIONS, OP_A, OP_B, RIVALS, SURNAMES, RANKS, PLANETS, FACTION_DEFAULT, GOODS, GKEYS, SUPPLY_MODES, SUPPLY_CAPS, GOING, VEHICLES, TRAIN, TECH, DESIGNS, PARTS, PARTS_FOR, LOANS, DEBT_MAX, DIFF, STD, SLABS } from './config.js';
 import { RNG } from './rng.js';
 import { findPath } from './path.js';
 import { REQUESTS, GRADES, trueGrade, CALLS, hasOffice } from './desk.js';
 import { makeSite, biomeOf, BIOMES, GROUND, RW, RH, survey, regionKind, placeName } from './site.js';
 import { writeReport } from './reports.js';
 import { Build } from './build.js';
-import { Zones } from './zones.js';
-import { Slabs } from './slabs.js';     // (GC 0.87) foundations
-import { Utilities } from './utils.js';
+import { Slabs, gradeOf } from './slabs.js';     // foundations
 import { Land, GRID } from './land.js';
 import { Terrain, TERRA } from './terrain.js';
 import { Market, bindMarket } from './market.js';
-import { emptyNet, raster, addLine, addRoad, heal, snap, nearestSeg, removeSeg, segLen, lineTiles, node, KINDS, absorb, isLine, FIELD, WALLS } from './net.js';
+import { emptyNet, raster, addLine, snap, nearestSeg, removeSeg, segLen, lineTiles, node, KINDS, isLine, FIELD, WALLS, gatesFromRoads } from './net.js';
 
 // the Offices whose standing counts: Operations and Growth (FOB Commander's guide, item 1, publicity out: the Publicity Office's
 // standing, its calls and the commitment to it are gone; 'tru' stays in an old save's numbers and is not read)
 export const MKEYS = ['def', 'pro'];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const FAST = [1, ROADS[1].speed, ROADS[2].speed, ROADS[3].speed];
-// wheels belong on roads: off them a vehicle crawls, so routes follow the road network wherever there is one
-// people keep to the roads and paths: a route may be three times longer on a road before they cut across the ground
-const WPREF = [1, 2.6, 3.2, 3.2];
+// (no roads) people and vehicles go where the ground lets them, and like a finished foundation best: a route may be a
+// little longer over foundations before they cut across open ground. Indexed by the surface (0 open, 1 a gate, 2 a foundation)
+const WPREF = [1, 1.2, 1.5, 1.5];
 // the flag plaza: this many cells round the Head Office flag stay open, whatever is built
 export const PLAZA = 2;
-const VFAST = [0.3, ROADS[1].speed, ROADS[2].speed, 0.3];
+const VFAST = [...GOING.drive, GOING.drive[0]];
 
 export function rankOf(missions) { let r = RANKS[0][1]; for (const [n, name] of RANKS) if (missions >= n) r = name; return r; }
 
@@ -54,9 +56,6 @@ export function bestSite(seed, biome, N, all = false) {
   }
   return all ? list.sort((a, b) => b.score - a.score) : best;
 }
-// small things that go anywhere inside the wall; everything else is built on a roadside plot, door to the street
-export const LOOSE = new Set(['flag', 'banner', 'hdbanner', 'potty', 'vend', 'speaker', 'solar', 'lookout', 'substation', 'well', 'tower', 'tree', 'planter']);
-
 export class Sim {
   constructor(opts = {}) {
     if (opts.state) { this.load(opts.state); return; }
@@ -69,7 +68,7 @@ export class Sim {
     this.planet = this.faction.planet || this.rng.pick(PLANETS);
     // the landing site: chosen on the planet map, or the best open spot near the middle if none was chosen
     const biome = opts.biome && BIOMES[opts.biome] ? opts.biome : biomeOf(this.planet), site = opts.flat ? null : opts.site || bestSite(this.seed, biome, this.N);     // (the war map: the world's own ground)
-    this.site = site ? { seed: this.seed, biome, u: site.u, v: site.v } : null; this.stage = opts.flat ? C.STAGES.length - 1 : 0; if (opts.flat) this.foundedF = true;
+    this.site = site ? { seed: this.seed, biome, u: site.u, v: site.v } : null; this.stage = opts.flat ? C.STAGES.length - 1 : 0;
     this.supplies = C.START.supplies; this.credits = C.START.credits; this.mood = 0; this.desk = []; this.flow = { cur: this.newFlow(), last: null, today: this.newDay(), days: [] };
     this.loans = []; this.calls = []; this.supplies = this.D.sup;     // (publicity out, FOB Commander's guide: no Founding Charter loan, no loans at all)
     this.morale = C.START.morale; this.grief = 0; this.pride = 0; this.hunger = 0;
@@ -87,8 +86,7 @@ export class Sim {
     this.own = new Uint8Array(GRID * GRID);
     this.genMap();
     this.updateRivals();
-    this.std = opts.flat ? 2 : 0;   // the standard the build menu is set to: tents, to start (a flat test map keeps the old base)
-    this.scrub = this.makeScrub(); this.crewsInit(); this.zone = new Uint8Array(this.N * this.N); this.chain = null;
+    this.scrub = this.makeScrub(); this.crewsInit(); this.chain = null;
     this.net = emptyNet();
     for (let i = 0; i < C.START.troops; i++) this.addTroop(i < 3 ? 100 : 30);
     this.flat = !!opts.flat; if (opts.flat) this.equipFree = true;
@@ -101,8 +99,6 @@ export class Sim {
   }
   // the first day, once the HQ is down: the first offers, the Offices' first words, the sweep
   begin() {
-    const opts = { flat: this.flat };
-    this.newOffers(); this.newOrder();
     this.ranking(); this.tick(); this.marketInit();
     this.say('base', `${this.faction.name} has landed on ${this.planet}: ${this.heads()} of you, ${Math.round(this.supplies)} supplies in crates, and nothing else. Choose where ${this.faction.base} begins, Commander: set down the Command Post.`);
     this.recalc();
@@ -113,6 +109,7 @@ export class Sim {
     const N = this.N;
     this.occ = new Int32Array(N * N);
     if (this.site) { const g = makeSite(this.site.seed, this.site.biome, this.site.u, this.site.v, N); this.terr = g.terr; this.hgt = g.hgt; } else { this.terr = new Uint8Array(N * N); this.hgt = null; }
+    if (this.lzAt) this.stakeDeposits();     // (piece 4: the landing's own ore and seep, laid again on loading)
     if (!this.roads) this.roads = new Uint8Array(N * N);
     if (!this.walls) this.walls = new Uint8Array(N * N);
     if (!this.inMask) this.inMask = new Uint8Array(N * N);
@@ -121,13 +118,13 @@ export class Sim {
   rebuildNet() {
     const W = this.win(), r = raster(this.net, this.N, this.blockMask(W), W);
     this.roads = r.roads; this.walls = r.walls; this.wallIn = r.inside; this.gates = r.gates; this.area = r.area; this.wallStr = r.wallStr;     // (GC 0.89) what each wall tile is worth
-    if (this.scrub) for (let z = W[1]; z < W[3]; z++) for (let x = W[0], i = z * this.N + x; x < W[2]; x++, i++) if (this.scrub[i] && (this.roads[i] || this.walls[i])) { this.scrub[i] = 0; this.scrubV = (this.scrubV || 0) + 1; }
+    if (this.scrub) for (let z = W[1]; z < W[3]; z++) for (let x = W[0], i = z * this.N + x; x < W[2]; x++, i++) if (this.scrub[i] && this.walls[i]) { this.scrub[i] = 0; this.scrubV = (this.scrubV || 0) + 1; }
     // a wall is for defence: it marks what is inside the perimeter (wallIn), but you may build on any of your land, in or out
     this.open = r.area === 0;
     const N = this.N; this.inMask = new Uint8Array(N * N);
     // only on ground the Bureau has granted: the parcels you hold
-    for (let z = Math.max(1, W[1]); z < Math.min(N - 1, W[3]); z++) for (let x = Math.max(1, W[0]); x < Math.min(N - 1, W[2]); x++) { const i = z * N + x; this.inMask[i] = this.walls[i] || (this.blocked(i) && !this.roads[i]) || !this.ownedTile(x, z) ? 0 : 1; }
-    this.slabSync();     // (GC 0.87) foundations: which touch a road, and the surface (roads and slabs) people move on
+    for (let z = Math.max(1, W[1]); z < Math.min(N - 1, W[3]); z++) for (let x = Math.max(1, W[0]); x < Math.min(N - 1, W[2]); x++) { const i = z * N + x; this.inMask[i] = this.walls[i] || this.blocked(i) || !this.ownedTile(x, z) ? 0 : 1; }
+    this.slabSync();     // foundations: which is where, and the surface people move on
     this.buildDecks();
     this.roadsV = (this.roadsV || 0) + 1; this.events?.push({ t: 'roads' });
   }
@@ -135,30 +132,41 @@ export class Sim {
   blockMask(W = [0, 0, this.N, this.N]) { const N = this.N, m = new Uint8Array(N * N); if (this.terr) for (let z = W[1]; z < W[3]; z++) for (let x = W[0], i = z * N + x; x < W[2]; x++, i++) m[i] = this.blocked(i) ? 1 : 0; return m; }
   // the charter's square: [lo, hi) on both axes
   box() { const [x0, z0, x1, z1] = this.ownBounds(); return [Math.min(x0, z0), Math.max(x1, z1)]; }   // the square round every parcel held
-  // ---------------------------------------------------------------- the charter: outpost, fort, major base
+  // ---------------------------------------------------------------- the four standings: foothold, outpost, fortress, planetary defence
   nextStage() { return C.STAGES[(this.stage || 0) + 1] || null; }
   // the engineers' equipment: null if they have what a kind of work needs, otherwise why not. what: a road kind, 'std1',
   // 'std2' or 'landscape'
   // inside a closed wall the base works and sleeps better, and better again with a tower watching it
   wallBonus() { const closed = this.open === false && (this.gates?.length || 0) > 0, tower = closed && this.b.some(b => b.done && (b.type === 'lookout' || b.type === 'tower')); return { closed, tower, mor: closed ? (tower ? 6 : 3) : 0, out: closed ? (tower ? 1.1 : 1.05) : 1 }; }
   equipLock(what) { const t = EQUIP[what]; return !t || this.equipFree || this.has(t) ? null : `Needs a ${B[t].name}`; }
+  stageName(n) { return (C.STAGES[n] || C.STAGES[C.STAGES.length - 1]).name; }
+  // a standing as it is said in a sentence: an Outpost, a Fortress, Planetary Defence
+  stageSay(n) { const t = this.stageName(n); return n >= 3 ? t : `${/^[AEIOU]/.test(t) ? 'an' : 'a'} ${t}`; }
+  // a wall or a field work: what opens it (a standing, the batch plant), or null
+  lineLock(k) { const t = LINE_TIER[k]; if (this.equipFree) return null; const n = []; if (t != null && (this.stage || 0) < t) n.push(this.stageSay(t)); const q = this.equipLock(k); if (q) n.push(q.replace(/^Needs /, '')); return n.length ? `Needs ${n.join(' and ')}` : null; }
+  // what the next standing asks for: [{ ok, text }]; null at the top
   stageCheck() {
     const n = this.nextStage(); if (!n) return null;
-    return [{ ok: this.heads() >= n.troops, text: `${n.troops} recruits on the base (${this.heads()})` }, { ok: this.stand.pro >= n.pro, text: `Growth standing ${n.pro} (${Math.round(this.stand.pro)})` }, { ok: this.credits >= n.cr, text: `${n.cr.toLocaleString('en-US')} credits for the charter fee (${Math.round(this.credits).toLocaleString('en-US')})` }, { ok: this.supplies >= (n.sup || 0), text: `${(n.sup || 0).toLocaleString('en-US')} supplies for the charter works (${Math.round(this.supplies).toLocaleString('en-US')})` }].filter(c => !/^0 supplies/.test(c.text))
-      .concat((n.needs || []).map(t => ({ ok: this.has(t), text: `${B[t].name} built` })), n.store ? [{ ok: this.storeAll() >= n.store, text: `Storage for ${n.store} goods (${Math.round(this.storeAll())})` }] : []);
+    const out = (n.needs || []).map(t => ({ ok: this.has(t), text: `${B[t].name} built` }));
+    out.push({ ok: this.supplies >= (n.sup || 0), text: `${fmt(n.sup || 0)} supplies (${fmt(this.supplies)})` });
+    if (this.wave || this.raid?.live) out.push({ ok: false, text: 'not while the base is under attack' });
+    return out;
   }
-  promote() {
-    const n = this.nextStage(), ck = this.stageCheck(); if (!n || ck.some(c => !c.ok)) return false;
-    this.spend('charter', n.sup || 0, n.cr); this.stage++; this.rebuildNet(); this.gain('pro', 6); this.pride += 4;
-    this.say('bur', `The Bureau grants a new charter: ${this.faction.base} is now a ${n.name}. You may now hold up to ${n.parcels >= 441 ? 'every grantable' : n.parcels} parcels of land (LAND), the daily allocation rises, and new buildings may be raised. Congratulations, and the fee has been taken: ${n.cr.toLocaleString('en-US')} credits and ${(n.sup || 0).toLocaleString('en-US')} supplies.`);
-    this.events.push({ t: 'stage', stage: this.stage }); return true;
+  // the Command Post raised to the next standing (from its card): the supplies are spent, the standing's buildings and
+  // foundation open, and the base's ground grows. { ok, why }
+  raise() {
+    const n = this.nextStage(); if (!n) return { ok: false, why: 'A Planetary Defence: there is nothing higher' };
+    const no = this.stageCheck().find(c => !c.ok); if (no) return { ok: false, why: `Not yet: ${no.text}` };
+    this.spend('charter', n.sup || 0); this.stage = (this.stage || 0) + 1; this.growLand(); this.pride += 4;
+    this.say('base', `${this.faction.base} is ${this.stageSay(this.stage)} now. ${n.what} More ground is yours, and more can be built.`);
+    this.events.push({ t: 'stage', stage: this.stage }); return { ok: true };
   }
+  promote() { return this.raise().ok; }     // (an old caller's name)
   inside(x, z) { return x >= 0 && z >= 0 && x < this.N && z < this.N && this.inMask[z * this.N + x] === 1; }
-  road(x, z) { return x >= 0 && z >= 0 && x < this.N && z < this.N && this.roads[z * this.N + x] > 0; }
   // the main gate: the one nearest the bottom of the map. x, z: just inside it; ox, oz: off the edge of the map beyond it
   gate() {
     const N = this.N, gs = this.gates || [];
-    if (!gs.length) {   // no wall yet: the way in is the road south from the HQ, off the bottom of your ground
+    if (!gs.length) {   // no wall yet: the way in is from the south, off the bottom of your ground
       const cx = this.heart()[0], z1 = this.ownBounds()[3] || N / 2;
       return { x: cx, z: z1 - 2, ox: cx, oz: Math.min(N + 5, z1 + 30), gx: cx, gz: z1 };
     }
@@ -172,7 +180,7 @@ export class Sim {
   walkGrid() {   // where people and vehicles can go: anywhere on the map that isn't a building or a wall; gates are open
     if (this._walkV === this.layoutV()) return this._walk;
     const N = this.N, w = new Uint8Array(N * N);
-    const W = this.win(); for (let z = W[1]; z < W[3]; z++) for (let x = W[0], i = z * N + x; x < W[2]; x++, i++) w[i] = !this.occ[i] && this.walls[i] !== 1 && this.walls[i] !== 3 && (!this.blocked(i) || this.roads[i]) && !(this.rim?.[i] & 2 && !this.roads[i]) && !(this.slabMap?.[i] && !this.surf[i]) ? 1 : 0;
+    const W = this.win(); for (let z = W[1]; z < W[3]; z++) for (let x = W[0], i = z * N + x; x < W[2]; x++, i++) w[i] = !this.occ[i] && this.walls[i] !== 1 && this.walls[i] !== 3 && !this.blocked(i) ? 1 : 0;
     this._walk = w; this._walkV = this.layoutV(); return w;
   }
   layoutV() { return this.b.length * 7919 + this.nid * 31 + (this.roadsV || 0); }
@@ -180,7 +188,7 @@ export class Sim {
     const N = this.N, w = this.walkGrid(), cl = v => Math.max(0, Math.min(N - 1, Math.floor(v)));
     let [ax, az] = [cl(sx), cl(sz)], [bx, bz] = this.nearWalk(cl(ex), cl(ez));
     if (!w[az * N + ax]) [ax, az] = this.nearWalk(ax, az);
-    // many people walk the same routes (bunks to the flag, the mess to the range): remember them until the layout changes
+    // many people walk the same routes (bunks to the range): remember them until the layout changes
     if (this._pathV !== this._walkV) { this._paths = new Map(); this._pathV = this._walkV; }
     const key = ((az * N + ax) * N + bz) * N + bx, hit = this._paths.get(key);
     if (hit) return hit.map(p => [p[0], p[1]]);
@@ -211,41 +219,47 @@ export class Sim {
     return [N / 2, N - 2];
   }
 
-  // ---------------------------------------------------------------- roads and walls: one line tool
-  roadPrice(type) { return type === 2 && this.hasTech('asphalt') ? Math.ceil(ROADS[2].cost / 2) : ROADS[type].cost; }
-  linePrice(k) { return k === 'wall' ? C.WALL : WALLS[k] ? WALLS[k].cost : FIELD.has(k) ? C.WORKS[k].cost : this.roadPrice(KINDS[k].surf) * (k === 'paved' ? 2 : k === 'bridge' ? 2 * C.BRIDGE : 1); }
-  tilePrice(surf) { return surf ? this.roadPrice(surf) : 0; }   // what one cell of a road is worth   // per tile of length; paved is two wide
+  // ---------------------------------------------------------------- walls and field works: one line tool; and gates
+  linePrice(k) { return k === 'wall' ? C.WALL : k === 'gate' ? C.GATE : WALLS[k] ? WALLS[k].cost : FIELD.has(k) ? C.WORKS[k].cost : 0; }
   snapLine(p, mode, k, from) { return snap(this.net, p, mode, KINDS[k].w, from); }
   // can this line go here, and what does it cost? a: snapped start, b: snapped end
   checkLine(a, b, k, dry) {
     const len = Math.hypot(b.x - a.x, b.z - a.z), tiles = lineTiles(this.N, a.x, a.z, b.x, b.z, KINDS[k].w);
-    if (k === 'bridge') return this.checkBridge(a, b, len, tiles);
-    // nothing joins a bridge partway across: roads meet it at its ends, where it stands on the ground
-    for (const p of [a, b]) { const d = this.deckAt(p.x, p.z); if (d != null && Math.abs(d - this.hAt(p.x, p.z)) > 0.25) return { ok: false, why: 'Roads join a bridge at its ends, not across the span', cost: 0 }; }
-    { const q = this.equipLock(k); if (q) return { ok: false, why: isLine(k) ? `${q}: the panels are poured there` : `${q}: until then the engineers can only scrape dirt tracks`, cost: 0 }; }
-    for (const [x, z] of tiles) { const t = this.terr?.[z * this.N + x]; if (t === GROUND.ROCK) return { ok: false, why: 'Solid rock in the way', cost: 0 }; if (t === GROUND.WATER) { if (FIELD.has(k)) return { ok: false, why: 'Water: field works stop at the shore', cost: 0 }; if (k === 'wall') return dry ? { ok: false, why: 'Water', cost: 0 } : this.shoreWall(a, b); return { ok: false, why: 'Water: lay a bridge across it', cost: 0 }; } }
-    let cost = Math.ceil(len) * this.linePrice(k);
-    if (!isLine(k)) {
-      // a road is graded as it is laid: it follows the ground, eased into an even climb, and costs more the steeper it is
-      const pr = this.roadProfile(a, b), lim = k === 'path' ? TERRA.pathMax : TERRA.roadMax;
-      if (pr.max > lim) return { ok: false, why: `Too steep even graded (${Math.round(pr.max * 100)}%, the most is ${Math.round(lim * 100)}%): ease the slope (LANDSCAPE) or go round`, cost: 0 };
-      // laid over roads already there, you pay only the difference: nothing for the same again, a refund for a lesser one
-      const np = this.tilePrice(KINDS[k].surf); let sum = 0, fresh = 0;
-      for (const [x, z] of tiles) { const old = this.roads[z * this.N + x]; sum += np - this.tilePrice(old); if (!old) fresh++; }
-      cost = fresh ? Math.round(sum * (sum > 0 ? 1 + pr.mean * TERRA.gradeCost : 1)) : Math.round(sum);
-      if (!fresh && sum === 0 && !tiles.some(([x, z]) => this.roads[z * this.N + x] !== KINDS[k].surf)) return { ok: false, why: 'That road is already here', cost: 0 };
-    }
-    if (tiles.some(([x, z]) => !this.ownedTile(x, z))) return { ok: false, why: 'Outside your ground: buy the parcel first (LAND)', cost };
+    if (!isLine(k)) return { ok: false, why: 'Not a wall or a field work', cost: 0 };
+    if (this.callIn) return { ok: false, why: 'Set down the Command Post first: the base begins there', cost: 0 };
+    { const q = this.lineLock(k); if (q) return { ok: false, why: q, cost: 0 }; }
+    for (const [x, z] of tiles) { const t = this.terr?.[z * this.N + x]; if (t === GROUND.ROCK) return { ok: false, why: 'Solid rock in the way', cost: 0 }; if (t === GROUND.WATER) { if (FIELD.has(k)) return { ok: false, why: 'Water: field works stop at the shore', cost: 0 }; if (k === 'wall') return dry ? { ok: false, why: 'Water', cost: 0 } : this.shoreWall(a, b); return { ok: false, why: 'Water: this wall stops at the shore', cost: 0 }; } }
+    const cost = Math.ceil(len) * this.linePrice(k);
+    if (tiles.some(([x, z]) => !this.ownedTile(x, z))) return { ok: false, why: 'Outside your ground', cost };
     if (len < 0.9) return { ok: false, why: 'Too short', cost };
     if (a.x < 0 || a.z < 0 || b.x < 0 || b.z < 0 || a.x > this.N || a.z > this.N || b.x > this.N || b.z > this.N) return { ok: false, why: 'Off the map', cost };
-    for (const [x, z] of lineTiles(this.N, a.x, a.z, b.x, b.z, KINDS[k].w)) if (this.occ[z * this.N + x]) return { ok: false, why: 'A building is in the way', cost };
+    for (const [x, z] of tiles) if (this.occ[z * this.N + x]) return { ok: false, why: 'A building is in the way', cost };
     // (GC 0.78) sandbags and trenches go in front of a wall, not inside it; barbed wire may run along a wall's top
     if (k === 'bags' || k === 'trench') { for (const [x, z] of tiles) { const w = this.walls?.[z * this.N + x]; if (w === 1 || w === 2) return { ok: false, why: `${k === 'bags' ? 'Sandbags go' : 'A trench goes'} in front of a wall, not inside it (barbed wire can run along its top)`, cost }; } }
-    // (GC 0.89) a Fortified Wall stands on a foundation, every tile of it
-    if (WALLS[k]?.slab) for (const [x, z] of tiles) { const sl = this.slabAt?.(x, z); if (!sl || !sl.done) return { ok: false, why: 'A Fortified Wall stands on a foundation: lay one along the line first (any kind), and let it be finished', cost }; }
-    if (WALLS[k]) { const dug = this.worksTiles(['bags', 'trench']); for (const [x, z] of tiles) if (dug.has(z * this.N + x)) return { ok: false, why: 'Sandbags or a trench in the way: clear them first (DEMOLISH), or run barbed wire along the wall\'s top', cost }; }
+    // a Fortified Wall stands on concrete or better, every tile of it
+    if (WALLS[k]?.slab) for (const [x, z] of tiles) { if (!this.wallOnSlab(x, z)) return { ok: false, why: 'A Fortified Wall stands on concrete or reinforced concrete: lay it along the line first, and let it be finished', cost }; }
+    if (WALLS[k]) { const dug = this.worksTiles(['bags', 'trench']); for (const [x, z] of tiles) if (dug.has(z * this.N + x)) return { ok: false, why: 'Sandbags or a trench in the way: clear them first (TAKE DOWN), or run barbed wire along the wall\'s top', cost }; }
     if (cost > 0 && this.supplies < cost) return { ok: false, why: 'Not enough supplies', cost };
     return { ok: true, cost };
+  }
+  // ---------------------------------------------------------------- gates (no roads: a gate is put into a wall by hand)
+  // A click on a wall opens a gate there, two or three tiles wide: your people and vehicles go through it, a trooper stands
+  // guard on it, and a raid has to break it like the wall. { ok, why, cost, a, b }: a and b are its ends along the wall
+  checkGate(x, z) {
+    const sg = [...this.net.segs].filter(q => WALLS[q.k]).map(q => { const A = node(this.net, q.a), E = node(this.net, q.b), dx = E.x - A.x, dz = E.z - A.z, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - A.x) * dx + (z - A.z) * dz) / L2)); return { q, A, E, t, d: Math.hypot(x - A.x - t * dx, z - A.z - t * dz), L: Math.sqrt(L2) }; }).sort((m, n) => m.d - n.d)[0];
+    const cost = C.GATE;
+    if (!sg || sg.d > 1.2) return { ok: false, why: 'A gate goes in a wall: click a stretch of wall', cost };
+    if (sg.L < 2) return { ok: false, why: 'This stretch of wall is too short for a gate', cost };
+    const ux = (sg.E.x - sg.A.x) / sg.L, uz = (sg.E.z - sg.A.z) / sg.L, t = Math.max(1, Math.min(sg.L - 1, sg.t * sg.L)), cx = sg.A.x + ux * t, cz = sg.A.z + uz * t;
+    const a = { x: cx - ux * 0.55, z: cz - uz * 0.55 }, b = { x: cx + ux * 0.55, z: cz + uz * 0.55 }, N = this.N;
+    for (const [tx, tz] of lineTiles(N, a.x, a.z, b.x, b.z, 1)) { const i = tz * N + tx; if (this.walls[i] === 2) return { ok: false, why: 'There is a gate here already', cost }; if (this.occ[i]) return { ok: false, why: `Take the ${B[this.byId(this.occ[i])?.type]?.name || 'tower'} down first: it stands on this stretch of wall`, cost }; }
+    if (this.supplies < cost) return { ok: false, why: `Not enough supplies (${cost})`, cost };
+    return { ok: true, cost, a, b, why: '' };
+  }
+  openGate(x, z) {
+    const c = this.checkGate(x, z); if (!c.ok) return null;
+    const s0 = addLine(this.net, c.a, c.b, 'gate'); if (!s0) return null;
+    this.spend('build', c.cost); this.rebuildNet(); return s0;
   }
   // a wall drawn across water stops at each shore and picks up on the far side: the water closes the gap
   wallRuns(a, b) {
@@ -265,75 +279,15 @@ export class Sim {
     if (this.supplies < cost) return { ok: false, why: 'Not enough supplies', cost };
     return { ok: true, cost, runs: ok, why: 'The wall stops at the shore; the water closes the gap' };
   }
-  // a bridge: both ends on firm ground, an even grade between them, clear of the ground all the way across. Water, rock
-  // and gullies under it are fine; a hill in the way is not
-  checkBridge(a, b, len, tiles) {
-    { const q = this.equipLock('bridge'); if (q) return { ok: false, why: `${q} to pour a bridge`, cost: 0 }; }
-    const N = this.N, cost = Math.ceil(len) * this.linePrice('bridge'), ha = this.hAt(a.x, a.z), hb = this.hAt(b.x, b.z);
-    if (len < 3) return { ok: false, why: 'Too short for a bridge', cost };
-    if (len > 48) return { ok: false, why: 'Longer than a span can reach (48 cells, 384 m): put a pier in on land', cost };
-    for (const p of [a, b]) { const t = this.terr?.[Math.floor(p.z) * N + Math.floor(p.x)]; if (t === GROUND.WATER || t === GROUND.ROCK) return { ok: false, why: 'Each end has to stand on firm ground', cost }; }
-    if (Math.abs(hb - ha) / len > TERRA.roadGrade * 1.5) return { ok: false, why: `Too steep a span (${Math.round(Math.abs(hb - ha) / len * 100)}% grade)`, cost };
-    for (const [x, z] of tiles) {
-      if (!this.ownedTile(x, z)) return { ok: false, why: 'Outside your ground: buy the parcel first (LAND)', cost };
-      if (this.occ[z * N + x]) return { ok: false, why: 'A building is in the way', cost };
-      const L2 = (b.x - a.x) ** 2 + (b.z - a.z) ** 2, t = Math.max(0, Math.min(1, ((x + 0.5 - a.x) * (b.x - a.x) + (z + 0.5 - a.z) * (b.z - a.z)) / L2));
-      if (this.hAt(x + 0.5, z + 0.5) > ha + (hb - ha) * t + 0.3) return { ok: false, why: 'The ground rises into the span: a bridge can only cross what is lower than it', cost };
-    }
-    if (this.supplies < cost) return { ok: false, why: 'Not enough supplies', cost };
-    return { ok: true, cost };
-  }
-  // the deck's height over a point, if a bridge runs there (null if none)
-  deckAt(x, z) { const dk = this.bdeck || this.deck; if (!dk) return null; const M = this.N + 1, i = Math.round(x), j = Math.round(z); const v = dk.get(j * M + i); return v ?? null; }     // (GC 0.89) bridges only, not foundations
-  // every corner a bridge covers gets its deck height: the shader lifts whatever runs on the bridge onto it
-  buildDecks() {
-    const M = this.N + 1, net = this.net, nd = id => net.nodes.find(n => n.id === id), deck = new Map();
-    for (const sg of net.segs) {
-      if (sg.k !== 'bridge') continue;
-      const a = nd(sg.a), b = nd(sg.b), ha = a.h ?? this.hAt(a.x, a.z), hb = b.h ?? this.hAt(b.x, b.z), L2 = (b.x - a.x) ** 2 + (b.z - a.z) ** 2 || 1;
-      for (const [x, z] of lineTiles(this.N, a.x, a.z, b.x, b.z, sg.w + 0.6)) for (const [i, j] of [[x, z], [x + 1, z], [x, z + 1], [x + 1, z + 1]]) {
-        const t = Math.max(0, Math.min(1, ((i - a.x) * (b.x - a.x) + (j - a.z) * (b.z - a.z)) / L2)), h = ha + (hb - ha) * t;
-        if (h > this.hgt[j * M + i] - 0.05) deck.set(j * M + i, Math.max(deck.get(j * M + i) ?? -1e9, h));
-      }
-    }
-    this.bdeck = new Map(deck);     // (GC 0.89) the bridges alone, for what may join them where
-    if (this.b) this.slabDecks(deck);     // (GC 0.87) and every finished foundation, so what stands on one stands on its top
-    this.deck = deck; this.deckV = (this.deckV || 0) + 1;
-  }
+  // every corner of a finished foundation gets its top: the shader stands whatever is drawn there on it (slabs.js)
+  deckAt() { return null; }     // (there are no bridges)
+  buildDecks() { const deck = new Map(); if (this.b) this.slabDecks(deck); this.deck = deck; this.deckV = (this.deckV || 0) + 1; }
   drawLine(a, b, k) {
     const c = this.checkLine(a, b, k); if (!c.ok) return null;
     if (c.runs) { let first = null; for (const [p, q] of c.runs) { const s = addLine(this.net, p, q, k); if (s) { first ??= s; } } if (first) { this.spend('build', c.cost); this.rebuildNet(); } return first; }
-    // a road is laid in stretches, one between each pair of roads it crosses, so every crossing is a junction
-    const parts = isLine(k) || k === 'bridge' ? [addLine(this.net, a, b, k)].filter(Boolean) : addRoad(this.net, a, b, k), s = parts[0]; if (!s) return null;
-    if (!isLine(k) && k !== 'bridge') { for (const q of parts) this.gradeRoad(q); for (const q of parts) if (this.net.segs.includes(q)) absorb(this.net, q); }   // (GC 0.63) graded first: absorbing can cut a stretch at a junction
-    if (k === 'bridge') for (const id of [s.a, s.b]) { const n = this.net.nodes.find(n => n.id === id); n.h ??= this.hAt(n.x, n.z); }   // the deck's ends stay where they were laid
-    if (c.cost >= 0) this.spend('build', c.cost); else this.earn('refund', -c.cost);
+    const s = addLine(this.net, a, b, k); if (!s) return null;
+    this.spend('build', c.cost);
     this.rebuildNet(); return s;
-  }
-  // the climb along a road from a to b: the ground under its centreline, cell by cell, eased toward an even grade with the
-  // two ends left where they are. max and mean are the grade (rise over run) of the eased line
-  roadProfile(a, b) {
-    const L = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(1, Math.ceil(L)), h = [];
-    for (let i = 0; i <= n; i++) h.push(this.hAt(a.x + (b.x - a.x) * i / n, a.z + (b.z - a.z) * i / n));
-    for (let pass = 0; pass < 10; pass++) for (let i = 1; i < n; i++) h[i] = (h[i - 1] + h[i] * 2 + h[i + 1]) / 4;
-    let max = 0, sum = 0; const st = L / n;
-    for (let i = 0; i < n; i++) { const g = Math.abs(h[i + 1] - h[i]) / st; if (g > max) max = g; sum += g; }
-    return { h, n, max, mean: sum / n };
-  }
-  // cut and fill: the ground under a new road takes the road's eased line, level across its width, with the verges
-  // eased in. Corners under buildings and other roads stay put
-  gradeRoad(sg) {
-    if (!this.hgt) return;
-    const a = this.net.nodes.find(n => n.id === sg.a), b = this.net.nodes.find(n => n.id === sg.b), pr = this.roadProfile(a, b), M = this.N + 1;
-    const L2 = (b.x - a.x) ** 2 + (b.z - a.z) ** 2 || 1, r0 = sg.w / 2 + 0.75, r1 = r0 + 1.5;
-    const x0 = Math.floor(Math.min(a.x, b.x) - r1), x1 = Math.ceil(Math.max(a.x, b.x) + r1), z0 = Math.floor(Math.min(a.z, b.z) - r1), z1 = Math.ceil(Math.max(a.z, b.z) + r1);
-    for (let j = Math.max(0, z0); j <= Math.min(M - 1, z1); j++) for (let i = Math.max(0, x0); i <= Math.min(M - 1, x1); i++) {
-      const t = Math.max(0, Math.min(1, ((i - a.x) * (b.x - a.x) + (j - a.z) * (b.z - a.z)) / L2)), d = Math.hypot(i - a.x - t * (b.x - a.x), j - a.z - t * (b.z - a.z));
-      if (d > r1 || this.lockedCorner(i, j)) continue;
-      const f = t * pr.n, k0 = Math.min(pr.n - 1, Math.floor(f)), target = Math.max(0.06, pr.h[k0] + (pr.h[k0 + 1] - pr.h[k0]) * (f - k0)), k = j * M + i;
-      this.hgt[k] += (target - this.hgt[k]) * (d <= r0 ? 1 : (r1 - d) / (r1 - r0) * 0.7);
-    }
-    this.reclassify(x0 - 1, z0 - 1, x1 + 1, z1 + 1);
   }
   // (GC 0.78) the tiles under field works of these kinds
   worksTiles(kinds) {
@@ -342,7 +296,10 @@ export class Sim {
     return out;
   }
   removeLine(x, z) {
-    const s = nearestSeg(this.net, x, z); if (!s) return null;
+    // (a gate lies along its wall: under the pointer the gate is taken out before the wall)
+    const gate = this.net.segs.filter(q => q.k === 'gate').find(q => { const A = node(this.net, q.a), E = node(this.net, q.b); return A && E && Math.hypot((A.x + E.x) / 2 - x, (A.z + E.z) / 2 - z) < 1.5; });
+    const s = gate || nearestSeg(this.net, x, z); if (!s) return null;
+    if (s.k === 'gate') { this.earn('refund', Math.floor(C.GATE / 2)); removeSeg(this.net, s.id); this.rebuildNet(); return s; }
     { const nd = (id) => this.net.nodes.find((n) => n.id === id), a = nd(s.a), e = nd(s.b), on = new Set(); if (a && e) for (const [tx, tz] of lineTiles(this.N, a.x, a.z, e.x, e.z, s.w)) on.add(tz * this.N + tx);     // (GC 0.98.2) it was left standing on bare ground
       const m = this.b.find((b) => this.mounted(b) && on.has(b.z * this.N + b.x)); if (m) { this.why = `Take the ${B[m.type].name} down first: it stands on this wall`; return null; } }
     this.earn('refund', Math.floor(Math.ceil(segLen(this.net, s)) * this.linePrice(s.k) / 2));
@@ -352,22 +309,22 @@ export class Sim {
 
   // ---------------------------------------------------------------- building
   has(type) { return this.b.some(b => b.type === type && b.done); }
-  pwRatio(b) { return this.power?.byNet?.get(b.pwNet || 0) ?? this.power?.ratio ?? 1; }     // (GC 0.88) the power its own network can give it
+  pwRatio() { return this.power?.ratio ?? 1; }     // (no grid) the base has one supply of power, and everything on it shares it
+  // ("the foundations transfer power to whatever is on them") is this building on the power: on a foundation, or on the wall
+  powered(b) { return !!(this.slabAt(b.x, b.z) || this.mounted(b)); }
   count(type) { return this.b.filter(b => b.type === type).length; }
   byId(id) { return this.b.find(b => b.id === id); }
-  // what still stands between you and a building, as names: buildings, research, or another Comms Tower for a pad
+  // what still stands between you and a building, as names: a standing, buildings that must stand first, or another Comms
+  // Tower for a pad. (The unlock order: config.js TIER. A building with no standing is a hold-over, not built any more.)
   locked(type) {
     if (type === 'hq') return null;     // (the landing) the Command Post is the first thing set down
-    const d = B[type], n = (d.needs || []).filter(t => !this.has(t)).map(t => B[t].name);
-    if (d.tech && !this.hasTech(d.tech)) n.push(this.milestoneText(d.tech));     // (GC 0.84) a milestone, not research
-    if (d.stage && (this.stage || 0) < d.stage) n.push(`a ${C.STAGES[d.stage].name} charter`);
+    const d = B[type], t = TIER[type], n = [];
+    if (t == null || (CAMPAIGN[type] && !this.campaign)) return [CAMPAIGN[type] ? 'a campaign: it is one of the war map\'s slot buildings' : 'another kind of posting: it is not built any more'];
+    if ((this.stage || 0) < t && !this.equipFree) n.push(this.stageSay(t));
+    for (const x of d.needs || []) if (TIER[x] != null && !this.has(x)) n.push(B[x].name);
     if (d.pad && this.count('pad') >= this.padCap()) n.push(this.has('comms') || this.count('comms') ? 'another Comms Tower' : 'a Comms Tower');
-    if (!this.founded() && !EARLY.has(type)) n.push(`the groundwork first (${this.foundMissing().map(t => B[t].name).join(', ')})`);
     return n.length ? n : null;
   }
-  // the foundation: once a base has placed these it can build anything; until then, only what brings money in
-  foundMissing() { return FOUNDATION.filter(t => !this.b.some(b => b.type === t)); }
-  founded() { if (this.foundedF) return true; if (!this.foundMissing().length) { this.foundedF = true; this.say('base', 'The groundwork is done: pad, depot, barracks and range. Every other building is open to you now.'); return true; } return false; }
   padCap() { return 1 + this.count('comms') * (this.hasTech('radio') ? 3 : 2) + this.count('mast') * B.mast.pads; }
   padLoad() { return C.PADLOAD + (this.hasTech('cargo') ? 60 : 0); }
   padSeats() { return C.PADSEATS + (this.hasTech('cargo') ? 4 : 0); }
@@ -417,80 +374,45 @@ export class Sim {
     if (d.unique && this.count(type)) return { ok: false, why: 'Only one allowed' };
     if (d.chain) { const other = this.b.find(b => B[b.type].chain && b.type !== type); if (other) return { ok: false, why: `Exclusive franchise agreement with ${B[other.type].name}` }; }
     const lk = this.locked(type); if (lk) return { ok: false, why: 'Needs ' + lk.join(' and ') };
-    if (this.hasStd(type)) { const sl = this.stdLock(this.stdFor(type, spec)); if (sl) return { ok: false, why: sl + ': build it as a tent or prefab' }; }
-    if (this.supplies < this.costOf(type, spec)) return { ok: false, why: 'Not enough supplies' };
-    // (GC 0.96) a lookout, floodlight or turret may stand on the wall itself, on its walkway: no road, no foundation, no door
-    if (this.mountAt(type, x, z)) { if (!this.ownedTile(x, z)) return { ok: false, why: 'Outside your land: buy the parcel first (LAND)' }; if (this.occ[z * this.N + x]) return { ok: false, why: 'Something is already mounted here' }; if (this.sweeping(x, z)) return { ok: false, why: 'This parcel is still being swept: build here once it is declared secure' }; return { ok: true, lv: -1, mount: true }; }
+    // (GC 0.96) a lookout, floodlight or turret may stand on the wall itself, on its walkway: no foundation needed
+    if (this.mountAt(type, x, z)) { if (this.supplies < this.costOf(type, spec)) return { ok: false, why: 'Not enough supplies' }; if (!this.ownedTile(x, z)) return { ok: false, why: 'Outside your ground' }; if (this.occ[z * this.N + x]) return { ok: false, why: 'Something is already mounted here' }; if (this.sweeping(x, z)) return { ok: false, why: 'This ground is still being swept: build here once it is declared secure' }; return { ok: true, lv: -1, mount: true }; }
     if (d.atGate && !(this.gates || []).some(g => Math.hypot(g.x - x - 1, g.z - z - 0.5) < 4.5)) return { ok: false, why: 'Stands at a gate: within four tiles of one' };
     const dz = spec?.design || 0, f = this.fits(type, x, z, rot, dz); if (!f.ok) return f;
-    const sf = this.slabFit(type, x, z, rot, dz, spec); if (!sf.ok) return sf;     // (GC 0.87) on the right foundation, or bare ground where it may
-    if (d.atWater) { const [w, dd] = dims(type, rot, dz); if (!this.nearWater(x, z, w, dd, 2)) return { ok: false, why: 'Must stand within two tiles of water' }; }
+    const sf = this.slabFit(type, x, z, rot, dz); if (!sf.ok) return sf;     // on a foundation good enough for it, or bare ground where it may
+    // (the form follows the ground) a building of three forms is a tent on dirt, a prefab on gravel, permanent on concrete
+    const std = this.hasStd(type) ? this.formOn(sf.grade) : 2, cost = this.costOf(type, { ...spec, std });
+    if (this.supplies < cost) return { ok: false, why: `Not enough supplies (${cost})`, std, cost };
     if (d.deposit) { const [w, dd] = dims(type, rot, dz); let on = 0; for (let j = 0; j < dd; j++) for (let i = 0; i < w; i++) if (this.terr?.[(z + j) * this.N + x + i] === d.deposit) on++; if (on < 2) return { ok: false, why: d.deposit === 3 ? 'Must stand on an Biofuel seep' : 'Must stand on an ore field' }; }
-    if (d.atWall) { let near = false; for (let j = -2; j <= 2 && !near; j++) for (let i = -2; i <= 2; i++) { const tx = x + i, tz = z + j; if (tx >= 0 && tz >= 0 && tx < this.N && tz < this.N && this.walls[tz * this.N + tx]) { near = true; break; } } if (!near) return { ok: false, why: 'Stands at the wall: within two tiles of it' }; }
-    if (sf.lv < 0 && !LOOSE.has(type) && !this.frontage(type, x, z, rot, dz)) return { ok: false, why: 'Needs a road out front: build along a road' };
-    return f;
+    return { ok: true, std, cost, grade: sf.grade };
   }
+  // the form a building of three forms would take at a spot: from the ground under it (a tent where there is none yet)
+  formAt(type, x, z, rot = 0) { if (!this.hasStd(type)) return 2; const [w, d] = dims(type, rot); return this.formOn(this.groundGrade(x, z, w, d)); }
   // (GC 0.96) on a wall tile: what stands at the wall (a single tile of it) is mounted on top
   mountAt(type, x, z) { const d = B[type]; return !!d?.atWall && d.w === 1 && d.d === 1 && x >= 0 && z >= 0 && x < this.N && z < this.N && this.walls?.[z * this.N + x] === 1; }
   mounted(b) { return !!b && this.mountAt(b.type, b.x, b.z); }
-  // (GC 0.96) a wall on a finished foundation is taller and stronger
-  wallOnSlab(x, z) { const s = this.slabAt?.(x, z); return !!(s && s.done); }
-  // a building's door has to open onto a road
-  frontage(type, x, z, rot, dz = 0) { const [w, d] = dims(type, rot, dz), [tx, tz] = this.door({ x, z, w, d, rot }); return this.road(tx, tz); }
-  // the roadside plot nearest the pointer that this building fits: it faces the road with its door on the street
-  plotFor(type, px, pz, dz = 0) {
-    let best = null;
-    const cx = Math.floor(px), cz = Math.floor(pz);
-    for (let rot = 0; rot < 4; rot++) {
-      const [w, d] = dims(type, rot, dz);
-      for (let z = cz - 7; z <= cz + 7; z++) for (let x = cx - 7; x <= cx + 7; x++) {
-        const dist = Math.hypot(x + w / 2 - px, z + d / 2 - pz); if (best && dist >= best.dist) continue;
-        if (!this.fits(type, x, z, rot, dz).ok || !this.frontage(type, x, z, rot, dz)) continue;
-        best = { tx: x, tz: z, rot, dist };
-      }
-    }
-    return best;
-  }
-  // the roadside blocks buildings can go on: free ground inside the wall, alongside a road and up to six cells (48 m)
-  // back from its edge. Only the sides of a road count: nothing fans out past where a road ends
-  plotTiles() {
-    const N = this.N, dist = new Map(), W = this.win(), DEPTH = 6, nodes = new Map(this.net.nodes.map(n => [n.id, n]));
-    for (const sg of this.net.segs) {
-      if (isLine(sg.k) || sg.k === 'bridge') continue;
-      const A = nodes.get(sg.a), B2 = nodes.get(sg.b); if (!A || !B2) continue;
-      const L = Math.hypot(B2.x - A.x, B2.z - A.z); if (L < 0.5) continue;
-      const ux = (B2.x - A.x) / L, uz = (B2.z - A.z) / L, hw = sg.k === 'paved' ? (sg.w || 2) / 2 : 0.5, R = hw + DEPTH + 1;
-      const x0 = Math.max(W[0], Math.floor(Math.min(A.x, B2.x) - R)), x1 = Math.min(W[2] - 1, Math.ceil(Math.max(A.x, B2.x) + R)), z0 = Math.max(W[1], Math.floor(Math.min(A.z, B2.z) - R)), z1 = Math.min(W[3] - 1, Math.ceil(Math.max(A.z, B2.z) + R));
-      for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
-        const px = x + 0.5 - A.x, pz = z + 0.5 - A.z, t = px * ux + pz * uz; if (t < 0 || t > L) continue;
-        const lat = Math.abs(pz * ux - px * uz) - hw; if (lat <= 0 || lat > DEPTH) continue;
-        const i = z * N + x; if (!this.inMask[i] || this.roads[i] || this.occ[i] || this.walls[i]) continue;
-        const d = Math.max(1, Math.ceil(lat - 0.01)), o = dist.get(i); if (!o || d < o) dist.set(i, d);
-      }
-    }
-    const pf = this.b.find(b => b.type === 'seflag'), plz = (x, z) => pf && x >= pf.x - PLAZA && x < pf.x + 2 + PLAZA && z >= pf.z - PLAZA && z < pf.z + 2 + PLAZA;
-    const out = []; for (const [i, d] of dist) { const x = i % N, z = (i - x) / N; if (!plz(x, z)) out.push([x, z, d]); } return out;
-  }
+  // (GC 0.96) a wall on finished concrete, or reinforced concrete, is taller and stronger
+  wallOnSlab(x, z) { const s = this.slabAt?.(x, z); return !!(s && s.done && gradeOf(s.k) >= 2); }
   fits(type, x, z, rot, dz = 0, self = 0) {
     const [w, dd] = dims(type, rot, dz), pf = type !== 'seflag' && this.b.find(b => b.type === 'seflag');
     for (let j = 0; j < dd; j++) for (let i = 0; i < w; i++) {
       const tx = x + i, tz = z + j;
       if (pf && tx >= pf.x - PLAZA && tx < pf.x + 2 + PLAZA && tz >= pf.z - PLAZA && tz < pf.z + 2 + PLAZA) return { ok: false, why: 'Kept clear: this is the flag plaza' };
-      if (!this.inside(tx, tz)) return { ok: false, why: !this.ownedTile(tx, tz) ? 'Outside your land: buy the parcel first (LAND)' : this.walls[tz * this.N + tx] ? 'A wall is in the way' : 'Off the map' };
+      if (!this.inside(tx, tz)) return { ok: false, why: !this.ownedTile(tx, tz) ? 'Outside your ground' : this.walls[tz * this.N + tx] ? 'A wall is in the way' : 'Off the map' };
       if (this.occ[tz * this.N + tx] && this.occ[tz * this.N + tx] !== self) return { ok: false, why: 'Something is in the way' };
-      if (this.sweeping(tx, tz)) return { ok: false, why: 'This parcel is still being swept: build here once it is declared secure' };
-      if (this.roads[tz * this.N + tx]) return { ok: false, why: 'There is a road here' };
+      if (this.sweeping(tx, tz)) return { ok: false, why: 'This ground is still being swept: build here once it is declared secure' };
       const tr = this.terr?.[tz * this.N + tx]; if (tr === GROUND.WATER) return { ok: false, why: 'That is water' }; if (tr === GROUND.ROCK) return { ok: false, why: 'Solid rock' };
     }
     // the ground under it is levelled as it goes down, so long as it is not too steep to start with
-    if (this.hgt && this.gradeOf(x, z, w, dd) > TERRA.maxGrade) return { ok: false, why: `Too steep (${Math.round(this.gradeOf(x, z, w, dd) * LAND.TILE_M)} m of rise): level it first (LANDSCAPE)` };
+    if (this.hgt && this.gradeOf(x, z, w, dd) > TERRA.maxGrade) return { ok: false, why: `Too steep (${Math.round(this.gradeOf(x, z, w, dd) * LAND.TILE_M)} m of rise): lay a foundation here first, or pick flatter ground` };
     return { ok: true };
   }
   place(type, x, z, rot = 0, free = false, spec = null) {
     if (type === 'hq' && !free) return this.setPost(x, z, rot);     // (the landing)
-    const d = B[type], cost = this.costOf(type, spec);
+    const d = B[type], [w, dd] = dims(type, rot, spec?.design);
+    // (the form follows the ground) a tent on dirt, a prefab on gravel, permanent on concrete: unless it was asked for outright
+    if (this.hasStd(type) && spec?.std == null) spec = { ...spec, std: this.formOn(this.groundGrade(x, z, w, dd)) };
+    const cost = this.costOf(type, spec);
     if (!free) { const c = this.canPlace(type, x, z, rot, spec); if (!c.ok) return null; this.spend('build', cost); }
-    const [w, dd] = dims(type, rot, spec?.design);
     const b = { id: this.nid++, type, x, z, rot, w, d: dd, cond: 100, prog: free ? 1 : 0, done: free, off: false, crew: 0, time: 6 + cost / 25, stock: zero() };
     if (d.squads) b.squads = d.squads;
     if (this.designable(type)) { b.design = spec?.design || 0; b.parts = (spec?.parts || []).filter(p => PARTS_FOR[type][p]); b.cost = cost; }
@@ -500,12 +422,12 @@ export class Sim {
     if (!this.slabAt(x, z) && !this.mountAt(type, x, z)) this.levelFoot(x, z, w, dd);     // (GC 0.87) a foundation is level already
     this.b.push(b);
     if (!free) this.events.push({ t: 'placed', id: b.id });
-    this.roadsV = (this.roadsV || 0) + 1;   // roadside lamps step around new buildings
+    this.roadsV = (this.roadsV || 0) + 1;   // the layout changed: routes are found again
     return b;
   }
   demolish(id) {
     const b = this.byId(id); if (!b || B[b.type].fixed) return false;
-    if (b.type === 'slab') { for (let j = 0; j < b.d; j++) for (let i = 0; i < b.w; i++) { const t = (b.z + j) * this.N + b.x + i; if (this.walls?.[t] === 1) return { ok: false, why: 'Clear it first: a wall stands on it' }; }     // (GC 0.98.2) the wall lost its foundation and its strength
+    if (b.type === 'slab') { if (b.upg) return { ok: false, why: 'It is being relaid: wait until that is done' }; for (let j = 0; j < b.d; j++) for (let i = 0; i < b.w; i++) { const t = (b.z + j) * this.N + b.x + i; if (this.walls?.[t] === 1 && gradeOf(b.k) >= 2) return { ok: false, why: 'Clear it first: a wall stands on it' }; }     // (GC 0.98.2) the wall lost its foundation and its strength
       const on = this.onSlab(b); if (on.length) return { ok: false, why: `Clear it first: the ${B[on[0].type].name}${on.length > 1 ? ` and ${on.length - 1} more stand` : ' stands'} on it` }; }     // (GC 0.87)
     else for (let j = 0; j < b.d; j++) for (let i = 0; i < b.w; i++) this.occ[(b.z + j) * this.N + b.x + i] = 0;
     this.b = this.b.filter(o => o !== b);
@@ -584,11 +506,11 @@ export class Sim {
     return c;
   }
   costOf(type, spec) {
-    const d = B[type]; if (this.hasStd(type)) return Math.round(this.stdBase(type) * STD[this.stdFor(type, spec)].cost);
+    const d = B[type]; if (type === 'hq') return 0; if (this.hasStd(type)) return Math.round(this.stdBase(type) * STD[this.stdFor(type, spec)].cost);
     if (!spec || !this.designable(type)) return d.cost;
     return Math.round(d.cost * DESIGNS[spec.design || 0].cost + (spec.parts || []).reduce((a, p) => a + (PARTS[p]?.cost || 0), 0));
   }
-  storeCap(b, g) { return b.done && B[b.type].store ? Math.floor((B[b.type].store[g] || 0) * this.capF(b) * (b.nearPad ? GROW.padBonus : 1) * (this.hasTech('shelving') ? 1.25 : 1)) : 0; }
+  storeCap(b, g) { return b.done && B[b.type].store ? Math.floor((B[b.type].store[g] || 0) * this.capF(b) * (this.hasTech('shelving') ? 1.25 : 1)) : 0; }
   needCap(b, g) { return b.done && !b.off && B[b.type].need ? B[b.type].need[g] || 0 : 0; }
   stored(g) { return this.b.reduce((a, b) => a + (this.storeCap(b, g) ? b.stock[g] : 0), 0); }
   storage(g) { return this.b.reduce((a, b) => a + this.storeCap(b, g), 0); }
@@ -608,14 +530,15 @@ export class Sim {
 
   // ---------------------------------------------------------------- the state of the base, worked out fresh each step
   recalc() {
-    this.utilities();   // coverage: who has power, water and sewage (js/utils.js)
     const done = this.b.filter(b => b.done);
-    let made = 0, used = 0, beds = 0; const madeN = new Map(), usedN = new Map();     // (GC 0.88) and by network
+    let made = 0, used = 0, beds = 0;
     for (const b of done) {
       const d = B[b.type];
       if (d.beds) beds += this.cap(b, 'beds');
       if (b.off) continue;
-      const pw = this.stat(b, 'pw'); if (pw < 0 && !b.dark) { used -= pw; usedN.set(b.pwNet || 0, (usedN.get(b.pwNet || 0) || 0) - pw); }   // a building outside the grid draws nothing
+      // (no grid) what stands on a foundation, or on the wall, draws on the base's power; a building on bare ground (an old
+      // save's, before it is given one) has none
+      const pw = this.stat(b, 'pw'); b.dark = d.pw < 0 && !this.powered(b); if (pw < 0 && !b.dark) used -= pw;
     }
     // crew: keep troops where they are if they're still needed, then fill in priority order, trained troopers first,
     // so recruits stay free to train
@@ -655,11 +578,9 @@ export class Sim {
       if (pw > 0 && d.pw <= 0) { made += pw; continue; }   // parts that add power to a building that otherwise draws it
       if (!(d.pw > 0)) continue;
       const out = b.type === 'gen' ? d.pw * this.crewFrac(b) * (b.stock.fuel > 0.01 ? 1 : 0) * this.condF(b) : pw + (b.type === 'solar' && this.hasTech('solar') ? 2 : 0);
-      made += out; const k = this.netOf ? this.netOf(b, 'pw') || (b.type === 'hq' ? -1 : 0) : 0; madeN.set(k, (madeN.get(k) || 0) + out);
+      made += out;
     }
-    // (GC 0.88) each network shares out what its own sources make; whatever draws during the grace, off any network, the whole base's
-    const byNet = new Map(); for (const [k, u] of usedN) byNet.set(k, k === 0 ? (used > 0 ? Math.min(1, made / used) : 1) : u > 0 ? Math.min(1, (madeN.get(k) || 0) / u) : 1);
-    this.power = { made: Math.round(made), used, ratio: used > 0 ? Math.min(1, made / used) : 1, byNet, worst: Math.min(1, ...byNet.values()) };
+    { const r = used > 0 ? Math.min(1, made / used) : 1; this.power = { made: Math.round(made), used, ratio: r, worst: r, dark: done.filter(b => b.dark && !b.off).length }; }
     this.slowF = done.some(o => B[o.type].sluggish) ? 1 - B.chicken.sluggish : 1;
     this.beds = beds;
     this.citizens = done.reduce((a, b) => a + (B[b.type].staff || 0), 0);
@@ -671,19 +592,21 @@ export class Sim {
       for (const b of done) { const L = this.stat(b, 'look'); if (!L || b.off) { b.seen = null; continue; }
         const n = (seenK[b.type] = (seenK[b.type] || 0) + 1), cx = b.x + b.w / 2, cz = b.z + b.d / 2;
         b.seen = bunks.some(o => Math.hypot(o.x + o.w / 2 - cx, o.z + o.d / 2 - cz) <= 10 + (o.w + b.w) / 2);
-        look += L * Math.pow(0.8, n - 1) * this.condF(b) * (b.seen ? 1 : 0.5) * (b.type === 'fountain' && !this.has('well') ? 0 : 1); }
+        look += L * Math.pow(0.8, n - 1) * this.condF(b) * (b.seen ? 1 : 0.5); }
       this.look = Math.round(100 * (1 - Math.exp(-look / 40))); }
     this.milestones();
-    // propaganda and morale, each kind worth less the more of it you already have, so variety pays
-    const seen = {}; let prop = 0, comfort = 0;
+    // (piece 6; Ramzies: "Moral and Propaganda and happiness should be all one thing") ONE MOOD: what a building does for
+    // spirits (its comfort, its banners and anthem, how it looks from the bunks) is one lift to morale. Each kind is worth
+    // less the more of it there is, so variety pays. this.prop is the same lift as an index (0 to 100): in a campaign it
+    // is what wins a world's people over (js/modes/base.js propPace)
+    const seen = {}; let lift = 0;
     for (const b of done) {
       const d = B[b.type], n = (seen[b.type] = (seen[b.type] || 0) + 1), dim = Math.pow(0.7, n - 1), cf = this.condF(b);
-      const run = d.crew ? this.crewFrac(b) * (b.off ? 0 : 1) : 1;
-      const dp = this.stat(b, 'prop'), dm = this.stat(b, 'mor');
-      if (dp) prop += dp * dim * cf * (d.crew ? 0.4 + 0.6 * run : 1) * (d.pw < 0 ? 0.5 + 0.5 * (b.dark ? 0 : this.pwRatio(b)) : 1);
-      if (dm) comfort += dm * dim * cf * run * (d.potty ? (b.clean ?? 100) / 100 : 1) * (d.eat && b.stock.rations <= 0 ? 0.3 : 1);
+      const run = d.crew ? this.crewFrac(b) * (b.off ? 0 : 1) : 1, pw = d.pw < 0 ? 0.5 + 0.5 * (b.dark ? 0 : this.pwRatio(b)) : 1;
+      const v = (this.stat(b, 'mor') || 0) + (this.stat(b, 'prop') || 0) * 0.5 + (this.stat(b, 'look') || 0) * (b.seen ? 0.6 : 0.3);
+      if (v) lift += v * dim * cf * (d.crew ? 0.4 + 0.6 * run : 1) * pw;
     }
-    this.prop = Math.round(100 * (1 - Math.exp(-prop / 55)));
+    this.prop = Math.round(100 * (1 - Math.exp(-lift / 30)));
     const worn = done.length ? done.filter(b => b.cond < 40).length / done.length : 0;
     const over = Math.max(0, this.troops.length - beds);
     const pots = done.filter(b => B[b.type].potty), users = home.length;
@@ -692,22 +615,13 @@ export class Sim {
     this.seats = done.filter(b => B[b.type].eat && !b.off).reduce((a, b) => a + this.cap(b, 'eat'), 0);
     this.mor = {
       base: 45,
-      comfort: Math.round(30 * (1 - Math.exp(-comfort / 22))),
-      prop: Math.round(this.prop * 0.12),
-      beauty: Math.round((this.look || 0) * 0.15),     // (GC 0.84) up to +15
+      spirit: Math.round(this.prop * 0.4),     // (piece 6) up to +40: comfort, the flag and the anthem, how the base looks, as one
       pride: Math.round(this.pride),
-      food: -Math.round(25 * this.hunger),
       crowd: -Math.min(25, over * 4),
       power: -Math.round(15 * (1 - this.power.ratio)),
       grief: -Math.round(this.grief),
-      mood: Math.round(this.mood || 0),
-      unpaid: this.unpaidDays ? -Math.min(10, 4 + this.unpaidDays) : 0,
       wall: this.wallBonus().mor,
       worn: -Math.round(12 * worn),
-      latrine: 0,     // (item 2: no latrines)
-      noise: -Math.round(8 * (this.adj?.noise || 0)),
-      hazard: -Math.min(6, 2 * (this.adj?.hazard || 0)),
-      ...this.utilMorale(),
     };
     // (publicity out: no commitment to a Publicity Office, so none of its morale; propaganda and beauty buildings lift it)
     this.moraleTarget = clamp(Object.values(this.mor).reduce((a, b) => a + b, 0), 0, 100);
@@ -719,7 +633,7 @@ export class Sim {
     const d = B[b.type]; if (!b.done || b.off) return 0;
     const pw = d.pw < 0 ? (b.dark ? 0 : this.pwRatio(b)) : 1;
     const slow = this.slowF ?? 1;
-    return this.crewFrac(b) * pw * this.condF(b) * (0.6 + 0.8 * this.morale / 100) * slow * (b.upg ? 0.5 : 1) * this.zoneFit(b);
+    return this.crewFrac(b) * pw * this.condF(b) * (0.6 + 0.8 * this.morale / 100) * slow * (b.upg ? 0.5 : 1);
   }
 
   // ---------------------------------------------------------------- the clock
@@ -760,16 +674,8 @@ export class Sim {
   }
   hourly(h) {
     if (h === C.SUPPLY_AT) this.supplyRun();
-    if (h === C.PATROL_AT) this.standingPatrols();
-    if (h === C.DEPLOY_AT) this.deployRun();
-    if (h === 0) { this.checkOrders(); this.dayClose(); this.utilDay(); }
-    if (this.nextStage()) this.promote();   // (GC 0.63) the Bureau grants the next charter by itself, within the hour every term is met (nothing called promote before)
-    if (h === 20 && !this.unpaidDays) { let cr = 0; for (const b of this.b) if (b.done && !b.off) { const v = (C.SALES[b.type] || 0) * this.capF(b) + this.stat(b, 'sales'); cr += v; this.cash(b.id, 0, v); } if (cr) this.earn('sales', 0, cr); }
+    if (h === 0) this.dayClose();
     this.mood *= 0.985;
-    this.deskHour(h);
-    if (h === 10) this.callDay();
-    this.adjacency(); this.dem = this.demand();   // (GC 0.87) what the base is short of; nothing grows by itself any more
-    this.pipeFuel();   // utilities (js/utils.js)
     this.marketHour(h);
     this.fort = this.fortify();
   }
@@ -792,16 +698,7 @@ export class Sim {
 
   // ---------------------------------------------------------------- eating, burning, shooting: goods get used up
   consume(day) {
-    // food: every soul at home eats a ration a day, from the depots (FOB Commander's guide, item 2: the mess hall is gone; the
-    // rations are eaten where they are stored)
-    const eaters = this.troops.length - this.troops.filter(t => t.state === 'patrol').length;
-    let fed = 0;
-    if (eaters > 0) {
-      const want = eaters * day; fed = Math.min(want, Math.max(0, this.holding('rations'))); if (fed > 0) this.takeStore('rations', fed);
-      const frac = clamp(fed / want, 0, 1);
-      this.hunger += ((1 - frac) - this.hunger) * Math.min(1, day * 2);
-      this.week_.fed += frac * day; this.week_.eat += day;
-    }
+    this.hunger = 0;     // (rations and hunger are gone: a defence game's people are fed off the supply flight, unseen)
     // everything else that burns something
     for (const b of this.b) {
       if (!b.done || b.off) continue;
@@ -881,17 +778,17 @@ export class Sim {
     best.src.out[best.g] += best.qty; best.dst.in[best.g] += best.qty;
     return { src: best.src.id, dst: best.dst.id, g: best.g, qty: best.qty, leg: 'src' };
   }
-  roll(v, dt) {   // move along the path, faster on roads
+  roll(v, dt) {   // move along the path, faster over foundations
     const N = this.N;
     if (!v.path.length) return;
-    // traffic: a one-lane dirt road jams when vehicles share it; a two-lane paved road barely notices
-    const tx0 = Math.floor(v.x), tz0 = Math.floor(v.z), r0 = tx0 >= 0 && tz0 >= 0 && tx0 < N && tz0 < N ? this.roads[tz0 * N + tx0] : 0;
+    // traffic: vehicles sharing a patch of open ground get in each other's way; on a foundation they barely notice
+    const G = this.surf || this.roads, tx0 = Math.floor(v.x), tz0 = Math.floor(v.z), r0 = tx0 >= 0 && tz0 >= 0 && tx0 < N && tz0 < N ? G[tz0 * N + tx0] : 0;
     let near = 0; for (const o of this.veh) if (o !== v && !o.away && o.path.length && Math.abs(o.x - v.x) < 1.1 && Math.abs(o.z - v.z) < 1.1) near++;
     v.jam = near > 0 && r0 < 2;
-    let step = VEHICLES[v.kind].speed * dt / (1 + near * (r0 === 2 ? 0.15 : 0.8));
+    let step = VEHICLES[v.kind].speed * dt / (1 + near * (r0 === 2 ? 0.15 : 0.4));
     while (v.path.length && step > 0) {
-      const tx = Math.floor(v.x), tz = Math.floor(v.z), r = tx >= 0 && tz >= 0 && tx < N && tz < N ? this.roads[tz * N + tx] : 0;
-      const sp = VFAST[r] || 0.3, [px, pz] = v.path[0], dx = px - v.x, dz = pz - v.z, d = Math.hypot(dx, dz);
+      const tx = Math.floor(v.x), tz = Math.floor(v.z), r = tx >= 0 && tz >= 0 && tx < N && tz < N ? G[tz * N + tx] : 0;
+      const sp = VFAST[r] || VFAST[0], [px, pz] = v.path[0], dx = px - v.x, dz = pz - v.z, d = Math.hypot(dx, dz);
       if (d > 1e-4) v.yaw = Math.atan2(dx, dz);
       const can = step * sp;
       if (d <= can) { v.x = px; v.z = pz; v.path.shift(); step -= d / sp; } else { v.x += dx / d * can; v.z += dz / d * can; step = 0; }
@@ -941,6 +838,7 @@ export class Sim {
   // station's Logistics Office takes orders. NEEDS: what the buildings use, and a day in hand. STOCK UP: every shelf full.
   // HOLD: nothing bought; recruits still fly in. CAP: the most of the base's supplies one morning's delivery may spend.
   supplyTarget(g, mode = this.supplyPlan.mode) {
+    if (g === 'rations') return 0;     // (no rations)
     const need = this.b.reduce((a, b) => a + this.needCap(b, g), 0);
     if (mode === 'hold') return 0;
     if (mode === 'stock') return this.storage(g) + need;
@@ -1285,7 +1183,7 @@ export class Sim {
       ['food', (this.hunger || 0) < 0.15, 'rations short in the depots'],     // (item 2: no latrines, no mess: the rations are eaten from the depots)
       ['bunks', this.troops.length <= (this.beds || 0), 'troopers sleeping rough'],
       ['crews', !short.length, short.length ? `${B[short[0].type].name} short of crew` : ''],
-      ['power', !this.power || (this.power.worst ?? this.power.ratio) >= 1, 'not enough power'],
+      ['power', !this.power || this.power.ratio >= 1, 'not enough power'],
       ['walks', (W.all ?? 0) <= R.walk, `long walks (${W.all} m on average, the review wants ${R.walk})`],   // (GC 0.68) the layout
     ];
     return checks;
@@ -1306,53 +1204,25 @@ export class Sim {
   // (FOB Commander's guide, item 1: publicity out of the base) no market, no loans, no rival bases with a rank, campaign or
   // alone: supplies are bought at their plain price (BUY SUPPLIES) or made; alone the allocation is flat, by charter
   get lean() { return true; }
-  allocOf(stage = this.stage || 0) { return this.campaign ? 0 : Math.round(C.ALLOC.base * C.ALLOC.flat * (1 + (C.STAGES[stage].alloc || 0))); }
 
+  // what the supply flight brings each day: nothing without a Landing Pad to come in on; in a campaign the base lives on
+  // the war's credits and gets none
+  flightOf(stage = this.stage || 0) { return this.campaign || !this.has('pad') ? 0 : C.STAGES[stage].flight || 0; }
+  allocOf(stage) { return this.flightOf(stage); }     // (an old caller's name)
   endWeek() {
-    this.expansionAudit();
-    for (const m of MKEYS) this.stand[m] += (C.STAND.rest - this.stand[m]) * C.STAND.drift;
-    // (the war map) in a campaign there are no rival bases and no allocation: the base's credits are the war's, its supplies
-    // bought with them or made by its own industry (Ramzies; hub call 3, one purse)
-    const camp = !!this.campaign;
-    const rank = this.rank, amt = this.allocOf();     // (no rival bases: the allocation by charter)
-    this.closeFlow(); if (amt) { this.earn('alloc', amt, 0); this.cash(this.hqId(), amt); } this.lastAlloc = amt;
-    const gross = Math.round(amt / 0.82), fee = Math.round(gross * 0.11);
-    this.ledger = { week: this.week, gross, fee, consult: gross - fee - amt, net: amt };
-    for (const b of this.b) if (b.done && B[b.type].cryo && !b.off && b.crew > 0 && this.power.ratio >= 1) { this.gain('def', 3); this.say('def', 'Vanguards thawed, briefed and shipped to the front. +3 Operations standing.'); }
-    { const f = this.fort = this.fortify(), g = Math.round((f.score - 45) / 9);
-      if (g && (this.week >= 3 || g > 0)) { this.gain('def', g); this.say('def', g > 0 ? `Perimeter review: the base scores ${f.score} for defensibility. +${g} Operations standing.` : `Perimeter review: the base scores ${f.score} for defensibility${f.closed ? '' : ' (there is no closed wall)'}. ${g} Operations standing. Watch the wall and man the gates.`); } }
-    // standing earned by the buildings themselves: the bunker, the brig, fortified designs, monumental pride
-    { const add = {}; let pr = 0;
-      for (const b of this.b) if (b.done && !b.off) {
-        for (const [m, v] of Object.entries({ ...(B[b.type].weekly || {}) })) add[m] = (add[m] || 0) + v;
-        for (const [m, v] of Object.entries(DESIGNS[b.design || 0].weekly || {})) add[m] = (add[m] || 0) + v;
-        pr += this.stat(b, 'pride');
-      }
-      for (const [m, v] of Object.entries(add)) if (v) this.gain(m, v);
-      if (pr) this.pride += pr; }
-    for (const b of this.b) if (b.done && B[b.type].kickback) { this.earn('sales', B[b.type].kickback); this.say('bur', `Bureau Cola & Fries remits a consulting fee of ${B[b.type].kickback} supplies. Please do not ask what was consulted.`); }
+    const camp = !!this.campaign, rank = 0, amt = this.flightOf();
+    this.closeFlow(); if (amt) { this.earn('alloc', amt, 0); this.cash(this.b.find(b => b.done && B[b.type].pad)?.id ?? this.hqId(), amt); } this.lastAlloc = amt;
+    this.fort = this.fortify();
+    { let pr = 0; for (const b of this.b) if (b.done && !b.off) pr += this.stat(b, 'pride'); if (pr) this.pride += pr; }
     this.events.push({ t: 'alloc', amt });
-    // upkeep: what you can't pay for wears out
-    // upkeep was paid day by day: a building that missed most of its days wears down
+    // upkeep was paid watch by watch: a building that missed most of its watches wears down
     const built = this.b.filter(b => b.done), bill = Math.round(built.reduce((a, b) => a + this.upkeepOf(b), 0));
     let unpaid = 0;
-    const wear = b => this.wearOf(b);
-    for (const b of built) { if ((b.unpaid || 0) >= 4) { b.cond = Math.max(5, b.cond - C.UNPAID); unpaid++; } else b.cond = Math.max(0, Math.min(100, b.cond + C.MAINT - wear(b))); b.unpaid = 0; }
-    this.payLoans();
-    const place = ['1st', '2nd', '3rd', '4th'][rank];
-    this.say('base', camp ? `Day ${this.week} closes. Upkeep ${bill}.` : `Day ${this.week} closes. Allocation ${amt} supplies, by the ${C.STAGES[this.stage || 0].name} charter. Upkeep ${bill}.`);
+    for (const b of built) { if ((b.unpaid || 0) >= 4) { b.cond = Math.max(5, b.cond - C.UNPAID); unpaid++; } else b.cond = Math.max(0, Math.min(100, b.cond + C.MAINT - this.wearOf(b))); b.unpaid = 0; }
+    this.say('base', camp ? `Day ${this.week} closes. Upkeep ${bill}.` : amt ? `Day ${this.week} closes. The supply flight brought ${amt} supplies. Upkeep ${bill}.` : `Day ${this.week} closes. Upkeep ${bill}.${this.stage >= 1 ? ' No Landing Pad: no supply flight.' : ''}`);
     if (unpaid) this.say('base', `Upkeep short: ${unpaid} building${unpaid > 1 ? 's' : ''} went unmaintained and are wearing down.`);
-    const review = this.review();
-    void place;     // (no rival bases, no bulletins about them)
-    if (this.citizens && this.week % 3 === 0) this.say('bur', this.rng.pick([
-      `${this.citizens} colonists are employed on your base. Service guarantees screen time. Would they like to know more? They would.`,
-      'Federal Network reminder: the evening broadcast is voluntary. Attendance is recorded for your convenience.',
-      'A colonist accepts personal responsibility for the safety of the body politic. Your canteen staff have been reminded.',
-    ]));
-    this.memo();
     this.week++; this.wt -= C.WEEK; this.raidPlan();
-    this.newOffers(); this.newOrder();
-    this.events.push({ t: 'week', rank, amt, review });
+    this.events.push({ t: 'week', rank, amt, review: 0 });
   }
 
   // how defensible the base is, 0 to 100: watched wall, manned gates, few entrances, and the HQ and fuel kept away from the wall
@@ -1547,28 +1417,30 @@ export class Sim {
   save() {
     const o = {};
     for (const k of Object.keys(this)) if (!['deck', 'hgt', 'hgt0', 'terr0', 'paint', 'own', 'zone', 'scrub', 'rng', 'events', 'occ', 'mor', 'power', 'roads', 'walls', 'inMask', 'wallIn', 'gates', 'terr', 'hgt', '_walk', '_walkV', '_paths', '_pathV', '_slabT', 'slabMap', 'rim', 'slabGrp', 'fnds', 'surf', 'bdeck', 'netMap', '_nets', '_netU', '_netK', '_netUK', 'utilLive', '_dpaths', '_dpathV', 'wave'].includes(k)) if (!ArrayBuffer.isView(this[k])) o[k] = this[k];     /* (GC 0.88) never a whole-map array: they are packed, or worked out again */ 
-    o.rngS = this.rng.s; o.v = 13; o.scrubS = this.packScrub(); o.zoneS = this.packZones(); o.ownS = this.packOwn(); o.hgtS = this.packHeights(); o.paintS = this.packPaint();
+    o.rngS = this.rng.s; o.v = 14; o.scrubS = this.packScrub(); o.ownS = this.packOwn(); o.hgtS = this.packHeights(); o.paintS = this.packPaint();
     return JSON.parse(JSON.stringify(o));
   }
   load(s) {
     if (!s.v || s.v < 12) throw new Error('save from before the 8 m map (0.18)');
     Object.assign(this, structuredClone(s));
     this.rng = new RNG(1); this.rng.s = s.rngS; this.events = [];
+    // (v14: no roads, no zones, no grid) a save from before: buildings that are no more are taken down for what they
+    // cost; its roads go, and a gate is left wherever one went through a wall; its foundations are concrete, at the ground
+    if (s.v < 14) { let back = 0; const gone = this.b.filter(b => b.type !== 'slab' && !B[b.type]); for (const b of gone) back += b.cost ?? 0; if (gone.length) { const ids = new Set(gone.map(b => b.id)); this.b = this.b.filter(b => !ids.has(b.id)); this.veh = (this.veh || []).filter(v => !ids.has(v.home)); this.supplies += Math.round(back * C.REFUND); }
+      gatesFromRoads(this.net); delete this.std; delete this.zoneS; delete this.adj; delete this.dem; delete this.util; }
     delete this.walls; delete this.inMask; delete this.gates; delete this.roads;
     this.own = this.unpackOwn(s.ownS); delete this.ownS;
     this.genMap();
     for (const b of this.b) if (b.type !== 'slab') for (let j = 0; j < b.d; j++) for (let i = 0; i < b.w; i++) this.occ[(b.z + j) * this.N + b.x + i] = b.id;
     this.unpackTerrain(s.hgtS, s.paintS); delete this.hgtS; delete this.paintS;
     this.scrub = this.unpackScrub(s.scrubS); delete this.scrubS;
-    this.zone = this.unpackZones(s.zoneS); delete this.zoneS;
-    heal(this.net);   // roads that cross without a junction (drawn before 0.53) get one
     this.rebuildNet();
-    if (s.v < 13) this.slabsFromZones();     // (GC 0.87) a save from before foundations: a slab under what stood in its zones
+    if (s.v < 14) this.slabsMigrate();     // an old save: concrete where its slabs were, and a foundation under whatever stood on bare ground
     this.roadsV = 1;
-    this.adjacency(); this.recalc(); this.tick(); this.marketInit();
+    this.recalc(); this.tick(); this.marketInit();
     this.orders ||= [];     // (GC 0.98.2) no new order on loading: the week makes them
     if (!this.supplyPlan || !SUPPLY_MODES[this.supplyPlan.mode]) this.supplyPlan = { mode: 'needs', cap: 0.5 };   // (GC 0.58) saves from before the supply order
     if (this.raid?.live) { delete this.raid.live; this.raidResolve(); }     // (GC 0.97) saved in the middle of a wave: settled as a raid was
   }
 }
-Object.assign(Sim.prototype, Market, Build, Zones, Slabs, Utilities, Land, Terrain, Raids, Waves); bindMarket(B);
+Object.assign(Sim.prototype, Market, Build, Slabs, Land, Terrain, Raids, Waves); bindMarket(B);

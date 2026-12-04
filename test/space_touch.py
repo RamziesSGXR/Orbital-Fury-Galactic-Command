@@ -56,7 +56,8 @@ def run(pw, W, H, which):
     if which == 'medium':
         tapsel('.sp-setup [data-g=kind][data-k=fleet]'); tapsel('.sp-setup [data-g=enemy][data-k=foundry]'); tapsel('.sp-setup [data-g=size][data-k=medium]'); tapsel('.sp-setup [data-g=mix][data-k=balanced]')
     note('setup choices and FIGHT', tapsel('.sp-setup [data-g=go]'))
-    pg.wait_for_function(READY, timeout=120000); pg.wait_for_timeout(6500)
+    pg.wait_for_function(READY, timeout=120000)
+    pg.wait_for_function("!document.getElementById('sp-brief').classList.contains('hidden')", timeout=90000); pg.wait_for_timeout(500)     # (GC 0.99.13: the briefing once the fleets are in, however slow the machine)
     measure('briefing'); pg.screenshot(path=os.path.join(OUT, f'{which}_{W}_1_briefing.png'))
     note('BEGIN (the briefing)', tapsel('#sp-brief [data-sp=begin]')); pg.wait_for_timeout(300)
     note('pause (top bar)', tapsel('#th-pause') and pg.evaluate("document.getElementById('th-stage').classList.contains('paused')"))

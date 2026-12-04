@@ -1,6 +1,6 @@
 // The 3D view: a near-isometric camera you can rotate, the ground, the wire, every building and everyone walking about.
 import * as THREE from './vendor/three.js';
-import { C, B, ZONES, ZKEYS, UTIL, LAND, SLAB_LV } from './config.js';
+import { C, B, LAND, SLAB_H } from './config.js';
 import { dims, wingOf, PLAZA } from './sim.js';
 import { BIOMES } from './site.js';
 import { SCRUB_COL, loadBuildings, sharedGeo, makeMats, mergeStatic, buildModel, slabModel, makePerson, poseKit, makeForklift, makeTruck, makeLRV, makeTank, makeCrate, makeDropship, wrap } from './models.js';
@@ -44,7 +44,6 @@ THREE.ShaderChunk.worldpos_vertex = THREE.ShaderChunk.worldpos_vertex.replace('w
 THREE.Material.prototype.onBeforeCompile = function (sh) { if (HG.tex) { sh.uniforms.uHgt = { value: HG.tex }; sh.uniforms.uHgtP = { value: HG.p }; } };
 
 const TAU = Math.PI * 2;
-const COVER_COL = { pw: '#ffd23a', wa: '#4fb4ff', se: '#c9a070', fu: '#c98bff' };     // (GC 0.86) power, water, sewage, fuel
 
 export class View {
   constructor(canvas) {
@@ -87,7 +86,7 @@ export class View {
     this.chunks = new Map(); this.bm = new Map(); this.pm = new Map(); this.fm = new Map(); this.cm = []; this.vm = new Map(); this.smoke = []; this.roadsV = -1;
     this.ghostKey = ''; this.scrubKey = null; this.scrubM = null; this.zoneKey = null; this.zoneM = null; this.parcelKey = ''; this.parcelG = null;
     this.lzKey = null; this.lzG = null; this.flagPlzKey = null; this.flagPlz = null;     // (the landing's crates and an old flag's plaza went with the old world too: a base opened again drew neither)
-    this.slabG = null; this.rampM = null; this.rampKey = null; this.netM_sel = null; this.netM_lens = null;     // (GC 0.87, 0.88) gone with the old world
+    this.slabG = null;     // (GC 0.87) gone with the old world
     this.buildGround();
     this.setFaction(sim.faction);
   }
@@ -100,6 +99,9 @@ export class View {
     this.pm.clear(); if (this.crowd) for (const c of Object.values(this.crowd)) for (const im of c.ims) { this.world.remove(im); im.dispose(); } this.crowd = {};
     this.dressFolk();
     for (const g of this.vm.values()) this.world.remove(g); this.vm.clear();
+    // (and the craft in the air, and the landing's crates: a dropship already on its way in when the models came kept the old
+    // code-built craft for the whole of its flight, which is the first thing a new base shows)
+    for (const g of this.fm?.values() || []) this.world.remove(g); this.fm?.clear(); this.lzKey = null;
     this.ghostKey = '';
     this.faction = f; this.roadsV = -1;   // the gate sign carries the base's name
     this.thumbs = new Map(); if (this.infoMesh) { this.world.remove(this.infoMesh); this.infoMesh = null; }
@@ -430,7 +432,6 @@ float tpGrain(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y
     this.roadGhost = new THREE.Group(); this.world.add(this.roadGhost);
     this.ghostTile = new THREE.MeshBasicMaterial({ color: '#59ff8a', transparent: true, opacity: 0.4, depthWrite: false });
     this.plazaG = new THREE.Group(); this.plazaG.visible = false; this.world.add(this.plazaG);
-    this.plotG = new THREE.Group(); this.world.add(this.plotG);
     this.plazaMat = new THREE.MeshBasicMaterial({ color: '#ffe600', transparent: true, opacity: 0.22, depthWrite: false });
   }
   // the sign over the main gate, in the faction's colours
@@ -442,26 +443,6 @@ float tpGrain(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y
     return new THREE.Mesh(new THREE.BoxGeometry(4, 0.5, 0.1), [this.m.dark, this.m.dark, this.m.dark, this.m.dark, new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: '#fff', emissiveIntensity: 0.4 }), new THREE.MeshStandardMaterial({ map: t })]);
   }
 
-  // what holds a bridge up: a concrete deck slab, piers down to the ground (or the bed under the water) every few cells,
-  // and a steel rail along each side. Drawn at the deck's own height, not lifted by the shader
-  bridgeFrame(a, b, w) {
-    const s = this.sim, L = Math.hypot(b.x - a.x, b.z - a.z), ux = (b.x - a.x) / L, uz = (b.z - a.z) / L, ha = a.h ?? s.hAt(a.x, a.z), hb = b.h ?? s.hAt(b.x, b.z);
-    const conc = this.bridgeMat ||= new THREE.MeshStandardMaterial({ color: '#8d8a82', roughness: 0.85, defines: { STANDARD: '', NO_HGT: '' } });
-    const rail = this.railMat ||= new THREE.MeshStandardMaterial({ color: '#5d6266', roughness: 0.5, metalness: 0.5, defines: { STANDARD: '', NO_HGT: '' } });
-    const g = new THREE.Group(), ang = -Math.atan2(b.z - a.z, b.x - a.x), mid = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }, pitch = Math.atan2(hb - ha, L);
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(Math.hypot(L, hb - ha), 0.35, w + 0.3), conc);
-    slab.position.set(this.wx(mid.x), (ha + hb) / 2 - 0.18, this.wx(mid.z)); slab.rotation.set(0, ang, pitch, 'YZX'); slab.castShadow = slab.receiveShadow = true; g.add(slab);
-    for (const sd of [-1, 1]) {
-      const r = new THREE.Mesh(new THREE.BoxGeometry(Math.hypot(L, hb - ha), 0.12, 0.06), rail);
-      r.position.set(this.wx(mid.x - uz * (w / 2 + 0.1) * sd), (ha + hb) / 2 + 0.32, this.wx(mid.z + ux * (w / 2 + 0.1) * sd)); r.rotation.set(0, ang, pitch, 'YZX'); g.add(r);
-    }
-    for (let dd = 4; dd < L - 1; dd += 4) {
-      const t = dd / L, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t, top = ha + (hb - ha) * t - 0.35, foot = Math.min(s.hAt(x, z), top - 0.2) - 0.5;
-      if (top - foot < 0.4) continue;
-      const p = new THREE.Mesh(new THREE.BoxGeometry(0.5, top - foot, w * 0.8), conc); p.position.set(this.wx(x), (top + foot) / 2, this.wx(z)); p.rotation.y = ang; p.castShadow = true; g.add(p);
-    }
-    this.roadG.add(g);
-  }
   // the flag plaza: open ground round the Head Office flag with a trail round its edge. It is dressed by the charter:
   // trodden dirt at an outpost, gravel and a footpath at a FOB, pavers and lamps at a fort, pale stone and gold at a major base
   // crates the first dropship set down on the landing zone
@@ -495,84 +476,9 @@ float tpGrain(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y
     const s = this.sim; if (s.roadsV === this.roadsV) return; this.roadsV = s.roadsV;
     this.roadG.clear(); this.booms = [];
     if (s.deckV !== this.deckSeen) { this.deckSeen = s.deckV; HG.load(s); }
-    const net = s.net, N = this.N, nd = id => net.nodes.find(n => n.id === id), surf = new THREE.Group();
-    const strip = (g, a, b, w, y, mat, ext = 0) => {   // a flat strip from a to b, w wide
-      const L = Math.hypot(b.x - a.x, b.z - a.z) + ext, geo = new THREE.PlaneGeometry(L, w, Math.max(1, Math.ceil(L * 2)), 1); geo.rotateX(-Math.PI / 2);   // a vertex every half cell, to follow the ground (and up a ramp onto a raised foundation, GC 0.87)
-      const m = new THREE.Mesh(geo, mat); m.position.set(this.wx((a.x + b.x) / 2), y, this.wx((a.z + b.z) / 2)); m.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x); m.receiveShadow = true; g.add(m); return m;
-    };
-    // Roads are built the way road tools build them: each stretch is cut back from its junctions, and every junction is
-    // its own piece of asphalt whose edge runs from one road's kerb to the next (meeting at the corner on the inside of
-    // a turn, sweeping round in an arc on the outside and at dead ends). Kerbs, centre lines and crossings belong to
-    // the stretches, so nothing is ever painted across a junction.
-    const dash = this.dashMat ||= new THREE.MeshBasicMaterial({ color: '#d8c35a' }), white = this.zebraMat ||= new THREE.MeshBasicMaterial({ color: '#d9d9d2' });
-    const walk = this.walkMat ||= new THREE.MeshStandardMaterial({ color: '#a7a69c', roughness: 0.9 });
-    this.roadMats[3] ||= new THREE.MeshStandardMaterial({ color: '#b3b1a6', roughness: 0.9 });
-    // surfaces that overlap are layered by depth offset, not by height: dirt under footpath under asphalt under kerbs under paint
-    const lay = (mt, n) => { if (!mt.polygonOffset) { mt.polygonOffset = true; mt.polygonOffsetFactor = -n; mt.polygonOffsetUnits = -n * 3; mt.needsUpdate = true; } return mt; };
-    lay(this.roadMats[1], 1); lay(this.roadMats[3], 2); lay(this.roadMats[2], 3); lay(walk, 4); lay(dash, 5); lay(white, 5);
-    const surfOf = k => k === 'dirt' ? 1 : k === 'path' ? 3 : 2, hwOf = sg => sg.k === 'path' ? 0.36 : sg.k === 'dirt' ? 0.44 : sg.w / 2, rut = lay(this.rutMat ||= new THREE.MeshStandardMaterial({ color: '#5d4a33', roughness: 1 }), 2), kerbed = sg => sg.k === 'paved' || sg.k === 'bridge', KW = 0.22;
-    const yOf = sf => 0.012 + (sf === 2 ? 0.004 : sf === 1 ? 0.002 : 0.003);
-    const roads = net.segs.filter(g => !isLine(g.k)), inc = new Map(), cut = new Map();     // (GC 0.64: field works are not roads either)
-    for (const sg of roads) for (const [me, ot] of [[sg.a, sg.b], [sg.b, sg.a]]) { const n = nd(me), o = nd(ot), L = Math.hypot(o.x - n.x, o.z - n.z) || 1; (inc.get(me) || inc.set(me, []).get(me)).push({ sg, ang: Math.atan2(o.z - n.z, o.x - n.x), ux: (o.x - n.x) / L, uz: (o.z - n.z) / L, hw: hwOf(sg), L }); }
-    const poly = (pts, c, y, mat) => {   // a fan from c round pts, facing up
-      const pos = [], idx = []; pos.push(this.wx(c.x), y, this.wx(c.z)); for (const p of pts) pos.push(this.wx(p.x), y, this.wx(p.z));
-      for (let k = 1; k < pts.length; k++) { const p = pts[k - 1], q = pts[k], up = (p.z - c.z) * (q.x - c.x) - (p.x - c.x) * (q.z - c.z) > 0; idx.push(0, k, k + 1, 0, k + 1, k); void up; }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Array(pos.length / 3 * 2).fill(0), 2)); g.setIndex(idx);
-      const m = new THREE.Mesh(g, mat); m.receiveShadow = true; surf.add(m);
-    };
-    for (const [id, list] of inc) {
-      const N0 = nd(id); list.sort((p, q) => p.ang - q.ang);
-      const d = list.length, through = d === 2 && Math.abs(Math.abs(list[1].ang - list[0].ang) - Math.PI) < 0.1 && list[0].sg.k === list[1].sg.k;
-      if (through) { for (const e of list) cut.set(e.sg.id + ':' + id, 0); continue; }
-      // between each road and the next one round: where their near edges cross (an inside corner), or an arc (outside)
-      const gaps = list.map((e, i) => {
-        const f = list[(i + 1) % d]; let phi = f.ang - e.ang; if (phi <= 1e-6) phi += Math.PI * 2;
-        if (phi < Math.PI - 0.08) { const sn = Math.sin(phi), cs = Math.cos(phi), lim = 4 * Math.max(e.hw, f.hw); return { ce: Math.min(lim, Math.max(0, (f.hw + e.hw * cs) / sn)), cf: Math.min(lim, Math.max(0, (e.hw + f.hw * cs) / sn)) }; }
-        return { ce: 0, cf: 0, arc: phi };
-      });
-      list.forEach((e, i) => { e.cut = Math.min(e.L * 0.45, Math.max(gaps[i].ce, gaps[(i + d - 1) % d].cf)); cut.set(e.sg.id + ':' + id, e.cut); });
-      const at = (e, along, side) => ({ x: N0.x + e.ux * along - e.uz * side, z: N0.z + e.uz * along + e.ux * side });
-      const ring = [], best = list.reduce((p, q) => surfOf(q.sg.k) === 2 ? q : p, list[0]), sf = surfOf(best.sg.k), y = yOf(sf);
-      list.forEach((e, i) => {
-        const f = list[(i + 1) % d], g = gaps[i];
-        ring.push(at(e, e.cut, -e.hw), at(e, e.cut, e.hw));
-        if (g.arc) {   // sweep from this road's left kerb round to the next road's right kerb
-          const n = Math.max(2, Math.ceil(g.arc / 0.3)), a0 = e.ang + Math.PI / 2, a1 = e.ang + g.arc - Math.PI / 2, arcP = [];
-          for (let k = 0; k <= n; k++) { const t = k / n, aa = a0 + (a1 - a0) * t, r = e.hw + (f.hw - e.hw) * t; arcP.push({ x: N0.x + Math.cos(aa) * r, z: N0.z + Math.sin(aa) * r, aa, r }); }
-          ring.push(...arcP);
-          if (kerbed(e.sg) && kerbed(f.sg)) for (let k = 0; k < n; k++) { const p = arcP[k], q = arcP[k + 1], in1 = (p.r - KW / 2) / p.r, in2 = (q.r - KW / 2) / q.r; strip(surf, { x: N0.x + (p.x - N0.x) * in1, z: N0.z + (p.z - N0.z) * in1 }, { x: N0.x + (q.x - N0.x) * in2, z: N0.z + (q.z - N0.z) * in2 }, KW, y + 0.012, walk, 0.06); }
-          if (kerbed(e.sg) && e.cut > 0.01) strip(surf, at(e, e.cut, e.hw - KW / 2), at(e, 0, e.hw - KW / 2), KW, y + 0.012, walk);
-          if (kerbed(f.sg) && f.cut > 0.01) strip(surf, at(f, f.cut, -f.hw + KW / 2), at(f, 0, -f.hw + KW / 2), KW, y + 0.012, walk);
-        } else {
-          ring.push(at(e, g.ce, e.hw));
-          if (kerbed(e.sg) && e.cut - g.ce > 0.02) strip(surf, at(e, e.cut, e.hw - KW / 2), at(e, g.ce - KW / 2, e.hw - KW / 2), KW, y + 0.012, walk);
-          if (kerbed(f.sg) && f.cut - g.cf > 0.02) strip(surf, at(f, f.cut, -f.hw + KW / 2), at(f, g.cf - KW / 2, -f.hw + KW / 2), KW, y + 0.012, walk);
-        }
-      });
-      ring.push(ring[0]); poly(ring, N0, y - 0.001, this.roadMats[sf]);
-      // a crossing on each kerbed road into a junction of three or more
-      if (d >= 3) for (const e of list) if (kerbed(e.sg) && e.L > e.cut * 2 + 2) for (let o = -e.hw + KW + 0.2; o <= e.hw - KW - 0.2 + 1e-6; o += 0.3) strip(surf, at(e, e.cut + 0.15, o), at(e, e.cut + 0.6, o), 0.13, yOf(2) + 0.006, white);
-    }
-    for (const sg of roads) {
-      const a0 = nd(sg.a), b0 = nd(sg.b), L0 = Math.hypot(b0.x - a0.x, b0.z - a0.z) || 1, ux = (b0.x - a0.x) / L0, uz = (b0.z - a0.z) / L0, ca = cut.get(sg.id + ':' + sg.a) || 0, cb = cut.get(sg.id + ':' + sg.b) || 0;
-      const a = { x: a0.x + ux * ca, z: a0.z + uz * ca }, b = { x: b0.x - ux * cb, z: b0.z - uz * cb }, L = L0 - ca - cb, sf = surfOf(sg.k), y = yOf(sf), hw = hwOf(sg);
-      if (sg.k === 'bridge') this.bridgeFrame(a0, b0, sg.w);
-      if (L <= 0.01) continue;
-      strip(surf, a, b, hw * 2, y, this.roadMats[sf]);
-      if (sg.k === 'paved') {     // (GC 0.88) a paved road is laid on a concrete bed of its own, a little wider than it: its foundation, and what carries the services
-        const bed = new THREE.BoxGeometry(L, 0.14, hw * 2 + 0.24, Math.max(1, Math.ceil(L * 2)), 1, 1); bed.translate(0, -0.058, 0);
-        const m = new THREE.Mesh(bed, this.m.concrete); m.position.set(this.wx((a.x + b.x) / 2), 0, this.wx((a.z + b.z) / 2)); m.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x); m.receiveShadow = true; surf.add(m);
-      }
-      if (sf === 1) for (const sd of [-1, 1]) strip(surf, { x: a.x - uz * 0.2 * sd, z: a.z + ux * 0.2 * sd }, { x: b.x - uz * 0.2 * sd, z: b.z + ux * 0.2 * sd }, 0.11, y + 0.003, rut);   // one rough lane: two wheel ruts
-      if (kerbed(sg)) {
-        const off = hw - KW / 2;
-        for (const sd of [-1, 1]) strip(surf, { x: a.x - uz * off * sd, z: a.z + ux * off * sd }, { x: b.x - uz * off * sd, z: b.z + ux * off * sd }, KW, y + 0.012, walk);
-        for (let t = 0.5; t < L - 0.6; t += 0.9) strip(surf, { x: a.x + ux * t, z: a.z + uz * t }, { x: a.x + ux * (t + 0.35), z: a.z + uz * (t + 0.35) }, 0.05, y + 0.005, dash);
-      }
-    }
-    this.roadCut = cut;
-    mergeStatic(surf); this.roadG.add(surf);
-    // walls: HESCO lines with gaps where roads run through, posts at the joints, towers on the corners
+    const net = s.net, N = this.N, nd = id => net.nodes.find(n => n.id === id);
+    // (no roads: Ramzies, 1 December 2026. Walls, gates and field works are all that is drawn along a line)
+    // walls: HESCO lines with gaps at their gates, posts at the joints, towers on the corners
     const wallG = new THREE.Group(), gateAt = (x, z) => { const tx = Math.floor(x), tz = Math.floor(z); return tx >= 0 && tz >= 0 && tx < N && tz < N && s.walls[tz * N + tx] === 2; };
     const turns = new Map();
     for (const sg of net.segs) {
@@ -872,17 +778,6 @@ float tpGrain(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y
   // tiles a road tool is about to lay (green) or clear (red)
   showRoadGhost() { this.roadGhost.clear(); }
   // the roadside plots, like zoning cells: brightest next to the road
-  showPlots(tiles) {
-    this.plotG.clear(); if (!tiles || !tiles.length) return;
-    const mats = [0.3, 0.19, 0.19, 0.19, 0.19, 0.19].map(o => new THREE.MeshBasicMaterial({ color: '#59ff8a', transparent: true, opacity: o, depthWrite: false }));
-    const geo = new THREE.PlaneGeometry(0.86, 0.86); geo.rotateX(-Math.PI / 2);
-    for (let k = 1; k <= 6; k++) {
-      const t = tiles.filter(q => q[2] === k); if (!t.length) continue;
-      const im = new THREE.InstancedMesh(geo, mats[k - 1], t.length), mx = new THREE.Matrix4();
-      t.forEach(([x, z], i) => { mx.makeTranslation(this.wx(x + 0.5), 0.025, this.wx(z + 0.5)); im.setMatrixAt(i, mx); });
-      im.frustumCulled = false; this.plotG.add(im);
-    }
-  }
   // (the war map) the world's sites, in a campaign (js/base/sites.js): a ring on the land in the site's colour, a beam of light
   // to find it from afar, and its name. built: the slot building standing there now (its name), or null
   showSites(list) {
@@ -896,10 +791,11 @@ float tpGrain(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y
       if (!s.built) { const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 9, 6, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending })); beam.position.set(X, y + 4.5, Z); G.add(beam); }
       const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d');
       g.fillStyle = 'rgba(8,11,10,0.72)'; g.fillRect(0, 0, 256, 64); g.strokeStyle = col.getStyle(); g.lineWidth = 3; g.strokeRect(1.5, 1.5, 253, 61);
-      g.fillStyle = '#e6eadc'; g.font = '600 22px Chakra Petch, sans-serif'; g.textAlign = 'center'; g.fillText(`SITE ${s.i + 1} · ${s.label}`, 128, 28);
-      g.fillStyle = col.getStyle(); g.font = '18px Share Tech Mono, monospace'; g.fillText(s.built || 'free: a slot building goes here', 128, 52);
+      const fit = (t, f, px) => { g.font = f.replace('%', px); while (g.measureText(t).width > 240 && px > 11) { px--; g.font = f.replace('%', px); } };
+      g.fillStyle = '#e6eadc'; g.textAlign = 'center'; fit(`SITE ${s.i + 1} · ${s.label}`, '600 %px Chakra Petch, sans-serif', 24); g.fillText(`SITE ${s.i + 1} · ${s.label}`, 128, 27);
+      const what = s.built || 'a slot on the war map: build on it'; g.fillStyle = col.getStyle(); fit(what, '%px Share Tech Mono, monospace', 18); g.fillText(what, 128, 52);
       const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-      const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false })); spr.scale.set(8, 2, 1); spr.position.set(X, y + (s.built ? 6 : 9.6), Z); spr.renderOrder = 5; G.add(spr);
+      const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false })); spr.scale.set(11, 2.75, 1); spr.position.set(X, y + (s.built ? 6 : 9.6), Z); spr.renderOrder = 5; G.add(spr);
     }
     this.world.add(G);
   }
@@ -954,8 +850,12 @@ float tpGrain(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y
       this.dist += (this.distT - this.dist) * Math.min(1, dt * 8); this.tilt += (this.tiltT - this.tilt) * Math.min(1, dt * 8);
       const c = this.persp, cp = Math.cos(this.tilt), d = this.dist;
       c.aspect = this.aspect; c.updateProjectionMatrix();
-      const look = this.target.clone(); look.y = Math.min(1.2, d * 0.04);
-      c.position.set(look.x + Math.sin(this.yaw) * cp * d, look.y + Math.sin(this.tilt) * d, look.z + Math.cos(this.yaw) * cp * d);
+      // (piece 8) over the ground where it is: the land is lifted by its height in the shader, so the camera is too, and never
+      // goes below the ground under itself
+      const H = (x, z) => (this.sim?.hAt ? Math.max(0, this.sim.surfAt(x + this.N / 2, z + this.N / 2)) : 0);
+      const look = this.target.clone(); look.y = H(look.x, look.z) + Math.min(1.2, d * 0.04);
+      c.near = 0.05; c.position.set(look.x + Math.sin(this.yaw) * cp * d, look.y + Math.sin(this.tilt) * d, look.z + Math.cos(this.yaw) * cp * d);
+      c.position.y = Math.max(c.position.y, H(c.position.x, c.position.z) + 0.6);
       c.lookAt(look); this.sun.target.position.copy(this.target); this.scene.fog.near = d * 0.5 + 12; this.scene.fog.far = d + 170; return;
     }
     // the game camera: true perspective (0.19), a long lens looking down at the ground under the target. zoom is still
@@ -981,7 +881,7 @@ float tpGrain(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y
   spin(dx) { this.yawT += dx; this.yaw = this.yawT; }
   // out to about two kilometres across, never far enough to see the edge of the section (choosing the landing zone is
   // the one time the whole section is on show)
-  zMax() { return this.sim?.callIn === 'flag' ? Math.max(30, Math.round(this.N * 0.5)) : 230; }
+  zMax() { return 230; }
   zoomBy(f) { this.zoomT = Math.max(4, Math.min(this.zMax(), this.zoomT * f)); }
   // the sun's shadow box follows the zoom; zoomed right out, nothing is big enough to need one
   shadowFit(z) {
@@ -1041,7 +941,7 @@ float tpGrain(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y
 
   // ---------------------------------------------------------------- the build ghost and the selection
   setGhost(type, x, z, rot, ok, spec = null) {
-    if (!type) { if (this.ghostG) this.ghostG.visible = false; this.foot.visible = false; this.range.visible = false; this.grid.visible = false; if (this.ghostOn) { this.ghostOn = false; this.dome.visible = false; this.select(this.sim?.byId(this.selId) || null); } return; }
+    if (!type) { this.setReach(null); if (this.ghostG) this.ghostG.visible = false; this.foot.visible = false; this.range.visible = false; this.grid.visible = false; if (this.ghostOn) { this.ghostOn = false; this.dome.visible = false; this.select(this.sim?.byId(this.selId) || null); } return; }
     this.ghostOn = true;
     const key = type + rot + JSON.stringify(spec);
     if (key !== this.ghostKey) {
@@ -1059,64 +959,22 @@ float tpGrain(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y
     tintHolo(this.ghostMat, this.ghostEdge, ok ? BP.ok : BP.bad);
     this.foot.visible = true; this.foot.scale.set(w, d, 1); this.foot.position.set(this.wx(x + w / 2), 0.04, this.wx(z + d / 2)); this.foot.material.color.set(ok ? BP.ok : BP.bad);
     this.grid.visible = true;
-    // (GC 0.88) a source shows the network it would join; a Substation or a Water Tower its reach too, as a ring on the ground
-    const s = this.sim, link = type === 'substation' ? 'pw' : B[type].relay === 'wa' ? 'wa' : null, ks = link ? [link] : s?.serves ? s.serves({ type }) : [];
-    const nr = B[type].noise || (link ? s.coverOf({ type })[link] : 0); this.range.visible = !!nr;
-    this.range.material.color.set(B[type].noise ? '#ff4a4a' : COVER_COL[link] || '#c98bff');
-    if (nr) { this.range.scale.setScalar(nr); this.range.position.set(this.wx(x + w / 2), 0.05, this.wx(z + d / 2)); }
-    this.beams.count = 0; this.dome.visible = false;
-    if (ks.length && s.netsAt) { const k = ks[0], J = s.netJoin(), roots = new Set([...s.netsAt(x, z, w, d)].map(v => J.U[k].f(v))); this.setNet([...roots].map(r => ({ tiles: s.netTiles(r, k), col: ok ? COVER_COL[k] : '#ff6a5a' }))); }
-    else this.setNet(null);
+    this.range.visible = false; this.beams.count = 0; this.dome.visible = false;
+    this.setReach(this.sim?.reachOf ? this.sim.reachOf(type, x + w / 2, z + d / 2) : null);     // (piece 5) what it will reach, where it would go
   }
   // (GC 0.86) a dome over how far a service reaches (GC 0.88: not used; reach is a ring on the ground, and a network its tiles)
   showDome(cx, cz, r, col) {
     const d = this.dome; d.visible = true; d.material.uniforms.uCol.value.set(col);
     d.scale.set(r, Math.min(r * 0.55, 4.5), r); d.position.set(this.wx(cx), this.sim?.hAt ? this.sim.surfAt(cx, cz) : 0, this.wx(cz));
   }
-  // (GC 0.88) networks shown on the base: each tile washed in its service's colour, on whatever it is (the decks lift it onto
-  // a foundation). Two layers: 'sel', what is selected or being placed; 'lens', the EFFICIENCY lens
-  setNet(list, slot = 'sel') {
-    const n = list ? list.reduce((a, e) => a + e.tiles.length, 0) : 0, key = 'netM_' + slot;
-    let im = this[key];
-    if (!n) { if (im) im.count = 0; return; }
-    if (!im || im.userData.cap < n) {
-      if (im) { this.world.remove(im); im.dispose(); }
-      const geo = this.netGeo ||= (() => { const g = new THREE.PlaneGeometry(0.94, 0.94); g.rotateX(-Math.PI / 2); return g; })();
-      const mat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: slot === 'lens' ? 0.26 : 0.34, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -18 });
-      im = this[key] = new THREE.InstancedMesh(geo, mat, Math.max(256, n * 2)); im.userData.cap = Math.max(256, n * 2); im.raycast = () => {}; im.frustumCulled = false; im.renderOrder = 3; this.world.add(im);
-    }
-    const o = this.netO ||= new THREE.Object3D(), c = new THREE.Color(), N = this.N; let i = 0;
-    for (const e of list) { c.set(e.col); for (const t of e.tiles) { o.position.set(this.wx(t % N + 0.5), slot === 'lens' ? 0.03 : 0.036, this.wx(Math.floor(t / N) + 0.5)); o.updateMatrix(); im.setMatrixAt(i, o.matrix); im.setColorAt(i, c); i++; } }
-    im.count = i; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
-  }
-  // what a selected source serves: its network's tiles, a beam off everything on it that draws the service, and for a
-  // Substation or a Water Tower the reach it joins networks across
-  reachOf(b) {
-    const s = this.sim; this.beams.count = 0; this.setNet(null);
-    if (!b.done || b.off || !s?.serves) return;
-    const link = b.type === 'substation' ? 'pw' : B[b.type].relay === 'wa' ? 'wa' : null, ks = link ? [link] : s.serves(b); if (!ks.length) return;
-    const k = ks[0], root = s.netOf(b, k);
-    if (root) this.setNet([{ tiles: s.netTiles(root, k), col: COVER_COL[k] }]);
-    if (link) { const r = s.coverOf(b)[link]; this.range.visible = true; this.range.material.color.set(COVER_COL[link]); this.range.scale.setScalar(r); this.range.position.set(this.wx(b.x + b.w / 2), 0.05, this.wx(b.z + b.d / 2)); }
-    this.beams.material.color.set(COVER_COL[k]).multiplyScalar(1.4);
-    const o = this.beamO ||= new THREE.Object3D();
-    for (const q of s.servedList(b, k)) {
-      if (this.beams.count >= 120) break;
-      const g = this.bm.get(q.id), top = g?.userData.top ?? 0.8;
-      o.position.set(this.wx(q.x + q.w / 2), top + 0.05, this.wx(q.z + q.d / 2)); o.scale.set(1, 1.2 + 0.25 * Math.sin(q.id), 1); o.updateMatrix();
-      this.beams.setMatrixAt(this.beams.count++, o.matrix);
-    }
-    this.beams.instanceMatrix.needsUpdate = true;
-  }
   select(b) {
     this.selId = b ? b.id : null; this.sel.visible = !!b;
-    if (!this.ghostOn) { this.dome.visible = false; this.beams.count = 0; this.setNet(null); }
-    if (!b) { this.range.visible = false; return; }
+    if (!this.ghostOn) { this.dome.visible = false; this.beams.count = 0; }
+    if (!b) { this.range.visible = false; if (!this.ghostOn) this.setReach(null); return; }
+    if (!this.ghostOn) this.setReach(this.sim?.reachOf && b.type !== 'slab' ? this.sim.reachOf(b.type, b.x + b.w / 2, b.z + b.d / 2, b) : null);
     const x0 = this.wx(b.x) - 0.05, z0 = this.wx(b.z) - 0.05, x1 = this.wx(b.x + b.w) + 0.05, z1 = this.wx(b.z + b.d) + 0.05;
     this.sel.geometry.setFromPoints([new THREE.Vector3(x0, 0.06, z0), new THREE.Vector3(x1, 0.06, z0), new THREE.Vector3(x1, 0.06, z1), new THREE.Vector3(x0, 0.06, z1)]);
-    const nr = B[b.type].noise; this.range.visible = !!nr;
-    if (nr) { this.range.scale.setScalar(nr); this.range.position.set(this.wx(b.x + b.w / 2), 0.05, this.wx(b.z + b.d / 2)); }
-    if (!this.ghostOn) this.reachOf(b);     // (GC 0.88) after the noise ring: a Substation's reach is a ring too
+    this.range.visible = false;
   }
 
   // ---------------------------------------------------------------- every frame
@@ -1136,16 +994,15 @@ float tpGrain(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y
       } }
     this.t += dt; this.dtLast = dt; const s = this.sim, t = this.t;
     this.camUpdate(dt);
-    this.syncRoads(); this.syncPlaza(); this.syncLz(); this.syncRamps();
+    this.syncRoads(); this.syncPlaza(); this.syncLz();
     this.syncBuildings(dt);
-    this.syncScrub(); this.syncZones(); this.syncFlora(dt);
+    this.syncScrub(); this.syncFlora(dt);
     this.syncPeople(dt);
     this.syncVehicles(dt);
     this.smokeUpdate(dt); this.routeTick(dt);
     HOLO.t.value = t; this.sparks.update(dt);
     this.sweepLights(t);
     (this.wave3d ||= new Wave3D(this)).update(dt, t);
-    if (this.selId != null && !this.ghostOn && (this.reachT = (this.reachT || 0) - dt) <= 0) { this.reachT = 0.5; const b = s.byId(this.selId); if (b) this.reachOf(b); }
     // the boom barriers lift for anything on wheels and drop behind it
     for (const bm of this.booms || []) {
       const u = bm.userData, up = s.veh.some(v => !v.away && Math.hypot(v.x - u.gx, v.z - u.gz) < u.r);
@@ -1195,10 +1052,10 @@ float tpGrain(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y
       if (!g) {
         g = new THREE.Group(); g.userData.b = b.id; g.userData.key = key;
         const std = b.std != null && b.std < 2 ? { std: b.std, w: b.rot % 2 ? b.d : b.w, d: b.rot % 2 ? b.w : b.d } : null;
-        const model = b.type === 'slab' ? slabModel(b.w, b.d, b.lv || 0, b.k, this.m) : buildModel(b.type, this.m, true, std || (b.design || b.parts?.length ? { design: b.design, parts: b.parts, wing: wingOf(b) } : null)); model.rotation.y = b.rot * Math.PI / 2; g.add(model); g.userData.model = model;
+        const model = b.type === 'slab' ? slabModel(b.w, b.d, b.k, this.m) : buildModel(b.type, this.m, true, std || (b.design || b.parts?.length ? { design: b.design, parts: b.parts, wing: wingOf(b) } : null)); model.rotation.y = b.rot * Math.PI / 2; g.add(model); g.userData.model = model;
         if (up) { model.position.y = up; model.scale.setScalar(0.85); for (const p of [].concat(model.userData.night || [])) if (p?.isMesh) p.position.y -= up / 0.85; }     // (its pool of light stays on the ground)
         if (b.type === 'flood') { this.searchlights ||= []; this.searchlight(model, 2.72, b.id * 1.7, b.id); }     // (GC 0.96) a searchlight on each floodlight tower too
-        if (b.type === 'slab') { g.userData.bot = -SLAB_LV[b.lv || 0].h; g.userData.slab = true; }     // (GC 0.87) rises from the ground to its top
+        if (b.type === 'slab') { g.userData.bot = -SLAB_H; g.userData.slab = true; }     // (GC 0.87) rises from the ground to its top
         g.position.set(this.wx(b.x + b.w / 2), 0, this.wx(b.z + b.d / 2));
         g.traverse(o => { o.userData.bid = b.id; });
         const box = new THREE.Box3().setFromObject(model); g.userData.top = box.max.y;
@@ -1207,7 +1064,7 @@ float tpGrain(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y
         this.world.add(g); this.bm.set(b.id, g);
       }
       const model = g.userData.model, ud = model.userData;
-      if (g.userData.slab) { const y = b.done ? 0 : SLAB_LV[b.lv || 0].h; if (g.position.y !== y) { g.position.y = y; delete g.userData.box; } }     // (GC 0.87) until it is down, the decks don't lift it: this does
+      if (g.userData.slab) { const y = b.done ? 0 : SLAB_H; if (g.position.y !== y) { g.position.y = y; delete g.userData.box; } }     // (GC 0.87) until it is down, the decks don't lift it: this does
       // under construction (or being upgraded)
       const busy = !b.done || !!b.upg;
       if (!b.done) this.holoBuild(g, b, dt);     // (GC 0.86) going up: it rises out of its own hologram, sparks flying at the line
@@ -1265,33 +1122,11 @@ float tpGrain(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y
     // one chunk a frame is re-merged, so a big change spreads over a few frames
     for (const c of this.chunks?.values() || []) if (c.dirty) { this.rebuildChunk(c); break; }
   }
-  // ---------------------------------------------------------------- (GC 0.87) ramps: where a road or footpath crosses the rim of a
-  // raised foundation, a concrete wedge under it. The decks lift the slab's edge corners and not the far ones, so the road
-  // over the rim tile already climbs; this fills in under it. One tile box, top at 0 and a level deep, per ramp tile
-  syncRamps() {
-    const s = this.sim; if (!s.rim) return;
-    const key = `${s.slabV}:${s.roadsV}`; if (this.rampKey === key) return; this.rampKey = key;
-    const N = s.N, list = [], seen = new Set();
-    for (const sl of s.slabs()) {
-      if (!sl.lv || !sl.done) continue; const h = SLAB_LV[sl.lv].h;
-      for (let j = -1; j <= sl.d; j++) for (let i = -1; i <= sl.w; i++) {
-        const x = sl.x + i, z = sl.z + j, k = z * N + x; if (x < 0 || z < 0 || x >= N || z >= N || seen.has(k) || s.slabMap[k] || !s.roads[k]) continue;
-        seen.add(k); list.push([x, z, h]);
-      }
-    }
-    if (this.rampM) { this.world.remove(this.rampM); this.rampM.dispose(); this.rampM = null; }
-    if (!list.length) return;
-    const geo = this.rampGeo ||= (() => { const g = new THREE.BoxGeometry(1, 1, 1); g.translate(0, -0.5, 0); return g; })();
-    const pr = sharedGeo(this.m, 'prop_ramp');     // (GC 0.90) its Blender model, kerbs both sides, once it has come
-    const im = this.rampM = new THREE.InstancedMesh(pr || geo, pr ? (this.m.model ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.04, side: THREE.DoubleSide })) : (this.m._slab || this.m.concrete), list.length), o = new THREE.Object3D();
-    list.forEach(([x, z, h], n) => { o.position.set(this.wx(x + 0.5), -0.004, this.wx(z + 0.5)); o.scale.set(1, h + 0.3, 1); o.updateMatrix(); im.setMatrixAt(n, o.matrix); });
-    im.receiveShadow = true; im.castShadow = true; im.raycast = () => {}; this.world.add(im);
-  }
-  // laying a foundation: its blueprint over the ground, as big and as high as it will be
-  setSlabGhost(r, lv = 0, ok = true) {
+  // laying a foundation: its blueprint over the ground, as big as it will be
+  setSlabGhost(r, k = 'dirt', ok = true) {
     const G = this.slabG;
     if (!r) { if (G) G.visible = false; return; }
-    const h = Math.max(0.05, SLAB_LV[lv].h), key = `${r.w}x${r.d}x${lv}`;
+    const h = Math.max(0.05, SLAB_H), key = `${r.w}x${r.d}`; void k;
     if (!G || G.userData.key !== key) {
       if (G) { this.world.remove(G); G.traverse(o => o.geometry?.dispose()); }
       const g = this.slabG = new THREE.Group(); g.userData.key = key;
@@ -1565,7 +1400,7 @@ float tpGrain(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y
       const put = (im, k, x, z, sc, ry) => { if (n[k] >= 3000) return; o.position.set(this.wx(x), 0, this.wx(z)); o.rotation.set(0, ry, 0); o.scale.setScalar(sc); o.updateMatrix(); im.setMatrixAt(n[k]++, o.matrix); };
       const dens = this.floraDens, P = LAND.PARCEL, G = LAND.GRID;
       for (let z = Math.max(1, cz - R); z < Math.min(N - 1, cz + R); z++) for (let x = Math.max(1, cx - R); x < Math.min(N - 1, cx + R); x++) {
-        const i = z * N + x; if (s.terr[i] === 1 || s.terr[i] === 2 || s.roads?.[i] || s.occ[i] || s.walls?.[i] || s.zone?.[i]) continue;
+        const i = z * N + x; if (s.terr[i] === 1 || s.terr[i] === 2 || s.roads?.[i] || s.occ[i] || s.walls?.[i] || s.slabMap?.[i]) continue;
         let h = Math.imul(x * 73856093 ^ z * 19349663 ^ seed, 2654435761) >>> 0; const r = h / 4294967296; if (r > 0.16) continue;
         // groves: a slow field makes the trees gather instead of spreading evenly; your own parcels are mostly cleared ground
         const grove = 0.5 + 0.5 * Math.sin(x * 0.045 + Math.sin(z * 0.031) * 2.1) * Math.cos(z * 0.052 + Math.sin(x * 0.027) * 1.7), mine = s.own?.[Math.floor(z / P) * G + Math.floor(x / P)] ? 0.2 : 1;
@@ -1611,6 +1446,25 @@ float tpGrain(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y
     om.count = ord.length; om.instanceMatrix.needsUpdate = true;
   }
   // utility coverage: a see-through disc and a ring for every circle, coloured by what it carries (the Utilities view)
+  // (piece 5) a defence's reach: rings on the ground. key: one set for what is in hand or selected ('reach'), one for every
+  // defence while DEFEND is open ('reachAll')
+  setReach(list, key = 'reach') {
+    const k = key + 'G'; if (this[k]) { this.world.remove(this[k]); this[k].traverse(o => { o.geometry?.dispose(); }); this[k] = null; }
+    if (!list || !list.length) return;
+    const G = this[k] = new THREE.Group(), mats = {};
+    const mat = (c, o) => mats[c + o] ||= new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, side: THREE.DoubleSide });
+    // many points round, each lifted onto the ground by the shader (project_vertex adds the terrain's height)
+    const H = () => 0.08;
+    for (const { x, z, r, col } of list) {
+      const n = Math.max(48, Math.round(r * 10)), wd = key === 'reach' ? 0.16 : 0.1, pos = [], idx = [];
+      for (let i = 0; i <= n; i++) { const t = i / n * Math.PI * 2, c = Math.cos(t), sn = Math.sin(t);
+        for (const rr of [r - wd, r]) { const px = x + c * rr, pz = z + sn * rr; pos.push(this.wx(px), H(px, pz), this.wx(pz)); }
+        if (i < n) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); } }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+      const m = new THREE.Mesh(g, mat(col, key === 'reach' ? 0.9 : 0.55)); m.renderOrder = 3; G.add(m);
+    }
+    this.world.add(G);
+  }
   setCover(list) {
     if (this.coverG) { this.world.remove(this.coverG); this.coverG.traverse(o => { o.geometry?.dispose(); }); this.coverG = null; }
     if (!list || !list.length) return;
@@ -1622,27 +1476,6 @@ float tpGrain(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y
       const ring = new THREE.Mesh(new THREE.RingGeometry(r - 0.08, r, 64), mat(col, 0.6)); ring.rotation.x = -Math.PI / 2; ring.position.set(this.wx(x), y + 0.001, this.wx(z)); G.add(ring);
     });
     this.world.add(G);
-  }
-  // painted zones: a faint wash of colour on every zoned tile nothing stands on, stronger while zoning or in the Zoning view
-  syncZones() {
-    const s = this.sim; if (!s.zone) return;
-    const key = `${s.zoneV || 0}:${s.roadsV || 0}:${s.b.length}:${this.zoneStrong ? 1 : 0}`;
-    if (this.zoneKey === key && this.zoneSim === s) return;
-    this.zoneKey = key; this.zoneSim = s;
-    const N = this.N, tiles = [];
-    for (let i = 0; i < s.zone.length; i++) if (s.zone[i] && !s.occ[i] && !s.roads[i]) tiles.push(i);
-    let im = this.zoneM;
-    if (!im || im.instanceMatrix.count < tiles.length) {
-      if (im) { this.world.remove(im); im.dispose(); }
-      const geo = new THREE.PlaneGeometry(0.94, 0.94); geo.rotateX(-Math.PI / 2);
-      im = this.zoneM = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.2, depthWrite: false }), Math.max(64, tiles.length * 1.5 | 0));
-      im.frustumCulled = false; im.renderOrder = 1;
-    }
-    if (im.parent !== this.world) this.world.add(im);
-    const M = new THREE.Matrix4(), c = new THREE.Color(), cols = ZKEYS.map(k => new THREE.Color(ZONES[k].col));
-    tiles.forEach((i, n) => { M.makeTranslation(this.wx(i % N + 0.5), 0.02, this.wx(((i / N) | 0) + 0.5)); im.setMatrixAt(n, M); im.setColorAt(n, c.copy(cols[s.zone[i] - 1])); });
-    im.count = tiles.length; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
-    im.material.opacity = this.zoneStrong ? 0.5 : 0.2;
   }
   syncVehicles(dt) {
     const L = this.life, t = this.t;

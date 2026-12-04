@@ -17,7 +17,7 @@ import { K } from './view.js';
 import { radio } from '../core/voice.js';
 
 const R2 = 700 * 700;                 // how far (m) a sound carries before it halves, with the camera's distance added in
-const HEAVY = { mdHeavy: 1, spinal: 1.5, artillery: 1.3 }, GUIDED = { missile: 1, torpedo: 1, torpCraft: 1 };
+const HEAVY = { mdHeavy: 1, mdBattery: 1.3, spinal: 1.5, artillery: 1.3 }, GUIDED = { missile: 1, torpedo: 1, torpCraft: 1 };
 const STEP = 60 / 80 / 4;             // the score: 80 beats a minute, in sixteenths
 
 export class FleetSound {
@@ -62,14 +62,17 @@ export class FleetSound {
     const air = hiss(140, hum, 0.05, 0.5); lfo(air.g.gain, 0.05, 0.02); lfo(air.f.frequency, 0.08, 40);
     // the drive: a deeper rumble that swells when our ships near the camera burn hard
     L.drive = hiss(75, hum, 0.0, 0.9);
-    // the sensor room: a glassy quiet and the odd soft blip (louder as the guns fade, zoomed out)
+    // the sensor room: a low, quiet bed (louder as the guns fade, zoomed out). (GC 0.99.13, Ramzies: "There is some high pitched
+    // audio hum that is incredibly annoying": it was this room's two steady tones, 620 and 931 Hz, and a hiss at 3200 Hz, always
+    // on and loudest zoomed out; measured on the game's master, they stood 20 to 30 dB over everything else above 400 Hz.) Now:
+    // air through the vents, low-passed, and a soft deep note under it; nothing steady above a few hundred hertz
     const room = c.createGain(); room.gain.value = 0; room.connect(B.amb); L.room = room;
-    osc('sine', 620, room, 0.006); osc('sine', 931, room, 0.003); hiss(3200, room, 0.006, 0.6, 'bandpass');
+    osc('sine', 55, room, 0.006); const vent = hiss(260, room, 0.012, 0.5); lfo(vent.g.gain, 0.07, 0.004);
     // point defence: a fast buzz, rounds in a stream (a saw chopped by a square at its rate)
     const pdg = c.createGain(); pdg.gain.value = 0; pdg.connect(B.hull); L.pd = pdg;
     const buzz = c.createGain(); buzz.gain.value = 0.5; buzz.connect(pdg);
-    const bo = osc('sawtooth', 96, buzz, 0.5, 1600); const ch = keep(c.createOscillator()); ch.type = 'square'; ch.frequency.value = 21; const chg = c.createGain(); chg.gain.value = 0.5; ch.connect(chg); chg.connect(buzz.gain); ch.start(); L.pdOsc = bo.o;
-    hiss(1800, pdg, 0.25, 1.2, 'bandpass');
+    const bo = osc('triangle', 96, buzz, 0.7, 600); const ch = keep(c.createOscillator()); ch.type = 'square'; ch.frequency.value = 21; const chg = c.createGain(); chg.gain.value = 0.5; ch.connect(chg); chg.connect(buzz.gain); ch.start(); L.pdOsc = bo.o;     // (GC 0.99.13: a triangle low-passed, and its hiss below: a thud of rounds, not a whine)
+    hiss(700, pdg, 0.25, 0.9, 'bandpass');
     this.score.start();
   }
   stop() {
@@ -187,7 +190,7 @@ export class FleetSound {
   _spinUp() {
     const c = this.ctx; if (!c || this.spin || !this.bus) return; const t = c.currentTime;
     const o = c.createOscillator(), g = c.createGain(), f = c.createBiquadFilter(); o.type = 'sawtooth'; o.frequency.setValueAtTime(60, t); o.frequency.exponentialRampToValueAtTime(900, t + 15);
-    f.type = 'bandpass'; f.frequency.setValueAtTime(200, t); f.frequency.exponentialRampToValueAtTime(2400, t + 15); f.Q.value = 3;
+    f.type = 'bandpass'; f.frequency.setValueAtTime(200, t); f.frequency.exponentialRampToValueAtTime(1200, t + 15);     // (GC 0.99.13: its whine stops at 1.2 kHz, not 2.4) f.Q.value = 3;
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 3); g.gain.linearRampToValueAtTime(0.09, t + 14.5); g.gain.linearRampToValueAtTime(0, t + 15.4);
     o.connect(f); f.connect(g); g.connect(this.bus.hull); o.start(t); o.stop(t + 15.5); this.spin = { o }; o.onended = () => { this.spin = null; };
   }

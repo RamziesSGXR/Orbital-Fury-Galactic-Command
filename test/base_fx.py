@@ -3,8 +3,8 @@
 #     a hologram of it (outlines and a see-through twin) shows above; sparks fly while the work goes on; when it is done
 #     the hologram comes off and the building's own materials are back (so it batches again)
 #   - the build ghost is a hologram (cyan where it can go, red where it can't), with a label at the pointer: name, cost,
-#     reach and how many it serves, and CAN BUILD HERE or why not
-#   - selecting a source shows its network (GC 0.88: no dome) and a beam off each building on it that it serves
+#     and CAN BUILD HERE or why not
+#   - (no grid) selecting a generator draws no network and no beams: what stands on a foundation is on the power
 #   - the glow pass runs (and the lowest graphics level goes without it)
 import sys
 from playwright.sync_api import sync_playwright
@@ -24,10 +24,10 @@ with sync_playwright() as pw:
     # a comms tower going up, a generator and a barracks it powers, all near the command post, and the camera on them
     ids = S("""for (let i = 0; i < 2000; i++) s.step(0.1); s.drain(); s.foundedF = true;
       const hq = s.b.find(b => b.type === 'hq');
-      const put = (t, ox, oz) => { for (let k = 0; k < 400; k++) { const x = hq.x + ox + (k % 20), z = hq.z + oz + Math.floor(k / 20); if (s.fits(t, x, z, 0).ok) return s.place(t, x, z, 0, true); } return null; };
+      const put = (t, ox, oz) => { for (let k = 0; k < 400; k++) { const x = hq.x + ox + (k % 20), z = hq.z + oz + Math.floor(k / 20); if (s.fits(t, x, z, 0).ok && s.layCheck(x, z, x + 1, z + 1, 'gravel').ok) { s.lay(x, z, x + 1, z + 1, 'gravel', true); return s.place(t, x, z, 0, true); } } return null; };     // (on a patch of gravel of its own)
       const a = put('comms', 6, -2);
-      // (GC 0.88) a generator and a barracks on one finished foundation: one network
-      let g = null, c = null; for (let k = 0; k < 400 && !g; k++) { const x = hq.x - 14 + (k % 20), z = hq.z + 4 + Math.floor(k / 20); if (s.layCheck(x, z, x + 7, z + 5, 'util', 0).ok) { s.lay(x, z, x + 7, z + 5, 'util', 0, true); g = s.place('gen', x + 1, z + 1, 0, true); c = s.place('barracks', x + 4, z + 1, 0, true); } }
+      // a generator on gravel, and a barracks on a patch of dirt of its own, apart from it: no wires between them
+      let g = null, c = null; for (let k = 0; k < 400 && !g; k++) { const x = hq.x - 16 + (k % 20), z = hq.z + 6 + Math.floor(k / 20); if (s.layCheck(x, z, x + 2, z + 2, 'gravel').ok && s.layCheck(x + 5, z, x + 8, z + 2, 'dirt').ok) { s.lay(x, z, x + 2, z + 2, 'gravel', true); s.lay(x + 5, z, x + 8, z + 2, 'dirt', true); g = s.place('gen', x, z, 0, true); c = s.place('barracks', x + 5, z, 0, true); } }
       a.done = false; a.prog = 0.4; s.recalc();
       v.target.set(v.wx(a.x + 1), 0, v.wx(a.z + 3)); v.zoomT = 7;
       return { a: a.id, g: g.id, c: c.id };""")
@@ -59,29 +59,27 @@ with sync_playwright() as pw:
     print('done', dn)
     assert not dn['holo'] and dn['m0'] == 0 and dn['twin'] == 0 and dn['clip'] == 0, 'a finished building keeps its hologram'
 
-    # selecting the generator: its network, beams off what it powers
+    # (no grid) selecting the generator draws no network and no beams; the barracks on its own patch of dirt is on the power
     S(f"gc.mode.view.select(gc.mode.sim.byId({ids['g']}))"); pg.wait_for_timeout(700)
-    sel = S("return { net: v.netM_sel ? v.netM_sel.count : 0, beams: v.beams.count, served: s.servedList(s.byId(%d), 'pw').length }" % ids['g'])
+    sel = S("s.recalc(); return { net: !!(v.netM_sel && v.netM_sel.count), beams: v.beams.count, dark: s.b.filter((b) => b.done && b.dark).map((b) => b.type), segs: s.net.segs.length, c: !!s.byId(%d).dark }" % ids['c'])
     print('selected', sel)
-    assert sel['net'] > 0, 'the generator\'s network is not shown'
-    assert sel['beams'] == sel['served'] and sel['served'] > 0, 'no beams off what the generator powers'
+    assert not sel['net'] and sel['beams'] == 0, 'a network or beams are still drawn off a generator'
+    assert not sel['c'] and not sel['dark'] and sel['segs'] == 0, 'a building on a foundation of its own is not on the power'
     pg.screenshot(path=f'{out}/fx-select.png')
     S("gc.mode.view.select(null)"); pg.wait_for_timeout(200)
-    assert not S("return (v.netM_sel && v.netM_sel.count > 0) || v.beams.count > 0"), 'the network stays after the selection is cleared'
 
-    # the ghost and the label at the pointer: a substation, over open ground
-    pg.evaluate("document.querySelector('#fb-groups [data-w=power]').click()"); pg.wait_for_timeout(300)
-    pg.evaluate("document.querySelector('#fb-items [data-b=substation]').click()"); pg.wait_for_timeout(200)
+    # the ghost and the label at the pointer: a Solar Array, over open ground
+    pg.evaluate("document.querySelector('#fb-groups [data-w=works]').click()"); pg.wait_for_timeout(300)
+    pg.evaluate("document.querySelector('#fb-items [data-b=solar]').click()"); pg.wait_for_timeout(200)
     for x, y in [(900, 420), (905, 425), (700, 300), (705, 305)]:
         pg.mouse.move(x, y); pg.wait_for_timeout(150)
     card = pg.evaluate("(() => { const t = document.getElementById('fb-tip'); return t.hidden ? null : { card: t.classList.contains('pcard'), text: t.textContent }; })()")
     print('label', card)
-    assert card and card['card'] and 'SUBSTATION' in card['text'] and 'SUP' in card['text'], 'no blueprint label at the pointer'
+    assert card and card['card'] and 'SOLAR ARRAY' in card['text'] and 'SUP' in card['text'], 'no blueprint label at the pointer'
     assert 'CAN BUILD HERE' in card['text'] or '✕' in card['text'], 'the label does not say whether it can go here'
-    assert 'joins networks within' in card['text'], 'the label does not say what a Substation joins'
-    gh = S("let n = 0; v.ghostG.traverse(o => { if (o.userData.holo) n++; }); return { vis: v.ghostG.visible, outl: n, ring: v.range.visible, col: '#' + v.ghostEdge.color.clone().multiplyScalar(1 / 1.5).getHexString() }")
+    gh = S("let n = 0; v.ghostG.traverse(o => { if (o.userData.holo) n++; }); return { vis: v.ghostG.visible, outl: n, plots: !!v.plotG, col: '#' + v.ghostEdge.color.clone().multiplyScalar(1 / 1.5).getHexString() }")
     print('ghost', gh)
-    assert gh['vis'] and gh['outl'] > 0 and gh['ring'], 'the ghost is not an outlined blueprint with its reach'
+    assert gh['vis'] and gh['outl'] > 0 and not gh['plots'], 'the ghost is not an outlined blueprint, or green cells are painted with it'
     pg.screenshot(path=f'{out}/fx-ghost.png')
     pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
     assert pg.evaluate("document.getElementById('fb-tip').hidden"), 'the label stays after the tool is put away'

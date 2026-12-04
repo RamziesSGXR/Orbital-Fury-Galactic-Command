@@ -29,7 +29,7 @@ with sync_playwright() as pw:
     pg.click('#wm-world [data-act=post][data-kind=base]')
     pg.wait_for_function("gc.state === 'base' && document.getElementById('trans').hidden && gc.mode.sim", timeout=90000); pg.wait_for_timeout(2500)
     # (the landing) a base founded from the map begins as every base does: nothing placed, the Command Post in hand
-    ld = pg.evaluate("(() => { const s = gc.mode.sim; return { callIn: s.callIn, placed: s.b.filter(b => b.done).map(b => b.type) }; })()"); print('the landing, from the map:', ld)
+    ld = pg.evaluate("(() => { const s = gc.mode.sim; return { callIn: s.callIn, placed: s.b.filter(b => b.done && b.type !== 'slab').map(b => b.type), ground: s.slabs().map(x => x.k) }; })()"); print('the landing, from the map:', ld)     # (the map's blueprints bring their own foundations)
     assert ld['callIn'] == 'post' and not ld['placed'], 'a base founded from the map does not begin as a landing'
     pg.evaluate('gc.mode.settle()')     # (the landing: the Command Post and a pad set down, as a player would on a first visit)
     b = pg.evaluate("(() => { const s = gc.mode.sim; return { credits: Math.floor(s.credits), noRaids: !!s.noRaids, raid: !!s.raid, leave: document.getElementById('th-leave').innerText, where: document.getElementById('th-where').innerText }; })()")
@@ -48,7 +48,15 @@ with sync_playwright() as pw:
     gr = pg.evaluate("(() => { const s = gc.mode.sim, v = gc.mode.view; return { planet: s.planet, biome: s.site && s.site.biome, sites: (s.sites || []).map(q => q.kind), drawn: !!v.siteG && v.siteG.children.length }; })()")
     print('ground:', wd, '->', gr)
     want = {'highlands': 'steppe', 'desert': 'desert', 'jungle': 'jungle', 'ice': 'ice', 'moon': 'ash', 'city': 'steppe'}[wd['type']]
-    assert gr['planet'] == wd['name'] and gr['biome'] == want and len(gr['sites']) == wd['size'] and gr['drawn'], "the base does not stand on the world's ground with its sites"
+    assert gr['planet'] == wd['name'] and gr['biome'] == want and len(gr['sites']) == wd['size'], "the base does not stand on the world's ground with its sites"
+    # (the SITE marks are put away until they matter: the LAND view, key L, or a slot building in hand)
+    assert not gr['drawn'], 'the free sites are marked with nothing asking for them'
+    marks = lambda: pg.evaluate("(() => { const v = gc.mode.view; return v.siteG ? v.siteG.children.filter((o) => o.isSprite).length : 0; })()")
+    pg.keyboard.press('l'); pg.wait_for_timeout(400); on = marks(); pg.keyboard.press('l'); pg.wait_for_timeout(400); off = marks()
+    pg.evaluate("(() => { document.querySelector('#fb-groups [data-w=house]').click(); if (document.getElementById('fb-items').hidden) document.querySelector('#fb-groups [data-w=house]').click(); const c = document.querySelector('#fb-items .bi-chips [data-g=living]'); if (c) c.click(); document.querySelector('#fb-items [data-b=barracks]').click(); })()"); pg.wait_for_timeout(300); hand = marks()
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(300); away = marks()
+    print('site marks: LAND view', on, 'then', off, '| a slot building in hand', hand, 'then', away)
+    assert on == wd['size'] and off == 0 and hand == wd['size'] and away == 0, 'the SITE marks do not come with the LAND view or a slot building, or cannot be put away'
     pg.evaluate("(() => { const v = gc.mode.view; v.zoomT = 46; })()"); pg.wait_for_timeout(2500)
     pg.screenshot(path=f'{out}/warmap-sites.png'); pg.evaluate("(() => { gc.mode.view.zoomT = 16; })()")
     # one thing, both ways: the map's slots (the capital starts with a barracks and a mine) came in as blueprints on sites;
@@ -78,7 +86,7 @@ with sync_playwright() as pw:
     assert wk1 - wk0 >= 9, 'the base did not keep working while away'
     tur = pg.evaluate("gc.mode.sim.b.filter(b => b.type === 'lab').map(b => b.done ? 'built' : 'blueprint')"); print('labs in the base:', tur)
     assert len(tur) >= 1, "a slot built from the map (a lab) did not come into the base (as a blueprint, built by its crews in the days it ran)"
-    ind = pg.evaluate("(() => { document.querySelector('#fb-groups [data-w=make]').click(); document.querySelector('#fb-items [data-g=industry]').click(); return [...document.querySelectorAll('#fb-items [data-b]')].map((b) => b.dataset.b); })()"); print('industry:', ind)
+    ind = pg.evaluate("(() => { document.querySelector('#fb-groups [data-w=works]').click(); if (document.getElementById('fb-items').hidden) document.querySelector('#fb-groups [data-w=works]').click(); return [...document.querySelectorAll('#fb-items [data-b]')].map((b) => b.dataset.b); })()"); print('BUILD:', ind)
     assert 'lab' in ind, 'the Science Lab is not offered in a campaign'
     pg.screenshot(path=f'{out}/warmap-blueprint.png')
     pg.click('#th-leave'); pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden", timeout=60000); pg.wait_for_timeout(800)

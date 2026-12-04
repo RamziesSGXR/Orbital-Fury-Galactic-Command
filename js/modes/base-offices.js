@@ -15,7 +15,6 @@
 //   OPERATIONS   orders, training, special operations (SEND), squads out. The map: the base's defences and training
 import { C, B, GKEYS, GOODS, TECH, VEHICLES, LOANS, COMMIT, MARKET, MIN } from '../base/config.js';
 import { MKEYS } from '../base/sim.js';
-import { segLen } from '../base/net.js';
 import { logoCanvas } from '../base/logo.js';
 
 const $ = (id) => document.getElementById(id);
@@ -23,7 +22,7 @@ const $ = (id) => document.getElementById(id);
 export const OTABS = [['pop', 'POPULATION', 'people', ''], ['bud', 'BUDGET', 'income', ''], ['eff', 'EFFICIENCY', 'roads', ''], ['hap', 'HAPPINESS', 'smile', ''], ['ops', 'OPERATIONS', 'defence', 'c-def']];
 const GSHORT = (g) => (g === 'cr' ? 'CR' : g === 'sup' ? 'SUP' : MARKET.goods[g] ? MARKET.goods[g].short : g.toUpperCase());
 const clamp01 = (v) => Math.max(0, Math.min(1, v || 0));
-const HAPPY = { defence: ['wall', 'pride', 'grief'], housing: ['crowd', 'comfort', 'food', 'latrine', 'noise', 'hazard', 'power', 'water', 'sewer', 'smell', 'sick'], looks: ['beauty', 'prop', 'worn', 'commit'] };
+const HAPPY = { defence: ['wall', 'pride', 'grief'], housing: ['crowd', 'spirit', 'latrine', 'noise', 'hazard', 'power', 'water', 'sewer', 'smell', 'sick'], looks: ['worn', 'commit'] };
 const CAUSE = { beauty: 'BEAUTY', wall: 'CLOSED WALL', pride: 'PRIDE', grief: 'GRIEF', crowd: 'NO BUNK', comfort: 'COMFORT', food: 'HUNGER', latrine: 'LATRINES', noise: 'NOISE', hazard: 'FUEL NEARBY', power: 'POWER CUTS', water: 'WATER', sewer: 'SEWAGE', smell: 'LAGOON SMELL', sick: 'SICKNESS', prop: 'PROPAGANDA', worn: 'WORN BUILDINGS', commit: 'COMMITMENT', mood: 'DESK', unpaid: 'UNPAID WAGES', base: 'BASELINE' };
 const CHECKS = { food: ['living', 'Rations for everyone, from the depots'], bunks: ['living', 'A bunk for everyone'], crews: ['people', 'Every crewed building fully crewed'], power: ['power', 'Power for everything'], walks: ['roads', 'Short walks from the bunks'] };
 
@@ -134,19 +133,15 @@ export function makeOffices(o, h) {
       + `<div class="segs">${ch.map(([k, good, why]) => `<span class="${good ? 'ok' : 'no'}" title="${esc(good ? CHECKS[k][1] : why)}">${icon(CHECKS[k][0])}</span>`).join('')}</div>`;
     const W = s.walks(), wm = (label, m, tip) => meter(label, m == null ? '—' : `${m} m`, m == null ? 0 : m / (R.walk * 2), m == null ? 'c' : m <= R.walk ? 'g' : m <= R.walk * 1.4 ? 'a' : 'r', { tick: 0.5, tip });
     x += sec(`WALKS FROM THE BUNKS · ${W.all == null ? '—' : W.all + ' M'}`, `The mark is ${R.walk} m on average.${W.far ? ` Longest: ${W.far.name}, ${W.far.m} m.` : ''}`) + wm('TO WORK', W.work);
-    const len = { dirt: 0, paved: 0 }; for (const g of s.net.segs) if (g.k in len) len[g.k] += segLen(s.net, g);
-    const road = len.dirt + len.paved;
-    x += meter('PAVED ROAD', road ? `${Math.round(len.paved / road * 100)}%` : '—', road ? len.paved / road : 0, 'c', { ic: 'roads', tip: 'Trucks go 1.6 times as fast on dirt road and 2.4 times on paved.' });
     const pads = s.b.filter((b) => b.done && B[b.type].pad), onPad = GKEYS.reduce((a, g) => a + s.onPad(g), 0), padCap = Math.max(1, pads.length * s.padLoad());
     const tr = s.veh.filter((v) => v.kind === 'truck'), busy = (vs) => vs.filter((v) => v.job).length, ready = s.shippable().length, seats = s.padSeats() * pads.length, cs = s.crews || [], cb = cs.filter((c) => c.job != null && !c.wait).length, q = s.jobQueue().length;
     x += sec('IN AND OUT', 'The map draws the supply routes: brighter, a truck or forklift is on it now.') + meter('ON THE PAD', `${Math.floor(onPad)}`, onPad / padCap, onPad > padCap * 0.6 ? 'a' : 'g', { ic: 'logistics', tip: 'Goods the dropship left that nobody has moved yet.' })
       + meter('TRUCKS OUT', `${busy(tr)}/${tr.length}`, tr.length ? busy(tr) / tr.length : 0, busy(tr) === tr.length && tr.length ? 'a' : 'c', { ic: 'logistics', tip: 'All out means goods wait. A Motor Pool adds two.' })
       + meter('TRANSPORT', `${ready}/${seats}`, seats ? Math.min(ready, seats) / seats : 0, 'g', { ic: 'command', tip: `Troopers the next transport would take (trained, idle, and not the Patrol Office's reserve), and its seats. Transports leave once a watch: ${s.deployAt().join(', ')}.` })
       + meter(`CREWS · ${q} JOBS`, `${cb}/${cs.length}`, cs.length ? cb / cs.length : 0, q > cs.length + 2 ? 'a' : 'c', { ic: 'industry', tip: 'Engineer crews at work, and the building jobs waiting. An Engineer Yard trains another crew.' });
-    const done = s.b.filter((b) => b.done && !b.off), crewed = done.filter((b) => B[b.type].crew), full = crewed.filter((b) => s.crewFrac(b) >= 1).length, u = s.util;
-    x += sec('SERVICES', 'The map: green served, amber short of water, sewage or crew, red dark. The rings are each utility\'s reach.') + meter('CREWED', `${full}/${crewed.length}`, crewed.length ? full / crewed.length : 1, full === crewed.length ? 'g' : 'a', { ic: 'people' })
-      + meter('POWER', `${s.power.made}/${s.power.used}`, s.power.used ? s.power.made / s.power.used : 1, s.power.ratio >= 1 ? 'g' : 'r', { ic: 'power' })
-      + (u ? meter('WATER', `${u.water.made}/${u.water.use}`, u.water.use ? u.water.made / u.water.use : 1, u.water.ratio >= 1 ? 'g' : 'a', { ic: 'drop' }) + meter('SEWAGE', `${u.sewer.cap}/${u.sewer.use}`, u.sewer.use ? u.sewer.cap / u.sewer.use : 1, u.sewer.ratio >= 1 ? 'g' : 'a', { ic: 'potty' }) : '');
+    const done = s.b.filter((b) => b.done && !b.off), crewed = done.filter((b) => B[b.type].crew), full = crewed.filter((b) => s.crewFrac(b) >= 1).length;
+    x += sec('SERVICES', 'The map: green running, amber short of crew, red without power (on bare ground). A foundation carries power to what stands on it.') + meter('CREWED', `${full}/${crewed.length}`, crewed.length ? full / crewed.length : 1, full === crewed.length ? 'g' : 'a', { ic: 'people' })
+      + meter('POWER', `${s.power.made}/${s.power.used}`, s.power.used ? s.power.made / s.power.used : 1, s.power.ratio >= 1 ? 'g' : 'r', { ic: 'power' });
     return x;
   }
 
@@ -155,13 +150,12 @@ export function makeOffices(o, h) {
     const mor = s.mor || {}, tgt = Math.round(s.moraleTarget ?? s.morale), now = Math.round(s.morale), sum = (ks) => ks.reduce((a, k) => a + (mor[k] || 0), 0);
     let x = `<div class="ln-big" title="Morale moves slowly toward where it is heading. Under 40, troopers work and train worse."><span>MORALE</span><b class="${now < 40 ? 'down' : ''}">${now}</b><em>${tgt > now + 1 ? `↑ heading for ${tgt}` : tgt < now - 1 ? `↓ heading for ${tgt}` : 'steady'}</em></div>`
       + `<div class="track mor"><i><u class="${now < 40 ? 'r' : now < 60 ? 'a' : 'g'}" style="width:${now}%"></u><s class="tgt" style="left:${tgt}%"></s></i></div>`;
-    const G = [['DEFENCE', 'defence', HAPPY.defence, 'A closed wall: +3, +6 with a Lookout Tower. Medals bring pride; troopers lost bring grief.'], ['HOUSING', 'living', HAPPY.housing, 'Bunks, comfort (mess, habs, domes), food, latrines, quiet, water and sewage.'], ['LOOKS', 'beauty', HAPPY.looks, 'Beauty near the bunks, propaganda, and the condition of the buildings.']];
+    const G = [['DEFENCE', 'defence', HAPPY.defence, 'A closed wall: +3, +6 with a Lookout Tower. Medals bring pride; troopers lost bring grief.'], ['HOUSING', 'living', HAPPY.housing, 'Bunks, comfort (habs, domes), food and power.'], ['LOOKS', 'beauty', HAPPY.looks, 'Beauty near the bunks, propaganda, and the condition of the buildings.']];
     x += `<div class="ln-groups">${G.map(([n, ic, ks, tip]) => { const v = sum(ks); return `<div class="${v > 0 ? 'pos' : v < 0 ? 'neg' : ''}" title="${esc(tip)}">${icon(ic)}<b>${v > 0 ? '+' : ''}${v}</b><span>${n}</span></div>`; }).join('')}</div>`;
     const causes = Object.entries(mor).filter(([k, v]) => v && k !== 'base').sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 7), scale = Math.max(8, ...causes.map(([, v]) => Math.abs(v)));
     x += sec('WHAT MOVES IT MOST', `A baseline of ${mor.base ?? 45}, then these.`) + causes.map(([k, v]) => dmeter(CAUSE[k] || esc(k.toUpperCase()), v, scale, h.MOR[k])).join('');
-    x += sec('HOW THE BASE LOOKS', 'The map: bunks blue when happy where they stand, red beside noise, fuel or a lagoon; beauty bright where the bunks can see it. The green rings are where beauty counts in full.')
-      + meter('BEAUTY', s.look || 0, (s.look || 0) / 100, 'g', { ic: 'beauty', tip: 'Trees, planters, gardens, fountains and parks (LIVE, then BEAUTY).' })
-      + meter('PROPAGANDA', s.prop, s.prop / 100, 'c', { ic: 'truth', tip: 'Each kind counts for less the more of it there is.' })
+    x += sec('SPIRIT', 'One mood (piece 6): bunks and comforts, flags, banners and loudspeakers, and how the base looks from the bunks, all lift morale together.')
+      + meter('SPIRIT', `+${mor.spirit || 0}`, (s.prop || 0) / 100, 'g', { ic: 'star', tip: 'Each kind counts for less the more of it there is: variety pays.' })
       + meter('CONDITION', `${Math.round(s.avgCond)}%`, s.avgCond / 100, s.avgCond >= 70 ? 'g' : 'a', { ic: 'wrench', tip: h.CONDITION });
     return x;
   }

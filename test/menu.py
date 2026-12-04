@@ -19,8 +19,9 @@ with sync_playwright() as pw:
             print('  no menu after Escape:', pg.evaluate("[gc.state, document.getElementById('menu').hidden, document.getElementById('modal').hidden, document.activeElement.tagName + '#' + document.activeElement.id, document.getElementById('menu').innerHTML.slice(0, 1400), document.getElementById('menu').innerHTML.length]")); pg.screenshot(path=f'{out}/menu-fail.png'); raise
         pg.click('#m-title'); title(); pg.wait_for_timeout(400)
     slot = lambda g, n: pg.inner_text(f'#t-page .slot:has([data-g={g}][data-n="{n}"]) div')
-    # (0.60) one menu: six tabs, HOME first, the game's icon in the bar and in the browser tab. (GC 0.75) The livery has no tab: the crest at the right of the bar opens it
-    assert [b.get_attribute('data-tab') for b in pg.query_selector_all('#t-tabs [data-tab]')] == ['home', 'play', 'collection', 'career', 'store', 'options'], 'the six tabs'
+    # (0.60) one menu: HOME first, the game's icon in the bar and in the browser tab. (FEEDBACK.md, 1 December 2026) seven tabs:
+    # LIVERY is one again, and the crest at the right of the bar still opens it
+    assert [b.get_attribute('data-tab') for b in pg.query_selector_all('#t-tabs [data-tab]')] == ['home', 'play', 'collection', 'career', 'store', 'livery', 'options'], 'the seven tabs'
     tab = lambda t: (pg.click('#t-me') if t == 'livery' else pg.click(f'#t-tabs [data-tab={t}]'), pg.wait_for_timeout(250))
     assert pg.evaluate("document.querySelector('.tlogo').naturalWidth > 0 && document.querySelector('link[rel=icon]').href.endsWith('assets/icon.svg')"), "the game's icon is not shown"
     assert pg.is_visible('#b-new') and not pg.is_visible('#b-continue'), 'HOME offers a new campaign when there is none'
@@ -36,7 +37,9 @@ with sync_playwright() as pw:
     pg.evaluate("localStorage.removeItem('ofgc.career')"); tab('home')
     # (0.66) LIVERY: five styles and your own; the emblem in layers; the colours; the name. Nothing is kept until it is changed.
     assert not pg.evaluate("localStorage.getItem('ofgc.livery')") and pg.inner_text('#t-who') == 'NO LIVERY YET' and pg.is_visible('#t-crest'), 'before a livery is chosen, the crest is an empty shield to fill in'
-    tab('livery'); assert pg.evaluate("document.getElementById('t-me').classList.contains('on') && !document.querySelector('#t-tabs .on')"), 'the crest opens the livery, which has no tab'
+    tab('livery'); assert pg.evaluate("document.getElementById('t-me').classList.contains('on') && document.querySelector('#t-tabs .on').dataset.tab === 'livery'"), 'the crest opens the livery, its tab lit'
+    tab('home'); pg.click('#t-tabs [data-tab=livery]'); pg.wait_for_timeout(250); assert pg.evaluate("document.querySelectorAll('#t-page .lvcard[data-lv=preset]').length") == 5, 'the LIVERY tab does not open the livery'
+    pg.screenshot(path=f'{out}/menu-1c-livery-tab.png')
     assert pg.evaluate("document.querySelectorAll('#t-page .lvcard[data-lv=preset]').length") == 5, 'five ready-made styles'
     pg.click('[data-lv=preset][data-id=nova]'); pg.wait_for_timeout(150)
     lv = lambda: pg.evaluate("JSON.parse(localStorage.getItem('ofgc.livery'))")
@@ -56,7 +59,7 @@ with sync_playwright() as pw:
     tab('home')
     pg.keyboard.press('e'); pg.wait_for_timeout(200); assert pg.evaluate("document.querySelector('#t-tabs .on').dataset.tab") == 'play', 'E steps to the next tab'
     pg.keyboard.press('q'); pg.keyboard.press('q'); pg.wait_for_timeout(200); assert pg.evaluate("document.querySelector('#t-tabs .on').dataset.tab") == 'options', 'Q steps back, and round'
-    tab('livery'); pg.keyboard.press('e'); pg.wait_for_timeout(200); assert pg.evaluate("document.querySelector('#t-tabs .on').dataset.tab") == 'home', 'E from the livery: to the first tab'
+    tab('livery'); pg.keyboard.press('e'); pg.wait_for_timeout(200); assert pg.evaluate("document.querySelector('#t-tabs .on').dataset.tab") == 'options', 'E from the livery: to the next tab'
     tab('play'); assert pg.evaluate("[document.querySelectorAll('#t-page .gcard[data-act=game]').length, document.querySelectorAll('#t-page .gcard .gart img').length, document.querySelectorAll('#t-page .slot').length]") == [5, 5, 0], 'PLAY: five picture cards (the campaign is the war map), and no saves to choose while there are none'
     game = lambda g: (tab('play'), pg.click(f'#t-page .gcard[data-g={g}]'), pg.wait_for_timeout(300))
     found_base = lambda: (pg.wait_for_timeout(300), pg.evaluate("!document.getElementById('modal').hidden && !!document.querySelector('.fob-setup [data-g=go]')") and pg.click('.fob-setup [data-g=go]'))     # (a new base alone is set up first: js/base/setup.js)
@@ -79,20 +82,31 @@ with sync_playwright() as pw:
     assert pg.evaluate("localStorage.getItem('ofgc.solo.base')") == one or pg.evaluate("JSON.parse(localStorage.getItem('ofgc.slots')).cur.base") == 0, 'loading save 1 did not bring it back'
     leave(); game('base')
     pg.click('[data-act=del][data-g=base][data-n="1"]'); pg.click('#modal [data-x=yes]'); pg.wait_for_timeout(300); assert 'Empty' in slot('base', 1) and 'Empty' not in slot('base', 0), 'deleting save 2 should leave save 1'
-    # the station: nothing saved, so its card starts it. Its menu inside the game is the main menu's style, with tabs
+    # the station: nothing saved, so its card starts it. (FEEDBACK.md, 1 December 2026) Its menu inside the game is the one panel
+    # every game has, in the middle of the screen: RESUME, SETTINGS, HELP, LIVERY, SAVE, MAIN MENU (the station alone: its way out
+    # is the main menu); its head says PAUSED; its pages open in it, and Esc goes back from them, then resumes
     game('orbit'); pg.wait_for_timeout(300); pg.evaluate("!document.getElementById('modal').hidden && !!document.querySelector('.or-setup [data-g=go]')") and pg.click('.or-setup [data-g=go]')     # (a new station alone is set up first: js/orbit/setup.js)
     pg.wait_for_function("gc.state === 'orbit' && document.getElementById('trans').hidden", timeout=60000); pg.wait_for_timeout(1500)
-    pg.keyboard.press('Escape'); pg.wait_for_selector('#m-tabs'); assert [b.inner_text() for b in pg.query_selector_all('#m-tabs button')] == ['GAME', 'OPTIONS', 'CONTROLS'], 'the menu inside a game has the same tabs'
-    pg.click('#m-tabs [data-mtab=controls]'); assert 'green ring' in pg.inner_text('#menu'), "the station's controls are not on its menu"
-    pg.click('#m-tabs [data-mtab=options]'); pg.click('#menu [data-act=o-set][data-k=hints][data-v=false]'); assert not pg.evaluate("gc.app.settings.hints"), 'HINTS OFF on the menu inside a game'
+    pg.keyboard.press('Escape'); pg.wait_for_selector('#menu .gm-list'); items = [b.inner_text() for b in pg.query_selector_all('#menu .gm-list button')]; print('the menu:', items)
+    assert items == ['RESUME', 'SETTINGS', 'HELP', 'LIVERY', 'SAVE', 'MAIN MENU'], 'the menu inside a game is not the one panel'
+    box = pg.evaluate("(() => { const r = document.querySelector('#menu .gm-box').getBoundingClientRect(); return [r.left + r.width / 2 - innerWidth / 2, r.top + r.height / 2 - innerHeight / 2]; })()")
+    assert abs(box[0]) < 4 and abs(box[1]) < 24 and 'PAUSED' in pg.inner_text('#menu .gm-head'), 'the menu is not in the middle of the screen, or does not say PAUSED'
+    pg.click('#menu [data-mtab=controls]'); assert 'green ring' in pg.inner_text('#menu'), "the station's controls are not on its menu's HELP"
+    pg.keyboard.press('Escape'); pg.wait_for_selector('#m-resume'); pg.click('#menu [data-mtab=options]'); pg.click('#menu [data-act=o-set][data-k=hints][data-v=false]'); assert not pg.evaluate("gc.app.settings.hints"), 'HINTS OFF on the menu inside a game'
     pg.click('#menu [data-act=o-set][data-k=hints][data-v=true]'); pg.screenshot(path=f'{out}/menu-3-ingame.png')
-    # (GC 0.75) the crest on the menu's bar, and the one in the post's own bar, open the livery; MENU opens the menu
-    pg.click('#m-me'); pg.wait_for_selector('#menu .lvp'); assert pg.evaluate("document.getElementById('m-me').classList.contains('on')"), 'the crest on the menu opens the livery'
-    pg.keyboard.press('Escape'); pg.wait_for_timeout(200); pg.click('#th-livery'); pg.wait_for_selector('#menu .lvp')
+    pg.click('#menu [data-mtab=game]'); pg.click('#m-save'); pg.wait_for_timeout(200); assert pg.is_visible('#m-resume'), 'SAVE closed the menu'
+    pg.screenshot(path=f'{out}/menu-3b-panel.png')
+    # LIVERY on the menu; the crest in the post's own bar opens it too
+    pg.click('#menu .gm-list [data-mtab=livery]'); pg.wait_for_selector('#menu .lvp')
+    pg.keyboard.press('Escape'); pg.wait_for_selector('#m-resume'); pg.keyboard.press('Escape'); pg.wait_for_timeout(200); assert pg.evaluate("document.getElementById('menu').hidden"), 'Esc on the menu does not resume'
+    pg.click('#th-livery'); pg.wait_for_selector('#menu .lvp')
     pg.click('#menu [data-lv=sub][data-k=name]'); pg.fill('#lv-n', 'Kestrel Wing'); pg.press('#lv-n', 'Tab'); pg.wait_for_timeout(150)
-    assert lv()['name'] == 'Kestrel Wing' and 'KESTREL WING' in pg.inner_text('#m-me'), 'the livery changed inside a game is kept, and the crest says so'
-    pg.click('#menu [data-lv=sub][data-k=styles]'); pg.keyboard.press('Escape'); pg.wait_for_timeout(200); pg.click('#th-menu'); pg.wait_for_selector('#m-resume')
-    pg.click('#m-tabs [data-mtab=game]'); pg.click('#m-resume'); pg.wait_for_timeout(200); assert pg.evaluate("document.getElementById('menu').hidden"), 'RESUME closes the menu'
+    assert lv()['name'] == 'Kestrel Wing' and 'KESTREL WING' in pg.inner_text('#m-me'), 'the livery changed inside a game is kept, and the menu says so'
+    pg.click('#menu [data-lv=sub][data-k=styles]'); pg.keyboard.press('Escape'); pg.wait_for_selector('#m-resume')
+    pg.click('#m-resume'); pg.wait_for_timeout(200); assert pg.evaluate("document.getElementById('menu').hidden"), 'RESUME closes the menu'
+    # PAUSED, the same in every game: the frame says it
+    pg.click('#th-pause'); pg.wait_for_timeout(200); assert pg.evaluate("getComputedStyle(document.getElementById('th-stage'), '::after').content") == '"PAUSED"', 'the paused station does not say PAUSED on its frame'
+    pg.click('#th-pause'); pg.wait_for_timeout(200); assert pg.evaluate("getComputedStyle(document.getElementById('th-stage'), '::after').content") in ('none', 'normal', ''), 'PAUSED stays on the frame of a running station'
     leave()
     # HOME: JUMP IN goes back to the last game played; NEWS and LEARN MORE open
     tab('home'); assert 'HIGH ORBIT' in pg.inner_text('[data-act=jump]'), 'JUMP IN should name the last game played'

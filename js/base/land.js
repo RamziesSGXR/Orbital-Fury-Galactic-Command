@@ -2,7 +2,6 @@
 // grants the ring of parcels round the edge, so 441 of the 529 can be held. The dropship lands on the section, the
 // 3 x 3 parcels round the landing zone are yours, and more are bought one at a time next to what you hold, up to the
 // charter's allowance.
-import { isLine } from './net.js';     // (GC 0.89)
 import { C, B, LAND, SCRUB } from './config.js';
 import { GROUND } from './site.js';
 
@@ -88,8 +87,8 @@ export const Land = {
   // base begins: the Command Post, set down anywhere on that ground and turned any way. Until it stands the clock waits
   // (callIn === 'post'). It is never fixed: it can be moved to another spot whenever the base is not under attack.
   // the 3 x 3 parcels round a point, kept off the ungranted edge
-  startParcels(x, z, w = 1, d = 1) {
-    const [cx, cz] = this.parcelAt(x + w / 2, z + d / 2), h = (LAND.START - 1) / 2;
+  startParcels(x, z, w = 1, d = 1, side = C.STAGES[0].land || LAND.START) {
+    const [cx, cz] = this.parcelAt(x + w / 2, z + d / 2), h = (side - 1) / 2;
     const px = Math.max(1 + h, Math.min(G - 2 - h, cx)), pz = Math.max(1 + h, Math.min(G - 2 - h, cz));
     const out = []; for (let j = -h; j <= h; j++) for (let i = -h; i <= h; i++) out.push([px + i, pz + j]);
     return out;
@@ -111,21 +110,52 @@ export const Land = {
     // the starting ground is always clear: scrub only grows on the land you take later
     if (this.scrub) for (const [px, pz] of ps) for (let j = 0; j < P; j++) for (let i = 0; i < P; i++) this.scrub[(pz * P + j) * N + px * P + i] = 0;
     this.scrubV = (this.scrubV || 0) + 1;
-    this.lzAt = [x, z]; this.callIn = 'post';
+    this.lzAt = [x, z]; this.callIn = 'post'; this.stakeDeposits();
     this.rebuildNet();
     return { ok: true };
+  },
+  // (piece 4, Ramzies: "Very star craft age of empires like") every landing has an ore field and a Biofuel seep within
+  // reach: if the ground has none within 30 tiles of the landing zone, a patch of each is laid 14 to 24 tiles out, on open
+  // ground, the same every time the base is loaded (genMap calls this again)
+  stakeDeposits() {
+    const T = this.terr, N = this.N; if (!T || !this.lzAt || this.flat) return;     // (not on the flat test map)
+    const [x, z] = this.lzAt, at = (i, j) => (i < 0 || j < 0 || i >= N || j >= N ? -1 : T[j * N + i]);
+    const near = (k, r) => { for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (at(x + i, z + j) === k) return true; return false; };
+    let h = ((this.site?.seed || 1) ^ Math.imul(x, 73856093) ^ Math.imul(z, 19349663)) >>> 0;
+    const rnd = () => (h = (Math.imul(h, 1664525) + 1013904223) >>> 0) / 4294967296;
+    for (const k of [GROUND.ORE, GROUND.SEEP]) {
+      if (near(k, 30)) continue;
+      const r = k === GROUND.ORE ? 2.6 : 2.1, R = Math.ceil(r) + 1;
+      for (let n = 0; n < 60; n++) {
+        const a = rnd() * Math.PI * 2, d = 14 + rnd() * 10, cx = Math.round(x + Math.cos(a) * d), cz = Math.round(z + Math.sin(a) * d);
+        let ok = true;
+        for (let j = -R; j <= R && ok; j++) for (let i = -R; i <= R; i++) if (at(cx + i, cz + j) !== GROUND.OPEN) { ok = false; break; }
+        if (!ok) continue;
+        for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) if (i * i + j * j <= r * r) { T[(cz + j) * N + cx + i] = k; if (this.terr0) this.terr0[(cz + j) * N + cx + i] = k; }
+        break;
+      }
+    }
+  },
+  // (no land to buy: Ramzies, 1 December 2026) the base's ground grows with its standing: the square of parcels round the
+  // landing zone that the standing holds, kept off the ungranted edge. What is already held stays held
+  growLand() {
+    const [x, z] = this.lzAt || [this.N / 2 | 0, this.N / 2 | 0]; let n = 0;
+    for (const [px, pz] of this.startParcels(x, z, 1, 1, C.STAGES[this.stage || 0].land || LAND.START)) if (!this.own[pz * G + px]) { this.own[pz * G + px] = 1; this.scrubParcel(px, pz); n++; }
+    if (n) { this.ownV = (this.ownV || 0) + 1; this.rebuildNet(); this.events.push({ t: 'land' }); }
+    return n;
   },
   // the Command Post, once it stands
   post() { return this.b.find(b => b.type === 'hq') || null; },
   // the middle of the base: the Command Post, or the landing zone before there is one
   heart() { const hq = this.post(); return hq ? [hq.x + hq.w / 2, hq.z + hq.d / 2] : this.lzAt ? [this.lzAt[0] + 0.5, this.lzAt[1] + 0.5] : [this.N / 2, this.N / 2]; },
   // what moving the Command Post costs: nothing while it stands alone, the move's labour once there is a base round it
-  postMoveCost() { return this.b.some(b => b.type !== 'hq') || this.net?.segs.length ? C.POSTMOVE : 0; },
+  postMoveCost() { return this.b.some(b => b.type !== 'hq' && b.type !== 'slab') || this.net?.segs.length ? C.POSTMOVE : 0; },
   // can the Command Post go here, turned this way? The first time it is set down; after that it is moved
   canPost(x, z, rot = 0) {
     const hq = this.post();
     if (hq && (this.wave || this.raid?.live)) return { ok: false, why: 'Not while the base is under attack' };
     const f = this.fits('hq', x, z, rot, 0, hq ? hq.id : 0); if (!f.ok) return f;
+    // (on bare ground too: the landing's own kit levels and rolls a patch of dirt under itself as it goes down)
     const cost = hq ? this.postMoveCost() : 0;
     if (cost > this.supplies) return { ok: false, why: `Moving the Command Post costs ${cost} supplies`, cost };
     return { ok: true, move: !!hq, cost };
@@ -139,17 +169,28 @@ export const Land = {
       const [w, d] = postDims(rot); hq.x = x; hq.z = z; hq.rot = rot; hq.w = w; hq.d = d;
       for (const i of this.scrubUnder(x, z, w, d)) this.clearTile(i, false);
       for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) this.occ[(z + j) * this.N + x + i] = hq.id;
-      this.levelFoot(x, z, w, d);
+      this.levelFoot(x, z, w, d); this.postPatch(hq);
       this.events.push({ t: 'moved', id: hq.id }); this.say('base', 'The Command Post has been struck and set up again on its new ground.');
     } else {
-      hq = this.place('hq', x, z, rot, true, { std: this.std });
+      hq = this.place('hq', x, z, rot, true, { std: 0 });     // (a tent, on the dirt it brings: the form follows the ground)
       hq.stock = { ...B.hq.store }; for (const g in hq.stock) hq.stock[g] = this.storeCap(hq, g);
-      this.callIn = false; this.hqSet = true;
+      this.callIn = false; this.hqSet = true; this.postPatch(hq);
       this.events.push({ t: 'placed', id: hq.id }, { t: 'built', id: hq.id });
       this.say('base', 'The Command Post is down: the base begins here. The clock is running, Commander.');
     }
     this.rebuildNet();
     return hq;
+  },
+  // the Command Post brings its own ground: wherever any of its footprint is bare, a patch of dirt is rolled under it and
+  // a tile round it, there at once and free (a foundation carries power to what stands on it: the post is never without)
+  postPatch(hq) {
+    if (this.groundGrade(hq.x, hq.z, hq.w, hq.d) >= 0) return null;
+    for (let m = 1; m >= 0; m--) { const x0 = hq.x - m, z0 = hq.z - m, x1 = hq.x + hq.w - 1 + m, z1 = hq.z + hq.d - 1 + m; let clear = true;
+      for (let z = z0; z <= z1 && clear; z++) for (let x = x0; x <= x1; x++) { const i = z * this.N + x, o = this.occ[i]; if (!this.inside(x, z) || this.slabMap?.[i] || (o && o !== hq.id) || this.blocked(i)) { clear = false; break; } }
+      if (!clear) continue;
+      const sl = { id: this.nid++, type: 'slab', k: 'dirt', lv: 0, x: x0, z: z0, rot: 0, w: x1 - x0 + 1, d: z1 - z0 + 1, cond: 100, prog: 1, done: true, off: false, crew: 0, time: 1, cost: 0, stock: {}, h0: this.hv(hq.x, hq.z) };
+      this.b.unshift(sl); this.slabsChanged(); return sl; }
+    return null;
   },
   // for tests, the bot and the title demo: the Command Post on the nearest open ground beside the landing zone, and
   // (pad) a Landing Pad on the zone itself, where the first dropship came down
@@ -159,7 +200,7 @@ export const Land = {
     const spot = (type, cx, cz, ok) => { for (let r = 0; r < 30; r++) for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) if (Math.max(Math.abs(dx), Math.abs(dz)) === r && ok(cx + dx, cz + dz)) return [cx + dx, cz + dz]; return null; };
     const at = spot('hq', lx - 5, lz - 1, (x, z) => this.fits('hq', x, z, 0).ok) || [lx - 5, lz - 1];
     const hq = this.setPost(at[0], at[1], 0, { force: true });
-    if (pad) { const p = spot('pad', hq.x + 3, hq.z, (x, z) => this.fits('pad', x, z, 0).ok); if (p) { this.place('pad', p[0], p[1], 0, true); this.rebuildNet(); } }
+    if (pad) { const p = spot('pad', hq.x + 5, hq.z, (x, z) => this.fits('pad', x, z, 0).ok && this.groundGrade(x, z, 3, 3) < 0 && !this.slabAt(x - 1, z) && !this.slabAt(x + 3, z)); if (p) { const sl = this.lay(p[0], p[1], p[0] + 2, p[1] + 2, 'gravel', true); if (sl) sl.cost = 0; this.place('pad', p[0], p[1], 0, true); this.rebuildNet(); } }
     return hq;
   },
   // somewhere sensible for the dropship to come down when nobody is choosing: the middle of the 3 x 3 parcels with the

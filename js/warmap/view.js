@@ -10,6 +10,7 @@ import { modelJSON, staticGeo } from '../model3d.js';
 import { paintWorld, WORLDS } from '../orbit/planets.js';
 import { SHIPS } from '../space/config.js';
 import { TYPES, NONE, SIDE, radiusOf, orbitOf } from './config.js';
+import { livery } from '../core/livery.js';
 
 const EL = 50 * Math.PI / 180, FOV = 38, RIM = 74;
 const SHIP_LEN = { corvette: 1.15, frigate: 1.45, transport: 1.35, destroyer: 1.75, cruiser: 2.25, carrier: 2.35 };
@@ -18,6 +19,11 @@ const BOAT = 'fed_vanguard_boat', BOAT_LEN = 0.9;     // (a Vanguard team's own 
 export { radiusOf, orbitOf };     // (the board's sizes: config.js)
 const rnd = (a) => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const V = new THREE.Vector3(), V2 = new THREE.Vector3();
+// (FEEDBACK.md: the livery) the player's livery on our hulls, as the fleet battle and the menu's fleet put it on them
+function ownPaint() {
+  let L = null; try { L = livery().colours; } catch { /* no livery yet */ }
+  return { sp_fed_livery: (L && L.secondary) || '#7fe9e0', sp_fed_livery_accent: (L && L.accent) || '#e8eef0', sp_fed_glow: (L && L.glow) || '#7fe9e0' };
+}
 
 function dotTexture() {
   const n = 64, cv = document.createElement('canvas'); cv.width = cv.height = n; const c = cv.getContext('2d'), g = c.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
@@ -79,6 +85,13 @@ export class WarView {
     this.ray = new THREE.Raycaster();
   }
   setColours(own) { this.col.fed.set(own); this.sig = ''; }
+  // a livery changed mid-war: our side's colour, and our hulls (and the Vanguards' boats) painted again
+  restyle(own) {
+    this.setColours(own);
+    for (const k of [...this.geos.keys()]) if (k.startsWith('fed_')) { this.geos.delete(k); this.wanted.delete(k); }
+    for (const o of this.boats.values()) if (o.mesh) { o.g.remove(o.mesh); o.mesh = null; }
+    this.want([...new Set([...this.fleets.values()].map((o) => o.key).filter((k) => k && k.startsWith('fed_'))), ...(this.boats.size ? [BOAT] : [])]);
+  }
 
   // ---------------------------------------------------------------- the camera
   resize() {
@@ -168,7 +181,7 @@ export class WarView {
     for (const k of keys) {
       if (this.geos.has(k) || this.wanted.has(k)) continue; this.wanted.add(k);
       const d = await modelJSON(`assets/models/sp_${k}.json`);
-      let geo; if (d) { geo = staticGeo(d); geo.computeBoundingBox(); } else { geo = new THREE.ConeGeometry(0.3, 1, 5); geo.rotateX(Math.PI / 2); }
+      let geo; if (d) { geo = staticGeo(d, k.startsWith('fed_') ? ownPaint() : null); geo.computeBoundingBox(); } else { geo = new THREE.ConeGeometry(0.3, 1, 5); geo.rotateX(Math.PI / 2); }
       this.geos.set(k, geo);
       for (const o of this.fleets.values()) if (o.key === k) this._model(o);
     }

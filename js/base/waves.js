@@ -80,6 +80,27 @@ export const Waves = {
   waveDrops(r) { return this.foe() === 'bugs' || r.size < 3 ? 0 : 1 + Math.floor((r.size - 3) / 2); },
   // ---------------------------------------------------------------- (GC 0.98) the shields
   // the shield up over a point, if any
+  // (piece 5; Ramzies: "Turrets walls and towers are unclear how they're placed and work") what a defence reaches, as rings
+  // on the ground round (x, z): [{ x, z, r, col, what }]. b: the building, when it stands (a turret on the wall reaches further)
+  reachOf(type, x, z, b = null) {
+    const out = [], R = (r, col, what) => out.push({ x, z, r, col, what });
+    if (type === 'turret') { const up = b ? this.mounted?.(b) : this.mountAt?.(type, Math.floor(x), Math.floor(z)); R(WAVE.turret.r + (up ? WAVE.turret.up : 0), '#ff5a3a', up ? 'its reach, from the wall' : 'its reach (more from on the wall)'); }
+    else if (type === 'mortar') { R(WAVE.mortar.range, '#ff8a3a', 'its reach'); R(WAVE.mortar.min, '#8a8a8a', 'too close to shell'); }
+    else if (type === 'flood') R(9, '#ffe066', 'lit at night: the base hits what it can see');
+    else if (type === 'shield') R(WAVE.shield.r, '#4fb4ff', 'the dome');
+    else if (type === 'lookout') R(B.lookout.watch || 9, '#7cf07a', 'the wall it watches');
+    return out;
+  },
+  // why a gun is not firing, or null. A wave or not: it says what it would be short of
+  silentWhy(b) {
+    const d = B[b.type]; if (!d || !['turret', 'mortar'].includes(b.type)) return null;
+    if (!b.done) return 'not finished: the engineers are still building it';
+    if (b.off) return 'switched off';
+    if (!(b.stock?.ammo > 0)) return 'no ammunition: trucks bring it from the depots';
+    if (d.crew && (b.crew || 0) < 1) return 'no crew';
+    if (b.dark) return 'no power: it stands on bare ground';
+    return null;
+  },
   shieldAt(x, z) { for (const sh of this.wave?.shields || []) if (sh.ch > 0 && (x - sh.x) ** 2 + (z - sh.z) ** 2 <= sh.r * sh.r) return sh; return null; },
   hitShield(sh, dmg, x, z, k) {
     const w = this.wave; sh.ch -= dmg; sh.flash = w.t; w.absorbed += dmg; w.booms.push({ k, x, z, sh: sh.id });
@@ -173,7 +194,7 @@ export const Waves = {
       let c = 1;
       if (this.walls[i] === 1 && !w.breach.has(i)) c = 1 + this.wallHpAt(i) / 12;
       else if (this.occ[i]) c = 14;
-      else { const t = this.terr?.[i]; if (t === 1) c = 1e9; else if (t === 2) c = 30; else if (this.rim?.[i] && !this.roads[i]) c = 4; }     // (water; rock; the drop off a raised foundation)
+      else { const t = this.terr?.[i]; if (t === 1) c = 1e9; else if (t === 2) c = 30; }     // (water; rock; the drop off a raised foundation)
       cost[k] = c;
     }
     // a binary heap on typed arrays (grown as needed)
@@ -358,9 +379,11 @@ export const Waves = {
         w.shells.push({ x0: bx, z0: bz, x1: best.x + (this.rng.next() * 2 - 1) * M.spread, z1: best.z + (this.rng.next() * 2 - 1) * M.spread, t0: w.t, T: M.flight, src: 'b' + b.id, ours: true });
         b.aim = Math.atan2(best.x - bx, best.z - bz);
       }
+      // (piece 4) a staffed Armory: the troopers on the wall hit a quarter harder
+      const arm = this.b.some(b => b.type === 'armory' && b.done && !b.off && (b.crew || 0) > 0) ? 1.25 : 1;
       for (const [id, p] of w.posts) {
         const t = this.troop(id); if (!t || t.hurt > 0 || w.t < p.eta) continue;     // (until they have run to their posts)
-        const T = WAVE.trooper; fire(p.x, p.z, T.r + (p.onWalk ? T.up : 0), T.dps, 't' + id, p.wall && !p.onWalk && !p.fence ? T.ground : 1, T.turn);     // (a fence is seen through)
+        const T = WAVE.trooper; fire(p.x, p.z, T.r + (p.onWalk ? T.up : 0), T.dps * arm, 't' + id, p.wall && !p.onWalk && !p.fence ? T.ground : 1, T.turn);     // (a fence is seen through)
       }
     }
     if (w.t > WAVE.maxT) for (const f of w.foes) if (f.st !== 'dead' && f.st !== 'gone' && f.st !== 'aboard') { f.st = 'gone'; w.fled = (w.fled || 0) + 1; }     // (what is left gives up)

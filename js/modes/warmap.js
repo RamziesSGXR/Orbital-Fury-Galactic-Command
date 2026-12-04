@@ -406,18 +406,20 @@ function start(a) {
 // waits, paused, under one card that says who you are, what you hold, who is against you and where, what wins, and the first
 // order, with a button that gives it (the fleet sent to the nearest free world) and starts the clock. While it is up the side
 // list and the ticker keep back: the map and the card. I'LL GIVE THE ORDERS closes it on the whole board, the clock running.
-let briefOpen = false;
-function openBrief() {
-  const t = firstTarget(g); let el = $('wm-brief');
+let briefOpen = false, briefWas = false;
+// again: THE WAR, from the menu: the briefing as the war stands, the war paused under it as it was before
+function openBrief(again = false) {
+  const t = again ? null : firstTarget(g); let el = $('wm-brief');
+  briefWas = again && !!ui.paused; if (again && !ui.paused) $('th-pause').click();
   if (!el) { el = document.createElement('div'); el.id = 'wm-brief'; el.className = 'plate mbox'; hud.appendChild(el); }
-  el.innerHTML = P.brief(g, app.faction, t); el.hidden = false; briefOpen = true; hud.classList.add('opening');
+  el.innerHTML = P.brief(g, app.faction, t, again); el.hidden = false; briefOpen = true; hud.classList.add('opening');
   el.onclick = (e) => {
     const b = e.target.closest('[data-b]'); if (!b) return; audio.click();
     if (b.dataset.b === 'go' && t) { const f = g.fleets.filter((x) => x.side === 'fed' && x.guard == null).sort((x, y) => g.value(y.ships) - g.value(x.ships))[0]; if (f) { selectFleet(f.id); send(t.id); sel = null; } }     // (the fleet's way drawn; the capital's panel not opened for it: the guide sends the player there next)
     closeBrief();
   };
 }
-function closeBrief() { const el = $('wm-brief'); if (el) el.hidden = true; briefOpen = false; if (ui.paused) $('th-pause').click(); drawGuide(); drawPanels(true); }
+function closeBrief() { const el = $('wm-brief'); if (el) el.hidden = true; briefOpen = false; if (ui.paused && !briefWas) $('th-pause').click(); briefWas = false; drawGuide(); drawPanels(true); }
 
 // a post, opened from its world's panel: FOB Commander (the base) or the station game, on this world, with its own save;
 // the war's credits are its credits while you are there (one purse); the map waits, paused, and shows what changed after
@@ -525,6 +527,8 @@ const mode = {
     start(w);
   },
   askLeave() { store(); app.leavePost(); },
+  restyle() { if (!view || !hud) return; const c = ownColour(); view.restyle(c); hud.style.setProperty('--wm-own', c); },     // (a livery changed from the menu: js/main.js)
+  menuPage: () => (g && !g.over && !mode.off ? { label: 'THE WAR', open: () => openBrief(true) } : null),     // (the menu's own page for the war map: js/main.js)
   escape,
   report() { return { warmap: true }; },
   store,

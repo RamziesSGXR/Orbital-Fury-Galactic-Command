@@ -249,16 +249,17 @@ export function tickerLine(g, n) {
 const COMPASS = ['east', 'north-east', 'north', 'north-west', 'west', 'south-west', 'south', 'south-east'];
 const dirOf = (a, b) => COMPASS[Math.round(((Math.atan2(a.y - b.y, b.x - a.x) / (Math.PI / 4)) % 8 + 8) % 8) % 8];     // (map y grows to the south)
 const words = (l) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`);
-export function brief(g, me, t) {
+export function brief(g, me, t, again = false) {     // (again: THE WAR on the menu, the briefing as the war stands)
   const cap = g.capitalOf('fed'), mine = g.worlds.filter((w) => w.owner === 'fed' && w.id !== cap.id).map((w) => w.name), fl = g.fleets.filter((f) => f.side === 'fed' && f.guard == null);
   const ships = fl.reduce((n, f) => n + f.ships.length, 0), caps = g.foes.map((s) => g.capitalOf(s)).filter(Boolean);
-  return `<i>THE WAR · DAY 1</i><h2>${esc(me && me.name ? me.name : 'Your command')}, for the Federation</h2>
+  const n = fl.length;
+  return `<i>THE WAR · DAY ${Math.floor(g.day) + 1}</i><h2>${esc(me && me.name ? me.name : 'Your command')}, for the Federation</h2>
     <p class="wm-bw">You command the Federation's war in this sector: its fleets, its stations, its ground.</p>
-    <div class="wm-bk"><h4>YOU HOLD</h4><p>${shape('fed')}<b class="own">${esc(cap.name)}</b>, your capital${mine.length ? `, and ${esc(words(mine))}` : ''}: the worlds in your colour. Your fleet waits at ${esc(cap.name)}, ${ships} ship${ships === 1 ? '' : 's'} with troops aboard.</p></div>
+    <div class="wm-bk"><h4>YOU HOLD</h4><p>${shape('fed')}<b class="own">${esc(cap.name)}</b>, your capital${mine.length ? `, and ${esc(words(mine))}` : ''}: the worlds in your colour. ${again ? `${n} fleet${n === 1 ? '' : 's'}, ${ships} ship${ships === 1 ? '' : 's'}.` : `Your fleet waits at ${esc(cap.name)}, ${ships} ship${ships === 1 ? '' : 's'} with troops aboard.`}</p></div>
     <div class="wm-bk"><h4>AGAINST YOU</h4><ul>${g.foes.map((s) => { const c = g.capitalOf(s); return `<li class="${s}">${shape(s)}<b>${esc(SIDE[s].name)}</b>${c ? `, from ${esc(c.name)} to the ${dirOf(cap, c)}` : ''}. ${esc(SIDE[s].way)}</li>`; }).join('')}</ul></div>
     <div class="wm-bk goal"><h4>TO WIN</h4><p>Take ${esc(words(caps.map((c) => c.name)))}. Lose ${esc(cap.name)} and the war is lost.</p></div>
     ${t ? `<div class="wm-bk first"><h4>YOUR FIRST ORDER</h4><p>Claim <b>${esc(t.name)}</b>, the nearest free world: send the fleet, and its troops take it a day after they arrive.</p></div>` : ''}
-    <div class="row">${t ? `<button class="plate btn go" data-b="go">SEND THE FLEET TO ${esc(t.name.toUpperCase())}</button>` : ''}<button class="plate btn${t ? '' : ' go'}" data-b="own">${t ? 'I\'LL GIVE THE ORDERS' : 'BEGIN'}</button></div>
+    <div class="row">${t ? `<button class="plate btn go" data-b="go">SEND THE FLEET TO ${esc(t.name.toUpperCase())}</button>` : ''}<button class="plate btn${t ? '' : ' go'}" data-b="own">${t ? 'I\'LL GIVE THE ORDERS' : again ? 'BACK TO THE WAR' : 'BEGIN'}</button></div>
     <p class="dim">The war runs in real time once you begin. SPACE pauses it, whenever you need to think.</p>`;
 }
 
