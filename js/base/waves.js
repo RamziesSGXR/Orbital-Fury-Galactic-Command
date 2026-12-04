@@ -182,7 +182,7 @@ export const Waves = {
     this.wavePosts();
     this.stats.waves = (this.stats.waves || 0) + 1;
     this.events.push({ t: 'waveStart', n: w.foes.length, dir: r.dir, foe: this.foe() });
-    this.say('def', `Stand to! ${w.foes.length} ${this.foe() === 'bugs' ? 'bugs' : this.foe() === 'bots' ? 'war machines' : 'lizards'} are coming at the wall from the ${['north', 'east', 'south', 'west'][r.dir]}${w.drops.length ? `, and ${w.drops.length} dropship${w.drops.length > 1 ? 's' : ''}` : ''}. Every trooper fit to fight is taking a post.`);
+    this.say('def', `Stand to! ${w.foes.length} ${this.foe() === 'bugs' ? 'bugs' : this.foe() === 'bots' ? 'war machines' : 'lizards'} from the ${['north', 'east', 'south', 'west'][r.dir]}${w.drops.length ? `, ${w.drops.length} dropship${w.drops.length > 1 ? 's' : ''} with them` : ''}.`);
   },
   // the cheapest way in to the command post from every tile round the base (a Dijkstra out from the goal): open ground costs
   // its length; a wall costs its hit points over what a raider does to it a second (the time to batter through); a building
@@ -499,6 +499,7 @@ export const Waves = {
     else if (w.landed && w.drops.some(d => !d.div)) text += ` Dropships landed inside the wall: a Shield Generator keeps them out.`;
     if (w.absorbed) text += ` It took ${Math.round(w.absorbed)} points of fire.`;
     this.lastRaid = { out, k: r.k, wn: r.n || 0, bounty: w.bounty || 0, early, week: this.week, n: total, killed, through, breaches: w.breach.size, patch, stolen, cut: Math.round(w.cut), mortared: w.mortared || 0, byMortar: w.byMortar || 0, wounded: w.wounded, drops: w.drops.length, turned: w.turned, absorbed: Math.round(w.absorbed), shelled: w.shelled || 0, leapt: w.leapt || 0 };
-    this.say('def', text); this.events.push({ t: 'raid', out, text, wave: true }); this.events.push({ t: 'waveEnd', out, n: r.n || 0, killed, total, bounty: (w.bounty || 0) + early + (out === 'repelled' ? r.size * 35 : 0), x: w.goal[0], z: w.goal[1] }); this.roadsV = (this.roadsV || 0) + 1; this.recalc();
+    { const short = out === 'repelled' ? `Wave broken: ${killed} of ${total} killed.` : out === 'held' ? `Wave beaten off: ${through} got in. Repair what they hit.` : `Overrun: ${through} got inside.`; this.say('def', short); }     // (4 December 2026: one line on the feed, the whole account in the report)
+    this.events.push({ t: 'raid', out, text, wave: true }); this.events.push({ t: 'waveEnd', out, n: r.n || 0, killed, total, bounty: (w.bounty || 0) + early + (out === 'repelled' ? r.size * 35 : 0), x: w.goal[0], z: w.goal[1] }); this.roadsV = (this.roadsV || 0) + 1; this.recalc();
   },
 };

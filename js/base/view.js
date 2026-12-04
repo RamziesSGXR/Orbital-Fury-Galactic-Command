@@ -904,6 +904,8 @@ float tpGrain(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y
     if (v.z > 1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05) return null;
     const r = this.canvas.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height];
   }
+  // (4 December 2026) the same, on screen or not: [x, y, behind] in page pixels, for pointers at the edge of the view
+  toScreenAny(x, z, y = 0) { const v = new THREE.Vector3(this.wx(x), y + (this.sim?.hAt ? this.sim.surfAt(x, z) : 0), this.wx(z)).project(this.cam), r = this.canvas.getBoundingClientRect(), bh = v.z > 1; return [r.left + (bh ? -v.x : v.x + 1) / 2 * r.width + (bh ? r.width / 2 : 0), r.top + (1 - (bh ? -v.y : v.y)) / 2 * r.height, bh]; }
   // where the ear is: the tile the camera looks at, how high the camera is, and the screen's right on the ground
   ear() {
     const h = this.photo ? Math.max(1.2, this.dist * Math.sin(this.tilt) + 0.6) : this.zoom * 0.8;

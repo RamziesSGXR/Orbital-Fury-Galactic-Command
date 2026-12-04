@@ -234,7 +234,7 @@ export function makeHud(o) {
     lastWarn = [];
     const fixes = [];
     const warn = (title, why, ic = 'star', lens = 'eff') => { lastWarn.push({ t: title, why }); fixes.push(`<button class="tb-w" data-lens="${lens}" title="${esc(words(why))}">${icon(ic)}<span>${esc(title)}</span></button>`); };
-    { const ri = s.raidInfo(); if (ri.known) warn(ri.alarm ? 'RAID AT THE WIRE' : 'Raid coming', `${ri.what}${ri.dir ? ' from the ' + ri.dir : ''}, ${ri.when}.`, 'defence', 'ops'); }
+    { const ri = s.raidInfo(); if (ri.known && !s.raid?.clock) warn(ri.alarm ? 'RAID AT THE WIRE' : 'Raid coming', `${ri.what}${ri.dir ? ' from the ' + ri.dir : ''}, ${ri.when}.`, 'defence', 'ops'); }
     const use = s.usage();
     for (const g of GKEYS) if (use[g] > 0 && s.amount(g) < use[g] * 0.5) warn(`${GOODS[g].short} low`, `${Math.floor(s.amount(g))} left, ${Math.round(use[g])} used a watch. More storage brings bigger deliveries; or buy some (BUDGET, TRADE).`, 'box', 'bud');
     for (const m of MKEYS) if ((s.commit?.[m] || 0) && (s.commitLast?.[m] ?? 1) < 0.6) warn(`${MIN[m].short} commitment short`, `Only ${Math.round(s.commitLast[m] * 100)}% paid last watch: the stores ran short.`, 'coin', 'bud');
@@ -638,10 +638,25 @@ export function makeHud(o) {
   function flash(text, cls = 'warn') { const top = $('fb-build').getBoundingClientRect().top || innerHeight - 200; tip(`<span class="${cls}">${esc(words(text))}</span>`, innerWidth / 2, top - 8, true); flashT = cls === 'warn' ? 2.4 : 4; }
 
   // ---------------------------------------------------------------- layout: keep the panels out of each other's way
+  // (4 December 2026, a clear screen) the next wave's side, off screen: a red pointer at the edge of the view toward it,
+  // with its countdown; a click on it swings the view there
+  function threatPin() {
+    let el = $('fb-threat'); const v = view(), sp = v?.wave3d?.threatAt, st = $('th-stage').getBoundingClientRect();
+    if (!sp) { if (el) el.hidden = true; return; }
+    if (!el) { el = document.createElement('button'); el.id = 'fb-threat'; el.type = 'button'; el.title = 'The next wave forms up there: click to look'; root.appendChild(el); el.onclick = () => { const p = v.wave3d?.threatAt; if (p) { v.lookAt(p.x + p.ax * 0.45, p.z + p.az * 0.45); audio.click(); } }; }
+    const p = v.toScreenAny(sp.x, sp.z, 1), x = p[0] - st.left, y = p[1] - st.top;
+    const m = 46, W = st.width, H = st.height - 150, on = !p[2] && x > m && x < W - m && y > 70 && y < H;
+    const s = sim(), n = s.raid?.n, t = Math.ceil(s.waveIn?.() ?? 0), txt = `${n ? `WAVE ${n}` : 'WAVE'}${s.raid?.clock ? ` · ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}` : ''}`;
+    if (on) { el.hidden = true; return; }
+    const cx = W / 2, cy = (70 + H) / 2; let dx = x - cx, dy = y - cy; const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
+    const k = Math.min((W / 2 - m) / Math.max(1e-3, Math.abs(dx)), ((H - 70) / 2 - 10) / Math.max(1e-3, Math.abs(dy)));
+    el.hidden = false; if (el.textContent !== txt) el.innerHTML = `<i style="transform:rotate(${Math.atan2(dy, dx)}rad)">➤</i><b>${txt}</b>`; else el.firstChild.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`;
+    el.style.transform = `translate(${Math.round(cx + dx * k)}px, ${Math.round(cy + dy * k)}px) translate(-50%, -50%)`;
+  }
   function layout(dt) {
     if (!root || root.hidden) return;
     if (flashT > 0 && (flashT -= dt) <= 0) hideTip();
-    placeMarks(); placeFloats(dt);
+    placeMarks(); placeFloats(dt); threatPin();
     const st = $('th-stage').getBoundingClientRect(), bar = $('fb-build').getBoundingClientRect(), barTop = bar.top - st.top;
     $('th-stage').style.setProperty('--fb-bottom', (st.height - barTop + 8) + 'px');     // the guide sits on the build bar
     const co = $('th-coach'), coTop = co && !co.hidden ? co.getBoundingClientRect().top - st.top : barTop;

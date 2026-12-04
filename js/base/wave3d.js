@@ -56,6 +56,7 @@ export class Wave3D {
     else if (this.lastW && (this.linger -= dt) <= 0) { this.lastW = null; this.dead.clear(); }
     const W = w || this.lastW; this.shooters.clear();
     this.domesUpdate(dt, t, w);
+    this.threat(dt, t);
     if (!W || !this.crowd) { if (this.crowd) this.crowd.clear(); if (this.craft) this.craft.clear(); this.lines.geometry.setDrawRange(0, 0); return; }
     // the enemy
     const C = this.crowd, M = this.M, Q = this.Q, P = this.P, S = this.S, far = v.zoom > 26;
@@ -142,6 +143,38 @@ export class Wave3D {
       u.uT.value = t; u.uHitT.value += dt; d.visible = d.userData.a > 0.01;
     }
     for (const [id, d] of this.domes) if (!seen.has(id)) { d.userData.a -= dt * 0.8; d.material.uniforms.uA.value = Math.max(0, d.userData.a); d.material.uniforms.uT.value = t; if (d.userData.a <= 0) { v.world.remove(d); d.geometry.dispose(); d.material.dispose(); this.domes.delete(id); } }
+  }
+  // (4 December 2026, a clear screen: "where the next wave comes from shown before it arrives") a marker on the ground on the
+  // side the next wave will come from, out where it forms up: three red chevrons sliding in toward the base and a beam of
+  // light a long way up, beating faster as it nears. Shown from the moment the side is known; gone when the wave comes.
+  threatSpot() {
+    const s = this.v.sim, r = s?.raid; if (!r || r.live || s.wave || !(r.clock || r.map || r.alarm)) return null;
+    let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
+    for (const b of s.b) if (b.type !== 'slab') { x0 = Math.min(x0, b.x); z0 = Math.min(z0, b.z); x1 = Math.max(x1, b.x + b.w); z1 = Math.max(z1, b.z + b.d); }
+    if (x0 > x1) { const [hx, hz] = s.heart(); x0 = hx - 2; x1 = hx + 2; z0 = hz - 2; z1 = hz + 2; }
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, back = WAVE.out * 0.75, d = r.dir;
+    const x = d === 1 ? x1 + back : d === 3 ? x0 - back : cx, z = d === 0 ? z0 - back : d === 2 ? z1 + back : cz;
+    return { x, z, ax: cx - x, az: cz - z, near: s.waveIn ? s.waveIn() : null };
+  }
+  threat(dt, t) {
+    const v = this.v, sp = this.threatSpot(); this.threatAt = sp;
+    if (!this.tg) {
+      const g = this.tg = new THREE.Group(), red = new THREE.MeshBasicMaterial({ color: '#ff3b2e', transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+      const sh = new THREE.Shape(); sh.moveTo(-1.6, 0); sh.lineTo(0, 1.3); sh.lineTo(1.6, 0); sh.lineTo(1.6, 0.65); sh.lineTo(0, 1.95); sh.lineTo(-1.6, 0.65); sh.closePath();
+      const cg = new THREE.ShapeGeometry(sh); cg.rotateX(Math.PI / 2);
+      g.userData.ch = [0, 1, 2].map(() => { const m = new THREE.Mesh(cg, red.clone()); m.renderOrder = 6; m.raycast = () => {}; g.add(m); return m; });
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.9, 40, 12, 1, true), new THREE.MeshBasicMaterial({ color: '#ff4a3a', transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      beam.position.y = 20; beam.renderOrder = 6; beam.raycast = () => {}; g.add(beam); g.userData.beam = beam;
+      const ring = new THREE.Mesh(new THREE.RingGeometry(2.6, 3.0, 40), red.clone()); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.06; ring.raycast = () => {}; g.add(ring); g.userData.ring = ring;
+      g.visible = false; v.world.add(g);
+    }
+    const g = this.tg; g.visible = !!sp; if (!sp) return;
+    const y = v.sim.hAt ? v.sim.surfAt(sp.x, sp.z) : 0, near = sp.near == null ? 60 : sp.near, beat = near < 25 ? 3.2 : near < 60 ? 1.8 : 1;
+    g.position.set(v.wx(sp.x), y, v.wx(sp.z)); g.rotation.y = Math.atan2(sp.ax, sp.az);
+    const ph = (t * 0.6 * beat) % 1;
+    g.userData.ch.forEach((m, i) => { const u = (ph + i / 3) % 1; m.position.set(0, 0.08, -2 + u * 7); m.material.opacity = Math.sin(u * Math.PI) * 0.85; });
+    const pulse = 0.5 + 0.5 * Math.sin(t * TAU * beat * 0.5);
+    g.userData.beam.material.opacity = 0.12 + 0.18 * pulse; g.userData.ring.material.opacity = 0.35 + 0.45 * pulse; g.userData.ring.scale.setScalar(1 + 0.15 * pulse);
   }
   // a turret's head follows what it fires on
   turn(b, f) {
