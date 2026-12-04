@@ -57,6 +57,16 @@ Shared effect ids (each game adds its own below as it wires them):
 | `build_done` | something finished building |
 | `dropship` | a dropship or shuttle passing, landing |
 
+### Where the fleet battle uses them (js/space/sound.js, `BANK`)
+
+`cannon_ship` our heavy guns and main batteries (through the hull: low-passed and ringing); `impact_metal` hits on our
+plating, and theirs felt far off; `explosion_big` a torpedo through our armour, a small ship blowing apart;
+`explosion_huge` a capital ship's reactor; `missile_launch` missile cells and torpedo tubes (a torpedo a shade lower);
+`ui_alert` a torpedo locking on one of ours. Music: `tension` on the approach, `combat` once the lines meet (held about
+14 s after the fighting cools), `victory`, `defeat`, and `calm` for a draw.
+
+### Where FOB Commander uses them (js/base/wavesound.js)
+
 FOB Commander (js/base/wavesound.js) plays `gun_heavy` (the turrets), `gun_rifle` (the troopers), `explosion_small`,
 `explosion_big` and `explosion_huge` (kills, shells, breaches, the silo), `dropship`, `build_place`, `build_done`, and
 these of its own; and the music states `calm` (building), `tension` (a wave close), `combat` (a wave), `victory` and

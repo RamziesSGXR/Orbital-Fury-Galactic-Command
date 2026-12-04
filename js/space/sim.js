@@ -87,6 +87,7 @@ export class Battle {
     for (const k of ['a', 'b']) this.sides[k] = { faction: opt[k].faction, ai: !!ai[k], jump: null, jumped: false, lost: [], left: [], value0: 0, aiT: k === 'a' ? 0.3 : 0.9, retreatAt: FACTIONS[opt[k].faction].retreatAt || 0 };
     this.ships = []; this.craft = []; this.shots = []; this.wings = []; this.events = []; this.clouds = [];
     this.stats = { fired: {}, down: {}, pd: 0, craftLost: { a: 0, b: 0 }, shield: { a: 0, b: 0 }, dealt: { a: 0, b: 0 }, boarded: { a: 0, b: 0 }, taken: { a: 0, b: 0 } };
+    this.gap = opt.start > 0 ? opt.start : BATTLE.start;     // (December 2026: the first fight jumps in closer, shooting within seconds)
     this.deploy('a', opt.a.ships); this.deploy('b', opt.b.ships);
     this._init();
   }
@@ -94,7 +95,7 @@ export class Battle {
   // the fleets jump in BATTLE.start apart, facing each other, in rows by class: corvettes ahead, carriers at the back
   deploy(side, list) {
     const keys = list.map((k) => (typeof k === 'string' ? k : k.key)), hull = list.map((k) => (typeof k === 'object' && k.hull > 0 ? Math.min(1, k.hull) : 1));
-    const sg = side === 'a' ? 1 : -1, z0 = -sg * BATTLE.start / 2, groups = {};
+    const sg = side === 'a' ? 1 : -1, z0 = -sg * (this.gap || BATTLE.start) / 2, groups = {};
     keys.forEach((key, i) => { const c = SHIPS[key].cls; (groups[c] = groups[c] || []).push(i); });
     const made = [];
     for (const cls in groups) {

@@ -20,7 +20,7 @@ with sync_playwright() as pw:
     pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
     pg.goto(BASE + '/?seed=7'); pg.wait_for_timeout(500); pg.evaluate('localStorage.clear()'); pg.reload()
     pg.wait_for_function("gc.state === 'title'", timeout=20000); pg.wait_for_timeout(600)
-    pg.click('#b-new'); pg.wait_for_function("gc.state === 'found'", timeout=10000); pg.click('#f-go'); pg.wait_for_selector('.wm-setup', timeout=10000)
+    pg.click('#b-new'); pg.wait_for_selector('.wm-setup', timeout=10000)     # (0.99.14) no founding screen first: a command is founded for you
     # the setup: all three to begin with, at every size; one taken off makes the smaller war (a small map takes two)
     on = lambda: pg.evaluate("[...document.querySelectorAll('.wm-setup [data-g=foe].on')].map((b) => b.dataset.k)")
     pg.click('.wm-setup [data-g=size][data-k=small]'); pg.wait_for_timeout(200)

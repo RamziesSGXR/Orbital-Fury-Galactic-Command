@@ -23,7 +23,7 @@ with sync_playwright() as pw:
     pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
     pg.goto(BASE + '/?seed=7'); pg.wait_for_timeout(500); pg.evaluate('localStorage.clear()'); pg.reload()
     pg.wait_for_function("gc.state === 'title'", timeout=20000); pg.wait_for_timeout(600)
-    pg.click('#b-new'); pg.wait_for_function("gc.state === 'found'", timeout=10000); pg.click('#f-go'); pg.wait_for_selector('.wm-setup', timeout=10000)
+    pg.click('#b-new'); pg.wait_for_selector('.wm-setup', timeout=10000)     # (0.99.14) no founding screen first: a command is founded for you
     assert pg.evaluate("document.querySelector('.wm-setup [data-g=guide][data-k=on]').classList.contains('on')"), 'a first war does not have the guide on'
     pg.click('.wm-setup [data-g=size][data-k=small]'); pg.click('.wm-setup [data-g=new]'); war(pg)
     # (FEEDBACK.md: "During initial campaign play it's unclear what is going on") THE BRIEFING: the war waits under it, paused, and it

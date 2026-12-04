@@ -15,10 +15,18 @@
 import { SHIPS, WEAPONS } from './config.js';
 import { K } from './view.js';
 import { radio } from '../core/voice.js';
+import { sfx, music, preload } from '../core/soundbank.js';
 
 const R2 = 700 * 700;                 // how far (m) a sound carries before it halves, with the camera's distance added in
 const HEAVY = { mdHeavy: 1, mdBattery: 1.3, spinal: 1.5, artillery: 1.3 }, GUIDED = { missile: 1, torpedo: 1, torpCraft: 1 };
 const STEP = 60 / 80 / 4;             // the score: 80 beats a minute, in sixteenths
+// (December 2026; docs/FEEDBACK.md 3 December: "more realistic audio than just computer generated chirps and some more Grand style
+// music"; js/core/soundbank.js) the biggest sounds from the sound bank when it has them (assets/audio/README.md's shared ids), the
+// synth voice below when it has not: the guns and hits through the hull as before, the blasts and launches clean on the effects.
+// The bank caps how many copies play at once; the gaps below (GAP) still keep one a kind a moment.
+const BANK = { heavy: { id: 'cannon_ship', hull: true, v: 1 }, clang: { id: 'impact_metal', hull: true, v: 0.9 }, impact: { id: 'impact_metal', hull: true, v: 0.5 },
+  blow: { id: 'explosion_big', hull: true, v: 0.9 }, small: { id: 'explosion_big', v: 0.8 }, reactor: { id: 'explosion_huge', v: 1 },
+  missile: { id: 'missile_launch', v: 0.7 }, torpOut: { id: 'missile_launch', v: 0.9, rate: 0.75 }, lock: { id: 'ui_alert', v: 0.6 } };
 
 export class FleetSound {
   constructor(audio) {
@@ -74,10 +82,11 @@ export class FleetSound {
     const bo = osc('triangle', 96, buzz, 0.7, 600); const ch = keep(c.createOscillator()); ch.type = 'square'; ch.frequency.value = 21; const chg = c.createGain(); chg.gain.value = 0.5; ch.connect(chg); chg.connect(buzz.gain); ch.start(); L.pdOsc = bo.o;     // (GC 0.99.13: a triangle low-passed, and its hiss below: a thud of rounds, not a whine)
     hiss(700, pdg, 0.25, 0.9, 'bandpass');
     this.score.start();
+    try { preload(c, [...new Set(Object.values(BANK).map((x) => x.id))]); } catch { /* the bank is optional */ }
   }
   stop() {
     this.on = false; this.q = [];
-    this.score.stop();
+    this.score.stop(); if (this.ctx && this.bus) music(this.ctx, this.bus.mus, null); this.mus = null;
     const c = this.ctx; if (!c || !this.bus) { this.loops = null; return; }
     const t = c.currentTime, L = this.loops; this.loops = null;
     for (const n of this.bus.all) { n.gain.cancelScheduledValues(t); n.gain.setValueAtTime(n.gain.value, t); n.gain.linearRampToValueAtTime(0, t + 0.6); }
@@ -153,6 +162,13 @@ export class FleetSound {
     if (o.paused && !b.over) I *= 0.6;
     if (!this.met && !b.over && (close > 0.55 || hot > 0.5)) { this.met = true; this.score.rise(); }      // the lines meet
     this.score.update(I, real, !!b.over);
+    // (December 2026) recorded music by the battle's state: tension on the approach, combat once the lines meet and it is hot (held a
+    // while after it cools, docs/BEST-PRACTICES.md 6.6), victory or defeat at the end; while a track plays the synth score is silent
+    { const M = this.mus || (this.mus = { state: null, coolT: 0 }); let st;
+      if (b.over) st = b.over.winner === 'a' ? 'victory' : b.over.winner === 'b' ? 'defeat' : 'calm';
+      else if (!this.met) st = 'tension';
+      else { if (I > 0.4) M.coolT = 0; else M.coolT += o.paused ? 0 : real; st = I > 0.4 || (M.state === 'combat' && M.coolT < 14) ? 'combat' : 'tension'; }
+      M.state = st; M.rec = music(c, this.bus.mus, st); this.score.duck(M.rec); }
     this._pump();
   }
   // how loud a thing at pos (metres) is to the ear, and where it is left to right on the screen
@@ -220,6 +236,7 @@ export class FleetSound {
     if (!this._gap(k, GAP[k] || 0.1)) return;
     this.n[k] = (this.n[k] || 0) + 1;
     const c = this.ctx, t = c.currentTime + 0.01, B = this.bus, r = () => 0.92 + Math.random() * 0.16;
+    const bk = BANK[k]; if (bk && sfx(c, bk.hull ? B.hull : B.fx, bk.id, { vol: Math.min(1, v) * bk.v, pan, rate: bk.rate || 1 })) { this.banked = (this.banked || 0) + 1; return; }     // (recorded, when the bank has it)
     switch (k) {
       case 'heavy': {     // our heavy guns: a deep thud through the hull, felt more than heard; a salvo heavier
         const o = this._out(B.hull, Math.min(1, v * (1 + 0.15 * Math.min(4, (x.n || 1) - 1))), pan), w = r();
@@ -292,7 +309,7 @@ export class FleetSound {
     this.busy = now + (end - t) * 1000 + 300; this.said++;
   }
 
-  info() { return { on: this.on, built: !!this.bus, loops: !!this.loops, played: { ...this.n }, said: this.said, far: +this.far.toFixed(2), heat: +this.heat.toFixed(2), music: this.score.info() }; }
+  info() { return { on: this.on, built: !!this.bus, loops: !!this.loops, played: { ...this.n }, said: this.said, far: +this.far.toFixed(2), heat: +this.heat.toFixed(2), music: this.score.info(), state: this.mus ? this.mus.state : null, recorded: { music: !!(this.mus && this.mus.rec), sfx: this.banked || 0 } }; }
 }
 
 // ---------------------------------------------------------------- the score: low and percussive, in layers
@@ -309,7 +326,8 @@ class Score {
     const l = c.createOscillator(), lg = c.createGain(); l.frequency.value = 0.06; lg.gain.value = 60; l.connect(lg); lg.connect(lp.frequency); l.start(); os.push(l);
     this.nodes = { out, dg, lp, os }; this.next = c.currentTime + 0.2; this.step = 0; this.I = 0.05;
   }
-  stop() { const c = this.ctx, N = this.nodes; this.nodes = null; if (!c || !N) return; const t = c.currentTime; N.out.gain.setTargetAtTime(0, t, 0.3); for (const o of N.os) try { o.stop(t + 1.5); } catch { /* stopped */ } }
+  duck(on) { const c = this.ctx, N = this.nodes; if (!c || !N || !!on === !!this.ducked) return; this.ducked = !!on; N.out.gain.setTargetAtTime(on ? 0 : 0.26, c.currentTime, 0.8); }     // (a recorded track playing: the synth score falls silent, and comes back when there is none)
+  stop() { const c = this.ctx, N = this.nodes; this.nodes = null; this.ducked = false; if (!c || !N) return; const t = c.currentTime; N.out.gain.setTargetAtTime(0, t, 0.3); for (const o of N.os) try { o.stop(t + 1.5); } catch { /* stopped */ } }
   rise() {     // the lines meet: a swell, a long rising breath and a low chord opening
     const c = this.ctx, N = this.nodes; if (!c || !N) return; const t = c.currentTime + 0.05, S = this.S;
     S._nz(N.out, t, 3.6, 0.09, 300, 2400, 'bandpass', 1.2, 3.2);
