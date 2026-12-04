@@ -2251,7 +2251,7 @@ function onEvent(ev, now) {
     case 'democharge_wrong': audio.deny(); break;
     case 'democharge_fill': audio.chirp(); break;
     case 'democharge_armed': audio.chirp(); break;
-    case 'cannon_fire': renderer.shake = Math.min(10, renderer.shake + 4); audio.chirp(); break;
+    case 'cannon_fire': renderer.shake = Math.min(10, renderer.shake + 2.5); audio.chirp(); break;
     case 'supply_launch': audio.slowOut(); audio.supLaunch(ev.fast); break;
     case 'supply_down': audio.supDown(L, P); break;
     case 'supply_no': audio.deny(); break;
@@ -2574,7 +2574,8 @@ function simulate(dt, now) {
     if (!bot && firePending) { m.fire(); firePending = false; }
   }
   // half speed if picked; slow motion while the supply pod or the Demolition Charge is loaded (the tactical screen runs in real time)
-  const slow = hbFilling(m) ? C.objective.democharge.slowmo : supplyFilling(m) ? C.supply.slowmo : 1;
+  let slow = hbFilling(m) ? C.objective.democharge.slowmo : supplyFilling(m) ? C.supply.slowmo : 1;
+  if (renderer.hitStop > 0) { renderer.hitStop -= dt; slow = Math.min(slow, C.feel.stopScale); }     // (Dec 2026, impact) a hit-stop: the fight all but holds for a beat
   acc += dt * FAST * speed * slow;
   let n = 0;
   const cap = 6 * FAST + 2;
