@@ -18,7 +18,10 @@ with sync_playwright() as pw:
     pg.evaluate('gc.mode.settle()')     # (the landing: the Command Post and a pad set down for the check)
     pg.wait_for_timeout(3000)
     # the task board's orders on a first base, and the readouts at the top
-    assert pg.evaluate("document.querySelector('#fb-body .tb-next').textContent.includes('Lay a patch of dirt')"), 'no first order on the task board'
+    # (4 December 2026, quick to the fun) a gun first: a turret by the Command Post, then the ground
+    assert pg.evaluate("document.querySelector('#fb-body .tb-next').textContent.includes('A turret by the Command Post')"), 'no first order on the task board'
+    pg.evaluate("(() => { const s = gc.mode.sim, hq = s.post(); for (const [dx, dz] of [[-1, 1], [3, 1], [1, -1], [1, 3]]) if (s.canPlace('turret', hq.x + dx, hq.z + dz, 0).ok) { s.place('turret', hq.x + dx, hq.z + dz, 0, true); return; } })()")
+    pg.wait_for_function("document.querySelector('#fb-body .tb-next').textContent.includes('Lay a patch of dirt')", timeout=20000)
     assert pg.evaluate("document.getElementById('fr-sup').textContent.replace(',', '') === String(Math.round(gc.mode.sim.supplies))"), 'the supplies readout is wrong'
     assert pg.evaluate("document.querySelectorAll('#fb-groups .bg').length") == 5 and pg.evaluate("document.querySelectorAll('#fb-items .bi').length") >= 4, 'the build bar has no tabs or cards'
     pg.hover('.fbig.sup'); pg.wait_for_timeout(300)
