@@ -15,7 +15,7 @@ with sync_playwright() as pw:
     pg = br.new_page(viewport={'width': 1280, 'height': 720})
     pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
     pg.on('console', lambda m: errs.append('console: ' + m.text) if m.type == 'error' and 'fonts.g' not in m.text and 'ERR_' not in m.text and '404' not in m.text else None)
-    pg.goto(os.environ.get('BASE', 'http://localhost:8080') + '/?seed=7'); pg.wait_for_timeout(400); pg.evaluate('localStorage.clear()'); pg.reload(); pg.wait_for_timeout(500)
+    pg.goto(os.environ.get('BASE', 'http://localhost:8080') + '/?seed=7'); pg.wait_for_timeout(400); pg.evaluate("localStorage.clear(); localStorage.setItem('ofgc.space.first', '1')"); pg.reload(); pg.wait_for_timeout(500)     # (the first fight seen: test/space_first.py has it)
     pg.click('#t-tabs [data-tab=play]'); pg.wait_for_timeout(250)
     assert pg.locator('#t-page .gcard[data-g=space]').count() == 1, 'PLAY has no fleet battle'
     pg.click('#t-page .gcard[data-g=space]'); pg.wait_for_selector('.sp-setup', timeout=10000)

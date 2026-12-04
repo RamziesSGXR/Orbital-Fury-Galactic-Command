@@ -9,7 +9,7 @@
 import { SHIPS, FACTIONS, STATIONS } from './config.js';
 import { stationGuard, raidBudget, raidFleet, stationPlatforms } from './station.js';
 import { WORLD_TYPES } from '../orbit/planets.js';
-import { LADDER, ladderWon, stepOpen, nextStep, ladderArgs } from './ladder.js';
+import { LADDER, ladderWon, stepOpen, nextStep, ladderArgs, firstDone, firstArgs } from './ladder.js';
 
 const KEY = 'ofgc.space.setup';
 const SIZES = { small: { name: 'SMALL', budget: 3200, note: 'about 6 ships a side' }, medium: { name: 'MEDIUM', budget: 6500, note: 'about 10' }, large: { name: 'LARGE', budget: 13000, note: 'about 20' } };
@@ -40,7 +40,9 @@ const cost = (ships) => ships.reduce((a, k) => a + (SHIPS[k] ? SHIPS[k].cost : 0
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { return null; } };
 const write = (v) => { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* no storage: it is only a convenience */ } };
 
-export function openSetup({ app, audio, modal }, go) {
+export function openSetup({ app, audio, modal, first = false }, go) {
+  // (December 2026, docs/BEST-PRACTICES.md 1.1: no setup before the first play) a newcomer, or TUTORIAL on the card: the first fight
+  if (first || !firstDone()) { modal.hidden = true; return go(firstArgs()); }
   // (GC 0.99.9, played by touch at 1366 x 768: the setup is taller than the screen and FIGHT was below it) FIGHT and BACK stay at
   // the bottom of the setup as it scrolls; on a touch screen its choices are a finger's size
   if (!document.getElementById('sp-setup-style')) { const st = document.createElement('style'); st.id = 'sp-setup-style';
@@ -78,6 +80,7 @@ export function openSetup({ app, audio, modal }, go) {
       <h3>THE SET BATTLES</h3><p class="dim">Four battles in order, each one teaching an enemy. Win one to open the next.</p>
       <div class="row wrap">${LADDER.map((s, i) => chip('step', i, `${i + 1}. ${s.name} <small>${ENAME[s.enemy]}${s.raid ? ' · A RAID' : ''} · ${won.includes(s.id) ? 'WON' : stepOpen(i, won) ? 'OPEN' : 'SHUT'}</small>`, st === i, stepOpen(i, won))).join('')}</div>
       <p class="sp-lesson"><b>${st + 1}. ${cur.name}:</b> ${cur.lesson}</p>
+      <p class="dim">New to it? <button class="plate btn sm" data-g="first">FIRST FIGHT <small>2 MINUTES · THE BASICS</small></button></p>
       ${LADDER.every((s) => won.includes(s.id)) ? '<p class="dim">All four won. FLEET AGAINST FLEET and A RAID ON YOUR STATION are yours to play as you like.</p>' : ''}`;
     if (L) {
       modal.innerHTML = `<div class="plate mbox sp-setup">
@@ -102,6 +105,7 @@ export function openSetup({ app, audio, modal }, go) {
   modal.onclick = (e) => {
     const b = e.target.closest('[data-g]'); if (!b || b.disabled) return; const g = b.dataset.g, k = b.dataset.k; audio.click();
     if (g === 'back') { modal.hidden = true; modal.onclick = null; return; }
+    if (g === 'first') { modal.hidden = true; modal.onclick = null; return go(firstArgs()); }
     if (g === 'go') {
       const seed = 1 + Math.floor(Math.random() * 99991);
       remember();

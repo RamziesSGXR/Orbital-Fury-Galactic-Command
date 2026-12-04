@@ -266,7 +266,7 @@ function slotRows(g) {
     return `<div class="slot${n === v.cur[g] && i ? ' cur' : ''}"><i>SAVE ${n + 1}</i><div>${i ? `<b>${esc(i.title)}</b>${esc(i.text)}${i.at ? ' · ' + ago(i.at) : ''}` : 'Empty'}</div>${i ? `<button class="plate btn x" data-act="del" data-g="${g}" data-n="${n}" aria-label="Delete save ${n + 1}" title="Delete this save">×</button>` : ''}<button class="plate btn${i ? ' go' : ''}" data-act="slot" data-g="${g}" data-n="${n}">${i ? 'LOAD' : 'NEW'}</button></div>`; }).join('');
 }
 function gameCard(g, still = false) {
-  const d = GAMES[g], n = [0, 1, 2].filter((k) => slotInfo(g, k)).length, tut = g === 'space' ? '' : `<button class="plate btn" data-act="tut" data-g="${g}">${g === 'war' ? 'HOW IT FITS' : 'TUTORIAL'}</button>`;     // (GC 0.99: the fleet battle has no tutorial yet)
+  const d = GAMES[g], n = [0, 1, 2].filter((k) => slotInfo(g, k)).length, tut = `<button class="plate btn" data-act="tut" data-g="${g}">${g === 'war' ? 'HOW IT FITS' : 'TUTORIAL'}</button>`;     // (December 2026: the fleet battle's TUTORIAL is its first fight)
   return `<div class="gcard${g === 'war' ? ' main' : ''}${still ? ' still' : ''}" ${still ? '' : `role="button" tabindex="0" data-act="game" data-g="${g}"`}><div class="gart">${SHOT(g)}</div><em>${d.over}</em><b>${d.name}</b><span>${d.text}</span><div class="gfoot"><i>${g === 'war' ? '1 PLAYER · THE CAMPAIGN' : g === 'space' ? '1 PLAYER · SKIRMISH' : '1 PLAYER · ENDLESS PLAY'}</i><i class="${n ? 'has' : ''}">${n ? `${n} OF 3 SAVES` : g === 'space' ? 'NEW' : 'NEW GAME'}</i>${still ? '' : tut}</div></div>`;
 }
 function pagePlay() {
@@ -330,8 +330,8 @@ const optPlay = () => `<div class="oset">${orow('HINTS', onoff('hints'), "The co
 const optDisplay = () => `<div class="oset">${orow('SCREEN', `<div class="seg"><button class="plate btn${document.fullscreenElement ? '' : ' on'}" data-act="o-fs" data-v="0">WINDOW</button><button class="plate btn${document.fullscreenElement ? ' on' : ''}" data-act="o-fs" data-v="1">FULL SCREEN</button></div>`, 'The game on the whole screen. Esc or F11 leaves it too.')
   + orow('GRAPHICS', seg('quality', [['auto', 'AUTO'], ['high', 'HIGH'], ['low', 'LOW']]), 'The ground, the base, the station and the fleet battle. AUTO lowers the detail when the frames slow down.')
   + orow('FRAME RATE', seg('fps', [['auto', 'AUTO'], ['30', '30'], ['60', '60'], ['144', '144'], ['max', 'NO CAP']]), 'Frames a second at most. AUTO is 30 on a phone and as many as your screen shows elsewhere.')
-  + orow('SCREEN SHAKE', seg('shake', [[1, 'FULL'], [0.5, 'HALF'], [0, 'OFF']]), 'The view shaking on the ground under big blasts and landings.')
-  + orow('FLASHING', seg('reduceFlash', [[false, 'FULL'], [true, 'REDUCED']]), 'Reduced: slower strobes and softer explosions on the ground.')
+  + orow('SCREEN SHAKE', seg('shake', [[1, 'FULL'], [0.5, 'HALF'], [0, 'OFF']]), 'The view shaking under big blasts and landings, and as warships blow apart.')
+  + orow('FLASHING', seg('reduceFlash', [[false, 'FULL'], [true, 'REDUCED']]), 'Reduced: slower strobes and softer explosions, on the ground and in space.')
   + orow('COLOUR-SAFE', onoff('colorblind'), 'On the ground: enemies in yellow, your own in bright blue.')
   + orow('LIGHTING', onoff('lighting'), 'The hour on the ground: night, flashlights and lamps, muzzle flashes.')}</div>`;
 const optAudio = () => `<div class="oset">${orow('SOUND', seg('muted', [[false, 'ON'], [true, 'OFF']]), 'All of it, in every game.')
@@ -420,7 +420,7 @@ $('t-tabs').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) 
 $('t-me').onclick = () => setTab('livery');
 $('t-page').onclick = (e) => {
   const b = e.target.closest('[data-act]'); if (!b) return; const d = b.dataset, g = d.g, n = +d.n;
-  if (g === 'space' && /^(game|slot|tut)$/.test(d.act)) { audio.click(); return spaceSetup(); }     // (GC 0.99) a skirmish: no saves, it starts from its setup
+  if (g === 'space' && /^(game|slot|tut)$/.test(d.act)) { audio.click(); return spaceSetup(d.act === 'tut'); }     // (GC 0.99) a skirmish: no saves, it starts from its setup
   if (d.act === 'slot') return playSlot(g, n);
   if (d.act === 'game' && !hasSave(g)) return playSlot(g, 0);     // nothing saved: there is nothing to choose, so it starts
   audio.click();
@@ -449,7 +449,7 @@ window.addEventListener('keydown', (e) => {
 // ---- (0.39) one post on its own: FOB Commander (the base) and Orbital Commander (the station)
 const SOLO_NAME = { base: 'FOB COMMANDER', orbit: 'HIGH ORBIT', space: 'FLEET BATTLE', warmap: 'WAR MAP', ground: 'FIRE SUPPORT' };
 // (GC 0.99) the fleet battle: its setup (the fleets, the enemy, the world), then the battle, as a post alone
-function spaceSetup() { import('./space/setup.js').then((m) => m.openSetup({ app, audio, modal: $('modal') }, enterSpace)).catch((err) => { console.error(err); app.toast('The fleet battle could not be opened. ' + (err && err.message ? err.message : ''), 5000); }); }
+function spaceSetup(first = false) { import('./space/setup.js').then((m) => m.openSetup({ app, audio, modal: $('modal'), first }, enterSpace)).catch((err) => { console.error(err); app.toast('The fleet battle could not be opened. ' + (err && err.message ? err.message : ''), 5000); }); }
 async function enterSpace(setup) {
   const me = identity() || draft; solo = 'space'; tutorial = false;
   soloCamp = { v: 2, faction: me, war: null, kit: newKit(), wallet: newWallet(), sites: {}, stats: {}, solo: true, soloSeed: setup.seed };

@@ -392,7 +392,8 @@ export class SpaceView {
     const pool = ring ? this.ringPool : this.flashPool;
     const sp = pool.pop() || new THREE.Sprite(new THREE.SpriteMaterial({ map: ring ? this.ringT : this.flashT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
     sp.material.color.set(col); sp.position.copy(pos); sp.scale.setScalar(size); sp.material.opacity = 1; this.fx.add(sp);
-    this.flashes.push({ sp, t: 0, life, size, ring, grow });
+    if (this.reduceFlash && size > 8) { size *= 0.7; life *= 1.25; }
+    this.flashes.push({ sp, t: 0, life, size, ring, grow, a: this.reduceFlash ? 0.55 : 1 });
   }
 
   // ---------------------------------------------------------------- what keeps 3D readable
@@ -579,7 +580,7 @@ export class SpaceView {
     this._flash(p, Math.min(9, 1.4 + e.dmg * 0.045) * fk, 0xffffff, 0.06);      // (GC 0.99.4, punchier: the white core, gone at once)
     this._flash(p, Math.min(20, 2.6 + e.dmg * 0.1) * fk, fk > 1.1 ? 0xfff2dc : fk < 0.8 ? 0xff9a50 : 0xffc68a, 0.16 + Math.min(0.2, e.dmg / 700));
     this._spray(p, s.vel, Math.min(30, Math.round((2 + e.dmg / 9) * fk)), fk * 1.15);
-    if (/torp/.test(e.w || '')) { this._light(p, SHIPS[s.key].L * K * 3, 0.7); this._flash(p, SHIPS[s.key].W * K * 2.2, 0xffd8a8, 0.3, true, 1.4); }
+    if (/torp/.test(e.w || '')) { this.kick(0.14, s.pos); this._light(p, SHIPS[s.key].L * K * 3, 0.7); this._flash(p, SHIPS[s.key].W * K * 2.2, 0xffd8a8, 0.3, true, 1.4); }
     else if (heavy) this._light(p, SHIPS[s.key].L * K * 1.6, 0.3);
     if (!v || v.broken || e.dmg < 6) return;
     if (v.station) { if ((e.dmg >= 60 || Math.random() < 0.08) && v.vents.length < 6) { const l = this._local(v, p); this._vent(v.vents, l, l.clone().normalize(), 3 + Math.random() * 4, 14, 200); } return; }
@@ -683,7 +684,19 @@ export class SpaceView {
       this.debris.push({ p: p.clone().addScaledVector(d, D.L * K * 0.15 * Math.random()), v: d.multiplyScalar(0.5 + Math.random() * 2.5).add(new THREE.Vector3(vx, vy, vz)), q: new THREE.Quaternion().random(), w: new THREE.Vector3(Math.random() * 3 - 1.5, Math.random() * 3 - 1.5, Math.random() * 3 - 1.5), s: (0.3 + Math.random()) * D.L * K / 40, t: 0, life: 18 + Math.random() * 16 });
     }
   }
-  _light(p, range, power) { this.blast.position.copy(p); this.blast.distance = range; this.blast.userData.k = Math.max(this.blast.userData.k, power); }
+  // (December 2026; docs/BEST-PRACTICES.md section 4, docs/FEEDBACK.md 3 December, "effects and audio", the rule of cool) the feel of a
+  // hit: trauma (0..1) that shakes the view as its square, decaying in under a second and a half, by smooth noise, as a nudge on top
+  // of the camera (render); scaled by how near the camera the blast is, and by SCREEN SHAKE. A capital ship's death slows the
+  // battle for a moment (timeScale, read by js/modes/space.js). FLASHING reduced: the big flashes softer and smaller.
+  setFeel(s = {}) { this.shakeK = Number.isFinite(+s.shake) ? Math.max(0, Math.min(1, +s.shake)) : 1; this.reduceFlash = !!s.reduceFlash; }
+  kick(amount, posM = null) {
+    if (this.shakeK === 0 || this.arriving) return;
+    let k = 1; if (posM) { const kv = this._kv || (this._kv = new THREE.Vector3()), dc = this.camera.position.distanceTo(this.controls.target) || 1, dp = this.camera.position.distanceTo(kv.set(posM[0] * K, posM[1] * K, posM[2] * K)); k = Math.max(0.2, Math.min(1, 1.6 - 0.6 * dp / dc)); }
+    this.trauma = Math.min(1, (this.trauma || 0) + amount * k * (this.shakeK ?? 1));
+  }
+  slowMo(T) { if (!this.arriving) this.slowT = Math.max(this.slowT || 0, T); }
+  timeScale() { return this.slowT > 0 ? 0.3 : 1; }
+  _light(p, range, power) { if (this.reduceFlash) power *= 0.5; this.blast.position.copy(p); this.blast.distance = range; this.blast.userData.k = Math.max(this.blast.userData.k, power); }
   // a ship killed: a small one flashes and scatters; a big one dies in stages (blasts along the hull, a short white flash at the
   // reactor) and then breaks along its seams into great pieces that keep the way they were going
   _die(id) {
@@ -692,7 +705,7 @@ export class SpaceView {
     v.death = { t: 0, big, r, blasts: big ? [0.05, 0.32, 0.58, 0.86].map((x) => x + r.range(0, 0.1)) : [], bi: 0, reactorAt: 1.2, breakAt: v.station ? Infinity : big ? 1.32 : 0.06, flashed: false };
     if (v.station) v.death.blasts = [0.05, 0.3, 0.55, 0.8, 1.05, 1.4, 1.8, 2.3].map((x) => x + r.range(0, 0.15));     // (a station: blasts all through it; it does not break and drift)
     v.spin = v.station ? new THREE.Vector3() : new THREE.Vector3(r.range(-0.05, 0.05), r.range(-0.05, 0.05), r.range(-0.07, 0.07));
-    if (!big) { const p = v.g.position.clone(); this._flash(p, D.L * K * 1.5, 0xfff6e8, 0.22); this._flash(p, D.L * K * 1.4, 0xffe2c0, 0.4, true, 1.5); this._flash(p, D.L * K * 0.8, 0xffa050, 0.45); this._spray(p, s.vel, 36, 1.6); this._shards(s, p, 8); this._light(p, D.L * K * 8, 0.8); }
+    if (!big) { const p = v.g.position.clone(); this._flash(p, D.L * K * 1.5, 0xfff6e8, 0.22); this._flash(p, D.L * K * 1.4, 0xffe2c0, 0.4, true, 1.5); this._flash(p, D.L * K * 0.8, 0xffa050, 0.45); this._spray(p, s.vel, 36, 1.6); this._shards(s, p, 8); this._light(p, D.L * K * 8, 0.8); this.kick(D.L >= 100 ? 0.3 : 0.18, s.pos); }
   }
   _breakPieces(s, v) {
     v.broken = true; v.g.visible = false;
@@ -730,6 +743,7 @@ export class SpaceView {
   sync(real, dt = real) {
     const b = this.b; if (!b) return; this._retryModels(); const ft = Math.min(0.25, Math.max(0, dt)); const rcam = this._camDt('_syncT');     // (the camera's own clock)
     const A = this.arriving; if (A) { A.t += rcam; if (A.t >= A.T) this.arriving = null; }
+    if (this.slowT > 0) this.slowT = Math.max(0, this.slowT - rcam);
     // the camera eases to a focus asked for
     if (this.focusTo) { const f = this.focusTo; f.t = Math.min(1, f.t + rcam * 2.5); const k = f.t * f.t * (3 - 2 * f.t), at = (f.from || this.controls.target).clone().lerp(f.to, k), d = at.clone().sub(this.controls.target); this.controls.target.copy(at); this.camera.position.add(d);
       if (f.dist) { const dir = this.camera.position.clone().sub(at).normalize(); this.camera.position.copy(at).addScaledVector(dir, f.d0 + (f.dist - f.d0) * k); }
@@ -772,6 +786,8 @@ export class SpaceView {
           dd.flashed = true; if (v.station) for (const id of v.parts.keys()) this._stationDark(v, id);
           const ri = D.parts.findIndex((p) => p.kind === 'reactor' || (v.station && p.kind === 'power')), w = (ri >= 0 ? this._partLocal(s, ri) : new THREE.Vector3()).applyQuaternion(v.g.quaternion).add(v.g.position);
           this._flash(w, D.L * K * 1.0, 0xffffff, 0.28); this._flash(w, D.L * K * 0.55, 0xffd8a0, 0.6); this._flash(w, D.L * K * 1.6, 0xfff0dc, 0.5, true, 1.6); this._light(w, D.L * K * 10, 1.6); this._spray(w, s.vel, 40, 1.8); this._shards(s, w, 14);
+          this._flash(w, D.L * K * 3.4, 0xffe2c0, 1.5, true, 2.4); this._flash(w, D.L * K * 0.9, 0xffa050, 1.1); this._spray(w, s.vel, 30, 3.2);     // (December 2026: the reactor goes big: a slow shockwave and a fireball's glow; the view shakes and the battle slows a moment)
+          this.kick(Math.min(1, 0.5 + D.L / 900), s.pos); if (D.L >= 250 || v.station) this.slowMo(0.55);
         }
         v.mat.userData.glow.value = dd.t < 1.2 ? 2.4 * (Math.random() < 0.35 ? 0.15 : 0.8) : 0.2; v.mat.userData.burn.value = 0.6;
         for (const e of v.engines) e.visible = false; if (v.shield) v.shield.visible = false;
@@ -827,6 +843,14 @@ export class SpaceView {
       // lights flicker on a ship badly hurt
       if (hf < 0.35) { if ((v.flickT -= ft) <= 0) { v.flickT = 0.04 + Math.random() * 0.25; v.flick = Math.random() < 0.25 ? 0.1 + Math.random() * 0.3 : 0.75 + Math.random() * 0.25; } } else v.flick = 1;
       v.mat.userData.flick.value = v.flick;
+      // (December 2026, the rule of cool: "capital ships that smoke, burn") a big ship badly hurt burns at its worst holes: fire
+      // licking out of them and dark smoke trailing behind, more the worse it is
+      if (D.L >= 150 && hf < 0.6) { const heat = (0.6 - hf) / 0.6, p0 = (6 + 30 * heat) * (this.fxK ?? 1) * ft / 3, sz = D.W * K;
+        const spots = v.holes.length >= 2 ? v.holes : (v.burn || (v.burn = [0, 1, 2].map((i) => { const r = new RNG(s.id * 131 + i * 17), n = new THREE.Vector3(r.range(-1, 1), r.range(-0.6, 0.8), r.range(-0.5, 0.5)).normalize(); return { l: new THREE.Vector3(n.x * D.W * 0.45, n.y * D.H * 0.45, r.range(-0.4, 0.35) * D.L).multiplyScalar(K), n }; })));     // (hurt before it was drawn, a battle from the war map: fires of its own)
+        for (let q = 0; q < Math.min(3, spots.length); q++) { if (Math.random() > p0) continue; const h = spots[q];
+          TMP.copy(h.l).applyQuaternion(v.g.quaternion).add(v.g.position); TMP2.copy(h.n).applyQuaternion(v.g.quaternion);
+          this.sparks.spawn(TMP.x, TMP.y, TMP.z, vel.x + TMP2.x * sz * 0.35, vel.y + TMP2.y * sz * 0.35, vel.z + TMP2.z * sz * 0.35, 0.4 + Math.random() * 0.4, sz * (0.22 + 0.16 * heat), sz * 0.05, [1, 0.8, 0.45], [0.95, 0.32, 0.06], 0.85);
+          this.vapour.spawn(TMP.x, TMP.y, TMP.z, vel.x + TMP2.x * sz * 0.12 + (Math.random() - 0.5) * sz * 0.08, vel.y + TMP2.y * sz * 0.12 + (Math.random() - 0.5) * sz * 0.08, vel.z + TMP2.z * sz * 0.12 + (Math.random() - 0.5) * sz * 0.08, 3 + Math.random() * 3, sz * 0.2, sz * (1 + 0.8 * heat), [0.58, 0.5, 0.42], [0.2, 0.2, 0.22], 0.75); } }
       for (const h of v.holes) h.heat = Math.max(0, h.heat - ft / 8);
       // engines: brighter the faster it goes, out when the engine part is down
       const sp = Math.hypot(s.vel[0], s.vel[1], s.vel[2]) / Math.max(1, D.speed); let ei = 0;
@@ -920,7 +944,7 @@ export class SpaceView {
       P.set([a.x, a.y, a.z, e.x, e.y, e.z], nv * 6); Cc.set([t.c.r * f * 0.6, t.c.g * f * 0.6, t.c.b * f * 0.6, t.c.r * f, t.c.g * f, t.c.b * f], nv * 6); nv++; }
     this.tracGeo.setDrawRange(0, nv * 2); this.tracGeo.attributes.position.needsUpdate = true; this.tracGeo.attributes.color.needsUpdate = true;
     // flashes, and the light a big one throws on the hulls near it
-    for (let i = this.flashes.length - 1; i >= 0; i--) { const f = this.flashes[i]; f.t += ft; const k = f.t / f.life; if (k >= 1) { this.fx.remove(f.sp); (f.ring ? this.ringPool : this.flashPool).push(f.sp); this.flashes.splice(i, 1); continue; } f.sp.material.opacity = f.ring ? (1 - k) * (1 - k) : 1 - k; f.sp.scale.setScalar(f.size * (f.ring ? 0.25 + k * f.grow : 0.6 + k * 0.8)); }
+    for (let i = this.flashes.length - 1; i >= 0; i--) { const f = this.flashes[i]; f.t += ft; const k = f.t / f.life; if (k >= 1) { this.fx.remove(f.sp); (f.ring ? this.ringPool : this.flashPool).push(f.sp); this.flashes.splice(i, 1); continue; } f.sp.material.opacity = (f.ring ? (1 - k) * (1 - k) : 1 - k) * (f.a ?? 1); f.sp.scale.setScalar(f.size * (f.ring ? 0.25 + k * f.grow : 0.6 + k * 0.8)); }
     const bl = this.blast; bl.userData.k = Math.max(0, bl.userData.k - ft * 3); bl.intensity = bl.userData.k * bl.userData.k * BLAST * (bl.distance || 1) * (bl.distance || 1);
     // debris: small dark shards tumbling away and fading
     let nd = 0;
@@ -981,6 +1005,13 @@ export class SpaceView {
       else if (o.k === 'amove') { seg(s.pos, o.to, [1.0, 0.7, 0.25]); const E = s.engage != null ? b.get(s.engage) : null; if (E && !E.dead) seg(s.pos, E.pos, [1.0, 0.36, 0.2]); }
       else if (o.k === 'move') seg(s.pos, o.to, [0.37, 0.72, 0.69]);
     }
+    // (December 2026; docs/BEST-PRACTICES.md 2.7: enemy intent shown before it acts) what each of theirs is going for: a dim line in
+    // their colour from it to the ship of ours it has picked, brighter when that ship is one you have selected
+    if (shown) for (const s of b.ships) {
+      if (s.side === this.own || s.dead || s.gone || s.cls === 'platform') continue;
+      const id = s.order && s.order.k === 'attack' ? s.order.target : s.tgt, T = id != null ? b.get(id) : null; if (!T || T.dead || T.gone || T.side !== this.own) continue;
+      const k = this.sel.has(T.id) ? 0.8 : 0.35, c = SIDE_COL.b; seg(s.pos, T.pos, [c.r * k, c.g * k, c.b * k]);
+    }
     this.ordGeo.setDrawRange(0, on * 2); this.ordGeo.attributes.position.needsUpdate = true; this.ordGeo.attributes.color.needsUpdate = true;
     // selection rings
     let ri = 0;
@@ -1002,8 +1033,16 @@ export class SpaceView {
     this.world.remove(m);
   }
   render() {
-    const R = this.renderer; this.bgCam.quaternion.copy(this.camera.quaternion);
+    const R = this.renderer, rt = this._camDt('_shkT'); let saved = null;
+    if (this.trauma > 0) this.trauma = Math.max(0, this.trauma - Math.min(0.1, rt) * 0.85);     // (a slow frame does not swallow the whole shake)
+    if (this.trauma > 0.002) {     // (the shake: a nudge and a roll for this frame's picture only; the camera itself is put back after)
+      const s = this.trauma * this.trauma, t = performance.now() / 1000, n = (a, c) => Math.sin(t * a + c) * 0.6 + Math.sin(t * a * 1.93 + c * 2.1) * 0.4, off = 0.011 * s * this.camera.position.distanceTo(this.controls.target);
+      saved = [this.camera.position.clone(), this.camera.quaternion.clone()];
+      this.camera.translateX(n(37, 0.3) * off); this.camera.translateY(n(41, 1.7) * off); this.camera.rotateZ(n(29, 4.1) * s * 0.05);
+    }
+    this.bgCam.quaternion.copy(this.camera.quaternion);
     R.clear(); R.render(this.bg, this.bgCam); R.clearDepth(); R.render(this.scene, this.camera);
+    if (saved) { this.camera.position.copy(saved[0]); this.camera.quaternion.copy(saved[1]); }
     this.autoQuality();
   }
 }
