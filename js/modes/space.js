@@ -497,6 +497,7 @@ async function start(a) {
   await view.loadModels([...sideA.ships, ...sideB.ships].map((k) => (typeof k === 'string' ? k : k.key)).concat(Object.keys(CRAFT)));
   view.setBattle(b, { own: 'a', seed: a.seed || 1, world: a.world || null, orbit: a.orbit || null }); view.sel = sel;
   view.setQuality((app.settings && app.settings.quality) || 'auto');     // (GC 0.99.12) GRAPHICS, in OPTIONS
+  view.setFeel(app.settings || {});     // (December 2026) SCREEN SHAKE and FLASHING, in OPTIONS
   for (const m of marks.values()) m.remove(); marks.clear();
   $('th-where').textContent = a.title;
   // it opens paused, on a one-line briefing
@@ -519,7 +520,7 @@ const mode = {
     app = a; ui = frame; audio = a.audio; canvas = $('v-space');
     buildHud(); view = new SpaceView(canvas, { aa: SpaceView.wantsAA((a.settings && a.settings.quality) || 'auto') }); bindInput(); sound = new FleetSound(audio);
   },
-  settings(s) { if (view && b && s && (s.quality || 'auto') !== view.qMode) view.setQuality(s.quality || 'auto'); },     // (GC 0.99.12: GRAPHICS changed in a battle, at once; its edges' smoothing from the next)
+  settings(s) { if (view && s) view.setFeel(s); if (view && b && s && (s.quality || 'auto') !== view.qMode) view.setQuality(s.quality || 'auto'); },     // (GC 0.99.12: GRAPHICS changed in a battle, at once; its edges' smoothing from the next)
   async enter(a) {
     mode.off = false; hud.classList.remove('hidden'); $('th-stage').classList.add('sp'); ui.speeds = [1, 2, 4];
     $('th-kind').textContent = 'FLEET BATTLE';
@@ -540,6 +541,7 @@ const mode = {
   leave() { guide = null; drawGuide(); mode.off = true; if (sound) sound.stop(); hud.classList.add('hidden'); $('th-stage').classList.remove('sp', 'paused'); clearTimeout(overT); overT = null; endTool(); held.clear(); $('modal').hidden = true; b = null; },
   frame(dt, now, real) {
     if (!b) return;
+    dt *= view.timeScale ? view.timeScale() : 1;     // (December 2026: a capital ship's death slows the battle a moment)
     if (dt > 0 && !b.over) { try { b.step(Math.min(dt, 0.25)); } catch (err) { console.error(err); } }     // (the battle runs every step owed: a long frame is clamped here)
     hear(b.events); sound.update(b, b.events, view, real, { paused: !!ui.paused, tactical }); view.drain(b.events); b.events.length = 0;
     { const h = (k) => (held.has(k) || tapped.has(k) ? 1 : 0); view.pan(h('right') - h('left'), h('up') - h('down')); tapped.clear(); }     // (GC 0.99.13: every frame: it eases in and out)
