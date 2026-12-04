@@ -10,12 +10,12 @@ It outranks the vision guides where they differ: a guide is a plan, this is what
 
 | What they said | Who | Where it stands |
 |---|---|---|
-| "so far it's rather difficult to get into" (Ramzies, passing on the first players' word) | hub | open: play it through as a first-time player from the website, note every place a newcomer stalls, fix those first |
+| "so far it's rather difficult to get into" (Ramzies, passing on the first players' word) | hub | in hand (4 Dec): HOME leads with PLAY NOW (easy, a small map, one enemy, the guide's briefing; no founding, no setup); CUSTOM WAR keeps the choices; the founding screen is gone from every game's first play (a command is founded in the livery you wear; name it on LIVERY); the war's setup down to a line a choice. Each game's fork (fleet-fun, ground-fun, fob-fun, warmap-fun) makes its own first minutes quick |
 | "Mostly that there's so much to do. It's so information dense that it can be confusing. How to navigate get started and actually play and have fun." | hub | open: less on the screen at once, one clear first thing to do, a short way into playing |
-| "some of it might come down to how boring things feel and disconnected" | hub, each game | open |
-| "depth that needs to be added in the sense of effects and audio and such" | hub, each game | open |
+| "some of it might come down to how boring things feel and disconnected" | hub, each game | in hand (4 Dec): a fun and impact pass in each game's fork; the war map fork makes battles events whose results show on the map |
+| "depth that needs to be added in the sense of effects and audio and such" | hub, each game | in hand (4 Dec): shake, wrecks, hit-stop and the like in each game's fork; the sound bank (below) under all of them |
 | "It seems we may have sacrificed some of the rule of cool and fun for being specific." | hub, every session | open: a standing rule from here on. Cool and fun first, precision second: when a detail (a number, a rule, a paragraph, a realistic limit) makes a moment less exciting or slower to reach, cut it or hide it; when a choice is between accurate and spectacular, take spectacular |
-| "I'm trying to find more realistic audio than just computer generated chirps and some more Grand style music" | Ramzies sourcing, hub fits it | open: recorded sound effects and orchestral music in place of the made-in-code sounds |
+| "I'm trying to find more realistic audio than just computer generated chirps and some more Grand style music" | Ramzies sourcing, hub fits it | ready for files (4 Dec): `js/core/soundbank.js` plays a recording where `assets/audio/manifest.json` lists one and the made-in-code sound where not; ids, formats and licences in `assets/audio/README.md`; each game's fork routes its big sounds and its music states through it |
 
 ## 1 December 2026, Ramzies, on 0.99.12 (the desktop app)
 

@@ -24,16 +24,15 @@ export function openSetup({ audio, modal }, go, capital = 'Solace') {
     const sv = savedWar();
     modal.innerHTML = `<div class="plate mbox wm-setup">
       <h2>GALACTIC CAMPAIGN</h2>
-      <p>Worlds on lanes, in real time with pause. Build at your stations and on the ground, send your fleets down the lanes, and take ${S.foes.length > 1 ? `the enemies' capitals, ${listOf(S.foes.map((s) => `<b>${SIDE[s].capital}</b>`))},` : `<b>${SIDE[S.foes[0]].capital}</b>, ${theOf(S.foes[0])}'s capital,`} before they take yours. Every battle stops the map: fight it, resolve it, or pull back.</p>
+      <p>Take ${S.foes.length > 1 ? `the enemy capitals, ${listOf(S.foes.map((s) => `<b>${SIDE[s].capital}</b>`))},` : `<b>${SIDE[S.foes[0]].capital}</b>, ${theOf(S.foes[0])}'s capital,`} before they take yours. Every battle stops the map: fight it yourself or resolve it.</p>
       ${sv ? `<div class="wm-cont"><div><b>YOUR WAR</b><span>Day ${Math.floor(sv.day) + 1} · ${MAPS[sv.size] ? MAPS[sv.size].name : ''} · ${LEVELS[sv.level] ? LEVELS[sv.level].name : ''} · against ${listOf(sv.foes.filter((s) => SIDE[s]).map(theOf))} · you hold ${sv.fed} of ${sv.of} worlds</span></div><button class="plate btn go" data-g="continue">CONTINUE</button></div>` : ''}
       <h3>A NEW WAR: THE MAP</h3><div class="row wrap">${Object.entries(MAPS).map(([k, m]) => `<button class="plate btn sm${S.size === k ? ' on' : ''}" data-g="size" data-k="${k}" title="${m.text}">${m.name} <small>${m.n} WORLDS</small></button>`).join('')}</div>
-      <p class="dim">${MAPS[S.size].text}</p>
       <h3>THE ENEMY</h3><div class="row wrap">${ENEMIES.map((k) => `<button class="plate btn sm wm-foe-b ${k}${S.foes.includes(k) ? ' on' : ''}" data-g="foe" data-k="${k}" title="${SIDE[k].way}">${SIDE[k].short}</button>`).join('')}</div>
-      <p class="dim">${S.foes.length === 3 ? 'All three: the war as it is meant to be fought. They fight each other too, with less appetite than they have for you.' : `${S.foes.length === 1 ? 'One enemy' : 'Two enemies'}: a smaller war. Pick all three for the whole of it.`} ${S.foes.map((s) => `${SIDE[s].name}: ${SIDE[s].way.replace(/^They /, 'they ')}`).join(' ')}</p>
+      <p class="dim">${S.foes.length === 3 ? 'All three, and they fight each other too.' : S.foes.length === 1 ? 'One enemy: the quickest war. Point at one to see how it fights.' : 'Two enemies.'}</p>
       <h3>HOW HARD</h3><div class="row wrap">${Object.entries(LEVELS).map(([k, l]) => `<button class="plate btn sm${S.level === k ? ' on' : ''}" data-g="level" data-k="${k}" title="${l.text}">${l.name}</button>`).join('')}</div>
       <p class="dim">${LEVELS[S.level].text}</p>
       <h3>THE GUIDE</h3><div class="row wrap"><button class="plate btn sm${S.guide ? ' on' : ''}" data-g="guide" data-k="on">ON</button><button class="plate btn sm${S.guide ? '' : ' on'}" data-g="guide" data-k="off">OFF</button></div>
-      <p class="dim">${S.guide ? 'A few short prompts on the map lead you through the war\'s first minutes, one at a time.' : 'No prompts: the war is yours to work out.'}</p>
+      <p class="dim">${S.guide ? 'A few short prompts on the map lead you through the war\'s first minutes, one at a time.' : 'No prompts.'}</p>
       <div class="row"><button class="plate btn${sv ? '' : ' go'}" data-g="new">${sv ? 'START A NEW WAR (THIS ONE IS LOST)' : 'START THE WAR'}</button><button class="plate btn" data-g="back">BACK</button></div></div>`;
     modal.hidden = false;
   }

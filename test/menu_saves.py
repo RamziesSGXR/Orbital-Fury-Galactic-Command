@@ -28,7 +28,7 @@ with sync_playwright() as pw:
         pg.click('#menu [data-act=title]'); pg.wait_for_function("gc.state === 'title'", timeout=30000); pg.wait_for_timeout(300)
     def in_war(): pg.wait_for_function("gc.state === 'warmap' && document.getElementById('trans').hidden && gc.mode.war", timeout=90000); pg.evaluate("(() => { const b = document.querySelector('#wm-brief:not([hidden]) [data-b=own]'); if (b) b.click(); })()"); pg.wait_for_timeout(800)
     # NEW CAMPAIGN: founding, then the war map's setup
-    pg.click('#b-new'); pg.wait_for_function("gc.state === 'found'", timeout=10000); pg.click('#f-go'); pg.wait_for_selector('.wm-setup', timeout=10000)
+    pg.click('#b-new'); pg.wait_for_selector('.wm-setup', timeout=10000)     # (0.99.14) no founding screen first: a command is founded for you
     pg.screenshot(path=f'{out}/campaign-setup.png')
     pg.click('.wm-setup [data-g=new]'); in_war()
     assert last() and last()['g'] == 'war', f'JUMP IN does not name the new campaign: {last()}'

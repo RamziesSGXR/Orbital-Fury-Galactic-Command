@@ -157,9 +157,9 @@ function saves() {
 // ---- (0.60) three saves for each game. One of the three is "in hand": it lives where the game has always kept its save, so
 // nothing else in the game knows about slots. The other two are parked, whole, under ofgc.slot.<game>.<n>, with a line
 // about each kept in ofgc.slots; choosing a slot parks the one in hand and brings the chosen one out.
-const GAMES = { war: { name: 'GALACTIC CAMPAIGN', over: 'THE CAMPAIGN', text: 'Worlds on lanes in real time: build, send your fleets, take the enemy’s worlds. Every battle stops the map: fight it in orbit or on the ground, or resolve it.' },     // (step 6) the war map
+const GAMES = { war: { name: 'GALACTIC CAMPAIGN', over: 'THE CAMPAIGN', text: 'Send your fleets, take worlds, and fight every battle yourself: in orbit or on the ground.' },     // (step 6) the war map
   fury: { name: 'ORBITAL FURY', over: 'THE GROUND', text: 'Mission after mission against the enemy you pick, covering your Vanguards from orbit.' },
-  base: { name: 'FOB COMMANDER', over: 'THE BASE', text: 'Lay the roads, zone the ground and keep a forward base running in profit.' },
+  base: { name: 'FOB COMMANDER', over: 'THE BASE', text: 'Land with a few troopers and crates, build from nothing and hold the line against the waves.' },
   orbit: { name: 'HIGH ORBIT', over: 'THE STATION', text: 'Build a station for a job, a Shipyard, a Fortress or a Harbour; its crew runs it, and what you build fights its raids.' },     // (the station's guide, section 9 item 11: the name)
   space: { name: 'FLEET BATTLE', over: 'THE FLEET', text: 'Command a fleet in orbit, in full 3D, against the Foundry, the Talon or the Molt, or hold your station against a raid.' }
 };     // (GC 0.99) the fourth game (docs/SPACE.md)
@@ -203,7 +203,20 @@ function playSlot(g, n) {
   soloGo(g, false);
 }
 // (step 6) a new campaign: the war map's setup (a command is founded first if there is none yet)
-function campaignNew() { if (!identity()) return toFound('war'); warmapSetup(); }
+function campaignNew() { if (!identity()) quickFound(); warmapSetup(); }
+// (0.99.14, FEEDBACK.md 3 December: "difficult to get into"; docs/BEST-PRACTICES.md: no setup before the first play) a
+// command is founded for you, in the livery you wear, the first time you play anything; name it and paint it on LIVERY
+function quickFound() {
+  if (identity()) return identity();
+  const f = JSON.parse(JSON.stringify(livery())); f.name = (f.name || '').trim() || 'The Command';
+  setLivery(f); write(PROFILE, JSON.parse(JSON.stringify(asFaction(livery(), baseDraft()))));
+  return identity();
+}
+// PLAY NOW: straight into a first war: easy, a small map, one enemy, the guide on
+function quickWar() {
+  const me = quickFound(); audio.ready();
+  enterWarmap({ mode: 'new', level: 'easy', size: 'small', foes: ['foundry'], guide: true, capital: (me && me.capital) || NAMES.capital });
+}
 
 // ---- the pictures: line art for each game, drawn here so the menu needs no image files for them
 // (GC 0.75, Ramzies: "the play menu images don't really show what each game is about") each game's card shows the game itself: a 16:9 picture taken in it
@@ -235,8 +248,9 @@ const panel = (title, body, cls = '') => `<section class="tpan ${cls}"><h3>${tit
 function pageHome() {
   const S = saves(), w = S.war, last = read(LAST, null), li = last && GAMES[last.g] ? slotInfo(last.g, last.n) : null;
   return `<div class="hlay">${panel(`${w ? 'Active contract' : 'Open for tender'} · ${esc(warName(w ? read(CAMP, null) : null))}`, `<b class="hhead">GALACTIC<br>CAMPAIGN</b><p>${GAMES.war.text}</p>
-      <p class="msave${w ? '' : ' none'}" id="ms-war">${w ? `${esc(w.title)}<i>//</i>${esc(w.text)}${w.at ? `<i>//</i>${ago(w.at)}` : ''}` : 'No campaign in this save yet.'}</p>
-      ${w ? '<button class="plate btn go" id="b-continue" data-act="war-continue">CONTINUE</button>' : ''}<button class="plate btn${w ? '' : ' go'}" id="b-new" data-act="war-new">NEW CAMPAIGN</button>`, 'hcon')}
+      ${w ? `<p class="msave" id="ms-war">${esc(w.title)}<i>//</i>${esc(w.text)}${w.at ? `<i>//</i>${ago(w.at)}` : ''}</p>` : ''}
+      ${w ? '<button class="plate btn go" id="b-continue" data-act="war-continue">CONTINUE</button><button class="plate btn" id="b-new" data-act="war-new">NEW CAMPAIGN</button>'
+        : '<button class="plate btn go" id="b-quick" data-act="war-quick">PLAY NOW</button><button class="plate btn" id="b-new" data-act="war-new">CUSTOM WAR</button><p class="hquick">PLAY NOW: easy, a small map, one enemy, with a guide. CUSTOM WAR: choose them.</p>'}`, 'hcon')}
     <div class="htiles">
       <button class="tile" data-act="jump"><em>${last && GAMES[last.g] ? GAMES[last.g].name : 'NOTHING PLAYED YET'}</em><b>JUMP IN</b><span>${li ? `${esc(li.title)} · ${esc(li.text)}` : last && GAMES[last.g] ? 'Pick up where you left off' : 'Choose a game on the PLAY tab'}</span></button>
       <button class="tile" data-act="news"><em>UPDATE ${VERSION}</em><b>WHAT'S NEW</b><span>${esc(NEWS.title)}</span></button>
@@ -417,6 +431,7 @@ $('t-page').onclick = (e) => {
   if (d.act === 'back') { playGame = null; return drawTitle(); }
   if (d.act === 'war-continue') { if (read(CAMP, null)) enterWarmap({ mode: 'continue' }); else campaignNew(); }
   else if (d.act === 'war-new') campaignNew();
+  else if (d.act === 'war-quick') quickWar();
   else if (d.act === 'news') { modal(`<h2>Update ${VERSION}</h2><p>${esc(NEWS.title)}.</p><ul class="nws">${NEWS.lines.map((x) => `<li>${esc(x)}</li>`).join('')}</ul><button class="plate btn go" data-x="close">CLOSE</button>`); $('modal').querySelector('[data-x=close]').onclick = () => { $('modal').hidden = true; audio.click(); }; }
   else if (d.act === 'jump') { const l = read(LAST, null); if (l && GAMES[l.g] && slotInfo(l.g, l.n)) playSlot(l.g, l.n); else { setTab('play'); if (l && GAMES[l.g]) { playGame = l.g; drawTitle(); } } }     // (GC 0.98.2)
   else if (d.act === 'credits') credits();
@@ -452,7 +467,7 @@ async function enterWarmap(setup) {
 }
 function soloGo(kind, fresh, tut = false) {
   if (tut) { const me = identity() || draft; tutorial = true; return enterSolo(kind, me); }     // a practice post: no founding first, nothing saved
-  const me = identity(); if (!me) return toFound(kind); baseSetupOr(kind, me);
+  const me = identity() || quickFound(); baseSetupOr(kind, me);
 }
 // (FOB Commander's guide, items 4 and 5) a new base played alone is set up first: the world, its size, the enemy, its situation
 // (the station's guide, section 9 item 2) and a new station alone: what it is built for, a Shipyard, a Fortress or a Harbour
