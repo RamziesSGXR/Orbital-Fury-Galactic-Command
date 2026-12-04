@@ -6,6 +6,12 @@ It outranks the vision guides where they differ: a guide is a plan, this is what
 
 **The order of work** (Ramzies, 1 December 2026): "we should be working on fixes and fun first content second". So the feedback lines below that fix or improve what exists come before the direction audit's new content further down; see DIRECTION.md, "The order of work".
 
+## 3 December 2026, players, on 0.99.13 (the website)
+
+| What they said | Who | Where it stands |
+|---|---|---|
+| "so far it's rather difficult to get into" (Ramzies, passing on the first players' word) | hub | open: play it through as a first-time player from the website, note every place a newcomer stalls, fix those first |
+
 ## 1 December 2026, Ramzies, on 0.99.12 (the desktop app)
 
 ### Every game
