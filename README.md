@@ -1,6 +1,6 @@
 # Orbital Fury: Galactic Command
 
-**Prototype 0.99.13.** One war, five games, in one.
+**Prototype 0.99.14.** One war, five games, in one.
 
 You found a command (a name, a livery: emblem and colours) and take worlds back from the enemy. The **Galactic Campaign**
 joins five games into one war, and each of them can also be played on its own from the PLAY tab:
@@ -32,6 +32,32 @@ window are brought over. Touch screens work: tap, drag and pinch. `INSTALL.bat -
 the desktop. That plays whatever is in this folder when you open it, in its own window, with nothing cached, so every
 change is there the next time (F5 reads the files again without closing); it keeps its own saves (port 8775), apart from
 the installed game's.
+
+## What's new in 0.99.14: quick to the fun, harder hits in every game, recorded sound ready
+
+Everything here answers the first players' word on 0.99.13 (docs/FEEDBACK.md, 3 December): hard to get into, too much
+at once, flat, and wanting real sound. The research behind it is docs/BEST-PRACTICES.md.
+
+- **PLAY NOW.** HOME leads a first-time player with one button: an easy war on a small map against one enemy, with the
+  guide. CUSTOM WAR keeps every choice. No founding screen before any game: a command is made for you in the livery you
+  wear, to name and paint on LIVERY. The war's setup is down to a line a choice.
+- **The war map.** Fleets meeting flash and ring in both colours, a world changing hands washes into its new owner's
+  colour, an invasion comes down with a ring closing on the world. A battle arriving slams its panel in; its result
+  comes back as a VICTORY or DEFEAT card with what it changed. The guide is one short line a step, the war at half pace
+  while it teaches; alerts jump to their place with J; the world panel is slimmer.
+- **The fleet battle.** A first fight for a newcomer: no setup, the fleets close, the first shot within a second, a guide
+  that teaches three things by doing them (TUTORIAL on its card). Trauma shake scaled to the moment and the distance, a
+  brief slow-down and shockwave when a capital ship's reactor goes, and a line from each enemy to the ship it means to hit.
+- **FOB Commander.** The waves on a clock you can see, the first 75 seconds after the Command Post and small; the turret
+  from the landing, loaded; building four times faster; where the next wave comes from marked on the ground. Shake on big
+  hits, kills bursting in each side's colour, a wave heard as well as seen.
+- **The ground fight.** NEW OPERATION folded to a name and DROP IN; first contact seconds after the landing; what a
+  newcomer does not need one hover away; the enemy's shells shown before they land; shake that moves the camera, a
+  hit-stop on big kills; training cards in a line or two.
+- **High Orbit.** A first station opens with a Core Segment in hand and the rings showing; parts build with weight and sound.
+- **The sound bank.** js/core/soundbank.js plays recorded effects and music where assets/audio/manifest.json lists a
+  file, and the made-in-code sound where it does not: every game routes its big sounds and its music moods through it.
+  How to add files, the ids, and which licences are safe: assets/audio/README.md.
 
 ## What's new in 0.99.13: FOB Commander as a defence game, one menu and one set of controls, the campaign's five fixes
 
