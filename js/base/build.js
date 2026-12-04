@@ -129,6 +129,7 @@ export const Build = {
         b.prog += dt / (b.time * C.BUILD) * pace;
         if (b.prog >= 1) {
           b.prog = 1; b.done = true; this.events.push({ t: 'built', id: b.id, refit: !!b.refit }); this.roadsV++;
+          if ((b.type === 'turret' || b.type === 'mortar') && B[b.type].need?.ammo && !b.refit) b.stock.ammo = Math.max(b.stock.ammo || 0, B[b.type].need.ammo);     // (4 December 2026) a new gun comes loaded: it fires at the first wave
           if (b.type === 'slab') this.slabsChanged();     // (GC 0.87) a foundation down: walk and build on it
           this.say('base', b.type === 'slab' ? `${SLABS[b.k]?.name || 'Foundation'} laid, ${b.w} by ${b.d}. ${c.name} moves on.` : b.refit ? `${B[b.type].name} refitted: ${DESIGNS[b.design || 0].name}.` : `${B[b.type].name} complete${this.hasStd(b.type) ? ` (${STD[this.stdOf(b)].name.toLowerCase()})` : ''}. ${c.name} moves on.`);
           b.refit = false; c.job = null;

@@ -135,12 +135,13 @@ function waveBar() {
   if (el._t !== txt) { el._t = txt; el.innerHTML = txt; }
 }
 // ---------------------------------------------------------------- the guide: how a base is played (js/modes/guide.js)
+// (4 December 2026, quick to the fun: three things at a time, each learned by doing it; the first wave inside two minutes)
 const TUT = [
-  { t: 'THE LANDING', x: 'Nothing is built. The <b>Command Post</b> is in your hand: move the pointer over open ground and click to set it down. <b>R</b> turns it. It can be moved later from its card.', done: () => !sim.callIn },
-  { t: 'LAY SOME GROUND', x: 'Everything is built on a foundation. Open <b>BUILD</b>, pick <b>DIRT</b> and drag on the ground beside the Command Post. Dirt takes tents, stores and mines; <b>gravel</b> takes prefab buildings; concrete and reinforced concrete come later.', done: () => sim.slabs().filter((x) => x.cost > 0).length > 0 },
-  { t: 'BUILD ON IT', x: 'Pick a building and put it on ground good enough for it (its card says which). <b>R</b> turns it before you set it down. Power needs no wiring: whatever stands on a foundation draws on the base\'s power.', done: () => sim.b.some((b) => b.type !== 'hq' && b.type !== 'slab') },
-  { t: 'CHECK ON A BUILDING', x: 'With no tool in hand, tap any building: its card shows its crew, whether it has power, water and sewage, its condition and what is wrong with it. <b>CREW FIRST</b> staffs it before the rest; <b>REPAIR</b> puts a worn one back to 100%.', done: () => !!sel },
-  { t: 'WHAT MATTERS', x: 'Keep morale up and the books in profit: troops need beds, food, water and power, and every charter you earn makes the base worth more. Drag to move, right-drag or Q and E to turn, wheel or pinch to zoom. <b>II</b> pauses and <b>1×</b> speeds time up. A foundation can be made better where it lies: tap it and <b>RELAY</b> it. Requests land on your desk at the side: answer them or they are filed without you. A supply dropship lands every watch, six times a day, and bills you for what it brings: tap the command post to choose what it buys and how much it may spend.', last: true },
+  { t: 'THE LANDING', x: 'The <b>Command Post</b> is in your hand. Click open ground to set it down (<b>R</b> turns it). The base begins there.', done: () => !sim.callIn },
+  { t: 'A GUN FIRST', x: 'A wave is coming: the clock at the top says when, and from where. Press <b>5</b> (DEFEND), then <b>GUNS</b>, and put a <b>Defence Turret</b> on the dirt beside the Command Post.', done: () => sim.b.some((b) => b.type === 'turret') },
+  { t: 'HOLD THEM', x: 'Your troopers stand to and the turret fires on its own. Every kill drops salvage. <b>CALL IT</b> brings the wave on early, for more.', done: () => (sim.stats.waves || 0) >= 1 && !sim.wave },
+  { t: 'GROW BETWEEN WAVES', x: 'Lay <b>DIRT</b> (key 1, drag), then build on it: <b>Barracks</b> for more troopers, an <b>Ore Mine</b> for supplies, more guns and a <b>wall</b>. The <b>ORDERS</b> card says what next.', done: () => sim.slabs().some((x) => x.done && x.cost > 0) },
+  { t: 'THE WAY UP', x: 'Tap the Command Post and <b>RAISE</b> it when it is ready: Outpost, Fortress, Planetary Defence. Each opens bigger guns. W A S D moves the view; Space pauses.', last: true },
 ];
 // PHOTO MODE (Ramzies, 1 December 2026: "Photo mode is gone I'd like it back"), as in the ground fight: the base stops, the
 // interface goes away, and the camera is yours: drag to go round and tilt down to the ground, right-drag to move over it,
@@ -271,9 +272,10 @@ function bind(canvasOnly = false) {     // (GC 0.78: canvasOnly, for a view buil
     if (tool) {
       const t = tileAt(e), sp = specOf(tool), ok = sim.canPlace(tool, t.tx, t.tz, t.rot, sp);
       if (!ok.ok) { audio.deny(); app.toast(ok.why || 'It cannot go there.'); return; }
-      const s0 = sim.supplies, nb = sim.place(tool, t.tx, t.tz, t.rot, false, sp); audio.podLand(); hud.buildBar();
+      const s0 = sim.supplies, first = !!sim.callIn, nb = sim.place(tool, t.tx, t.tz, t.rot, false, sp); audio.podLand(); hud.buildBar();
       if (nb && sim.supplies < s0) hud.floatWorld(nb.x + nb.w / 2, nb.z + nb.d / 2, 1, `−${Math.round(s0 - sim.supplies)} SUP`, 'down');     // (GC 0.85) what it cost, where it went
       if (!KEEP.has(tool) && !e.shiftKey) setTool(tool);
+      if (first && !sim.callIn && sim.clockOn()) hud.openGroup('guns');     // (4 December 2026) the post down: the guns, open, for the first wave
       return;
     }
     const p = view.pick(e.clientX, e.clientY); sel = p.bid || 0; view.select(sel ? sim.byId(sel) : null);
@@ -404,9 +406,10 @@ const mode = {
         else if (ev.t === 'built') { showSites(); audio.ready(); hud.buildBar(); const b = sim.b.find((o) => o.id === ev.id); if (b && !ev.refit) note(app.tutorial ? {} : { built: 1 }, [['building', b.type]]); }
         else if (ev.t === 'week') { audio.objective(); hud.buildBar(); if (!app.tutorial) note({ baseDays: 1, baseFirst: ev.rank === 0 ? 1 : 0, baseReview: ev.review || 0 }); }
         else if (ev.t === 'desk') audio.chirp();
-        else if (ev.t === 'cash') hud.cash(ev);     // (GC 0.85) money made, rising off where it was made
+        else if (ev.t === 'cash') hud.cash(ev);
+        else if (ev.t === 'kill') hud.floatWorld(ev.x, ev.z, 1.6, `+${ev.sup}`, 'up kill');     // (4 December 2026) a kill pays where it fell     // (GC 0.85) money made, rising off where it was made
         else if (ev.t === 'milestone') { audio.objective(); ui.message('MILESTONE', 2400); hud.buildBar(true); }     // (GC 0.84)
-        else if (ev.t === 'raidAlarm') { audio.siren(); ui.message('MOVEMENT AT THE WIRE', 3000); }
+        else if (ev.t === 'raidAlarm') { audio.siren(); ui.message(sim.raid && sim.raid.clock ? `WAVE ${sim.raid.n} INBOUND · ${['NORTH', 'EAST', 'SOUTH', 'WEST'][sim.raid.dir]}` : 'MOVEMENT AT THE WIRE', 3000); }
         else if (ev.t === 'waveStart') {     // (GC 0.97) the wave comes: the siren, and the view turns to the side it comes from
           audio.siren(); ui.message('STAND TO', 3200);
           const w = sim.wave; if (w) { const fx = w.foes.reduce((q, f) => q + f.x, 0) / w.foes.length, fz = w.foes.reduce((q, f) => q + f.z, 0) / w.foes.length, [gx, gz] = w.goal; view.target.set(view.wx(gx + (fx - gx) * 0.55), 0, view.wx(gz + (fz - gz) * 0.55)); view.zoomT = Math.max(view.zoomT, 14); }
@@ -430,7 +433,7 @@ const mode = {
   // for the browser checks: put down the start of a base and run a few days
   // for the browser checks: the landing done for them (the Command Post, and a Landing Pad on the landing zone, as a
   // base had them before the landing), with nothing in hand
-  settle() { if (!sim || !sim.callIn) return false; sim.autoPost(true); if (tool === 'hq') setTool('hq'); hud.buildBar(true); view.lookAt(...sim.heart()); return true; },
+  settle(clock = false) { if (!sim || !sim.callIn) return false; if (!clock) sim.clockOff = true; sim.autoPost(true); if (tool === 'hq') setTool('hq'); hud.buildBar(true); view.lookAt(...sim.heart()); return true; },
   fast() {
     mode.settle();
     const hq = sim.post(); let laid = null;

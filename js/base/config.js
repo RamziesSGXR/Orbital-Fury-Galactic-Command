@@ -25,20 +25,20 @@ export const C = {
   // ladder, until the screen's own piece takes that page away)
   STAGES: [
     { name: 'Foothold', short: 'FOOTHOLD', land: 3, flight: 0, troops: 0, what: 'Tents on dirt behind barrier baskets.' },
-    { name: 'Outpost', short: 'OUTPOST', land: 5, needs: ['barracks', 'depot', 'mine'], sup: 400, flight: 150, troops: 12, what: 'Prefab on gravel, the first guns, and the pad: recruits and the supply flight come in.' },
+    { name: 'Outpost', short: 'OUTPOST', land: 5, needs: ['barracks', 'depot', 'mine'], sup: 400, flight: 150, troops: 12, what: 'Prefab on gravel, concrete walls, floodlights and the pad: recruits and the supply flight come in.' },
     { name: 'Fortress', short: 'FORTRESS', land: 7, needs: ['range', 'batch', 'turret'], sup: 1500, flight: 220, troops: 30, what: 'Concrete, mortars, the bunker and the shield dome.' },
     { name: 'Planetary Defence', short: 'PLANETARY DEFENCE', land: 9, needs: ['shield', 'mortar', 'comms'], sup: 4000, flight: 300, troops: 60, what: 'Reinforced concrete and the silo: the base reaches out past its own wall.' },
   ],
   DAY: 120,                 // a watch: four calendar hours of simulation time; each closes its own books (upkeep, food, fuel)
   WEEK: 720,                // a calendar day: six four-hour watches (C.DAY each); the allocation comes every day
   T: 840 / 150,             // the economy was tuned on a 150 s week; every rate is stretched by this much
-  BUILD: 4, PATROL: 4,      // construction (about half a day) and patrols (two to four days) take this many times longer than on the old short week
+  BUILD: 1, PATROL: 4,      // construction (BUILD, 4 December 2026: was 4; a turret goes up in about 15 s at 1x) and patrols (two to four days) take this many times longer than on the old short week
   SPEEDS: [1, 2, 4],        // game speeds, stepped with [ and ]; keys 1, 2 and 3 pick them
   // the clock (0.17), as city builders keep it: the calendar runs slow and the simulation fills each day with work. One
   // calendar day is one economy cycle (C.WEEK of simulation time: the allocation, the standings, the Bureau), so a
   // calendar hour is C.WEEK / 24 of simulation time, and at 1x it takes REAL_HOUR seconds. Inside a calendar day the
   // simulation runs six watches (C.DAY each, four hours), each closing its own books. People and vehicles move at their own pace.
-  REAL_HOUR: 180,
+  REAL_HOUR: 45,            // (4 December 2026, quick to the fun: was 180, a day of 72 minutes; now 18, a watch three)
   START: { supplies: 1600, credits: 600, troops: 6, morale: 55 },     // (the landing's stock: enough for a foothold, not for an outpost)
   WAGE: 0,                 // (no colonist wages: nothing in a base alone is paid in credits)
   OVERDRAFT: 800,          // how far credits may go below zero before the Bureau stops lending
@@ -170,8 +170,8 @@ export const GROUPS = [
 // 3 Planetary Defence). What is not named here is not built any more (a hold-over of the base-management game: an old
 // save's still stands and works, and can be taken down). CAMPAIGN: slot buildings offered only in a war (the map's slots)
 export const TIER = {
-  hq: 0, depot: 0, barracks: 0, mine: 0, solar: 0, yard: 0, lookout: 0, flag: 0,
-  pad: 1, range: 1, extractor: 1, fueldepot: 1, gen: 1, medbay: 1, batch: 1, motorpool: 1, turret: 1, flood: 1, banner: 1, speaker: 1, lab: 1,
+  hq: 0, depot: 0, barracks: 0, mine: 0, solar: 0, yard: 0, lookout: 0, flag: 0, turret: 0,     // (4 December 2026: the turret from the landing, the first defence)
+  pad: 1, range: 1, extractor: 1, fueldepot: 1, gen: 1, medbay: 1, batch: 1, motorpool: 1, flood: 1, banner: 1, speaker: 1, lab: 1,
   block: 2, armory: 2, comms: 2, factory: 2, mortar: 2, shelter: 2, shield: 2, vbay: 2, memorial: 2, billboard: 2,
   silo: 3,
 };
@@ -195,7 +195,7 @@ export const SLAB_MAX = 24;   // tiles on a side, for one slab: lay more beside 
 // the least foundation each building stands on, as a grade (0 dirt, 1 gravel, 2 concrete, 3 reinforced concrete). What is
 // not named here stands on gravel. Buildings that come in three forms take the form from their ground (STD: a tent on
 // dirt, a prefab on gravel, permanent on concrete or better)
-export const FOUND = { hq: 0, depot: 0, barracks: 0, shed: 0, mine: 0, solar: 0, lookout: 0, parade: 0, course: 0, potty: 0, vend: 0, planter: 0, garden: 0, park: 0, speaker: 0, billboard: 0, memorial: 0, mess: 0,
+export const FOUND = { turret: 0, hq: 0, depot: 0, barracks: 0, shed: 0, mine: 0, solar: 0, lookout: 0, parade: 0, course: 0, potty: 0, vend: 0, planter: 0, garden: 0, park: 0, speaker: 0, billboard: 0, memorial: 0, mess: 0,
   block: 2, armory: 2, vbay: 2, command: 2, mast: 2, mortar: 2, shelter: 2, factory: 2, mart: 2, casino: 2, statue: 2, monument: 2, halls: 2, partyhq: 2, brig: 2, cryo: 2, hdbarracks: 2, vault: 2, warroom: 2, pool: 2, fountain: 2,
   shield: 3, silo: 3, eob: 3, palace: 3 };
 // bare ground will do for these; walls, gates and field works are lines and need none either

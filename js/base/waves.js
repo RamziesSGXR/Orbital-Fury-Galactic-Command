@@ -38,6 +38,8 @@ export const WAVE = {
   maxT: 180,        // seconds before whatever is left of a wave gives up and withdraws     // a shell: reach in tiles, every so many seconds, damage, its splash, its flight
   leap: { t: 0.8, over: 1.5, drain: 30, cd: 3.5 },     // a leap over the wall: how long, how far past it, what it takes off a shield it hits, the wait to try again
   melee: 1.3,       // the bugs' reach
+  bounty: { L: 4, J: 6, M: 10, A: 12, H: 25 },     // (4 December 2026) supplies of salvage each kill drops where it falls
+  early: 1.5,       // (the wave clock) supplies for every second a wave was called in early
   per: 6,           // light ones to a point of the raid's size (a medium counts three, a heavy six)
   thp: 30,          // a trooper's hit points before they are wounded and carried off
   cover: { open: 1, walk: 0.35, behind: 0.15, fence: 0.7 },     // what reaches a trooper: in the open, on a walkway behind the parapet, behind the wall
@@ -66,7 +68,7 @@ export const Waves = {
   foe() { return this.foeK ||= WAVE.foes[((this.site?.seed ?? this.seed ?? 7) >>> 0) % 3]; },
   // the raid's size in enemies: light ones, with mediums and (from the second charter) heavies as it grows
   waveRoster(r) {
-    const pts = r.size * WAVE.per, st = this.stage || 0, out = []; let left = pts;
+    const pts = r.pts || r.size * WAVE.per, st = this.stage || 0, out = []; let left = pts;
     const heavy = st >= 1 ? Math.floor(r.size / 3) : 0; for (let i = 0; i < heavy && left >= 6; i++) { out.push('H'); left -= 6; }
     const med = Math.min(Math.floor(left / 3 / 2), Math.floor(r.size * 0.8)); for (let i = 0; i < med; i++) { out.push('M'); left -= 3; }
     while (left-- > 0) out.push('L');
@@ -387,6 +389,9 @@ export const Waves = {
       }
     }
     if (w.t > WAVE.maxT) for (const f of w.foes) if (f.st !== 'dead' && f.st !== 'gone' && f.st !== 'aboard') { f.st = 'gone'; w.fled = (w.fled || 0) + 1; }     // (what is left gives up)
+    // (4 December 2026, quick to the fun) every kill pays a little salvage where it fell, Kingdom Rush style: holding the
+    // wall is how a base grows, and the player sees it
+    for (const f of w.foes) if (f.st === 'dead' && !f.paid) { f.paid = true; const sup = WAVE.bounty[f.k] || 2; this.earn('salvage', sup); w.bounty = (w.bounty || 0) + sup; this.events.push({ t: 'kill', x: f.x, z: f.z, k: f.k, sup }); }
     if (!w.foes.some(f => f.st !== 'dead' && f.st !== 'gone' && !(f.st === 'aboard' && w.t > WAVE.maxT))) this.waveEnd();
   },
   // (GC 0.98) what a gun out there can reach: a building, or a trooper at their post (now and then)
@@ -467,6 +472,7 @@ export const Waves = {
     this.ruins = [...new Set([...(this.ruins || []), ...[...w.breach].filter((i) => this.walls[i] === 1)])];
     const patch = Math.round(lost * WAVE.patch); if (patch) this.spend('raid', Math.min(patch, Math.max(0, this.supplies)));
     const through = w.through, killed = w.dead;
+    const early = r.early ? Math.round(r.early * WAVE.early) : 0; if (early) this.earn('salvage', early);     // (the wave clock: called in early)
     // (the waves, the rest) each that got through and away carried off what it could from the depots
     const stolen = through ? Math.round(Math.min(Math.max(0, this.supplies), through * WAVE.steal)) : 0; if (stolen) this.spend('raid', stolen);
     let out, text;
@@ -492,7 +498,7 @@ export const Waves = {
     if (w.turned) text += ` The shield turned ${w.turned} dropship${w.turned > 1 ? 's' : ''} away.`;
     else if (w.landed && w.drops.some(d => !d.div)) text += ` Dropships landed inside the wall: a Shield Generator keeps them out.`;
     if (w.absorbed) text += ` It took ${Math.round(w.absorbed)} points of fire.`;
-    this.lastRaid = { out, k: r.k, week: this.week, n: total, killed, through, breaches: w.breach.size, patch, stolen, cut: Math.round(w.cut), mortared: w.mortared || 0, byMortar: w.byMortar || 0, wounded: w.wounded, drops: w.drops.length, turned: w.turned, absorbed: Math.round(w.absorbed), shelled: w.shelled || 0, leapt: w.leapt || 0 };
-    this.say('def', text); this.events.push({ t: 'raid', out, text, wave: true }); this.events.push({ t: 'waveEnd', out }); this.roadsV = (this.roadsV || 0) + 1; this.recalc();
+    this.lastRaid = { out, k: r.k, wn: r.n || 0, bounty: w.bounty || 0, early, week: this.week, n: total, killed, through, breaches: w.breach.size, patch, stolen, cut: Math.round(w.cut), mortared: w.mortared || 0, byMortar: w.byMortar || 0, wounded: w.wounded, drops: w.drops.length, turned: w.turned, absorbed: Math.round(w.absorbed), shelled: w.shelled || 0, leapt: w.leapt || 0 };
+    this.say('def', text); this.events.push({ t: 'raid', out, text, wave: true }); this.events.push({ t: 'waveEnd', out, n: r.n || 0, killed, total, bounty: (w.bounty || 0) + early + (out === 'repelled' ? r.size * 35 : 0), x: w.goal[0], z: w.goal[1] }); this.roadsV = (this.roadsV || 0) + 1; this.recalc();
   },
 };
