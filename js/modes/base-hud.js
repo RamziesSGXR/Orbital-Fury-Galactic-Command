@@ -78,6 +78,9 @@ export const CONDITION = 'Condition: every building wears a little each day, and
 // (GC 0.85) [a short line for the board, the whole of it for its tip, the test]
 const ORDERS = [
   ['Set down the Command Post', 'Choose where the base begins: the Command Post is in your hand. Click open ground to set it down; R turns it. It can be moved later from its card (MOVE)', (s) => !s.callIn],
+  // (4 December 2026, quick to the fun: the first defence in the first seconds, then the first wave, then the economy)
+  ['A turret by the Command Post', 'DEFEND (key 5), then GUNS: put a Defence Turret on the dirt round the Command Post. It comes loaded. The first wave is coming (the clock at the top)', (s) => s.b.some((b) => b.type === 'turret')],
+  ['Hold the first wave', 'Your troopers and the turret fight it off. Every kill drops salvage: supplies to build with', (s) => !s.clockOn() || ((s.stats.waves || 0) >= 1 && !s.wave)],
   ['Lay a patch of dirt', 'Lay a foundation (GROUND, key 1: pick DIRT and drag on the ground). Everything is built on a foundation, and it carries power to what stands on it', (s) => s.slabs().some((x) => x.done && x.cost > 0)],     // (the Command Post's own patch cost nothing, and does not count)
   ['Bunks and stores: Barracks and a Supply Depot', 'Put up Barracks (HOUSE) and a Supply Depot (GATHER), tents on dirt: bunks for more people, room for what you gather', (s) => s.has('barracks') && s.has('depot')],
   ['Mine the ore', 'Put an Ore Mine on the ore field (GATHER): supplies out of the ground, every watch', (s) => s.has('mine')],
@@ -85,7 +88,6 @@ const ORDERS = [
   ['Wall the base in, with a gate and a Lookout', 'Wall the base in (DEFEND), put a GATE in the wall for your own people, and put up a Lookout Tower: inside a closed wall everything produces 5% more and morale is +3; with a tower, 10% and +6', (s) => s.wallBonus().tower],
   ['Raise the base to an Outpost', 'Tap the Command Post and RAISE it: Barracks, a Supply Depot and an Ore Mine standing, and the supplies. An Outpost opens gravel, the first guns and the Landing Pad', (s) => s.stage >= 1],
   ['Build a Landing Pad', 'A Landing Pad on gravel (GATHER): the supply flight comes in on it every day, with recruits for the empty bunks', (s) => s.has('pad')],
-  ['A turret on the wall', 'A Defence Turret (DEFEND, then GUNS), on gravel or on the wall itself', (s) => s.has('turret')],
   ['Raise the base to a Fortress', 'A Firing Range, a Concrete Batch Plant and a turret standing, and the supplies: concrete, mortars, the bunker and the shield dome', (s) => s.stage >= 2],
   ['Raise the base to a Planetary Defence', 'A Shield Generator, a Mortar Pit and a Comms Tower standing, and the supplies: reinforced concrete and the silo', (s) => s.stage >= 3],
 ];
@@ -135,7 +137,9 @@ export function makeHud(o) {
   // ---------------------------------------------------------------- the top bar: three big numbers, the readouts, the day
   // the next landing: in the war, what the map saw coming at this world when the base was opened; alone, what Intelligence knows
   function nextLanding(s) {
-    if (s.wave) return { text: 'NOW', tone: 'bad' };
+    if (s.wave) return { text: s.wave.r?.clock ? `WAVE ${s.wave.r.n} · NOW` : 'NOW', tone: 'bad' };
+    // (the wave clock) the next wave's number, its countdown and its side, from the moment it is set
+    if (s.raid?.clock) { const t = Math.ceil(s.waveIn() || 0); return { text: `WAVE ${s.raid.n} · ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')} · ${['N', 'E', 'S', 'W'][s.raid.dir]}`, tone: t <= 25 ? 'bad' : 'warn', call: true }; }
     if (s.mapNext) return s.mapNext.eta != null ? { text: `${s.mapNext.who} · ~${Math.max(1, Math.round(s.mapNext.eta))} DAY${Math.round(s.mapNext.eta) > 1 ? 'S' : ''} OUT`, tone: s.mapNext.eta < 2 ? 'bad' : 'warn' } : { text: 'NONE SEEN', tone: '' };
     if (s.noRaids) return { text: 'QUIET', tone: '' };
     const I = s.raidInfo ? s.raidInfo() : null;
@@ -156,7 +160,7 @@ export function makeHud(o) {
       <div class="fbig cr" data-info="cr"><b id="fr-cr">0</b><span>CREDITS</span><i id="fr-cr-d"></i></div>
       <span class="fbig debt" hidden><b id="fr-debt">0</b><i id="fr-debt-d"></i></span>
       <div class="fres">${[['troops', 'PEOPLE', 'trp'], ['morale', 'MORALE', 'mrl'], ['power', 'POWER', 'pw']].map(([k, n, id]) => `<span class="ri" data-info="${k}"><i>${n}</i><b id="fr-${id}"></b></span>`).join('')}</div>
-      <div class="fnext" id="fr-nextb" title="The next wave, as far as the base can tell: a Lookout Tower or a Comms Tower hears it sooner"><span>NEXT WAVE</span><b id="fr-next">—</b></div>
+      <div class="fnext" id="fr-nextb" title="The next wave: when, and the side it comes from (marked on the ground)"><span>NEXT WAVE</span><b id="fr-next">—</b></div><button class="plate btn sm" id="fr-call" data-fb="callwave" title="Bring the wave on now: salvage for every second early" hidden>CALL IT</button>
       <button class="plate btn sm" id="fr-buy" data-fb="buy" title="Buy 100 supplies with the war's credits">BUY SUPPLIES</button>
       <div class="fweek" data-info="week"><b id="fw-title">DAY 1</b><span class="wbar"><span id="fw-fill"></span></span><span id="fw-rank"></span></div></div>`;
   }
@@ -176,7 +180,7 @@ export function makeHud(o) {
     set('fr-pw', `${s.power.made}/${s.power.used}`); $('fr-pw').parentElement.classList.toggle('bad', s.power.ratio < 1);
     for (const g of GKEYS) { const n = Math.floor(s.amount(g)), el = $('fr-' + g); if (!el) continue; set('fr-' + g, n); el.parentElement.classList.toggle('bad', use[g] > 0 && n < use[g] * 0.5); }
     // (FOB Commander's guide, section 9 item 3: a slim top bar, with the next landing's clock; the goods and the ready troops are the lenses' now)
-    { const nx = nextLanding(s); set('fr-next', nx.text); $('fr-nextb').className = `fnext ${nx.tone}`; }
+    { const nx = nextLanding(s); set('fr-next', nx.text); $('fr-nextb').className = `fnext ${nx.tone}`; const cb = $('fr-call'); if (cb) cb.hidden = !nx.call; }
     set('fw-title', `DAY ${s.time.cday || 1}`); $('fw-fill').style.width = (s.wt / C.WEEK * 100) + '%';
     set('fw-rank', s.campaign ? `${C.STAGES[s.stage || 0].name.toUpperCase()} · WAR CREDITS` : `${C.STAGES[s.stage || 0].name.toUpperCase()}${s.flightOf() ? ` · SUPPLY FLIGHT IN ${dur(C.WEEK - s.wt).toUpperCase()}` : ''}`);
     // the clock
@@ -230,7 +234,7 @@ export function makeHud(o) {
     lastWarn = [];
     const fixes = [];
     const warn = (title, why, ic = 'star', lens = 'eff') => { lastWarn.push({ t: title, why }); fixes.push(`<button class="tb-w" data-lens="${lens}" title="${esc(words(why))}">${icon(ic)}<span>${esc(title)}</span></button>`); };
-    { const ri = s.raidInfo(); if (ri.known) warn(ri.alarm ? 'RAID AT THE WIRE' : 'Raid coming', `${ri.what}${ri.dir ? ' from the ' + ri.dir : ''}, ${ri.when}.`, 'defence', 'ops'); }
+    { const ri = s.raidInfo(); if (ri.known && !s.raid?.clock) warn(ri.alarm ? 'RAID AT THE WIRE' : 'Raid coming', `${ri.what}${ri.dir ? ' from the ' + ri.dir : ''}, ${ri.when}.`, 'defence', 'ops'); }
     const use = s.usage();
     for (const g of GKEYS) if (use[g] > 0 && s.amount(g) < use[g] * 0.5) warn(`${GOODS[g].short} low`, `${Math.floor(s.amount(g))} left, ${Math.round(use[g])} used a watch. More storage brings bigger deliveries; or buy some (BUDGET, TRADE).`, 'box', 'bud');
     for (const m of MKEYS) if ((s.commit?.[m] || 0) && (s.commitLast?.[m] ?? 1) < 0.6) warn(`${MIN[m].short} commitment short`, `Only ${Math.round(s.commitLast[m] * 100)}% paid last watch: the stores ran short.`, 'coin', 'bud');
@@ -488,6 +492,7 @@ export function makeHud(o) {
     if (a === 'slow' || a === 'fast') { const sp = o.ui.speeds, i = Math.max(0, Math.min(sp.length - 1, sp.indexOf(o.ui.speed) + (a === 'fast' ? 1 : -1))); o.ui.speed = sp[i]; $('th-speed').textContent = o.ui.speed + '×'; if (o.ui.paused) $('th-pause').click(); else audio.click(); readouts(); return; }
     if (a === 'pause') { $('th-pause').click(); readouts(); return; }
     if (a.startsWith('o:')) { const [, t, sub] = a.split(':'); if (offices.isOpen() && offices.tab() === t && !sub) offices.close(); else offices.open(t, sub); audio.click(); return; }     // (GC 0.82)
+    if (a === 'callwave') { if (s.waveNow()) { audio.click(); readouts(); } else audio.deny(); return; }
     if (a === 'buy') { if (s.buySupplies()) { audio.click(); readouts(); } else { audio.deny(); flash('Not enough credits for 100 supplies.'); } return; }
     if (a === 'close') { o.clearSel(); return; }
     if (a === 'turn') { o.turn(); return; }
@@ -633,10 +638,25 @@ export function makeHud(o) {
   function flash(text, cls = 'warn') { const top = $('fb-build').getBoundingClientRect().top || innerHeight - 200; tip(`<span class="${cls}">${esc(words(text))}</span>`, innerWidth / 2, top - 8, true); flashT = cls === 'warn' ? 2.4 : 4; }
 
   // ---------------------------------------------------------------- layout: keep the panels out of each other's way
+  // (4 December 2026, a clear screen) the next wave's side, off screen: a red pointer at the edge of the view toward it,
+  // with its countdown; a click on it swings the view there
+  function threatPin() {
+    let el = $('fb-threat'); const v = view(), sp = v?.wave3d?.threatAt, st = $('th-stage').getBoundingClientRect();
+    if (!sp) { if (el) el.hidden = true; return; }
+    if (!el) { el = document.createElement('button'); el.id = 'fb-threat'; el.type = 'button'; el.title = 'The next wave forms up there: click to look'; root.appendChild(el); el.onclick = () => { const p = v.wave3d?.threatAt; if (p) { v.lookAt(p.x + p.ax * 0.45, p.z + p.az * 0.45); audio.click(); } }; }
+    const p = v.toScreenAny(sp.x, sp.z, 1), x = p[0] - st.left, y = p[1] - st.top;
+    const m = 46, W = st.width, H = st.height - 150, on = !p[2] && x > m && x < W - m && y > 70 && y < H;
+    const s = sim(), n = s.raid?.n, t = Math.ceil(s.waveIn?.() ?? 0), txt = `${n ? `WAVE ${n}` : 'WAVE'}${s.raid?.clock ? ` · ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}` : ''}`;
+    if (on) { el.hidden = true; return; }
+    const cx = W / 2, cy = (70 + H) / 2; let dx = x - cx, dy = y - cy; const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
+    const k = Math.min((W / 2 - m) / Math.max(1e-3, Math.abs(dx)), ((H - 70) / 2 - 10) / Math.max(1e-3, Math.abs(dy)));
+    el.hidden = false; if (el.textContent !== txt) el.innerHTML = `<i style="transform:rotate(${Math.atan2(dy, dx)}rad)">➤</i><b>${txt}</b>`; else el.firstChild.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`;
+    el.style.transform = `translate(${Math.round(cx + dx * k)}px, ${Math.round(cy + dy * k)}px) translate(-50%, -50%)`;
+  }
   function layout(dt) {
     if (!root || root.hidden) return;
     if (flashT > 0 && (flashT -= dt) <= 0) hideTip();
-    placeMarks(); placeFloats(dt);
+    placeMarks(); placeFloats(dt); threatPin();
     const st = $('th-stage').getBoundingClientRect(), bar = $('fb-build').getBoundingClientRect(), barTop = bar.top - st.top;
     $('th-stage').style.setProperty('--fb-bottom', (st.height - barTop + 8) + 'px');     // the guide sits on the build bar
     const co = $('th-coach'), coTop = co && !co.hidden ? co.getBoundingClientRect().top - st.top : barTop;
@@ -661,5 +681,5 @@ export function makeHud(o) {
     if (s.callIn) { flash('Set down the Command Post first: the base begins there.'); audio.deny(); return; }
     const b = $('fb-groups').querySelector(`[data-w=${W[0]}]`); if (b) b.click();
   }
-  return { word, lensKey: lensKeyed, mount, show, reset, tick, layout, buildBar, selPanel, board, flash, pointerTip, placeCard, slabCard, cash, floatWorld, offices: () => offices, snap: () => snapMode, cycleSnap: () => { snapMode = SNAPS[(SNAPS.indexOf(snapMode) + 1) % SNAPS.length]; buildBar(true); }, group: () => group };
+  return { openGroup: (k) => { group = k; buildOpen = true; buildBar(true); }, word, lensKey: lensKeyed, mount, show, reset, tick, layout, buildBar, selPanel, board, flash, pointerTip, placeCard, slabCard, cash, floatWorld, offices: () => offices, snap: () => snapMode, cycleSnap: () => { snapMode = SNAPS[(SNAPS.indexOf(snapMode) + 1) % SNAPS.length]; buildBar(true); }, group: () => group };
 }

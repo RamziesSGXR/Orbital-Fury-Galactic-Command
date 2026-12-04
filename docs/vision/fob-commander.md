@@ -91,8 +91,8 @@ buildings that standing asks for are up. What is not yet open is drawn greyed, w
 | Standing | To reach it | Opens |
 |---|---|---|
 | **Landing** | (you arrive) | dirt; the Command Post |
-| **Foothold** | the Command Post stands | gravel; Barracks, Supply Depot, Ore Mine, Solar Array, Engineer Yard; barrier wall, wire, Lookout Tower |
-| **Outpost** | Barracks, Supply Depot and Ore Mine up; supplies | concrete (with a Batch Plant); Landing Pad, Firing Range, Biofuel Extractor, Fuel Depot, Biofuel Generator, Medical Bay, Batch Plant, Motor Pool; Defence Turret, Floodlight Tower, concrete wall, gates |
+| **Foothold** | the Command Post stands | gravel; Barracks, Supply Depot, Ore Mine, Solar Array, Engineer Yard; Defence Turret (4 December 2026: the first defence, on dirt); barrier wall, wire, Lookout Tower |
+| **Outpost** | Barracks, Supply Depot and Ore Mine up; supplies | concrete (with a Batch Plant); Landing Pad, Firing Range, Biofuel Extractor, Fuel Depot, Biofuel Generator, Medical Bay, Batch Plant, Motor Pool; Floodlight Tower, concrete wall, gates |
 | **Fortress** | Firing Range, Batch Plant and a turret up; supplies | reinforced concrete; Hab Block, Armory, Comms Tower, the industrial complex; fortified wall, Mortar Pit, Underground Bunker, Shield Generator, Vehicle Bay |
 | **Planetary Defence** | Shield Generator, Mortar Pit and Comms Tower up; supplies | Missile Silo, the Orbital Battery |
 
@@ -103,7 +103,10 @@ the supply flight once there is a pad. Fuel (the extractor) runs generators and 
 flown in to the pad, and made by the Armory. People come to empty bunks; the Firing Range makes troopers of them.
 In a campaign the base spends the war's credits where alone it spends its own supplies (one purse).
 
-**The wave.** A warning with a clock and a side; then they come. Under attack the engineers only repair and build
+**The wave.** A warning with a clock and a side; then they come. (4 December 2026, players found it slow to get into: alone, the
+waves come on a clock shown at the top from the start, the first about 75 seconds after the Command Post is down and
+small, then one every two and a half minutes or so, each a little bigger; CALL IT brings one on early for salvage, and
+every kill drops salvage.) Under attack the engineers only repair and build
 defences: the base is expanded when it is not under threat. Troopers and armed crew fight from the wall; everyone else
 takes cover (the Underground Bunker, or indoors). Hold it and there is salvage and a quiet spell; lose the Command
 Post and the base is lost.

@@ -14,7 +14,8 @@ import { words } from '../core/words.js';
 import { note } from '../core/career.js';
 import { upgrade } from '../core/roster.js';
 import { binds } from '../core/binds.js';
-import { makeHud, LINES } from './base-hud.js';     // (GC 0.81) the standalone game's interface
+import { makeHud, LINES } from './base-hud.js';
+import { makeWaveSound } from '../base/wavesound.js';     // (4 December 2026) the wave's sound and the base's music, through the sound bank     // (GC 0.81) the standalone game's interface
 const KB = binds('base');     // (GC 0.73) the player's own keys
 
 const $ = (id) => document.getElementById(id);
@@ -28,7 +29,7 @@ let app, ui, audio, canvas, view = null, sim = null, life = null, args = null;
 let acc = 0, tool = null, rot = 0, sel = 0, hudT = 0, saveT = 25;
 let roadDrag = null, slabDrag = null, drag = null, pinch = null; const ptrs = new Map(), held = new Set();
 let mapWave = null;     // (the war map) a Foundry landing on this world, fought here as its wave: { out, text } once it is over
-let hover = null, tut = null, hud = null;
+let hover = null, tut = null, hud = null, snd = null;
 const TUT_KEY = 'ofgc.guide.base';
 
 const baseFaction = (sys) => ({ ...structuredClone(app.faction), base: `Fort ${sys.worlds[sys.key].name}`, diff: 'recruit' });
@@ -135,12 +136,13 @@ function waveBar() {
   if (el._t !== txt) { el._t = txt; el.innerHTML = txt; }
 }
 // ---------------------------------------------------------------- the guide: how a base is played (js/modes/guide.js)
+// (4 December 2026, quick to the fun: three things at a time, each learned by doing it; the first wave inside two minutes)
 const TUT = [
-  { t: 'THE LANDING', x: 'Nothing is built. The <b>Command Post</b> is in your hand: move the pointer over open ground and click to set it down. <b>R</b> turns it. It can be moved later from its card.', done: () => !sim.callIn },
-  { t: 'LAY SOME GROUND', x: 'Everything is built on a foundation. Open <b>BUILD</b>, pick <b>DIRT</b> and drag on the ground beside the Command Post. Dirt takes tents, stores and mines; <b>gravel</b> takes prefab buildings; concrete and reinforced concrete come later.', done: () => sim.slabs().filter((x) => x.cost > 0).length > 0 },
-  { t: 'BUILD ON IT', x: 'Pick a building and put it on ground good enough for it (its card says which). <b>R</b> turns it before you set it down. Power needs no wiring: whatever stands on a foundation draws on the base\'s power.', done: () => sim.b.some((b) => b.type !== 'hq' && b.type !== 'slab') },
-  { t: 'CHECK ON A BUILDING', x: 'With no tool in hand, tap any building: its card shows its crew, whether it has power, water and sewage, its condition and what is wrong with it. <b>CREW FIRST</b> staffs it before the rest; <b>REPAIR</b> puts a worn one back to 100%.', done: () => !!sel },
-  { t: 'WHAT MATTERS', x: 'Keep morale up and the books in profit: troops need beds, food, water and power, and every charter you earn makes the base worth more. Drag to move, right-drag or Q and E to turn, wheel or pinch to zoom. <b>II</b> pauses and <b>1×</b> speeds time up. A foundation can be made better where it lies: tap it and <b>RELAY</b> it. Requests land on your desk at the side: answer them or they are filed without you. A supply dropship lands every watch, six times a day, and bills you for what it brings: tap the command post to choose what it buys and how much it may spend.', last: true },
+  { t: 'THE LANDING', x: 'The <b>Command Post</b> is in your hand. Click open ground to set it down (<b>R</b> turns it). The base begins there.', done: () => !sim.callIn },
+  { t: 'A GUN FIRST', x: 'A wave is coming: the clock at the top says when, and from where. Press <b>5</b> (DEFEND), then <b>GUNS</b>, and put a <b>Defence Turret</b> on the dirt beside the Command Post.', done: () => sim.b.some((b) => b.type === 'turret') },
+  { t: 'HOLD THEM', x: 'Your troopers stand to and the turret fires on its own. Every kill drops salvage. <b>CALL IT</b> brings the wave on early, for more.', done: () => (sim.stats.waves || 0) >= 1 && !sim.wave },
+  { t: 'GROW BETWEEN WAVES', x: 'Lay <b>DIRT</b> (key 1, drag), then build on it: <b>Barracks</b> for more troopers, an <b>Ore Mine</b> for supplies, more guns and a <b>wall</b>. The <b>ORDERS</b> card says what next.', done: () => sim.slabs().some((x) => x.done && x.cost > 0) },
+  { t: 'THE WAY UP', x: 'Tap the Command Post and <b>RAISE</b> it when it is ready: Outpost, Fortress, Planetary Defence. Each opens bigger guns. W A S D moves the view; Space pauses.', last: true },
 ];
 // PHOTO MODE (Ramzies, 1 December 2026: "Photo mode is gone I'd like it back"), as in the ground fight: the base stops, the
 // interface goes away, and the camera is yours: drag to go round and tilt down to the ground, right-drag to move over it,
@@ -254,7 +256,7 @@ function bind(canvasOnly = false) {     // (GC 0.78: canvasOnly, for a view buil
     if (slabDrag) {     // (GC 0.87) lay it
       const { k, c } = slabNow(e); slabDrag = null;
       if (!c.ok) { audio.deny(); app.toast(c.why || 'It cannot go there.'); slabHover(e); return; }
-      const sl = sim.lay(c.x, c.z, c.x + c.w - 1, c.z + c.d - 1, k); audio.podLand(); hud.buildBar();
+      const sl = sim.lay(c.x, c.z, c.x + c.w - 1, c.z + c.d - 1, k); snd.cue('build_place', 'podLand'); hud.buildBar();
       if (sl) hud.floatWorld(sl.x + sl.w / 2, sl.z + sl.d / 2, 0.5, `−${sl.cost} SUP`, 'down');
       slabHover(e); return;
     }
@@ -263,7 +265,7 @@ function bind(canvasOnly = false) {     // (GC 0.78: canvasOnly, for a view buil
       if (tool === 'unroad') { const p = view.pick(e.clientX, e.clientY); ok = sim.removeLine(p.x, p.z); if (!ok && sim.why) { app.toast(sim.why); sim.why = null; } }
       else if (tool === 'gate') { const p = view.pick(e.clientX, e.clientY), c = sim.checkGate(p.x, p.z); ok = c.ok && !!sim.openGate(p.x, p.z); if (!ok && c.why) app.toast(c.why); }
       else { const end = lineEnd(e), c = sim.checkLine(roadDrag, end, ROADS[tool].k); ok = c.ok && sim.drawLine(roadDrag, end, ROADS[tool].k); if (!ok && c.why && c.why !== 'Too short') app.toast(c.why); }
-      roadDrag = null; view.showLine(null); if (ok) audio.podLand(); else audio.deny(); hud.buildBar(); return;
+      roadDrag = null; view.showLine(null); if (ok) snd.cue('build_place', 'podLand'); else audio.deny(); hud.buildBar(); return;
     }
     if (pinch) { if (ptrs.size < 2) pinch = null; drag = null; return; }
     const d = drag; drag = null; if (!d || d.moved) return;
@@ -271,9 +273,10 @@ function bind(canvasOnly = false) {     // (GC 0.78: canvasOnly, for a view buil
     if (tool) {
       const t = tileAt(e), sp = specOf(tool), ok = sim.canPlace(tool, t.tx, t.tz, t.rot, sp);
       if (!ok.ok) { audio.deny(); app.toast(ok.why || 'It cannot go there.'); return; }
-      const s0 = sim.supplies, nb = sim.place(tool, t.tx, t.tz, t.rot, false, sp); audio.podLand(); hud.buildBar();
+      const s0 = sim.supplies, first = !!sim.callIn, nb = sim.place(tool, t.tx, t.tz, t.rot, false, sp); snd.cue('build_place', 'podLand'); hud.buildBar();
       if (nb && sim.supplies < s0) hud.floatWorld(nb.x + nb.w / 2, nb.z + nb.d / 2, 1, `−${Math.round(s0 - sim.supplies)} SUP`, 'down');     // (GC 0.85) what it cost, where it went
       if (!KEEP.has(tool) && !e.shiftKey) setTool(tool);
+      if (first && !sim.callIn && sim.clockOn()) hud.openGroup('guns');     // (4 December 2026) the post down: the guns, open, for the first wave
       return;
     }
     const p = view.pick(e.clientX, e.clientY); sel = p.bid || 0; view.select(sel ? sim.byId(sel) : null);
@@ -322,11 +325,23 @@ function mapBrief(W) {
 // how much of the wave still stands (1 before it comes, 0 when it is broken): the map settles a wave left part-way from it
 const waveLeft = () => { const w = sim && sim.wave; if (!w || !w.foes.length) return mapWave && mapWave.out ? 0 : 1; return w.foes.filter((f) => f.st !== 'dead' && f.st !== 'gone').length / w.foes.length; };
 
+// (4 December 2026, impact: "a satisfying moment when a wave breaks") the last of them down: the word across the screen with
+// the wave's number, a ring of light out from the Command Post, the camera kicked, the salvage rising off the post, a
+// victory sting; overrun, the same weight the other way
+function waveBroken(ev) {
+  const won = ev.out !== 'overrun', n = ev.n ? `WAVE ${ev.n} ` : '';
+  ui.message(ev.out === 'repelled' ? `${n}BROKEN` : ev.out === 'held' ? `${n}BEATEN OFF` : 'OVERRUN', 3600);
+  const [hx, hz] = sim.heart(), W3 = view.wave3d;
+  if (W3) { W3.ring(hx, hz, won ? 16 : 9, won ? '#5ad6e8' : '#ff4a3a', 1.3); W3.glow(hx, 1.2, hz, won ? 6 : 4, won ? '#bff4ff' : '#ff6a4a', 0.5, 1.8); }
+  view.kick(won ? 0.3 : 0.6);
+  if (won && ev.bounty) hud.floatWorld(hx, hz, 2.6, `+${ev.bounty} SALVAGE`, 'up big');
+}
+
 // ---------------------------------------------------------------- the mode
 const mode = {
   off: true,
-  init(a, frame) { app = a; ui = frame; audio = a.audio; canvas = $('v-base'); },
-  settings(s) { if (view) view.setQuality(s.quality || 'auto'); },     // (GC 0.75) OPTIONS changed while the post is open
+  init(a, frame) { app = a; ui = frame; audio = a.audio; canvas = $('v-base'); snd = makeWaveSound(audio); },
+  settings(s) { if (view) { view.setQuality(s.quality || 'auto'); view.shakeMul = s.shake ?? 1; view.reduceFlash = !!s.reduceFlash; } },     // (and SCREEN SHAKE, FLASHING: the wave's impact)     // (GC 0.75) OPTIONS changed while the post is open
   async enter(a) {
     args = a; mode.off = false;
     const sys = a.system, saved = app.siteLoad('base', sys.id), f = baseFaction(sys), W0 = sys.worlds[sys.key];
@@ -367,6 +382,7 @@ const mode = {
     await ensureLogo(sim.faction.logo);
     if (!view) { view = new View(canvas); bind(); watchView(); }
     view.setQuality(app.settings.quality || 'auto');     // (GC 0.75) GRAPHICS, in OPTIONS
+    view.shakeMul = app.settings.shake ?? 1; view.reduceFlash = !!app.settings.reduceFlash;     // (4 December 2026) SCREEN SHAKE and FLASHING
     life = new Life(sim); view.attach(sim, life); landOn = false; showSites();
     if (delivered) ui.message(`${delivered} BUILDING${delivered > 1 ? 'S' : ''} FROM THE MAP`, 3000);
     view.lookAt(...sim.heart());
@@ -387,7 +403,7 @@ const mode = {
   },
   store() { if (sim && args) { try { app.siteSave('base', args.system.id, sim.save()); } catch (err) { console.error(err); } } },
   report() { const s = sim.stage || 0, r = sim.rates(), net = r.crNet + r.supNet; return { ...(args && args.warmap ? { credits: sim.credits, def: sim.raidStrength(), troops: sim.troops.length, wave: mapWave ? mapWave.out || 'unfinished' : null, waveLeft: mapWave && !mapWave.out ? waveLeft() : null, slots: siteSlots(), held: (sim.sites || []).filter((q) => q.held).length } : {}), profit: sim.flow.days.length > 0 ? net > 0 : null, net,     /* (GC 0.98.1) null: no day closed yet, too soon to say */ level: Math.min(4, s + 1), charter: C.STAGES[s].name, troops: sim.troops.length }; },
-  leave() { setPhoto(false); mode.store(); mode.off = true; held.clear(); if ($('wavebar')) $('wavebar').hidden = true; if (hud) hud.show(false); if (tut) tut.hide(); tut = null; if (view) { view.setGhost(null); view.showLine(null); view.setSlabGhost(null); } },
+  leave() { setPhoto(false); mode.store(); mode.off = true; snd.stop(); held.clear(); if ($('wavebar')) $('wavebar').hidden = true; if (hud) hud.show(false); if (tut) tut.hide(); tut = null; if (view) { view.setGhost(null); view.showLine(null); view.setSlabGhost(null); } },
   frame(dt, now, real) {
     if (!sim) return;
     const fx = (KB.held('panRight', held) ? 1 : 0) - (KB.held('panLeft', held) ? 1 : 0), fz = (KB.held('panUp', held) ? 1 : 0) - (KB.held('panDown', held) ? 1 : 0);
@@ -399,29 +415,31 @@ const mode = {
       if (n >= 40) acc = 0;
       if (sim.wave) { let left = Math.min(dt, 0.25); while (left > 1e-6) { const h = Math.min(0.05, left); sim.waveStep(h); left -= h; } }     // (GC 0.97) a wave runs in the game's own time, not the slow base clock
       for (const ev of sim.drain()) {
-        life.event(ev);
+        life.event(ev); snd.event(ev, sim, view);
         if (ev.t === 'say') ui.feed(`${CH[ev.ch] || String(ev.ch || 'base').toUpperCase()}: ${ev.text}`, 'radio');
-        else if (ev.t === 'built') { showSites(); audio.ready(); hud.buildBar(); const b = sim.b.find((o) => o.id === ev.id); if (b && !ev.refit) note(app.tutorial ? {} : { built: 1 }, [['building', b.type]]); }
+        else if (ev.t === 'built') { showSites(); snd.cue('build_done', 'ready', 0.6); hud.buildBar(); const b = sim.b.find((o) => o.id === ev.id); if (b && !ev.refit) note(app.tutorial ? {} : { built: 1 }, [['building', b.type]]); }
         else if (ev.t === 'week') { audio.objective(); hud.buildBar(); if (!app.tutorial) note({ baseDays: 1, baseFirst: ev.rank === 0 ? 1 : 0, baseReview: ev.review || 0 }); }
         else if (ev.t === 'desk') audio.chirp();
-        else if (ev.t === 'cash') hud.cash(ev);     // (GC 0.85) money made, rising off where it was made
+        else if (ev.t === 'cash') hud.cash(ev);
+        else if (ev.t === 'kill') hud.floatWorld(ev.x, ev.z, 1.6, `+${ev.sup}`, 'up kill');     // (4 December 2026) a kill pays where it fell     // (GC 0.85) money made, rising off where it was made
         else if (ev.t === 'milestone') { audio.objective(); ui.message('MILESTONE', 2400); hud.buildBar(true); }     // (GC 0.84)
-        else if (ev.t === 'raidAlarm') { audio.siren(); ui.message('MOVEMENT AT THE WIRE', 3000); }
+        else if (ev.t === 'raidAlarm') { snd.siren(); ui.message(sim.raid && sim.raid.clock ? `WAVE ${sim.raid.n} INBOUND · ${['NORTH', 'EAST', 'SOUTH', 'WEST'][sim.raid.dir]}` : 'MOVEMENT AT THE WIRE', 3000); }
         else if (ev.t === 'waveStart') {     // (GC 0.97) the wave comes: the siren, and the view turns to the side it comes from
-          audio.siren(); ui.message('STAND TO', 3200);
+          snd.siren(); ui.message('STAND TO', 3200); view.kick(0.18);
           const w = sim.wave; if (w) { const fx = w.foes.reduce((q, f) => q + f.x, 0) / w.foes.length, fz = w.foes.reduce((q, f) => q + f.z, 0) / w.foes.length, [gx, gz] = w.goal; view.target.set(view.wx(gx + (fx - gx) * 0.55), 0, view.wx(gz + (fz - gz) * 0.55)); view.zoomT = Math.max(view.zoomT, 14); }
         }
         else if (ev.t === 'breach') { view.wave3d?.breach(ev.i); ui.message('THE WALL IS BREACHED', 2400); }
-        else if (ev.t === 'siloFired') { audio.siren(); ui.message('WARHEAD AWAY', 2400); ui.feed(`DEFENCE: The Missile Silo met them as they formed up. ${ev.n} of them will not be coming.`, 'radio'); }     // (GC 0.98.2)
-        else if (ev.t === 'shieldDown') { audio.siren(); ui.message('SHIELD DOWN', 2200); }
-        else if (ev.t === 'dropLand' && ev.inside) ui.message('DROPSHIP INSIDE THE WALL', 2400);
-        else if (ev.t === 'waveEnd') ui.message(ev.out === 'repelled' ? 'WAVE BROKEN' : ev.out === 'held' ? 'WAVE BEATEN OFF' : 'OVERRUN', 3200);
+        else if (ev.t === 'siloFired') { ui.message('WARHEAD AWAY', 2400); ui.feed(`DEFENCE: The Missile Silo met them as they formed up. ${ev.n} of them will not be coming.`, 'radio'); }     // (GC 0.98.2)
+        else if (ev.t === 'shieldDown') { snd.siren(); ui.message('SHIELD DOWN', 2200); view.kick(0.3); }
+        else if (ev.t === 'dropLand') { view.kick(ev.inside ? 0.35 : 0.15); view.wave3d?.blast(ev.x, ev.z, 2.2, '#ffcf8a'); if (ev.inside) ui.message('DROPSHIP INSIDE THE WALL', 2400); }
+        else if (ev.t === 'waveEnd') waveBroken(ev);
         else if (ev.t === 'raid' && ev.wave && mapWave && !mapWave.out) { mapWave.out = ev.out; mapWave.text = ev.text; setTimeout(mapResult, 2200); }     // (the war map) the landing's wave is over
       }
       life.update(dt);
     }
     if (sim.time) view.setTime(sim.time.hour);
     waveBar();
+    snd.frame(sim, view, dt);     // (before the view drains the wave's blasts)
     if (!view.lost) view.frame(real);
     hud.layout(real);
     if ((hudT -= real) <= 0) { hudT = 0.3; hud.tick(); if (tut) tut.tick(); }
@@ -430,7 +448,7 @@ const mode = {
   // for the browser checks: put down the start of a base and run a few days
   // for the browser checks: the landing done for them (the Command Post, and a Landing Pad on the landing zone, as a
   // base had them before the landing), with nothing in hand
-  settle() { if (!sim || !sim.callIn) return false; sim.autoPost(true); if (tool === 'hq') setTool('hq'); hud.buildBar(true); view.lookAt(...sim.heart()); return true; },
+  settle(clock = false) { if (!sim || !sim.callIn) return false; if (!clock) sim.clockOff = true; sim.autoPost(true); if (tool === 'hq') setTool('hq'); hud.buildBar(true); view.lookAt(...sim.heart()); return true; },
   fast() {
     mode.settle();
     const hq = sim.post(); let laid = null;
@@ -442,6 +460,6 @@ const mode = {
   // the tests: a building's card opened as a click on it would
   photo(on) { setPhoto(on); return photo; },
   select(id) { sel = id || 0; view.select(sel ? sim.byId(sel) : null); hud.selPanel(); },
-  get sim() { return sim; }, get view() { return view; },
+  get sim() { return sim; }, get view() { return view; }, get snd() { return snd; },
 };
 export default mode;

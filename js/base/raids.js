@@ -12,6 +12,14 @@ export const RAID = {
     { k: 'assault', name: 'A full assault', size: [4, 6], stage: 2 },
   ],
   DIRS: ['north', 'east', 'south', 'west'],
+  // THE WAVE CLOCK (4 December 2026; docs/FEEDBACK.md, 3 December: "rather difficult to get into", "boring"; Ramzies: "it's a
+  // wave as enemies try to push in"). A base played alone and not pacified is attacked on a clock the player can see, not
+  // by a threat meter rolled once a day (whose first raid waited six days: hours of play). In real seconds at 1x: the first
+  // wave `first` after the Command Post is down, small and easy; then one `gap` after each wave ends, a little shorter each
+  // time down to `least`. `warn`: the siren this long before. `pts`: the first waves' size in light enemies; after them a
+  // wave grows a size every two. Where it comes from is known from the moment it is set (the screen shows it).
+  clock: { first: 75, gap: 150, step: 8, least: 95, warn: 25, pts: [4, 6, 9] },
+
 };
 const kindOf = k => RAID.kinds.find(q => q.k === k);
 
@@ -20,7 +28,7 @@ export const Raids = {
   raidIntel() { return this.has('comms') ? 2 : this.has('lookout') || this.has('patrol') ? 1 : 0; },
   // each day close: threat climbs with the charter, and sometimes turns into a raid a day or two out
   raidPlan() {
-    if (this.raid || this.callIn || this.week < RAID.grace || this.noRaids) return;
+    if (this.raid || this.callIn || this.week < RAID.grace || this.noRaids || this.clockOn()) return;
     this.threat = Math.min(100, (this.threat || 0) + 5 + (this.stage || 0) * 3 + this.rng.int(8));
     if (!this.rng.chance(this.threat / 320)) return;
     const pool = RAID.kinds.filter(q => q.stage <= (this.stage || 0)), q = pool[Math.min(pool.length - 1, this.rng.int(pool.length + 1))];
@@ -47,13 +55,33 @@ export const Raids = {
     const f = this.fortify(), fit = this.troops.filter(t => this.trained(t) && !(t.hurt > 0) && t.state !== 'patrol').length;
     return Math.round(f.score * 0.55 + Math.min(45, fit * 1.3) + f.armed * 20 + (this.has('armory') ? 6 : 0) + Math.min(C.WORKS_MAX, f.works));     // (GC 0.64: and the field works)
   },
+  // the wave clock (RAID.clock): on for a base alone that is not pacified and not in a campaign (the map sends its own)
+  clockOn() { return !this.noRaids && !this.campaign && !this.callIn && !this.clockOff; },
+  // real seconds at 1x as the base's own time
+  realS(s) { return s * C.WEEK / 24 / C.REAL_HOUR; },
+  waveClock() {
+    if (this.raid || this.wave || !this.clockOn()) return;
+    const K = RAID.clock, n = (this.waveN || 0) + 1, first = n === 1;
+    const delay = first ? K.first : Math.max(K.least, K.gap - K.step * (n - 2));
+    const pts = K.pts[n - 1], size = pts ? 1 : 1 + Math.floor((n - K.pts.length + 1) / 2);
+    const k = size <= 1 ? 'scouts' : size <= 3 ? 'raiders' : size <= 4 ? 'swarm' : 'assault';
+    const at = this.wt + this.realS(delay), week = this.week + Math.floor(at / C.WEEK);
+    this.raid = { k, size, pts: pts || null, n, week, wt: at % C.WEEK, dir: this.rng.int(4), clock: true, set: this.t, alarm: false };
+    this.events.push({ t: 'waveSet', n, dir: this.raid.dir });
+  },
+  // how long until the clock's wave comes, in real seconds at 1x (null: none set)
+  waveIn() { const r = this.raid; if (!r || r.live) return null; return Math.max(0, ((r.week - this.week) * C.WEEK + r.wt - this.wt) / this.realS(1)); },
+  // bring the clock's wave on now (the CALL IT button): a little salvage for the nerve
+  waveNow() { const r = this.raid; if (!r || r.live || !r.clock) return false; const left = this.waveIn(); r.week = this.week; r.wt = this.wt; r.early = Math.round(left); return true; },
   raidStep() {
+    this.waveClock();
     const r = this.raid; if (!r || r.live) return;
     const left = (r.week - this.week) * C.WEEK + r.wt - this.wt;
     if (left > 0) {
-      if (!r.alarm && left < C.WEEK / 12) { r.alarm = true; const q = kindOf(r.k); this.say('def', `Intelligence: ${q.name.toLowerCase()} is near the wire to the ${RAID.DIRS[r.dir]}.`); this.events.push({ t: 'raidAlarm' }); }
+      if (!r.alarm && left < (r.clock ? this.realS(RAID.clock.warn) : C.WEEK / 12)) { r.alarm = true; const q = kindOf(r.k); this.say('def', `Intelligence: ${q.name.toLowerCase()} is near the wire to the ${RAID.DIRS[r.dir]}.`); this.events.push({ t: 'raidAlarm' }); }
       return;
     }
+    if (r.clock) this.waveN = r.n;
     if (this.noWaves || !this.waveStart) this.raidResolve();     // (GC 0.97) it comes: a wave, fought in 3D (js/base/waves.js)
     else if (!r.live) { r.live = true; this.waveStart(r); }
   },

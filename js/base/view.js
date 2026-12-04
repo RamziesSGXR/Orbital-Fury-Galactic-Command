@@ -866,9 +866,21 @@ float tpGrain(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y
     if (this.shift) c.setViewOffset(this.w, this.h, this.shift * this.w / 2, 0, this.w, this.h); else if (c.view) c.clearViewOffset();
     c.updateProjectionMatrix();
     c.position.set(this.target.x + Math.sin(this.yaw) * cp * d, gy + Math.sin(this.pitch) * d, this.target.z + Math.cos(this.yaw) * cp * d);
-    c.lookAt(this.target.x, gy, this.target.z); if (wide) { this.scene.fog.near = d * 1.1 + 40; this.scene.fog.far = d * 3.2 + 500; } else { this.scene.fog.near = d * 1.02 + 30; this.scene.fog.far = d * 1.75 + 160; }
+    c.lookAt(this.target.x, gy, this.target.z); this.shake(dt, d); if (wide) { this.scene.fog.near = d * 1.1 + 40; this.scene.fog.far = d * 3.2 + 500; } else { this.scene.fog.near = d * 1.02 + 30; this.scene.fog.far = d * 1.75 + 160; }
     this.shadowFit(z);
     this.sun.target.position.copy(this.target);
+  }
+  // (4 December 2026, impact) trauma-based shake (docs/BEST-PRACTICES.md 4.1 to 4.3): kick(a) adds trauma, 0 to 1; the view
+  // shakes by its square, so small hits barely register and big ones are violent, on smooth noise, a little roll and an
+  // offset of about 1% of the camera's distance (the same at every zoom); trauma drains at 0.9 a second. shakeMul is
+  // SCREEN SHAKE in OPTIONS (0 off, 0.5, 1)
+  kick(a) { if (!(this.shakeMul > 0)) return; this.trauma = Math.min(1, (this.trauma || 0) + a); }
+  shake(dt, dist) {
+    if (!(this.trauma > 0)) return;
+    const s = this.trauma * this.trauma * (this.shakeMul ?? 1), t = this.t * 23, n = (k) => Math.sin(t * 1.1 + k) * 0.6 + Math.sin(t * 2.3 + k * 1.7) * 0.4;
+    const c = this.cam, m = dist * 0.012 * s;
+    c.position.x += n(1) * m; c.position.y += n(5) * m * 0.6; c.position.z += n(9) * m; c.rotateZ(n(13) * 0.045 * s);
+    this.trauma = Math.max(0, this.trauma - dt * 0.9);
   }
   rotate(steps) { this.yawT += steps * Math.PI / 4; }
   // photo mode: a perspective camera that orbits, tilts from overhead down to eye level, and closes in
@@ -904,6 +916,8 @@ float tpGrain(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y
     if (v.z > 1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05) return null;
     const r = this.canvas.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height];
   }
+  // (4 December 2026) the same, on screen or not: [x, y, behind] in page pixels, for pointers at the edge of the view
+  toScreenAny(x, z, y = 0) { const v = new THREE.Vector3(this.wx(x), y + (this.sim?.hAt ? this.sim.surfAt(x, z) : 0), this.wx(z)).project(this.cam), r = this.canvas.getBoundingClientRect(), bh = v.z > 1; return [r.left + (bh ? -v.x : v.x + 1) / 2 * r.width + (bh ? r.width / 2 : 0), r.top + (1 - (bh ? -v.y : v.y)) / 2 * r.height, bh]; }
   // where the ear is: the tile the camera looks at, how high the camera is, and the screen's right on the ground
   ear() {
     const h = this.photo ? Math.max(1.2, this.dist * Math.sin(this.tilt) + 0.6) : this.zoom * 0.8;

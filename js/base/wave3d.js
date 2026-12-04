@@ -56,6 +56,8 @@ export class Wave3D {
     else if (this.lastW && (this.linger -= dt) <= 0) { this.lastW = null; this.dead.clear(); }
     const W = w || this.lastW; this.shooters.clear();
     this.domesUpdate(dt, t, w);
+    this.threat(dt, t);
+    this.fxUpdate(dt, t);
     if (!W || !this.crowd) { if (this.crowd) this.crowd.clear(); if (this.craft) this.craft.clear(); this.lines.geometry.setDrawRange(0, 0); return; }
     // the enemy
     const C = this.crowd, M = this.M, Q = this.Q, P = this.P, S = this.S, far = v.zoom > 26;
@@ -64,7 +66,7 @@ export class Wave3D {
       if (f.st === 'gone' || f.st === 'aboard') continue;
       const k = f.k; if (!C.ready(k)) continue;
       let fr = 'stand', y = 0;
-      if (f.st === 'dead') { fr = C.has(k, 'dead') ? 'dead' : 'stand'; if (!this.dead.has(f.id)) this.dead.set(f.id, t); }
+      if (f.st === 'dead') { fr = C.has(k, 'dead') ? 'dead' : 'stand'; if (!this.dead.has(f.id)) { this.dead.set(f.id, t); this.die(f); } }
       else if (f.delay > 0) fr = 'stand';
       else if (f.st === 'leap') { fr = C.has(k, 'jump') ? 'jump' : 'w2'; y = (f.air || 0) * 1.5; }
       else if (f.st === 'atk' || f.st === 'wreck') fr = Math.floor(t * 3 + f.seed) % 2 ? 'atk' : 'stand';
@@ -97,7 +99,8 @@ export class Wave3D {
       if (sh.foe) { if (this.foe === 'bugs') continue; const f = foeAt.get(+sh.src.slice(1)); if (!f) continue; sx = f.x; sz = f.z; sy = WAVE.kinds[f.k].m / PER * 0.55; tx = sh.tx; tz = sh.tz; ty = 0.4; col = SHOT[this.foe]; }
       else {
         const f = foeAt.get(sh.f); if (!f) continue; tx = f.x; tz = f.z; ty = WAVE.kinds[f.k].m / PER * 0.45 + (f.air || 0) * 1.5;
-        if (sh.src[0] === 'b') { const b = s.byId(+sh.src.slice(1)); if (!b) continue; sx = b.x + 0.5; sz = b.z + 0.5; sy = (s.mounted?.(b) ? wallTop(s, b.x, b.z) : 0) + 0.45; col = SHOT.b; this.turn(b, f); }
+        if (sh.src[0] === 'b') { const b = s.byId(+sh.src.slice(1)); if (!b) continue; sx = b.x + 0.5; sz = b.z + 0.5; sy = (s.mounted?.(b) ? wallTop(s, b.x, b.z) : 0) + 0.45; col = SHOT.b; this.turn(b, f);
+          if (Math.random() < 0.55) { const L0 = Math.hypot(f.x - sx, f.z - sz) || 1; this.glow(sx + (f.x - sx) / L0 * 0.35, sy + 0.05, sz + (f.z - sz) / L0 * 0.35, 0.55 + Math.random() * 0.3, '#ffd88a', 0.06); } }     // (4 December 2026) a muzzle flash: the turret's weight
         else { const id = +sh.src.slice(1), a = v.life?.actors.get(id); if (!a) continue; sx = a.x; sz = a.z; sy = (a.up || 0) + 0.42; col = SHOT.t; this.shooters.add(id); }
         if (Math.random() < 0.08) this.spark(tx, ty, tz);
       }
@@ -121,8 +124,8 @@ export class Wave3D {
         const dd = Math.hypot(bm.x - sh.x, bm.z - sh.z), y = bm.k === 'drop' ? Math.min(WAVE.drop.alt, sh.r * 0.9) : Math.sqrt(Math.max(0, sh.r * sh.r - dd * dd));
         d.material.uniforms.uHit.value.set(v.wx(bm.x), d.position.y + y, v.wx(bm.z)); d.material.uniforms.uHitT.value = 0;
         this.burst(bm.x, d.position.y + y, bm.z, bm.k === 'drop' ? 40 : 18);
-      } else if (bm.k === 'shell') this.burst(bm.x, 0.2, bm.z, 30, true);
-      else if (bm.k === 'nuke') { this.burst(bm.x, 0.2, bm.z, 120, true); this.burst(bm.x, 1.5, bm.z, 80, true); }     // (GC 0.98.2) the silo's warhead
+      } else if (bm.k === 'shell') { this.burst(bm.x, 0.2, bm.z, 30, true); this.blast(bm.x, bm.z, 1.4, '#ffb060', 0.12); }
+      else if (bm.k === 'nuke') { this.burst(bm.x, 0.2, bm.z, 120, true); this.burst(bm.x, 1.5, bm.z, 80, true); this.blast(bm.x, bm.z, 6, '#fff1c8', 1); }     // (GC 0.98.2) the silo's warhead
     }
   }
   // (GC 0.98) a dome over each shield up; it fades as it is drained and blinks out while it is down
@@ -143,6 +146,83 @@ export class Wave3D {
     }
     for (const [id, d] of this.domes) if (!seen.has(id)) { d.userData.a -= dt * 0.8; d.material.uniforms.uA.value = Math.max(0, d.userData.a); d.material.uniforms.uT.value = t; if (d.userData.a <= 0) { v.world.remove(d); d.geometry.dispose(); d.material.dispose(); this.domes.delete(id); } }
   }
+  // (4 December 2026, a clear screen: "where the next wave comes from shown before it arrives") a marker on the ground on the
+  // side the next wave will come from, out where it forms up: three red chevrons sliding in toward the base and a beam of
+  // light a long way up, beating faster as it nears. Shown from the moment the side is known; gone when the wave comes.
+  threatSpot() {
+    const s = this.v.sim, r = s?.raid; if (!r || r.live || s.wave || !(r.clock || r.map || r.alarm)) return null;
+    let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
+    for (const b of s.b) if (b.type !== 'slab') { x0 = Math.min(x0, b.x); z0 = Math.min(z0, b.z); x1 = Math.max(x1, b.x + b.w); z1 = Math.max(z1, b.z + b.d); }
+    if (x0 > x1) { const [hx, hz] = s.heart(); x0 = hx - 2; x1 = hx + 2; z0 = hz - 2; z1 = hz + 2; }
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, back = WAVE.out * 0.75, d = r.dir;
+    const x = d === 1 ? x1 + back : d === 3 ? x0 - back : cx, z = d === 0 ? z0 - back : d === 2 ? z1 + back : cz;
+    return { x, z, ax: cx - x, az: cz - z, near: s.waveIn ? s.waveIn() : null };
+  }
+  threat(dt, t) {
+    const v = this.v, sp = this.threatSpot(); this.threatAt = sp;
+    if (!this.tg) {
+      const g = this.tg = new THREE.Group(), red = new THREE.MeshBasicMaterial({ color: '#ff3b2e', transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+      const sh = new THREE.Shape(); sh.moveTo(-1.6, 0); sh.lineTo(0, 1.3); sh.lineTo(1.6, 0); sh.lineTo(1.6, 0.65); sh.lineTo(0, 1.95); sh.lineTo(-1.6, 0.65); sh.closePath();
+      const cg = new THREE.ShapeGeometry(sh); cg.rotateX(Math.PI / 2);
+      g.userData.ch = [0, 1, 2].map(() => { const m = new THREE.Mesh(cg, red.clone()); m.renderOrder = 6; m.raycast = () => {}; g.add(m); return m; });
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.9, 40, 12, 1, true), new THREE.MeshBasicMaterial({ color: '#ff4a3a', transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      beam.position.y = 20; beam.renderOrder = 6; beam.raycast = () => {}; g.add(beam); g.userData.beam = beam;
+      const ring = new THREE.Mesh(new THREE.RingGeometry(2.6, 3.0, 40), red.clone()); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.06; ring.raycast = () => {}; g.add(ring); g.userData.ring = ring;
+      g.visible = false; v.world.add(g);
+    }
+    const g = this.tg; g.visible = !!sp; if (!sp) return;
+    const y = v.sim.hAt ? v.sim.surfAt(sp.x, sp.z) : 0, near = sp.near == null ? 60 : sp.near, beat = near < 25 ? 3.2 : near < 60 ? 1.8 : 1;
+    g.position.set(v.wx(sp.x), y, v.wx(sp.z)); g.rotation.y = Math.atan2(sp.ax, sp.az);
+    const ph = (t * 0.6 * beat) % 1;
+    g.userData.ch.forEach((m, i) => { const u = (ph + i / 3) % 1; m.position.set(0, 0.08, -2 + u * 7); m.material.opacity = Math.sin(u * Math.PI) * 0.85; });
+    const pulse = 0.5 + 0.5 * Math.sin(t * TAU * beat * 0.5);
+    g.userData.beam.material.opacity = 0.12 + 0.18 * pulse; g.userData.ring.material.opacity = 0.35 + 0.45 * pulse; g.userData.ring.scale.setScalar(1 + 0.15 * pulse);
+  }
+  // ---------------------------------------------------------------- (4 December 2026) IMPACT (docs/BEST-PRACTICES.md section 4;
+  // FEEDBACK.md 3 December: "depth that needs to be added in the sense of effects"): every kill bursts, big ones with a
+  // shockwave and a kick of the camera; turrets flash at the muzzle; shells and breaches blast; the wall throws grit where it
+  // is battered; a building hurt in a wave smokes, and burns when it is badly hurt, until it is repaired. Glows are additive
+  // sprites from a small pool (no lights: three.js pays per light); FLASHING in OPTIONS (reduceFlash) dims them
+  glowTex() { if (this._gt) return this._gt; const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.25, 'rgba(255,255,255,0.75)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return (this._gt = new THREE.CanvasTexture(c)); }
+  glow(x, y, z, size, col, life, grow = 1) {
+    const P = this.glows ||= []; let g = P.find(q => !q.visible);
+    if (!g) { if (P.length >= 64) return; g = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); g.renderOrder = 7; g.raycast = () => {}; this.v.world.add(g); P.push(g); }
+    const dim = this.v.reduceFlash ? 0.45 : 1, v = this.v, h = v.sim?.hAt ? v.sim.surfAt(x, z) : 0;
+    g.visible = true; g.position.set(v.wx(x), h + y, v.wx(z)); g.material.color.set(col); g.userData = { age: 0, life, size: size * (v.reduceFlash ? 0.7 : 1), grow, a: dim };
+    g.scale.setScalar(g.userData.size); g.material.opacity = dim;
+  }
+  ring(x, z, r, col, life = 0.55) {
+    const P = this.rings ||= []; let m = P.find(q => !q.visible);
+    if (!m) { if (P.length >= 12) return; m = new THREE.Mesh(new THREE.RingGeometry(0.82, 1, 40), new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); m.rotation.x = -Math.PI / 2; m.renderOrder = 7; m.raycast = () => {}; this.v.world.add(m); P.push(m); }
+    const v = this.v; m.visible = true; m.position.set(v.wx(x), (v.sim?.hAt ? v.sim.surfAt(x, z) : 0) + 0.08, v.wx(z)); m.material.color.set(col); m.userData = { age: 0, life, r };
+  }
+  // a blast on the ground: a flash, a shockwave ring, grit, and a kick of the camera by its size (0 to 1)
+  blast(x, z, size, col, kick = 0) { this.glow(x, 0.5, z, size * 2.2, col, 0.22, 1.6); this.ring(x, z, size * 2.4, col); this.burst(x, 0.3, z, Math.round(10 + size * 8), true); if (kick) this.v.kick?.(kick); }
+  // a kill: each side dies its own way. The Molt burst in ichor, the Foundry's machines blow apart, the Talon flare violet
+  die(f) {
+    const v = this.v, m = WAVE.kinds[f.k].m, y = m / PER * 0.45, col = this.foe === 'bugs' ? '#cfff4a' : this.foe === 'bots' ? '#ffb04a' : '#c49aff';
+    this.glow(f.x, y, f.z, 0.6 + m * 0.55, col, 0.18, 1.8);
+    const n = Math.round(6 + m * 7); for (let i = 0; i < n; i++) { const a = Math.random() * TAU, sp = 1 + Math.random() * 2.5 * m * 0.6; v.sparks?.emit(v.wx(f.x), y, v.wx(f.z), Math.cos(a) * sp, 1.2 + Math.random() * 2.5, Math.sin(a) * sp, 0.3 + Math.random() * 0.4); }
+    if (this.foe === 'bots' || m >= 2) v.puff?.(new THREE.Vector3(v.wx(f.x), y + 0.2, v.wx(f.z)));
+    if (m >= 2) { this.ring(f.x, f.z, m * 0.9, col, 0.45); v.kick?.(f.k === 'H' ? 0.28 : 0.09); }
+  }
+  fxUpdate(dt, t) {
+    const v = this.v, s = v.sim;
+    for (const g of this.glows || []) if (g.visible) { const u = g.userData; u.age += dt; const k = u.age / u.life; if (k >= 1) { g.visible = false; continue; } g.scale.setScalar(u.size * (1 + (u.grow - 1) * k)); g.material.opacity = u.a * (1 - k) * (1 - k); }
+    for (const m of this.rings || []) if (m.visible) { const u = m.userData; u.age += dt; const k = u.age / u.life; if (k >= 1) { m.visible = false; continue; } m.scale.setScalar(0.3 + u.r * Math.sqrt(k)); m.material.opacity = 0.9 * (1 - k); }
+    if (!s) return;
+    // the wall, battered: grit off the tiles under attack
+    const w = s.wave; if (w && Math.random() < dt * 6) { const at = w.foes.filter(f => f.st === 'atk' && f.at != null); const f = at[(Math.random() * at.length) | 0]; if (f) { const N = s.N, x = f.at % N + 0.5, z = Math.floor(f.at / N) + 0.5; this.spark(x, 0.6, z); if (Math.random() < 0.35) v.puff?.(new THREE.Vector3(v.wx(x), 0.5, v.wx(z))); } }
+    // a building hurt in a wave smokes; badly hurt, it burns
+    if ((this.dmgT = (this.dmgT || 0) - dt) > 0) return; this.dmgT = 0.12;
+    for (const b of s.b) {
+      if (!b.done || b.type === 'slab' || !(b.cond < 60) || !b.hit) continue;
+      const g = v.bm.get(b.id), top = (g?.userData.top || 1) * 0.9, x = b.x + b.w / 2 + (Math.random() - 0.5) * b.w * 0.5, z = b.z + b.d / 2 + (Math.random() - 0.5) * b.d * 0.5;
+      if (Math.random() < 0.7) v.puff?.(new THREE.Vector3(v.wx(x), (s.hAt ? s.surfAt(x, z) : 0) + top, v.wx(z)));
+      if (b.cond < 35) { this.glow(x, top * 0.8, z, 0.7 + Math.random() * 0.5, Math.random() < 0.5 ? '#ff7a2a' : '#ffb347', 0.35, 1.3); for (let i = 0; i < 2; i++) v.sparks?.emit(v.wx(x), top, v.wx(z), (Math.random() - 0.5) * 0.6, 2 + Math.random() * 2, (Math.random() - 0.5) * 0.6, 0.5 + Math.random() * 0.4); }
+    }
+  }
   // a turret's head follows what it fires on
   turn(b, f) {
     const g = this.v.bm.get(b.id), sp = g?.userData.model?.userData.spin; if (!sp) return;
@@ -153,6 +233,7 @@ export class Wave3D {
   // the wall gives way: a burst of dust and grit
   breach(i) {
     const v = this.v, N = v.sim.N, x = i % N + 0.5, z = Math.floor(i / N) + 0.5;
+    this.blast(x, z, 1.8, '#ffcf8a', 0.35); for (let k = 0; k < 4; k++) v.puff?.(new THREE.Vector3(v.wx(x + (Math.random() - 0.5)), 0.4 + Math.random() * 0.5, v.wx(z + (Math.random() - 0.5))));
     for (let k = 0; k < 40; k++) v.sparks?.emit(v.wx(x + (Math.random() - 0.5) * 0.8), 0.3 + Math.random() * 0.8, v.wx(z + (Math.random() - 0.5) * 0.8), (Math.random() - 0.5) * 3, 1.5 + Math.random() * 3, (Math.random() - 0.5) * 3, 0.5 + Math.random() * 0.7);
   }
   dispose() { this.crowd?.dispose(); this.craft?.dispose(); this.v.world.remove(this.lines); this.lines.geometry.dispose(); for (const d of this.domes.values()) { this.v.world.remove(d); d.geometry.dispose(); d.material.dispose(); } this.domes.clear(); }
