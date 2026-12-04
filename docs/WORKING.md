@@ -7,11 +7,13 @@ read it first, then your brief.
 ## What to read, in this order
 1. `docs/FEEDBACK.md`: what Ramzies said when he played, in his words, each item with an owner. **It comes first and
    outranks every guide.** The second half is the direction checked against the build: gaps, each with an owner.
-2. `docs/DIRECTION.md`: the identity block at the top ("Cyberpunk 2077 meets the Expanse"; Empire at War's campaign,
+2. `docs/BEST-PRACTICES.md` (3 December 2026): the research behind "rule of cool and fun first": the first minutes,
+   a clear screen, game feel, connected modes, audio and its licences. Each section ends in a checklist; use it.
+3. `docs/DIRECTION.md`: the identity block at the top ("Cyberpunk 2077 meets the Expanse"; Empire at War's campaign,
    StarCraft's enemies and punch), then "Now, next, later".
-3. Your game's guide in `docs/vision/`, and `docs/ASSETS.md` if you touch models (one model for one thing; each side's
+4. Your game's guide in `docs/vision/`, and `docs/ASSETS.md` if you touch models (one model for one thing; each side's
    design language; the realism checklist).
-4. Your hand-over note in the notes folder (below), if your game had a session before you.
+5. Your hand-over note in the notes folder (below), if your game had a session before you.
 
 ## How questions are settled
 Ramzies: "use our direction as the guide and as best you can just answer the questions and build it out, we'll do
