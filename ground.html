@@ -588,13 +588,15 @@ body.photo #showui { display: none !important; }</style>
       <h2 id="lock-h" data-t="lock.title">NEW OPERATION</h2>
       <p id="lock-sub" class="lock-sub"></p>
       <div class="lock-cols"><div class="lock-l">
-      <div class="lock-who">
-        <label class="field"><span data-t="title.callsign">CALLSIGN</span> <input id="callsign" maxlength="16" data-tp="title.optional" autocomplete="off" spellcheck="false"></label>
-        <button id="btn-names-t" class="btn lock-names" type="button" data-t="ui.names">SQUAD NAMES</button>
-      </div>
       <div id="lock-op" class="lock-who lock-op">
         <label class="field"><span data-t="lock.opName">OPERATION</span> <input id="op-name" maxlength="34" autocomplete="off" spellcheck="false" data-tp="lock.opPh"></label>
         <button id="btn-op-roll" class="btn lock-names" type="button" data-t="lock.opRoll">ROLL</button>
+      </div>
+      <!-- (Dec 2026, quick to the fun) the choices below are folded away: the defaults are ready, OPTIONS opens them -->
+      <div class="lock-morerow"><span id="lock-picks" class="lock-picks"></span><button id="btn-lock-more" class="btn lock-names lock-more" type="button" aria-expanded="false" data-t="lock.more">OPTIONS</button></div>
+      <div class="lock-who lock-cs">
+        <label class="field"><span data-t="title.callsign">CALLSIGN</span> <input id="callsign" maxlength="16" data-tp="title.optional" autocomplete="off" spellcheck="false"></label>
+        <button id="btn-names-t" class="btn lock-names" type="button" data-t="ui.names">SQUAD NAMES</button>
       </div>
       <div id="diff" class="diff">
         <div class="diff-h"><span data-t="title.diff">DIFFICULTY</span> <b id="diff-name"></b></div>

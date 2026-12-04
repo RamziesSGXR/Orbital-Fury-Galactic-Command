@@ -63,7 +63,7 @@ function launch(m, b, opts = {}) {
 // At the drop: every base has its patrols already out, somewhere along their routes.
 export function initPatrols(m) {
   const Q = P();
-  m.intercept = { nextAt: Q.interceptFirst + m.rng.range(0, 20), n: 0 };
+  m.intercept = { nextAt: Q.interceptFirst + m.rng.range(0, 20), n: 0, first: !!Q.first };
   m.roam = { nextAt: C.roam.firstSec + m.rrng.range(0, 25), n: 0 };
   for (const b of m.bases) {
     b.patrols = []; b.nextPatrol = Q.every * m.rng.range(0.6, 1.2);
@@ -141,6 +141,24 @@ function predict(m, lead) {
   return { x: m.hx + Math.cos(sq.dir || 0) * d, y: m.hy + Math.sin(sq.dir || 0) * d };
 }
 
+// (Dec 2026, quick to the fun) First contact: a small pack just out of sight on the squad's way (toward its goal), walking at
+// them, so the first firefight comes seconds after the landing. Once a mission; nothing when every spot ahead is in view.
+function firstContact(m) {
+  const F = P().first, sq = m.squad, rng = m.rng;
+  if ((sq.goalDist ?? 999) < F.near) return null;
+  const dir = sq.dir || 0;
+  for (let d = F.near; d <= F.far; d += 10) {
+    const a = dir + rng.range(-0.45, 0.45), x = aoX(m, m.hx + Math.cos(a) * d, 25), y = aoY(m, m.hy + Math.sin(a) * d, 25);
+    if (m.terrain.blocked(x, y) || !unseenSpot(m, x, y, m.faction.spread)) continue;
+    const g = spawnGroup(m, x, y, 'patrol', { kinds: F.kinds });
+    g.route = { pts: [{ x, y }, { x: m.hx, y: m.hy }], loop: false };
+    g.ri = 1; g.rdir = 1; g.patrol = true; g.intercept = true; g.farT = 0; g.first = true;
+    m.intercept.n++; m.stats.intercepts = (m.stats.intercepts || 0) + 1;
+    return g;
+  }
+  return null;
+}
+
 export function updatePatrols(m, dt) {
   const t = m.t, Q = P(), rng = m.rng;
   if (m.phase === 'over' || !m.alive.length) return;
@@ -155,6 +173,10 @@ export function updatePatrols(m, dt) {
   }
   // An intercept: a patrol already waiting just out of sight on the squad's way.
   const ic = m.intercept;
+  if (ic && ic.first && !m.ls && m.vgAlive.length) {
+    if (ic.firstAt == null) ic.firstAt = t + Q.first.sec;
+    else if (t >= ic.firstAt) { ic.first = false; if (room) firstContact(m); }
+  }
   if (ic && t >= ic.nextAt && m.vgAlive.length) {
     ic.nextAt = t + Q.interceptSec / Math.max(0.7, Math.sqrt(m.pressure)) * rng.range(0.8, 1.2);
     if (room && (m.squad.goalDist ?? 0) > 80) {

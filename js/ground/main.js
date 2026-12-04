@@ -291,10 +291,17 @@ function drawDiff() {
   UI.buildDiff(chosenDiff(), null, pickDiff);
   UI.buildEnemy(settings.enemy || 'random', pickEnemy);
   UI.buildFleet(settings.fleet || 'medium', pickFleet);
+  drawPicks();
+}
+// (Dec 2026) the folded set-up says what is picked in one line: the level, the fleet, the enemy
+function drawPicks() {
+  const on = (id) => { const b = document.querySelector(`#${id} .on`); return b ? b.textContent.trim().toLowerCase().replace(/^./, (c) => c.toUpperCase()) : ''; };
+  const n = chosenDiff(), el = $('lock-picks');
+  if (el) el.textContent = t('lock.picks', { n, diff: t('diff.' + n), fleet: on('fleet-row'), enemy: on('enemy-row') });
 }
 // The enemy for the session's missions (0.18): random, or one faction. Changed in Settings later, it counts from the next mission.
-function pickEnemy(e) { audio.unlock(); audio.click(); settings.enemy = e; S.save('settings', settings); UI.buildEnemy(e, pickEnemy); }
-function pickFleet(k) { audio.unlock(); audio.click(); settings.fleet = k; S.save('settings', settings); UI.buildFleet(k, pickFleet); }     // (item 3)
+function pickEnemy(e) { audio.unlock(); audio.click(); settings.enemy = e; S.save('settings', settings); UI.buildEnemy(e, pickEnemy); drawPicks(); }
+function pickFleet(k) { audio.unlock(); audio.click(); settings.fleet = k; S.save('settings', settings); UI.buildFleet(k, pickFleet); drawPicks(); }     // (item 3)
 
 // ---------------- input hooks ----------------
 document.body.classList.add('rts');     // (0.20: the HUD as an RTS, css)
@@ -1058,13 +1065,14 @@ function askLock(mode = 'quick', o = {}) {
   lockMode = mode; lockCtx = o;
   $('callsign').value = S.load('callsign', '');
   rollOpName();     // (0.45) QUICK PLAY: a name ready to keep, change or roll again
+  $('s-lock').classList.add('simple');     // (Dec 2026: the choices start folded away)
   drawDiff(); fillLockNow();
   UI.overlay('s-lock', true);
   $('btn-lock').focus({ preventScroll: true });
 }
 function fillLockNow() {
   const replaces = lockMode === 'quick' ? resumable(S.load('session', null)) : false;
-  UI.fillLock(lockMode, { ...lockCtx, level: chosenDiff(), replaces });
+  UI.fillLock(lockMode, { ...lockCtx, level: chosenDiff(), replaces, open: !$('s-lock').classList.contains('simple') });
 }
 // (0.45) the operation's name on the lock-in (QUICK PLAY): a rolled one to start with; ROLL picks another, or type your own
 function rollOpName() { $('op-name').value = S.makeNames().op.replace(/^Operation\s+/, ''); }
@@ -2037,6 +2045,7 @@ $('btn-settings-m').onclick = () => openSettings('pause');
 $('btn-settings-close').onclick = closeSettings;
 $('btn-names-t').onclick = () => { audio.click(); openNames('lock'); };
 $('btn-op-roll').onclick = () => { audio.click(); rollOpName(); };     // (0.45)
+$('btn-lock-more').onclick = () => { audio.click(); UI.lockFold(!$('s-lock').classList.contains('simple')); };     // (Dec 2026) OPTIONS opens the set-up's choices, and shuts them
 $('shop-menu').onclick = () => { audio.unlock(); audio.click(); outMenu(true); };
 $('shop-back').onclick = () => { audio.unlock(); goHome(); };
 $('btn-home-m').onclick = () => goHome();

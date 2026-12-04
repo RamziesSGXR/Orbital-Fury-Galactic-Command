@@ -2335,6 +2335,12 @@ export function fillLock(mode, o = {}) {
   $('btn-lock').textContent = tut ? t('lock.goTut') : t('lock.go', { n: level });
   $('s-lock').classList.toggle('hot', !tut && level >= 9);
   $('s-lock').dataset.mode = mode;
+  // (Dec 2026, quick to the fun) a new operation opens with its choices folded away: the name, what is picked and DROP IN
+  lockFold(!tut && !o.open);
+}
+export function lockFold(on) {
+  $('s-lock').classList.toggle('simple', on);
+  const b = $('btn-lock-more'); if (b) { b.textContent = t(on ? 'lock.more' : 'lock.less'); b.setAttribute('aria-expanded', String(!on)); }
 }
 
 // The field manual: everything the gunner can do, and the tips, by section (lists in the language tables).

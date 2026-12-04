@@ -400,7 +400,10 @@ export const CONFIG = {
   // already waiting out of sight where the squad is heading (interceptLead seconds ahead), every interceptSec; forgotten once the
   // squad has been far from it for interceptForget seconds. Patrols walk at speed x their own pace.
   patrols:  { perBase: 2, fortressExtra: 2, maxPerBase: 5, perSessionMin: 40, perMissionMin: 8, atStart: 2, every: 55, radius: [90, 230],
-              interceptFirst: 40, interceptSec: 55, interceptLead: 22, interceptForget: 50, speed: 0.6, investigateSec: 35 },
+              interceptFirst: 40, interceptSec: 55, interceptLead: 22, interceptForget: 50, speed: 0.6, investigateSec: 35,
+              // (Dec 2026, quick to the fun) first contact: firstSec after the Vanguards are down, a small pack of these kinds comes
+              // at them from just out of sight on their way, so the first firefight is seconds after the landing, not minutes
+              first: { sec: 5, kinds: ['L', 'L', 'L', 'M'], near: 70, far: 240 } },
   // (0.31) Off-map patrols: groups that walk in from the edge of the map for the whole mission, bases or no bases, so a cleared map
   // never goes quiet. The first comes after firstSec; then one every `every` seconds, shorter by perMin for every minute of the
   // mission (never under min), quicker still (x quiet) when fewer than quietFrac of the enemies allowed are on the map, and (x extract)

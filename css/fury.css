@@ -2907,3 +2907,14 @@ body.rts.hud2.console #hud #notices { position: absolute; left: 50%; transform: 
   width: min(56vw, 760px); max-height: none; align-items: center; pointer-events: none; }
 body.rts.hud2.console #hud #notices .nt { font-size: 12px; padding: 3px 10px; text-align: center; background: rgba(5, 7, 6, 0.72); }
 body.rts.hud2.console #hud #notices .nt:nth-last-child(n+3) { display: none; }
+
+/* (Dec 2026, quick to the fun) NEW OPERATION folded: the name, one line of what is picked, OPTIONS and DROP IN. The choices
+   (callsign, level, fleet, enemy, how an operation works) are one click away; their defaults are ready. */
+#s-lock.simple .lock-cs, #s-lock.simple #diff, #s-lock.simple #fleetpick, #s-lock.simple #enemy, #s-lock.simple #lock-run { display: none !important; }
+#s-lock.simple .lockcard { width: min(94vw, 560px) !important; }
+#s-lock.simple .lock-cols { display: block !important; }
+#s-lock.simple .lock-r { border-left: 0 !important; padding-left: 0 !important; }
+#s-lock.simple .lock-r .btns { justify-content: center !important; margin-top: 16px; }
+.lock-morerow { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 12px; }
+.lock-picks { font-size: 12px; letter-spacing: 0.08em; color: var(--g-dim); text-align: left; }
+#s-lock[data-mode="tut"] .lock-morerow { display: none; }
