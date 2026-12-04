@@ -250,6 +250,12 @@ export const CONFIG = {
   // less far than he shoots: 20-40 m from him (`throwMin`..`throw`; 0.47.1: the 20 m is from the thrower, other allies keep the
   // callin's own clearance, 9 m at least; support weapons are not thrown). The strike zone sits inside the player's view: it
   // is capped at each ally's vision, and the strike range upgrades (kit.zonePer) widen the view with it.
+  // (Dec 2026, impact; BEST-PRACTICES 4.1 to 4.7) how hits are felt. Trauma (0 to 1) per moment: its square is the shake.
+  // decay: trauma lost a second; move: the most the 3D view slides, a share of the ground across the screen; roll: the most it
+  // turns (radians); px: the flat view's most, in pixels; legacy: the old shake numbers divided by this become trauma.
+  // stop*: hit-stops, real seconds the fight all but holds (stopScale: how fast it runs meanwhile; stopMax the longest).
+  feel:     { decay: 0.9, move: 0.012, roll: 0.035, px: 14, legacy: 22, heavy: 0.22, boss: 0.8, vgDown: 0.3, pod: 0.06, podH: 0.18, base: 0.75,
+              stopHeavy: 0.05, stopBoss: 0.12, stopBase: 0.09, stopMax: 0.12, stopScale: 0.05 },
   sight:    { vanguard: 125, infantry: 90, zoneBase: { vanguard: 92, infantry: 60 }, playerBonus: 26, strikeBonus: 76, despawnMargin: 35, spawnMin: 6, spawnMax: 34, throw: 40, throwMin: 20 },
 
   // Damage model. Allies have hit points. Enemies hurt them by their own attack profile, so light
@@ -400,7 +406,10 @@ export const CONFIG = {
   // already waiting out of sight where the squad is heading (interceptLead seconds ahead), every interceptSec; forgotten once the
   // squad has been far from it for interceptForget seconds. Patrols walk at speed x their own pace.
   patrols:  { perBase: 2, fortressExtra: 2, maxPerBase: 5, perSessionMin: 40, perMissionMin: 8, atStart: 2, every: 55, radius: [90, 230],
-              interceptFirst: 40, interceptSec: 55, interceptLead: 22, interceptForget: 50, speed: 0.6, investigateSec: 35 },
+              interceptFirst: 40, interceptSec: 55, interceptLead: 22, interceptForget: 50, speed: 0.6, investigateSec: 35,
+              // (Dec 2026, quick to the fun) first contact: firstSec after the Vanguards are down, a small pack of these kinds comes
+              // at them from just out of sight on their way, so the first firefight is seconds after the landing, not minutes
+              first: { sec: 5, kinds: ['L', 'L', 'L', 'M'], near: 70, far: 240 } },
   // (0.31) Off-map patrols: groups that walk in from the edge of the map for the whole mission, bases or no bases, so a cleared map
   // never goes quiet. The first comes after firstSec; then one every `every` seconds, shorter by perMin for every minute of the
   // mission (never under min), quicker still (x quiet) when fewer than quietFrac of the enemies allowed are on the map, and (x extract)

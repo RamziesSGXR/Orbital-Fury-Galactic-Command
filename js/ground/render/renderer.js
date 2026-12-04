@@ -135,7 +135,7 @@ export class Renderer {
     this.ctx = canvas.getContext('2d', { alpha: false });
     this.W = 0; this.H = 0; this.dpr = 1;
     this.terrain = null; this.decal = null;
-    this.fx = []; this.shake = 0; this.craters = []; this.prints = []; this._fp = new Map();     // (0.58) craters, footprints
+    this.fx = []; this.shake = 0; this.trauma = 0; this.hitStop = 0; this.craters = []; this.prints = []; this._fp = new Map();     // (0.58) craters, footprints
     this.launch = new Launch(this);   // bodies thrown by blasts (launch.js)
     this.cut = new CutIns();     // (the ground fight's guide, item 5) the brief cut-ins: a downed Vanguard's helmet camera (cutin.js)
     this.ov = document.createElement('canvas');
@@ -218,7 +218,7 @@ export class Renderer {
   setTerrain(cv, keepDecals = false) {
     this.terrain = cv; reliefClear();     // (0.61.2: a new map: the buildings' kept pictures go)
     if (!keepDecals || !this.decal) this.decal = makeDecals();
-    if (!keepDecals) { this.fx.length = 0; this.shake = 0; this.launch.clear(); this.craters.length = 0; this.prints.length = 0; this._fp.clear(); }
+    if (!keepDecals) { this.fx.length = 0; this.shake = 0; this.trauma = 0; this.hitStop = 0; this.launch.clear(); this.craters.length = 0; this.prints.length = 0; this._fp.clear(); }
   }
 
   // (0.53.9) The effects' clock: it runs with the mission (its own seconds), so a shell in flight, an explosion or a tracer stops
@@ -232,6 +232,12 @@ export class Renderer {
     if (d > 0 && d < 5) this._gclock += d;
     this._gmt = m.t;
     return this._gclock;
+  }
+  // (Dec 2026, impact) add trauma (0 to 1) for a moment the player cares about; stop: a hit-stop, real seconds the fight
+  // holds still (BEST-PRACTICES 4.7: short, for rare big moments; the longest wins when two overlap; none with SCREEN SHAKE off)
+  kick(tr, stop = 0) {
+    this.trauma = Math.min(1, (this.trauma || 0) + tr);
+    if (stop && (this.settings.shake ?? 1) > 0) this.hitStop = Math.min(C.feel.stopMax, Math.max(this.hitStop || 0, stop));
   }
   handle(ev, wall, m) {
     const now = this.fxNow(m);
@@ -320,14 +326,20 @@ export class Renderer {
       case 'acid': if (fx.length < 330) { fx.push({ k: 'smoke', x: ev.x, y: ev.y, r: ev.r * 1.4, t0: now, life: 1.4, drift: 0.4 }); fx.push({ k: 'ring', x: ev.x, y: ev.y, r: ev.r, t0: now, life: 0.5, a: 0.9 * flash, col: '#b6ff4a' }); } break;     // (item 7) a Molt strain bursts in acid
       case 'raid_take': fx.push({ k: 'ring', x: ev.x, y: ev.y, r: 9, t0: now, life: 0.8, a: 0.9, col: '#b48cff' }); break;     // (item 7) the Talon took something of ours
       case 'leap_land': fx.push({ k: 'ring', x: ev.x, y: ev.y, r: 4, t0: now, life: 0.3, a: 0.5 * flash, col: '#fff3d0' }); break;
-      case 'kill': fx.push({ k: 'ring', x: ev.x, y: ev.y, r: SUBTYPES[ev.kind].r * 2.2, t0: now, life: 0.3, a: 0.7, col: this.enemyColor(m) }); break;
+      case 'kill': fx.push({ k: 'ring', x: ev.x, y: ev.y, r: SUBTYPES[ev.kind].r * 2.2, t0: now, life: 0.3, a: 0.7, col: this.enemyColor(m) });
+        // (Dec 2026, impact) the feedback ladder: a heavy down jolts the view and holds a beat; a boss down throws it
+        if (ev.boss) this.kick(C.feel.boss, C.feel.stopBoss); else if (ev.kind === 'H') this.kick(C.feel.heavy, C.feel.stopHeavy);
+        break;
       case 'ally_fire': fx.push({ k: 'line', x: ev.x, y: ev.y, x2: ev.tx, y2: ev.ty, t0: now, life: 0.1, col: '#bfe4ff' }); break;
       case 'enemy_fire': fx.push({ k: 'line', x: ev.x, y: ev.y, x2: ev.tx, y2: ev.ty, t0: now, life: 0.1, col: this.enemyColor(m) }); break;
-      case 'ally_down': fx.push({ k: 'x', x: ev.x, y: ev.y, r: 7, t0: now, life: 1.6, col: '#ff4a4a' }); break;
+      case 'ally_down': fx.push({ k: 'x', x: ev.x, y: ev.y, r: 7, t0: now, life: 1.6, col: '#ff4a4a' });
+        if (ev.type === 'H') { this.kick(C.feel.vgDown); fx.push({ k: 'ring', x: ev.x, y: ev.y, r: 16, t0: now, life: 0.9, a: flash, col: '#ff4a4a' }); }     // (Dec 2026) one of ours: a red ring and a jolt, not an enemy's
+        break;
       case 'pod_land': {
         const col = ev.type === 'H' ? '#ffe600' : this.allyColor();
         fx.push({ k: 'ring', x: ev.x, y: ev.y, r: ev.type === 'H' ? 34 : 26, t0: now, life: 0.8, a: flash, col });
         if (ev.type === 'H') fx.push({ k: 'ring', x: ev.x, y: ev.y, r: 18, t0: now, life: 0.5, a: flash, col: '#fff' });
+        this.kick(ev.type === 'H' ? C.feel.podH : C.feel.pod);     // (Dec 2026) a pod slamming in is felt
         break;
       }
       case 'uav': fx.push({ k: 'ring', x: ev.x, y: ev.y, r: ev.r, t0: now, life: 0.9, a: 1, col: '#9dffb8' }); fx.push({ k: 'ring', x: ev.x, y: ev.y, r: ev.r * 0.6, t0: now, life: 0.7, a: 0.8, col: '#9dffb8' }); break;
@@ -383,7 +395,7 @@ export class Renderer {
       case 'civ_down': fx.push({ k: 'x', x: ev.x, y: ev.y, r: 3, t0: now, life: 1.2, col: '#ff8080' }); break;
       case 'shuttle': fx.push({ k: 'shuttle', x: ev.x, y: ev.y, ang: ev.ang, t0: now, life: 4 }); break;
       case 'extract_landing': case 'extract_down': fx.push({ k: 'ring', x: ev.x, y: ev.y, r: 30, t0: now, life: 1, a: 1, col: '#ffe600' }); break;
-      case 'base_down': fx.push({ k: 'flash', x: ev.x, y: ev.y, r: 34, t0: now, life: 0.9, a: flash }); fx.push({ k: 'ring', x: ev.x, y: ev.y, r: 60, t0: now, life: 1.1, a: flash }); this.shake = Math.min(16, this.shake + 14); this._scorch(ev.x, ev.y, 30); break;
+      case 'base_down': fx.push({ k: 'flash', x: ev.x, y: ev.y, r: 34, t0: now, life: 0.9, a: flash }); fx.push({ k: 'ring', x: ev.x, y: ev.y, r: 60, t0: now, life: 1.1, a: flash }); this.kick(C.feel.base, C.feel.stopBase); this._scorch(ev.x, ev.y, 30); this._scorch(ev.x, ev.y, 18); break;
       default:
     }
   }
@@ -677,9 +689,23 @@ export class Renderer {
     const now = ui.now, t = m.t;
     // (0.62.10) how big things are drawn by the height of their ground (relief.js elevK): elev.size either way of the middle
     { const T = m.terrain, K = C.elev ? C.elev.size : 0; setElev(T && K ? (x, y) => 1 + K * (T.height(x, y) - 0.5) * 2 : null); }
-    const v = this.updateView(cam, now), scale = v.scale;
+    let v = this.updateView(cam, now);
+    const scale = v.scale;
     let ox = 0, oy = 0;
-    if (this.shake > 0.3) { const sk = this.settings.shake ?? 1; ox = (Math.random() - 0.5) * this.shake * sk * this.dpr; oy = (Math.random() - 0.5) * this.shake * sk * this.dpr; this.shake *= 0.9; } else this.shake = 0;     // (GC 0.75: SCREEN SHAKE, full, half or none)
+    // (Dec 2026, impact; BEST-PRACTICES 4.1 to 4.3) trauma shake: trauma runs 0 to 1 and fades by C.feel.decay a second; the
+    // shake is its square (a small hit barely moves the view, a base going up throws it), from smooth noise, as a share of
+    // the ground on screen so it looks the same at every zoom. It moves the 3D camera itself (the old shake moved only the
+    // 2D marks), with a twitch of its turn. Older calls still add to this.shake: it is read here as trauma. SCREEN SHAKE scales it.
+    this._roll = 0;
+    { const F = C.feel, rt = performance.now() / 1000, dtR = Math.min(0.1, Math.max(0, rt - (this._shT ?? rt))); this._shT = rt;
+      if (this.shake > 0) { this.trauma = Math.min(1, (this.trauma || 0) + this.shake / F.legacy); this.shake = 0; }
+      this.trauma = Math.max(0, (this.trauma || 0) - dtR * F.decay);
+      const sk = (this.settings.shake ?? 1) * this.trauma * this.trauma;
+      if (sk > 0.001) {
+        const n = (a, b) => Math.sin(rt * a + b) * 0.6 + Math.sin(rt * a * 2.13 + b * 1.7) * 0.4;
+        if (cam.g3d && this._g3) { const span = this.W / Math.max(1e-6, scale); v = { ...v, camX: v.camX + n(31, 1.3) * sk * span * F.move, camY: v.camY + n(29, 4.1) * sk * span * F.move }; this._roll = n(23, 7.7) * sk * F.roll; }
+        else { ox = n(37, 2.2) * sk * F.px * this.dpr; oy = n(33, 5.4) * sk * F.px * this.dpr; }
+      } }
     const tx = v.tx + ox, ty = v.ty + oy;
     this._dtx = tx; this._dty = ty; this._ringV = { scale, tx, ty };
     // where a world point is on the SCREEN (turned with the view). Both take the point's x and y.
@@ -1063,7 +1089,7 @@ export class Renderer {
     if (real) {     // lay the turned world on the screen
       const wc = this._wc, S = this.W; this.ctx = real.ctx; this.W = real.W; this.H = real.H; this.focusY = real.focusY; this._real = null; ctx = this.ctx; W = this.W; H = this.H;
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
-      if (g3) { const t0 = performance.now(); g3.frame({ sheet: wc, S, scale, camX: v.camX, camY: v.camY, yaw: cam.yaw, tilt: cam.tilt || cam.passTilt, W, H, fy: this.focusY || 0.5, sun: this._sun, hue: this._hue, height: (x, y) => m.terrain.height(x, y), terrain: m.terrain, blocks: this._blocks(m, v.camX, v.camY, S / scale / 2), props: VIEW.p3 ? this._props(m, v.camX, v.camY, S / scale / 2, pal) : null, lit: 1, dark: this._dark > 0.005 ? this.light.mask : this.fog, haze: null, outN: this._ambN, ao: [m.ao.cx, m.ao.cy, m.ao.R || m.ao.size / 2], eyes: this._eyes(m, v.camX, v.camY, S / scale),     /* (0.92.4, Ramzies: "move the fog of war back to dark fog") */ /* (0.52) the models take the night from the same mask as the ground, light by light: not one dimmer for all of them */ dents: this._dents(v.camX, v.camY, S / scale / 2 + 20), units: U3, drops: D3, shells: S3, strobes: B3, blasts: X3, bolts: T3, orbs: O3, domes: DM3, puffs: SM3, fires: this._f3, fireballs: this._fb3, chunks: this._ch3, hot: cam.sight === 'whot' || cam.sight === 'bhot', pixel: cam.pixel || 0, gunUp: VIEW.ts ? 1.4 : 3.6, rings: this._rings, sight: cam.sight, topo: !!cam.topo, det: ({ ice: 0.45, city: 0.6, desert: 0.8, moon: 0.85 })[m.biome.id] ?? 1, land: LAND[m.biome.id] ?? 8, biome: m.biome.id, ter: m.terrain, scans: !(this.quality === 'low' || this.perf.low), ground: this.groundCv, groundRev: this.groundRev || 0, size: SIZE, post: !(this.quality === 'low' || this.perf.low), ssao: !(this.quality === 'low' || this.perf.low), shadows: VIEW.sh, shadowRes: this.quality === 'low' || this.perf.low ? 1024 : (this.perf.tier || 0) >= 1 ? 2048 : 4096 });
+      if (g3) { const t0 = performance.now(); g3.frame({ sheet: wc, S, scale, camX: v.camX, camY: v.camY, yaw: cam.yaw + (this._roll || 0), tilt: cam.tilt || cam.passTilt, W, H, fy: this.focusY || 0.5, sun: this._sun, hue: this._hue, height: (x, y) => m.terrain.height(x, y), terrain: m.terrain, blocks: this._blocks(m, v.camX, v.camY, S / scale / 2), props: VIEW.p3 ? this._props(m, v.camX, v.camY, S / scale / 2, pal) : null, lit: 1, dark: this._dark > 0.005 ? this.light.mask : this.fog, haze: null, outN: this._ambN, ao: [m.ao.cx, m.ao.cy, m.ao.R || m.ao.size / 2], eyes: this._eyes(m, v.camX, v.camY, S / scale),     /* (0.92.4, Ramzies: "move the fog of war back to dark fog") */ /* (0.52) the models take the night from the same mask as the ground, light by light: not one dimmer for all of them */ dents: this._dents(v.camX, v.camY, S / scale / 2 + 20), units: U3, drops: D3, shells: S3, strobes: B3, blasts: X3, bolts: T3, orbs: O3, domes: DM3, puffs: SM3, fires: this._f3, fireballs: this._fb3, chunks: this._ch3, hot: cam.sight === 'whot' || cam.sight === 'bhot', pixel: cam.pixel || 0, gunUp: VIEW.ts ? 1.4 : 3.6, rings: this._rings, sight: cam.sight, topo: !!cam.topo, det: ({ ice: 0.45, city: 0.6, desert: 0.8, moon: 0.85 })[m.biome.id] ?? 1, land: LAND[m.biome.id] ?? 8, biome: m.biome.id, ter: m.terrain, scans: !(this.quality === 'low' || this.perf.low), ground: this.groundCv, groundRev: this.groundRev || 0, size: SIZE, post: !(this.quality === 'low' || this.perf.low), ssao: !(this.quality === 'low' || this.perf.low), shadows: VIEW.sh, shadowRes: this.quality === 'low' || this.perf.low ? 1024 : (this.perf.tier || 0) >= 1 ? 2048 : 4096 });
         if (!g3.sighted) ctx.filter = cam.sight === 'whot' ? 'grayscale(1) brightness(1.3) contrast(1.15)' : cam.sight === 'bhot' ? 'grayscale(1) brightness(1.3) invert(1) contrast(1.12)' : 'none';     // (only where the graphics card could not put the sight on itself)
         const tc = performance.now(); ctx.drawImage(g3.cv, 0, 0); ctx.filter = 'none'; this._g3on = true; const t1 = performance.now(); this.t3 = (this.t3 || 0) + (t1 - t0 - (this.t3 || 0)) * 0.08; this.t3c = (this.t3c || 0) + (t1 - tc - (this.t3c || 0)) * 0.08; }     // (GC 0.80.1) t3c: the finished 3D picture copied onto the screen's canvas     // (the sight: infrared white-hot, black-hot, or plain colour)
       else { ctx.translate(v.px, v.py); ctx.rotate(cam.yaw); ctx.drawImage(wc, -S / 2, -S / 2); }

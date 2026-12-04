@@ -291,10 +291,17 @@ function drawDiff() {
   UI.buildDiff(chosenDiff(), null, pickDiff);
   UI.buildEnemy(settings.enemy || 'random', pickEnemy);
   UI.buildFleet(settings.fleet || 'medium', pickFleet);
+  drawPicks();
+}
+// (Dec 2026) the folded set-up says what is picked in one line: the level, the fleet, the enemy
+function drawPicks() {
+  const on = (id) => { const b = document.querySelector(`#${id} .on`); return b ? b.textContent.trim().toLowerCase().replace(/^./, (c) => c.toUpperCase()) : ''; };
+  const n = chosenDiff(), el = $('lock-picks');
+  if (el) el.textContent = t('lock.picks', { n, diff: t('diff.' + n), fleet: on('fleet-row'), enemy: on('enemy-row') });
 }
 // The enemy for the session's missions (0.18): random, or one faction. Changed in Settings later, it counts from the next mission.
-function pickEnemy(e) { audio.unlock(); audio.click(); settings.enemy = e; S.save('settings', settings); UI.buildEnemy(e, pickEnemy); }
-function pickFleet(k) { audio.unlock(); audio.click(); settings.fleet = k; S.save('settings', settings); UI.buildFleet(k, pickFleet); }     // (item 3)
+function pickEnemy(e) { audio.unlock(); audio.click(); settings.enemy = e; S.save('settings', settings); UI.buildEnemy(e, pickEnemy); drawPicks(); }
+function pickFleet(k) { audio.unlock(); audio.click(); settings.fleet = k; S.save('settings', settings); UI.buildFleet(k, pickFleet); drawPicks(); }     // (item 3)
 
 // ---------------- input hooks ----------------
 document.body.classList.add('rts');     // (0.20: the HUD as an RTS, css)
@@ -1058,13 +1065,14 @@ function askLock(mode = 'quick', o = {}) {
   lockMode = mode; lockCtx = o;
   $('callsign').value = S.load('callsign', '');
   rollOpName();     // (0.45) QUICK PLAY: a name ready to keep, change or roll again
+  $('s-lock').classList.add('simple');     // (Dec 2026: the choices start folded away)
   drawDiff(); fillLockNow();
   UI.overlay('s-lock', true);
   $('btn-lock').focus({ preventScroll: true });
 }
 function fillLockNow() {
   const replaces = lockMode === 'quick' ? resumable(S.load('session', null)) : false;
-  UI.fillLock(lockMode, { ...lockCtx, level: chosenDiff(), replaces });
+  UI.fillLock(lockMode, { ...lockCtx, level: chosenDiff(), replaces, open: !$('s-lock').classList.contains('simple') });
 }
 // (0.45) the operation's name on the lock-in (QUICK PLAY): a rolled one to start with; ROLL picks another, or type your own
 function rollOpName() { $('op-name').value = S.makeNames().op.replace(/^Operation\s+/, ''); }
@@ -2037,6 +2045,7 @@ $('btn-settings-m').onclick = () => openSettings('pause');
 $('btn-settings-close').onclick = closeSettings;
 $('btn-names-t').onclick = () => { audio.click(); openNames('lock'); };
 $('btn-op-roll').onclick = () => { audio.click(); rollOpName(); };     // (0.45)
+$('btn-lock-more').onclick = () => { audio.click(); UI.lockFold(!$('s-lock').classList.contains('simple')); };     // (Dec 2026) OPTIONS opens the set-up's choices, and shuts them
 $('shop-menu').onclick = () => { audio.unlock(); audio.click(); outMenu(true); };
 $('shop-back').onclick = () => { audio.unlock(); goHome(); };
 $('btn-home-m').onclick = () => goHome();
@@ -2242,7 +2251,7 @@ function onEvent(ev, now) {
     case 'democharge_wrong': audio.deny(); break;
     case 'democharge_fill': audio.chirp(); break;
     case 'democharge_armed': audio.chirp(); break;
-    case 'cannon_fire': renderer.shake = Math.min(10, renderer.shake + 4); audio.chirp(); break;
+    case 'cannon_fire': renderer.shake = Math.min(10, renderer.shake + 2.5); audio.chirp(); break;
     case 'supply_launch': audio.slowOut(); audio.supLaunch(ev.fast); break;
     case 'supply_down': audio.supDown(L, P); break;
     case 'supply_no': audio.deny(); break;
@@ -2565,7 +2574,8 @@ function simulate(dt, now) {
     if (!bot && firePending) { m.fire(); firePending = false; }
   }
   // half speed if picked; slow motion while the supply pod or the Demolition Charge is loaded (the tactical screen runs in real time)
-  const slow = hbFilling(m) ? C.objective.democharge.slowmo : supplyFilling(m) ? C.supply.slowmo : 1;
+  let slow = hbFilling(m) ? C.objective.democharge.slowmo : supplyFilling(m) ? C.supply.slowmo : 1;
+  if (renderer.hitStop > 0) { renderer.hitStop -= dt; slow = Math.min(slow, C.feel.stopScale); }     // (Dec 2026, impact) a hit-stop: the fight all but holds for a beat
   acc += dt * FAST * speed * slow;
   let n = 0;
   const cap = 6 * FAST + 2;

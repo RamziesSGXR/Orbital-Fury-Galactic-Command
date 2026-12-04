@@ -86,7 +86,7 @@ with sync_playwright() as pw:
     assert b['vr'] == 'medic' and b['stimMax'] == 7 and b['stims'] == 7 and b['gren'] == 7 and b['medic'] > 0, b
     assert c is None or (c['vr'] == 'rifle' and c['stimMax'] == 4 and not c['gun'] and c['sight'] < a['sight']), c
     # the HUD names the role; a medic heals; (piece 4) a Vanguard who falls goes down, not dead
-    f.wait_for_function("/MRK · /.test(document.getElementById('hdrows').textContent) && /MED · /.test(document.getElementById('hdrows').textContent)", timeout=10000)
+    f.wait_for_function("/MRK/.test(document.getElementById('hdrows').textContent) && /MED/.test(document.getElementById('hdrows').textContent)", timeout=10000)
     healed = f.evaluate("""(() => { const m = __game.mission, med = m.vgAlive.find((a) => a.vr === 'medic'), o = m.vgAlive.find((a) => a !== med);
       o.x = med.x + 4; o.y = med.y; o.hp = o.maxHp * 0.5; return o.id; })()""")
     pg.wait_for_timeout(2500)

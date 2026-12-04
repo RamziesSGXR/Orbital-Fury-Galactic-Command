@@ -2907,3 +2907,26 @@ body.rts.hud2.console #hud #notices { position: absolute; left: 50%; transform: 
   width: min(56vw, 760px); max-height: none; align-items: center; pointer-events: none; }
 body.rts.hud2.console #hud #notices .nt { font-size: 12px; padding: 3px 10px; text-align: center; background: rgba(5, 7, 6, 0.72); }
 body.rts.hud2.console #hud #notices .nt:nth-last-child(n+3) { display: none; }
+
+/* (Dec 2026, quick to the fun) NEW OPERATION folded: the name, one line of what is picked, OPTIONS and DROP IN. The choices
+   (callsign, level, fleet, enemy, how an operation works) are one click away; their defaults are ready. */
+#s-lock.simple .lock-cs, #s-lock.simple #diff, #s-lock.simple #fleetpick, #s-lock.simple #enemy, #s-lock.simple #lock-run { display: none !important; }
+#s-lock.simple .lockcard { width: min(94vw, 560px) !important; }
+#s-lock.simple .lock-cols { display: block !important; }
+#s-lock.simple .lock-r { border-left: 0 !important; padding-left: 0 !important; }
+#s-lock.simple .lock-r .btns { justify-content: center !important; margin-top: 16px; }
+.lock-morerow { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 12px; }
+.lock-picks { font-size: 12px; letter-spacing: 0.08em; color: var(--g-dim); text-align: left; }
+#s-lock[data-mode="tut"] .lock-morerow { display: none; }
+
+/* (Dec 2026, a clear screen; BEST-PRACTICES 2.1) the console keeps three zones: the clock and the objective at the top, the team
+   and its orders bottom left, the arsenal and the radio at the bottom. What a newcomer does not need goes one hover away:
+   the fleet overhead shows while the pointer is on the arsenal; the level and the operation name are the clock's tooltip;
+   the view buttons (height, photo) show while the pointer is on the sights. */
+body.console #mb-diff, body.console #opname { display: none !important; }
+body.rts.hud2.console #hud #fleet { display: none; }
+body.rts.hud2.console:has(#weapons:hover) #hud #fleet { display: flex; }
+body.rts.hud2.console #hud .mm-btns .mm-l, body.rts.hud2.console #hud .mm-btns #btn-topo, body.rts.hud2.console #hud .mm-btns #btn-photo { display: none; }
+body.rts.hud2.console #hud .mm-btns:hover .mm-l { display: block; }
+body.rts.hud2.console #hud .mm-btns:hover #btn-topo, body.rts.hud2.console #hud .mm-btns:hover #btn-photo { display: flex; }
+body.console .hr .st:empty { display: none; }
