@@ -74,9 +74,11 @@ export function listItems(g) {
   const now = out.filter((x) => x.eta == null), later = out.filter((x) => x.eta != null).sort((a, b) => a.eta - b.eta);
   return [...now, ...later];
 }
-export function listHtml(g, sel) {
-  const items = listItems(g), log = g.log.slice(-7).reverse();
-  return `<h3>WHAT'S COMING</h3>${items.length ? items.map((x) => `<button class="wm-li ${x.cls}${sel === x.world ? ' on' : ''}" data-world="${x.world}"${x.battle != null ? ` data-battle="${x.battle}"` : ''}${x.land != null ? ` data-land="${x.land}"` : ''}><i>${esc(x.when)}</i><b>${esc(x.head)}</b><span>${esc(x.text)}</span></button>`).join('') : '<p class="dim">Nothing on its way. Send a fleet, or queue a ship at a station.</p>'}
+// (December 2026, a clear screen: docs/BEST-PRACTICES.md section 2) only the first few coming (lim) and the last four that happened;
+// MORE opens the rest
+export function listHtml(g, sel, lim = 99) {
+  const all = listItems(g), items = all.slice(0, lim), more = all.length - items.length, log = g.log.slice(lim < 99 ? -4 : -7).reverse();
+  return `<h3>WHAT'S COMING</h3>${items.length ? items.map((x) => `<button class="wm-li ${x.cls}${sel === x.world ? ' on' : ''}" data-world="${x.world}"${x.battle != null ? ` data-battle="${x.battle}"` : ''}${x.land != null ? ` data-land="${x.land}"` : ''}><i>${esc(x.when)}</i><b>${esc(x.head)}</b><span>${esc(x.text)}</span></button>`).join('') : '<p class="dim">Nothing on its way. Send a fleet, or queue a ship at a station.</p>'}${more > 0 ? `<button class="wm-more" data-act="more">+${more} MORE</button>` : lim >= 99 && all.length > 6 ? '<button class="wm-more" data-act="more">FEWER</button>' : ''}
     <h3 class="sub">WHAT HAPPENED</h3>${log.map((l) => `<button class="wm-lg ${l.tone}" ${l.world != null ? `data-world="${l.world}"` : ''}><i>DAY ${Math.floor(l.day) + 1}</i>${esc(l.text)}</button>`).join('')}`;
 }
 
@@ -85,7 +87,7 @@ const hullBar = (h) => `<i class="wm-hb"><u style="width:${Math.round(Math.max(0
 function fleetCard(g, f, ui) {
   const mine = f.side === 'fed', on = ui.fleet === f.id, tr = g.troopsOf(f.ships);
   const where = f.lane ? `on the way to ${g.W(g.goal(f)).name}, ${days(g.eta(f))}` : f.path.length ? `leaving for ${g.W(g.goal(f)).name}` : 'in orbit';
-  let h = `<div class="wm-fl${on ? ' on' : ''} ${f.side}" data-fleet="${f.id}"><div class="hd">${shape(f.side)}<b>${esc(mine ? f.name : `${adjOf(f.side)} ${f.name}`)}</b><small>${f.ships.length} ship${f.ships.length === 1 ? '' : 's'}${tr > 0.05 ? ` · ${tr.toFixed(1)} companies aboard` : ''} · ${esc(where)}</small></div>`;
+  let h = `<div class="wm-fl${on ? ' on' : ''} ${f.side}" data-fleet="${f.id}"><div class="hd">${shape(f.side)}<b>${esc(mine ? f.name : `${adjOf(f.side)} ${f.name}`)}${mine && f.hon ? ` <span class="wm-hon" title="${esc(`${f.hon} battle${f.hon === 1 ? '' : 's'} won: ${(f.honours || []).join(', ')}`)}">★${f.hon}</span>` : ''}</b><small>${f.ships.length} ship${f.ships.length === 1 ? '' : 's'}${tr > 0.05 ? ` · ${tr.toFixed(1)} companies aboard` : ''} · ${esc(where)}</small></div>`;
   if (mine && g.teams) h += teamsWith(g, f.id).map((t) => teamLine(t, ' aboard')).join('');
   // (the station's guide) a station's guard: its own, built by itself; it stays with the station
   if (f.guard != null) return h + `<p class="dim sm">The station's own guard: it builds itself a ship every ${GUARD.every} days while the orbit is clear, and stays with the station.</p>${on ? `<div class="wm-ships">${f.ships.map((s) => `<label class="wm-sr"><span>${esc(shipName(s.key))}</span>${hullBar(s.hull)}</label>`).join('')}</div>` : ''}</div>`;
@@ -100,6 +102,8 @@ export function worldHtml(g, id, ui) {
   const bonus = w.bonus ? `<span class="wm-bonus" title="${esc(BONUS[w.bonus].text)}">${esc(BONUS[w.bonus].name.toUpperCase())}</span>` : '';
   let h = `<button class="wm-x" data-act="close" aria-label="Close">×</button><div class="wm-wh">${shape(owner, 'big')}<div><h2>${esc(w.name)}</h2><p>${esc(w.capital === owner && owner ? (owner === 'fed' ? 'Your capital' : `${Cap(theName(owner))}'s capital`) : ownerName(owner))} · ${esc(T.name)} · size ${w.size} ${bonus}</p>
     <p class="dim">${w.owner && vis ? `${mine ? '+' : ''}${Math.round(g.incomeOf(w))} credits a day${mine ? '' : ' to them'} · ` : ''}garrison ${vis ? Math.round(g.garrison(w)) : '?'}</p></div></div>`;
+  // (December 2026: worlds carry their history) its last battles, won or lost, under its name
+  if (w.hist && w.hist.length) h += `<p class="wm-hist">${w.hist.slice(0, 3).map((x) => `<span class="${x.won ? 'won' : 'lost'}" title="${esc(`Day ${x.d}: ${x.won ? 'won' : 'lost'}, against ${theName(x.foe)}`)}">${x.won ? '✓' : '✗'} ${x.k === 'space' ? 'BATTLE' : x.k === 'rise' ? 'RISING' : x.us ? 'OUR LANDING' : 'LANDING'} · DAY ${x.d}</span>`).join('')}</p>`;
   if (w.key) h += `<p class="wm-forge">${w.keyTaken ? `A ${esc(keyOf(w).key)}: its secrets are ours.` : `A ${esc(keyOf(w).key)}: take it, and what it holds raises your clearance at once.`}</p>`;
   if (!vis) return h + `<p class="wm-fog">${w.seen ? `Last seen on day ${Math.floor(w.seen.day) + 1}: ${esc(ownerName(w.seen.owner).toLowerCase())}${w.seen.foe ? `, ${w.seen.foe} ${esc(adjOf(w.seen.foeSide || 'foundry'))} ship${w.seen.foe === 1 ? '' : 's'} in orbit` : ''}.` : 'Never seen.'} Send a ship to look.</p>`;
   // (step 5) the Molt's infestation: how far it has got, and what stops it
@@ -116,14 +120,14 @@ export function worldHtml(g, id, ui) {
     // a station you have played is grown in the station game (Ramzies, step 3); until then the map raises it with credits
     if (w.station >= 1) h += `<button class="plate btn sm wm-wide wm-open" data-act="post" data-kind="orbit"><span>OPEN THE STATION <kbd>O</kbd></span><small>${O ? `${esc(O.tier || '')} · as you left it on day ${Math.floor(O.day) + 1}` : 'the station game, on this world: its credits are the war’s'}</small></button>`;
     // (the station's guide, section 9 item 2) a new station is built for a job: a Shipyard, a Fortress or a Harbour
-    if (!O && !w.station && !w.sBuild) h += `<p class="dim sm">BUILD A STATION · ${q.cost} CR · ${q.days} DAYS, built for:</p><div class="wm-stypes">${Object.entries(STYPE.names).map(([k, n]) => `<button class="plate btn sm" data-act="raise" data-type="${k}" ${q.ok ? '' : 'disabled'} title="${esc(q.ok ? STYPE.text[k] : q.why || '')}"><b>${n.toUpperCase()}</b><small>${esc(STYPE.text[k])}</small></button>`).join('')}</div>`;
+    if (!O && !w.station && !w.sBuild) h += `<p class="dim sm">BUILD A STATION · ${q.cost} CR · ${q.days} DAYS:</p><div class="wm-stypes slim">${Object.entries(STYPE.names).map(([k, n]) => `<button class="plate btn sm" data-act="raise" data-type="${k}" ${q.ok ? '' : 'disabled'} title="${esc(q.ok ? STYPE.text[k] : q.why || '')}"><b>${n.toUpperCase()}</b></button>`).join('')}</div>`;
     else if (!O && w.station < 5 && !w.sBuild) h += `<button class="plate btn sm wm-wide" data-act="raise" ${q.ok ? '' : 'disabled'} title="${esc(q.why || '')}">RAISE TO LEVEL ${q.to} · ${q.cost} CR · ${q.days} DAYS <kbd>R</kbd></button>`;
     else if (w.sBuild) h += `<button class="plate btn sm wm-wide" data-act="unraise">CANCEL THE STATION ${w.sBuild.refit ? `REFIT TO A ${STYPE.names[w.sBuild.stype].toUpperCase()}` : 'WORK'} (REFUND)</button>`;
-    if (w.station > 0 && !w.sBuild && w.stype) h += `<div class="wm-refit">${Object.entries(STYPE.names).filter(([k]) => k !== w.stype).map(([k, n]) => { const r = g.canRefit(id, k); return `<button class="plate btn sm" data-act="refit" data-type="${k}" ${r.ok ? '' : 'disabled'} title="${esc(r.ok ? STYPE.text[k] : r.why || '')}">REFIT AS A ${n.toUpperCase()} · ${r.cost || STYPE.refit.cost * w.station} CR</button>`; }).join('')}</div>`;
+    if (w.station > 0 && !w.sBuild && w.stype) h += `<details class="wm-refit-d"><summary>REFIT</summary><div class="wm-refit">${Object.entries(STYPE.names).filter(([k]) => k !== w.stype).map(([k, n]) => { const r = g.canRefit(id, k); return `<button class="plate btn sm" data-act="refit" data-type="${k}" ${r.ok ? '' : 'disabled'} title="${esc(r.ok ? STYPE.text[k] : r.why || '')}">REFIT AS A ${n.toUpperCase()} · ${r.cost || STYPE.refit.cost * w.station} CR</button>`; }).join('')}</div></details>`;
     if (blk) h += '<p class="wm-warn">The enemy is in orbit: the yard and the station wait.</p>';
     // (the station's guide) its guard, built by itself: how far along, and the next ship
     if (w.station > 0) { const gd = g.guardOf(w), want = g.guardWant(w).length, have = gd ? gd.ships.length : 0, nx = g.guardNext(w);
-      h += `<p class="dim sm wm-guard">Its guard: ${have} of ${want} ship${want === 1 ? '' : 's'}${nx ? `${blk ? ', waiting for a clear orbit' : `, a ${esc(shipName(nx).toLowerCase())} in ${esc(days(g.guardEta(w)))}`}` : ', at full strength'}. Built by the station itself, free; it stays with it.</p>`; }
+      h += `<p class="dim sm wm-guard" title="Built by the station itself, free; it stays with it.">Its guard: ${have}/${want}${nx ? `${blk ? ', waiting for a clear orbit' : `, a ${esc(shipName(nx).toLowerCase())} in ${esc(days(g.guardEta(w)))}`}` : ', full'}.</p>`; }
     if (w.yard.length) h += `<div class="wm-yard">${w.yard.map((y, i) => `<span>${esc(shipName(y.key))} <small>${i === 0 ? days(y.left) : 'queued'}</small><button data-act="unqueue" data-i="${i}" aria-label="Cancel">×</button></span>`).join('')}</div>`;
     if (w.station) h += `<div class="wm-build">${CLASSES.map((c) => { const key = `fed_${c}`, q2 = g.canQueue(id, key), D = SHIPS[key], cl = CLEARANCE.ships[c] > g.clear.fed, lock = w.station < STATION.needs[c], yard = STYPE.fleet.includes(c) && w.stype !== 'shipyard';
       return `<button class="plate btn sm" data-act="queue" data-key="${key}" ${q2.ok ? '' : 'disabled'} title="${esc(q2.ok ? `${D.role} ${BUILD_DAYS[c]} days, ${CAP.cls[c]} fleet cap.` : q2.why)}"><b>${esc(D.name.toUpperCase())}</b><small>${cl ? `CLEARANCE ${CLEARANCE.ships[c]}` : lock ? `STATION ${STATION.needs[c]}` : yard ? 'A SHIPYARD' : `${g.shipCost(w, key)} CR · ${BUILD_DAYS[c]}D · ${CAP.cls[c]} CAP`}</small><kbd>${KEYS[c]}</kbd></button>`; }).join('')}</div>`;
@@ -253,6 +257,12 @@ export function brief(g, me, t, again = false) {     // (again: THE WAR on the m
   const cap = g.capitalOf('fed'), mine = g.worlds.filter((w) => w.owner === 'fed' && w.id !== cap.id).map((w) => w.name), fl = g.fleets.filter((f) => f.side === 'fed' && f.guard == null);
   const ships = fl.reduce((n, f) => n + f.ships.length, 0), caps = g.foes.map((s) => g.capitalOf(s)).filter(Boolean);
   const n = fl.length;
+  // (December 2026, PLAY NOW: FEEDBACK.md 3 December "difficult to get into") a guided first war opens on the short briefing: the
+  // goal in one line, the first order, one big button; the rest is on the map and in the guide
+  if (!again && t && g.guide && g.guide.on) return `<i>YOUR FIRST WAR</i><h2 class="wm-bq">Take ${esc(words(caps.map((c) => c.name)))}. Hold ${esc(cap.name)}.</h2>
+    <div class="wm-bk goal"><h4>TO WIN</h4><ul>${g.foes.map((s) => { const c = g.capitalOf(s); return `<li class="${s}">${shape(s)}<b>${esc(SIDE[s].name)}</b>${c ? ` hold ${esc(c.name)}, to the ${dirOf(cap, c)}` : ''}.</li>`; }).join('')}<li>${shape('fed')}Lose <b class="own">${esc(cap.name)}</b> and the war is lost.</li></ul></div>
+    <div class="wm-bk first"><h4>YOUR FIRST ORDER</h4><p>Claim <b>${esc(t.name)}</b> with your ${ships}-ship fleet. Worlds you hold pay you every day.</p></div>
+    <div class="row"><button class="plate btn go wm-bgo" data-b="go">SEND THE FLEET TO ${esc(t.name.toUpperCase())}</button><button class="plate btn sm" data-b="own">I'LL GIVE THE ORDERS</button></div>`;
   return `<i>THE WAR · DAY ${Math.floor(g.day) + 1}</i><h2>${esc(me && me.name ? me.name : 'Your command')}, for the Federation</h2>
     <p class="wm-bw">You command the Federation's war in this sector: its fleets, its stations, its ground.</p>
     <div class="wm-bk"><h4>YOU HOLD</h4><p>${shape('fed')}<b class="own">${esc(cap.name)}</b>, your capital${mine.length ? `, and ${esc(words(mine))}` : ''}: the worlds in your colour. ${again ? `${n} fleet${n === 1 ? '' : 's'}, ${ships} ship${ships === 1 ? '' : 's'}.` : `Your fleet waits at ${esc(cap.name)}, ${ships} ship${ships === 1 ? '' : 's'} with troops aboard.`}</p></div>

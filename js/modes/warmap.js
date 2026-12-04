@@ -12,9 +12,10 @@
 // one finger slides the board, two pinch and turn it. Nothing needs a hover. V opens the Vanguards (step 4), over the paused
 // map; V or Escape closes it.
 import { WarView } from '../warmap/view.js';
-import { War } from '../warmap/sim.js';
+import { War, adjOf } from '../warmap/sim.js';
 import * as P from '../warmap/panels.js';
-import { TIME, SAVE_KEY, SIDE, TYPES, POSTS, CLEARANCE, stationDefOf } from '../warmap/config.js';
+import { TIME, SAVE_KEY, SIDE, TYPES, POSTS, CLEARANCE, stationDefOf, orbitOf } from '../warmap/config.js';
+import { sfx as bankSfx, music as bankMusic } from '../core/soundbank.js';
 import { livery } from '../core/livery.js';
 import { vgHtml } from '../warmap/vgscreen.js';
 import { rename as vgRename, recruit as vgRecruit, teamsAt, handOff, canSend as vgCanSend, send as vgSendTeam, board as vgBoard, disembark as vgDisembark, raiseNew as vgRaise, fit as vgFit, canFit as vgCanFit } from '../warmap/vanguards.js';
@@ -44,10 +45,12 @@ function ownColour() {
 function buildHud() {
   hud = document.createElement('div'); hud.id = 'wm-hud'; hud.className = 'hidden';
   hud.innerHTML = `<div id="wm-marks"></div><aside id="wm-list" class="plate"></aside><aside id="wm-world" class="plate hidden"></aside>
-    <div id="wm-tip" class="hidden"></div><div id="wm-battle" class="hidden"></div><div id="wm-guide" class="hidden"></div><div id="wm-vg" class="hidden"></div>
+    <div id="wm-tip" class="hidden"></div><div id="wm-battle" class="hidden"></div><div id="wm-guide" class="hidden"></div><div id="wm-result" class="hidden"></div><button id="wm-alert" class="hidden" type="button"></button><div id="wm-vg" class="hidden"></div>
     <div id="wm-ticker"><b>NEWS</b><span id="wm-news"></span></div>`;
   $('th-stage').appendChild(hud);
   hud.addEventListener('click', onClick);
+  $('wm-alert').addEventListener('click', (e) => { e.stopPropagation(); jumpAlert(); });
+  $('wm-result').addEventListener('click', (e) => { e.stopPropagation(); hideResult(); });
   hud.addEventListener('change', (e) => { const c = e.target.closest('[data-pick]'); if (c) { const i = +c.dataset.pick; if (c.checked) pick.add(i); else pick.delete(i); drawPanels(true); } });
   // (step 4) a name changed on the Vanguards screen: kept as it is typed; Enter is done
   hud.addEventListener('input', (e) => { const c = e.target.closest('#wm-vg input[data-vg]'); if (c) vgName(c); });
@@ -66,7 +69,7 @@ function drawGuide() {
   const el = $('wm-guide'); if (!el || !g) return;
   const q = guideNow(g, { sel, fleet, battle: battleOpen, clear: clearOpen, vg: !!vg });
   guideHl = q && q.hl;
-  const html = q ? `<i>${q.last ? 'THE GUIDE' : q.n ? `GUIDE ${q.n} OF ${q.of}` : 'GUIDE'}</i><p>${P.esc(q.text)}</p>${q.last ? '<button class="plate btn sm go" data-act="guide-ok">GOT IT</button>' : '<button class="plate btn sm" data-act="guide-off">SKIP THE GUIDE</button>'}` : '';
+  const html = q ? `<i>${q.last ? 'THE GUIDE' : q.n ? `GUIDE ${q.n} OF ${q.of}` : 'GUIDE'}${opening() ? ' · HALF PACE' : ''}</i><p>${P.esc(q.text)}</p>${q.last ? '<button class="plate btn sm go" data-act="guide-ok">GOT IT</button>' : '<button class="plate btn sm" data-act="guide-off">SKIP THE GUIDE</button>'}` : '';
   if (html !== guideSig) { guideSig = html; el.innerHTML = html; }
   el.classList.toggle('hidden', !html || briefOpen);     // (the briefing says the first order itself)
   hud.classList.toggle('opening', briefOpen);     // (FEEDBACK.md: fewer things on screen at the start; I'LL GIVE THE ORDERS gives the whole board at once)
@@ -74,6 +77,80 @@ function drawGuide() {
   if (guideHl && guideHl.sel) for (const x of document.querySelectorAll(guideHl.sel)) x.classList.add('wm-hl');
 }
 function guideOff(how) { if (!g || !g.guide) return; g.guide.on = false; try { localStorage.setItem(GUIDE_KEY, how); } catch { /* no storage */ } audio.click(); store(); drawGuide(); }
+
+// ---------------------------------------------------------------- (December 2026) the first minutes and a clear screen
+// (FEEDBACK.md 3 December: "so information dense", "How to navigate get started and actually play"; docs/BEST-PRACTICES.md 1.9,
+// 2.1, 2.9, 3.5): while the guide teaches the opening (up to the first fight) the war runs at half pace and the list shows only
+// the first three things coming. Alerts come at the bottom, one line, with a ping: an enemy fleet heading for a world of ours
+// (the enemy's next move, before it lands), a landing ready, a world won or lost, clearance; J (or a click) jumps to the last.
+// A decision point stops the war: in a guided war, the first time an enemy heads for a world of ours; in any war, one heading
+// for the capital.
+const OPENING_PACE = 0.5, ALERT_SEC = 9;
+let listAll = false, alerts = [], alertSeen = new Set(), alertSig = '';
+const opening = () => !!(g && g.guide && g.guide.on && !g.over && !g.guide.done.includes('attack'));
+function pushAlert(text, world, tone = 'foe', quiet = false) {
+  alerts.push({ text, world, tone, t: now }); if (alerts.length > 12) alerts.shift();
+  if (!quiet) snd('ui_alert', () => audio.ping());
+}
+function watchAlerts() {
+  if (!g || g.over) return;
+  const cap = g.capitalOf('fed');
+  for (const t of g.threats()) {
+    if (!t.mine) continue; const k = `t${t.fleet}>${t.to}`; if (alertSeen.has(k)) continue; alertSeen.add(k);
+    const w = g.W(t.to), f = g.F(t.fleet); if (!w || !f) continue;
+    pushAlert(`${adjOf(t.side)} fleet → ${w.name}, ${P.days(t.eta)}: ${f.ships.length} ship${f.ships.length === 1 ? '' : 's'}`, w.id);
+    const first = !alertSeen.has('first'); alertSeen.add('first');
+    if (!ui.paused && battleOpen == null && !briefOpen && ((g.guide && g.guide.on && first) || (cap && w.id === cap.id))) { $('th-pause').click(); tip(`${w.name} is next: send a fleet to meet them, or build up there. Space resumes.`); }
+  }
+  for (const w of g.worlds) if (w.owner && w.owner !== 'fed' && g.shipsAt('fed', w.id).length && g.canLand(w.id).ok) { const k = `l${w.id}`; if (!alertSeen.has(k)) { alertSeen.add(k); pushAlert(`Orbit over ${w.name} is ours: LAND (L)`, w.id, 'good'); } }
+    else alertSeen.delete(`l${w.id}`);
+}
+function drawAlert() {
+  const el = $('wm-alert'); if (!el) return;
+  const a = alerts[alerts.length - 1], live = a && now - a.t < ALERT_SEC && !briefOpen && battleOpen == null && !vg, n = live ? alerts.filter((x) => now - x.t < ALERT_SEC).length - 1 : 0;
+  const html = live ? `<b>${a.tone === 'good' ? '✓' : '!'}</b><span>${P.esc(a.text)}</span>${n > 0 ? `<small>+${n}</small>` : ''}<kbd>J</kbd>` : '';
+  if (html !== alertSig) { alertSig = html; el.innerHTML = html; el.className = live ? `plate ${a.tone}` : 'hidden'; }
+  hud.classList.toggle('alerting', !!live);
+}
+// J: to the last alert's world (the next J, the one before it)
+let jumpI = -1, jumpT = 0;
+function jumpAlert() {
+  if (!alerts.length) return audio.deny();
+  jumpI = now - jumpT < 4 && jumpI > 0 ? jumpI - 1 : alerts.length - 1; jumpT = now;
+  const a = alerts[jumpI]; if (!a || a.world == null) return; audio.click(); swoop(a.world); selectWorld(a.world, false);
+}
+
+// ---------------------------------------------------------------- (December 2026) battles as events, results with consequences
+// (FEEDBACK.md 3 December: "boring things feel and disconnected"; docs/BEST-PRACTICES.md 5.2, 5.11): a battle arriving slams its
+// panel in with the camera on it; its result comes back as a card that says what it cost and what it changed: each fleet of
+// ours by name (lost, left, its battle honours ★), the enemy's losses, the world taken, held or lost, the Vanguards, and how a
+// fought battle did against the odds. The world keeps the battle in its history, the fleet its honours (js/warmap/sim.js).
+let resultT = null;
+function hideResult() { const el = $('wm-result'); if (el) { el.className = 'hidden'; el.innerHTML = ''; } clearTimeout(resultT); }
+function showResult(out, vgw = '') {
+  const el = $('wm-result'), w = g.W(out.world); if (!el || !w) return;
+  const won = out.kind !== 'pull' && out.winner === 'fed', foe = out.foe || null;
+  const head = out.kind === 'pull' ? 'PULLED BACK' : won ? 'VICTORY' : out.winner ? 'DEFEAT' : 'NO WINNER';
+  const what = out.kind === 'land' ? (out.attacker === 'fed' ? `THE LANDING AT ${w.name}` : `THE DEFENCE OF ${w.name}`) : `THE BATTLE OF ${w.name}`;
+  const L = [];
+  for (const f of out.fleets || []) L.push(`<li class="${f.gone ? 'bad' : ''}">${P.shape('fed')}<b>${P.esc(f.name)}</b> ${f.gone ? 'lost with all hands' : `${f.lost ? `${f.lost} lost` : 'no losses'}, ${f.left} left`}${f.hon && won && !f.gone ? ` <span class="wm-hon">★${f.hon}</span>` : ''}</li>`);
+  if (out.kind === 'space' && out.lost) L.push(`<li>${P.shape(foe)}${P.esc(foe ? `The ${adjOf(foe)}` : 'The enemy')} lost <b>${out.lost.foe.length}</b> ship${out.lost.foe.length === 1 ? '' : 's'}</li>`);
+  if (out.kind === 'pull' && out.lost) L.push(`<li>${out.lost.length ? `${out.lost.length} lost on the way out` : 'every ship took a hit'}</li>`);
+  if (out.kind === 'land') L.push(`<li class="${won ? 'good' : 'bad'}">${out.winner === 'fed' ? (out.attacker === 'fed' ? `${P.esc(w.name)} is ours` : `${P.esc(w.name)} holds`) : out.attacker === 'fed' ? 'thrown back: the troops are lost' : `${P.esc(w.name)} has fallen`}</li>`);
+  if (vgw) L.push(`<li>${P.esc(vgw.trim())}</li>`);
+  if (out.how === 'played' && out.est != null) L.push(`<li class="dim">${out.kind === 'space' ? `fought: the odds said about ${Math.round(out.est)} ship${Math.round(out.est) === 1 ? '' : 's'} lost` : `fought: the odds were ${Math.round(out.est * 100)} in 100`}</li>`);
+  el.innerHTML = `<i>DAY ${Math.floor(g.day) + 1} · ${P.esc(what.toUpperCase())}</i><h3>${head}</h3><ul>${L.join('')}</ul>`;
+  el.className = `plate ${out.kind === 'pull' ? 'pull' : won ? 'won' : 'lost'}`;
+  clearTimeout(resultT); resultT = setTimeout(hideResult, 7000);
+}
+// the music follows the war (js/core/soundbank.js states): calm; tension with an enemy heading for us or in our orbit; combat
+// while a battle waits on us; victory or defeat at the end. Silent until assets/audio has the tracks.
+let musicSt = null;
+function score(alert, thr) {
+  if (!audio.ctx || !audio.musBus) return;
+  const st = g.over ? (g.over.winner === 'fed' ? 'victory' : 'defeat') : battleOpen != null ? 'combat' : alert || (thr && thr.size) ? 'tension' : 'calm';
+  if (st !== musicSt) { musicSt = st; bankMusic(audio.ctx, audio.musBus, st, { fade: st === 'combat' ? 1.2 : 3 }); }
+}
 
 // ---------------------------------------------------------------- choosing things
 function openClearance() { clearOpen = true; audio.click(); drawPanels(true); }
@@ -176,7 +253,7 @@ function vgName(inp) {
 // ---------------------------------------------------------------- the panels
 function drawPanels(force = false) {
   if (!g || !hud) return;
-  const lh = P.listHtml(g, sel); if (force || lh !== sigL) { sigL = lh; $('wm-list').innerHTML = lh; }
+  const lh = P.listHtml(g, sel, listAll ? 99 : opening() ? 3 : 6); if (force || lh !== sigL) { sigL = lh; $('wm-list').innerHTML = lh; }
   const uiS = { fleet, tool, pick, slot };
   let wh = '';
   if (clearOpen) wh = P.clearanceHtml(g);
@@ -227,7 +304,8 @@ function openBattle(id) {
   const w0 = g.W(b.world), hold = b.kind === 'land' && b.attacker !== 'fed' && w0.post && w0.post.base;
   // (both sides' stations fight in the fleet battle)
   $('wm-battle').innerHTML = P.battleHtml(g, b, odds, { fight: { ...fightOk(b), label: hold ? 'HOLD THE BASE' : null } }); $('wm-battle').classList.remove('hidden'); hud.classList.add('dim');
-  tip('');
+  tip(''); hideResult();
+  const st = $('th-stage'); st.classList.remove('wm-kick'); void st.offsetWidth; st.classList.add('wm-kick'); setTimeout(() => st.classList.remove('wm-kick'), 900);
 }
 function closeBattle() { battleOpen = null; odds = null; $('wm-battle').classList.add('hidden'); $('wm-battle').innerHTML = ''; hud.classList.remove('dim'); }
 // after a fight: straight back to the paused map, the change shown, the result written plainly (and the next battle, if one waits)
@@ -238,7 +316,8 @@ function settled(out) {
     const t = out.kind === 'pull' ? `Pulled back from ${w.name}.` : out.kind === 'land' ? `${w.name}: the landing ${out.winner === out.attacker ? (out.attacker === 'fed' ? 'took the world' : 'took the world from us') : 'was thrown back'}.` : `Battle at ${w.name}: ${good ? 'won' : out.winner ? 'lost' : 'no winner'}.`;
     // (piece 2) and the Vanguards in it, in a few words (the log has their names)
     const T = out.team, vgw = T && T.went ? ` Vanguards: ${[T.gone.length ? `${T.gone.length} not brought out` : '', T.wounded.length ? `${T.wounded.length} in repair` : ''].filter(Boolean).join(', ') || 'all back'}.` : '';
-    ui.message(t + vgw, 4200); audio[good ? 'ready' : 'deny']();
+    showResult(out, vgw);     // (its sound and its mark on the board: impact, from the result's event)
+    void t;
   }
   const nxt = g.waiting(); if (nxt) setTimeout(() => { if (g && g.waiting() === nxt && battleOpen == null) openBattle(nxt.id); }, 900);
 }
@@ -273,6 +352,7 @@ function act(a, d) {
   switch (a) {
     case 'close': sel = null; fleet = null; tool = null; slot = null; tip(''); return drawPanels(true);
     case 'guide-off': return guideOff('off');
+    case 'more': listAll = !listAll; audio.click(); return drawPanels(true);
     case 'guide-ok': return guideOff('done');
     case 'send': if (!f || f.side !== 'fed' || f.guard != null) return; tool = tool === 'send' ? null : 'send'; tip(tool ? `Click (or tap) the world to send ${f.name} to.` : ''); return drawPanels(true);
     case 'stop': if (f && f.lane) { g.move(f.id, f.lane.to); f.path = []; } else if (f) f.path = []; audio.click(); return drawPanels(true);
@@ -352,6 +432,7 @@ function onKey(e) {
   if (k === ' ') { e.preventDefault(); $('th-pause').click(); return; }
   if (PAN[k] || TURN[k]) { e.preventDefault(); held.add(k); return; }     // (the view, moved in frame)
   if (k === '[' || k === ']') { const i = Math.max(0, TIME.speeds.indexOf(ui.speed)); return setSpeed(TIME.speeds[Math.max(0, Math.min(TIME.speeds.length - 1, i + (k === ']' ? 1 : -1)))]); }     // (the war's speed: [ slower, ] faster)
+  if (k === 'j') return jumpAlert();
   if (k === 'm') return act('send', {});
   if (k === 'tab') { e.preventDefault(); const l = g.fleets.filter((f) => f.side === 'fed' && f.guard == null); if (!l.length) return; const i = l.findIndex((f) => f.id === fleet); const n = l[(i + (e.shiftKey ? -1 : 1) + l.length) % l.length]; selectFleet(n.id); const p = view.fleetPos(g, n); view.focus(p.x, p.z, Math.max(view.zoom, 2)); return; }
   if (k === 'f' && sel != null) return swoop(sel);
@@ -396,11 +477,13 @@ function start(a) {
   $('th-where').textContent = `${g.capitalOf('fed').name} · THE WAR MAP`;
   view.fit(($('wm-list').getBoundingClientRect().width || 272) + 10);
   if (a.mode !== 'continue' || !g.guide) g.guide = g.guide || newGuide(g, a.mode !== 'continue' && !!a.guide);     // (a new war's guide: on if the setup asked)
-  guideSig = ''; told = false; tip(g.guide.on ? '' : 'The war is running. Click a world for its panel. Click your fleet, then SEND and a world. Space pauses.');
+  alerts = []; alertSeen = new Set(g.threats().filter((t) => t.mine).map((t) => `t${t.fleet}>${t.to}`)); listAll = false; guideSig = ''; told = false; tip(g.guide.on ? '' : 'The war is running. Click a world for its panel. Click your fleet, then SEND and a world. Space pauses.');
   if (a.mode === 'new') { if (!ui.paused) $('th-pause').click(); } else if (ui.paused) $('th-pause').click();     // (a new war waits under its briefing)
   drawPanels(true); $('wm-news').textContent = P.tickerLine(g, 0);
   store();
-  if (a.mode === 'new') openBrief();
+  if (a.mode === 'new') { const c = g.capitalOf('fed'); if (c) { view.tx = c.x; view.tz = c.y; view.zoom = 3.4; view.place(); setTimeout(() => { if (g && !mode.off) view.home(); }, 450);
+    view.fx(c.x, c.y, { colour: ownColour(), rings: [{ r0: 1, r1: orbitOf(c) * 2.6, dur: 1.6, delay: 0.3 }, { r0: 1, r1: orbitOf(c) * 1.8, dur: 1.2, delay: 0.55 }] }); }
+    openBrief(); }
 }
 // (FEEDBACK.md, 1 December 2026: "During initial campaign play it's unclear what is going on") THE OPENING'S BRIEFING: a new war
 // waits, paused, under one card that says who you are, what you hold, who is against you and where, what wins, and the first
@@ -415,7 +498,9 @@ function openBrief(again = false) {
   el.innerHTML = P.brief(g, app.faction, t, again); el.hidden = false; briefOpen = true; hud.classList.add('opening');
   el.onclick = (e) => {
     const b = e.target.closest('[data-b]'); if (!b) return; audio.click();
-    if (b.dataset.b === 'go' && t) { const f = g.fleets.filter((x) => x.side === 'fed' && x.guard == null).sort((x, y) => g.value(y.ships) - g.value(x.ships))[0]; if (f) { selectFleet(f.id); send(t.id); sel = null; } }     // (the fleet's way drawn; the capital's panel not opened for it: the guide sends the player there next)
+    if (b.dataset.b === 'go' && t) { const f = g.fleets.filter((x) => x.side === 'fed' && x.guard == null).sort((x, y) => g.value(y.ships) - g.value(x.ships))[0]; if (f) { selectFleet(f.id); send(t.id); sel = null;
+      const c = g.W(f.at != null ? f.at : g.capitalOf('fed').id); view.fx(c.x, c.y, { colour: ownColour(), rings: [{ r0: orbitOf(c), r1: orbitOf(c) * 2.4, dur: 1 }], flash: orbitOf(c) * 0.8 }); view.shake(0.2);
+      snd('ui_confirm', () => audio.supLaunch(true)); view.focus(c.x + (t.x - c.x) * 0.55, c.y + (t.y - c.y) * 0.55, 1.7); } }     // (the fleet's way drawn; the capital's panel not opened for it: the guide sends the player there next)
     closeBrief();
   };
 }
@@ -513,6 +598,60 @@ function back(out) {
   if (res) settled(res); else if (g.waiting()) openBattle(g.waiting().id);
 }
 
+// ---------------------------------------------------------------- the map's impact (December 2026; FEEDBACK.md 3 December:
+// "boring things feel and disconnected", "effects and audio"; docs/BEST-PRACTICES.md sections 4 and 6). What happens on the
+// board lands: fleets clashing flash and ring in both colours, a world changing hands washes out in its new owner's colour,
+// an invasion comes down with a ring closing on the world; what is ours shakes the camera. Sounds go through the sound bank
+// (js/core/soundbank.js: recorded where assets/audio has the file, the synth voice where not), at most three new a frame.
+let sndN = 0;
+function snd(id, synth, at = null, vol = 1) {
+  if (sndN >= 3) return; sndN++;
+  let pan = 0; if (at != null && view && g) { const p = view.worldScreen(g, at); pan = Math.max(-0.8, Math.min(0.8, (p.x / Math.max(1, view.w) - 0.5) * 1.4)); }
+  if (!(audio.ctx && bankSfx(audio.ctx, audio.sfxBus, id, { vol, pan })) && synth) synth(pan);
+}
+const sideCol = (s) => (s === 'fed' ? ownColour() : s && SIDE[s] ? SIDE[s].colour : '#9aa6b0');
+function impact(e) {
+  if (!g || !view) return;
+  const w = e.world != null ? g.W(e.world) : null; if (w == null && e.t !== 'out') return;
+  const seen = w && (w.owner === 'fed' || g.visible(w.id)), ours = w && (w.owner === 'fed' || g.shipsAt('fed', w.id).length > 0), ro = w ? orbitOf(w) : 0;
+  switch (e.t) {
+    case 'battle': {
+      const b = g.B(e.battle), foe = b ? b.foe : null;
+      if (e.kind === 'land') {
+        // an invasion landing: a ring closing on the world in the lander's colour, a flash on the ground, the dropship's roar
+        const att = b ? b.attacker : foe;
+        view.fx(w.x, w.y, { colour: sideCol(att), rings: [{ r0: ro * 2.2, r1: ro * 0.7, dur: 1.1 }, { r0: ro * 1.8, r1: ro * 0.6, dur: 1.1, delay: 0.25 }], flash: ro * 1.1, flashDelay: 0.9 });
+        if (ours) view.shake(0.25); snd('dropship', (p) => audio.dropDown(0.9, p), w.id);
+      } else {
+        // fleets meet: both colours, a hard flash, the alarm; the camera kicks when it is our fight
+        view.fx(w.x, w.y, { colour: sideCol(foe), rings: [{ r0: ro, r1: ro * 2.4, dur: 1.1 }, { r0: ro, r1: ro * 1.8, dur: 0.9, delay: 0.12, colour: sideCol('fed') }], flash: ro * 1.3 });
+        view.shake(ours ? 0.35 : 0.12); snd('ui_alert', () => audio.alarm(), w.id); snd('cannon_ship', (p) => audio.boom(30, 0.7, p), w.id, 0.8);
+      }
+      break; }
+    case 'result': {
+      if (e.kind === 'pull') { view.fx(w.x, w.y, { colour: '#c8d2da', rings: [{ r0: ro, r1: ro * 2, dur: 0.8 }] }); break; }
+      const won = e.winner === 'fed', big = e.kind === 'space' ? (e.lost ? e.lost.fed.length + e.lost.foe.length : 2) : 3;
+      // the result: the winner's colour washes out over the world; ships lost, a bigger flash and a deeper blast
+      view.fx(w.x, w.y, { colour: sideCol(e.winner), rings: [{ r0: ro * 0.8, r1: ro * (2.2 + Math.min(1, big * 0.15)), dur: 1.5, w: 0.12, a: 0.5 }, { r0: ro, r1: ro * 1.9, dur: 1.1, delay: 0.2 }], flash: ro * (1.1 + Math.min(0.9, big * 0.12)) });
+      view.shake(won ? 0.25 : 0.5);
+      snd(big >= 4 ? 'explosion_huge' : 'explosion_big', (p) => audio.boom(big >= 4 ? 80 : 50, 0.9, p), w.id);
+      snd(won ? 'ui_confirm' : 'ui_alert', () => (won ? audio.objective() : audio.sideLost()));
+      break; }
+    case 'owner': {
+      if (!seen) break;
+      // a world changing hands: its new owner's colour washes out round it, wide and slow
+      view.fx(w.x, w.y, { colour: sideCol(e.side), rings: [{ r0: ro, r1: ro * 2.8, dur: 2, w: 0.14, a: 0.45 }, { r0: ro, r1: ro * 2.2, dur: 1.5, delay: 0.35 }, { r0: ro, r1: ro * 1.6, dur: 1.1, delay: 0.7 }], flash: ro });
+      if (e.side === 'fed') { snd('ui_confirm', () => audio.sideDone(), w.id); view.shake(0.15); }
+      else if (e.was === 'fed') { snd('explosion_big', () => audio.baseDown(), w.id); view.shake(0.6); }
+      break; }
+    case 'clash': if (seen) { view.fx(w.x, w.y, { colour: sideCol(e.a), rings: [{ r0: ro, r1: ro * 2, dur: 1 }, { r0: ro, r1: ro * 1.6, dur: 0.9, delay: 0.1, colour: sideCol(e.b) }], flash: ro }); snd('explosion_small', (p) => audio.boom(20, 0.5, p), w.id, 0.6); } break;
+    case 'arrive': if (seen && e.side) view.fx(w.x, w.y, { colour: sideCol(e.side), rings: [{ r0: ro * 0.9, r1: ro * 1.6, dur: 0.7, a: 0.6 }] }); break;
+    case 'built': if (w.owner === 'fed') { view.fx(w.x, w.y, { colour: sideCol('fed'), rings: [{ r0: ro * 0.5, r1: ro * 1.5, dur: 0.8, a: 0.7 }] }); snd('build_done', () => audio.ready(), w.id, 0.7); } break;
+    case 'raid': if (seen) { view.fx(w.x, w.y, { colour: sideCol(e.side), rings: [{ r0: ro * 2, r1: ro, dur: 0.8 }], flash: ro }); if (w.owner === 'fed') { view.shake(0.3); snd('ui_alert', () => audio.alarm(), w.id); } } break;
+    case 'out': { const c = g.worlds.find((x) => x.capital === e.side); if (c) view.fx(c.x, c.y, { colour: sideCol('fed'), rings: [{ r0: 2, r1: 26, dur: 3, w: 0.08, a: 0.5 }, { r0: 2, r1: 18, dur: 2.4, delay: 0.4 }], flash: 8 }); view.shake(0.5); snd('explosion_huge', () => audio.cineHit()); break; }
+  }
+}
+
 const mode = {
   off: true,
   init(a, frame) { app = a; ui = frame; audio = a.audio; canvas = $('v-warmap'); buildHud(); view = new WarView(canvas); bindInput();
@@ -532,17 +671,21 @@ const mode = {
   escape,
   report() { return { warmap: true }; },
   store,
-  leave() { store(); if (vg) { vg = null; vgPaused = false; $('wm-vg').classList.add('hidden'); $('wm-vg').innerHTML = ''; } mode.off = true; hud.classList.add('hidden'); $('th-stage').classList.remove('wm', 'paused', 'alert', 'vgopen'); closeBattle(); $('modal').hidden = true; tool = null; },
+  leave() { store(); if (musicSt && audio.ctx) bankMusic(audio.ctx, audio.musBus, null); musicSt = null; hideResult(); if (vg) { vg = null; vgPaused = false; $('wm-vg').classList.add('hidden'); $('wm-vg').innerHTML = ''; } mode.off = true; hud.classList.add('hidden'); $('th-stage').classList.remove('wm', 'paused', 'alert', 'vgopen'); closeBattle(); $('modal').hidden = true; tool = null; },
   frame(dt, t, real) {
-    if (!g) return; now += real;
+    if (!g) return; now += real; sndN = 0;
+    if (view) { view.shakeK = app.settings ? Math.max(0, Math.min(1, app.settings.shake ?? 1)) : 1; view.soft = !!(app.settings && app.settings.reduceFlash); }
     if (held.size && battleOpen == null && !vg && $('menu').hidden) { let x = 0, y = 0, r = 0; for (const k of held) { if (PAN[k]) { x += PAN[k][0]; y += PAN[k][1]; } else if (TURN[k]) r += TURN[k]; } if (x || y) view.pan(x * PAN_SPEED * real, y * PAN_SPEED * real); if (r) view.turn(r * TURN_SPEED * real); }
-    if (dt > 0 && !g.over) { g.step(dt / TIME.daySec); if (!told && g.day > 6) { told = true; tip(''); } }
-    // what happened: a sound for each thing that matters
+    if (dt > 0 && !g.over) { g.step(dt * (opening() ? OPENING_PACE : 1) / TIME.daySec); if (!told && g.day > 6) { told = true; tip(''); } }
+    // what happened: a sound for each thing that matters, and its mark on the board (impact)
     for (const e of g.events) {
-      if (e.t === 'battle' && !seenBattles.has(e.battle)) { seenBattles.add(e.battle); audio.alarm(); }
+      impact(e);
+      if (e.t === 'battle' && !seenBattles.has(e.battle)) { seenBattles.add(e.battle); }
       // (piece 2) a Vanguard not brought out of a landing resolved on the map: the career's wall too (a fought one, the ground fight writes)
       else if (e.t === 'vgLost' && e.how !== 'played') remember(e.list);
-      else if (e.t === 'owner') { if (e.side === 'fed') audio.ready(); else if (e.was === 'fed') audio.deny(); if (e.posts) for (const k of ['base', 'orbit']) if (e.posts[k]) app.siteDrop(k, postId(g.W(e.world))); }
+      else if (e.t === 'clearance' && e.side === 'fed') pushAlert(`Clearance ${e.level}: new ships and gear open`, g.capitalOf('fed').id, 'good', true);
+      else if (e.t === 'owner') { const w = g.W(e.world); if (e.was === 'fed') pushAlert(`${w.name} has fallen to ${SIDE[e.side] ? SIDE[e.side].name : 'the enemy'}`, w.id, 'bad'); else if (e.side === 'fed') pushAlert(`${w.name} is ours`, w.id, 'good', true);
+        if (e.posts) for (const k of ['base', 'orbit']) if (e.posts[k]) app.siteDrop(k, postId(g.W(e.world))); }
     }
     g.events.length = 0;
     // a battle waiting: the map stops, the camera goes to it, the panel opens
@@ -555,7 +698,7 @@ const mode = {
     if (guideHl && (guideHl.world != null || guideHl.fleet != null)) for (const [k, el] of els) el.classList.toggle('wm-hl', k === `w${guideHl.world}` || k === `f${guideHl.fleet}`);
     else if (guideSig) for (const el of els.values()) el.classList.remove('wm-hl');
     $('th-stage').classList.toggle('paused', !!ui.paused);
-    if ((hudT -= real) <= 0) { hudT = 0.25; if (fleet != null && !g.F(fleet)) { fleet = null; tool = null; } drawPanels(); drawGuide(); }
+    if ((hudT -= real) <= 0) { hudT = 0.25; if (fleet != null && !g.F(fleet)) { fleet = null; tool = null; } watchAlerts(); score(alert, thr); drawPanels(); drawGuide(); drawAlert(); }
     if ((tickT -= real) <= 0) { tickT = 9; $('wm-news').textContent = P.tickerLine(g, tickN++); }
     if ((saveT -= real) <= 0) { saveT = 10; store(); }
     if (g.over && !overShown) { overShown = true; setTimeout(showOver, 1200); }

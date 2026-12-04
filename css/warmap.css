@@ -359,3 +359,51 @@
 
 /* (FEEDBACK.md: the livery worn) the Vanguards' screen in our colour: its cyan is our side's, so it is the livery's glow (--wm-own) */
 #wm-vg { --cyan: var(--wm-own); }
+
+/* (December 2026, a clear screen) the alert line at the bottom: one at a time, with a ping; J or a click jumps to it */
+#wm-alert { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 4; display: flex; align-items: center; gap: 10px; max-width: min(620px, calc(100% - 900px)); min-width: 300px; padding: 7px 12px; background: rgba(24, 8, 6, 0.9); border: 1px solid var(--wm-foe, #ff6a4d); color: var(--text); font-size: 13px; cursor: pointer; text-align: left; animation: wm-al-in 0.35s cubic-bezier(.2, 1.6, .4, 1); }
+#wm-alert.good { background: rgba(6, 20, 18, 0.9); border-color: var(--wm-own); }
+#wm-alert b { display: grid; place-items: center; width: 20px; height: 20px; flex: none; font: 700 13px var(--head); background: var(--wm-foe, #ff6a4d); color: #08090a; }
+#wm-alert.good b { background: var(--wm-own); }
+#wm-alert span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#wm-alert small { font: 11px var(--mono); color: var(--dim); }
+#wm-alert kbd { font: 10.5px var(--mono); padding: 1px 5px; border: 1px solid var(--line, rgba(255,255,255,0.25)); color: var(--amber); }
+#wm-hud.alerting #wm-tip { bottom: 84px; }
+@keyframes wm-al-in { from { opacity: 0; transform: translate(-50%, 14px) scale(0.92); } }
+@media (max-width: 1300px) { #wm-alert { max-width: calc(100% - 460px); } }
+.wm-more { display: block; width: 100%; margin: 2px 0 6px; padding: 4px; background: none; border: 1px dashed rgba(127, 233, 224, 0.25); color: var(--dim); font: 10.5px var(--mono); letter-spacing: 1.5px; cursor: pointer; }
+.wm-more:hover { color: var(--text); border-color: var(--cyan-l); }
+
+/* (December 2026) battles as events: the battle panel slams in, the frame kicks red; the result comes back as a card */
+#wm-battle .wm-bp { animation: wm-slam 0.42s cubic-bezier(.15, 1.5, .35, 1); }
+#wm-battle .wm-bp h2 { animation: wm-slam-h 0.6s ease-out; }
+@keyframes wm-slam { from { opacity: 0; transform: scale(1.18); filter: brightness(2.2); } }
+@keyframes wm-slam-h { from { letter-spacing: 14px; opacity: 0; } }
+#th-stage.wm-kick::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 3; animation: wm-kick 0.85s ease-out forwards; }
+@keyframes wm-kick { from { box-shadow: inset 0 0 0 4px rgba(255, 90, 60, 0.9), inset 0 0 160px 40px rgba(255, 60, 30, 0.35); } to { box-shadow: inset 0 0 0 0 rgba(255, 90, 60, 0), inset 0 0 160px 40px rgba(255, 60, 30, 0); } }
+#wm-result { position: absolute; left: 50%; top: 46px; transform: translateX(-50%); z-index: 6; min-width: 340px; max-width: 460px; padding: 12px 18px 12px; background: rgba(5, 9, 10, 0.94); border: 1px solid var(--cyan-l); cursor: pointer; animation: wm-res-in 0.5s cubic-bezier(.2, 1.4, .4, 1); }
+#wm-result.won { border-color: var(--wm-own); box-shadow: 0 0 26px rgba(127, 233, 224, 0.25); }
+#wm-result.lost { border-color: var(--wm-foe, #ff6a4d); box-shadow: 0 0 26px rgba(255, 106, 77, 0.25); }
+#wm-result i { display: block; font: 10.5px var(--mono); font-style: normal; letter-spacing: 2px; color: var(--dim); }
+#wm-result h3 { margin: 2px 0 6px; font: 700 30px var(--head); letter-spacing: 6px; color: var(--amber); }
+#wm-result.won h3 { color: var(--wm-own); } #wm-result.lost h3 { color: var(--wm-foe, #ff6a4d); }
+#wm-result ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; }
+#wm-result li { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text); }
+#wm-result li .wm-sh { width: 13px; height: 13px; flex: none; }
+#wm-result li.bad { color: var(--wm-foe, #ff6a4d); } #wm-result li.good { color: var(--wm-own); } #wm-result li.dim { color: var(--dim); font-size: 12px; }
+@keyframes wm-res-in { from { opacity: 0; transform: translate(-50%, -16px) scale(0.9); } }
+.wm-hon { font: 700 11px var(--mono); color: var(--amber); letter-spacing: 0.5px; }
+.wm-hist { display: flex; flex-wrap: wrap; gap: 4px 8px; margin: 4px 0 2px; }
+.wm-hist span { font: 10px var(--mono); letter-spacing: 1px; padding: 1px 6px; border: 1px solid rgba(255, 255, 255, 0.12); color: var(--dim); }
+.wm-hist span.won { color: var(--wm-own); border-color: rgba(127, 233, 224, 0.3); } .wm-hist span.lost { color: var(--wm-foe, #ff6a4d); border-color: rgba(255, 106, 77, 0.3); }
+
+/* (December 2026, PLAY NOW) the short briefing of a guided first war: the goal as the headline, one big button */
+#wm-brief h2.wm-bq { font-size: 30px; letter-spacing: 1px; margin: 4px 0 10px; color: var(--amber); animation: wm-slam-h 0.7s ease-out; }
+#wm-brief .wm-bk ul { margin: 0; padding: 0; list-style: none; }
+#wm-brief .wm-bk li { display: flex; align-items: center; gap: 6px; }
+#wm-brief .wm-bgo { font-size: 17px; padding: 16px 22px; animation: wm-throb 1.6s ease-in-out 1s infinite; }
+/* (December 2026, a clear screen) the station types as three names; the refit folded away */
+.wm-stypes.slim { grid-template-columns: repeat(3, 1fr); }
+.wm-stypes.slim button { padding: 6px 4px; }
+.wm-refit-d { margin: 4px 0; } .wm-refit-d summary { cursor: pointer; font: 10.5px var(--mono); letter-spacing: 1.5px; color: var(--dim); list-style: none; }
+.wm-refit-d summary::before { content: '▸ '; } .wm-refit-d[open] summary::before { content: '▾ '; }

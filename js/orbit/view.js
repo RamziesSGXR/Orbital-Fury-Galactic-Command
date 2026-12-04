@@ -609,11 +609,13 @@ export class View {
         o = buildPart(p.type); o.position.set(...p.pos); o.quaternion.set(...p.quat);
         o.traverse((x) => { x.userData.part = p.id; });
         this._shade(o); this.scene.add(o); this.partObjs.set(p.id, o); o.userData.state = '';
+        if (this.snapIds && this.snapIds.delete(p.id)) this._snapStart(p, o);
       }
       if (o.userData.state !== p.state) { o.userData.state = p.state; this._dress(o, p.state, this._dim(p.id), this.edit === p.id); this._showOn(o, p); }
       if (p.type === 'billboard' && o.userData.show !== (p.show || 'slogans')) this._showOn(o, p);
       this._rooms(p);
     }
+    this._snaps(dt);
     this._spin(dt);
     this.zone.scale.setScalar(st.radius);
     this._ships(now, dt);
@@ -1116,6 +1118,35 @@ export class View {
     this.peopleOn = false; this.figOn = false;
   }
   // (the station's guide, section 9 item 7) a raid is a fleet battle now: no darts making passes here. The enemy's colour is kept
+  // ---------------------------------------------------------------- (December 2026) building with weight (FEEDBACK.md 3 December:
+  // "effects and audio"; docs/BEST-PRACTICES.md 4.10): a part just built is not simply there: it drops in from outside along its
+  // port, faster as it comes, locks on with a flash at the join, a little squash and a jolt of the camera; one finished pulses.
+  //   snap(id): the part about to appear (the mode calls it on BUILD); done(id): a part's work finished
+  snap(id) { (this.snapIds ||= new Set()).add(id); }
+  _snapStart(p, o) {
+    const host = p.parent != null ? this.st.parts.get(p.parent) : null, at = new THREE.Vector3(...p.pos), out = host ? at.clone().sub(new THREE.Vector3(...host.pos)) : at.clone();
+    if (out.lengthSq() < 1e-6) out.set(0, 1, 0); out.normalize();
+    (this.snapList ||= []).push({ o, at, out, t: 0, hit: false, join: host ? at.clone().lerp(new THREE.Vector3(...host.pos), 0.35) : at.clone() });
+    o.position.copy(at).addScaledVector(out, 3.2);
+  }
+  _snaps(dt) {
+    if (!this.snapList || !this.snapList.length) return;
+    const IN = 0.3, SQ = 0.22;
+    this.snapList = this.snapList.filter((s) => {
+      s.t += dt;
+      if (s.t < IN) { const u = s.t / IN; s.o.position.copy(s.at).addScaledVector(s.out, 3.2 * (1 - u * u)); return true; }
+      if (!s.hit) { s.hit = true; s.o.position.copy(s.at); this._puff(s.join, 0.55, 0xbff6ff); this.jolt = Math.min(1, (this.jolt || 0) + 0.55); }
+      const v = (s.t - IN) / SQ; if (v >= 1) { s.o.scale.setScalar(1); return false; }
+      const k = Math.sin(v * Math.PI) * (1 - v) * 0.09; s.o.scale.set(1 + k, 1 - k, 1 + k); return true;
+    });
+  }
+  done(id) { const o = this.partObjs.get(id); if (!o) return; this._puff(o.position, 1.1, 0x7fe9e0, 0.55); (this.snapList ||= []).push({ o, at: o.position.clone(), out: new THREE.Vector3(), t: 0.3, hit: true }); }
+  // a soft additive burst at a point (the same kind as the platform's muzzle flash: _shots fades it)
+  _puff(at, r, col, life = 0.35) {
+    this.shotList ||= []; this.shotGrp ||= (() => { const g = new THREE.Group(); this.scene.add(g); return g; })();
+    const m = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending }));
+    m.position.copy(at); this.shotGrp.add(m); this.shotList.push({ o: m, t: 0, life, vy: 0, fade: true, grow: 2.2 });
+  }
   setFoe(foe) { this.foeColor = (foe && foe.color) || 0xff5a3a; }
   // ---------------------------------------------------------------- the platform answering a call: fire going down, craft leaving
   fire(e) {
@@ -1472,11 +1503,15 @@ export class View {
   }
   render() {
     this.controls.update();
+    // (December 2026) the jolt of a part locking on: the camera knocked a little for this frame only (the controls put it back)
+    let jo = null; if (this.jolt > 0.01) { const d = this.camera.position.distanceTo(this.controls.target) * 0.006 * this.jolt * this.jolt * (this.shakeK ?? 1), t = performance.now() / 1000;
+      jo = new THREE.Vector3(Math.sin(t * 61) * d, Math.sin(t * 53 + 1) * d, Math.sin(t * 47 + 2) * d); this.camera.position.add(jo); this.jolt *= 0.86; }
     this._lod(); this._sunBox();
     this.sky.position.copy(this.camera.position);
     this.zone.visible = this.overlay && (this.mode === 'blueprint' || this.markers.children.length > 0);
     if (((this._sfN = (this._sfN || 0) + 1) % 60) === 1) surfScale(this.scene, C.scale.m);     // (GC 0.70) the surface detail in metres
     this.renderer.render(this.scene, this.camera);
+    if (jo) this.camera.position.sub(jo);
   }
 }
 
