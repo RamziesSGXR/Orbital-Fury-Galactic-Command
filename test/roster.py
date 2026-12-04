@@ -101,8 +101,8 @@ with sync_playwright() as pw:
     pg.evaluate("localStorage.setItem('ofgc.roster', JSON.stringify({ v: 1, up: { chest: 2, seed: 1, grant: 2 }, spent: 1000 }))")
     pg.reload(); pg.wait_for_function("gc.state === 'title'", timeout=20000); pg.wait_for_timeout(300)
     pid = 1     # (step 6: a test world of its own)
-    # (a new base has spent some of its supplies on the ground it stands on: 4800 of 5100, where it would have 4200 of 4500)
-    for which, checks in [('base', [('gc.mode.sim.credits', 600 + 200), ('gc.mode.sim.supplies', 4800)]), ('orbit', [('gc.mode.station.credits', 2500 + 1200)])]:
+    # (a new base is a bare landing since the FOB rework: its stock, C.START 1600 supplies, and seed money's 600 a level on top; nothing spent yet)
+    for which, checks in [('base', [('gc.mode.sim.credits', 600 + 200), ('gc.mode.sim.supplies', 1600 + 600)]), ('orbit', [('gc.mode.station.credits', 2500 + 1200)])]:
         pg.evaluate(f'gc.openGame("{which}")')
         pg.wait_for_function(f"gc.state === '{which}' && document.getElementById('trans').hidden", timeout=120000)
         for got, want in checks:
