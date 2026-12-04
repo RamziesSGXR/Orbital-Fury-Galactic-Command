@@ -74,9 +74,11 @@ export function listItems(g) {
   const now = out.filter((x) => x.eta == null), later = out.filter((x) => x.eta != null).sort((a, b) => a.eta - b.eta);
   return [...now, ...later];
 }
-export function listHtml(g, sel) {
-  const items = listItems(g), log = g.log.slice(-7).reverse();
-  return `<h3>WHAT'S COMING</h3>${items.length ? items.map((x) => `<button class="wm-li ${x.cls}${sel === x.world ? ' on' : ''}" data-world="${x.world}"${x.battle != null ? ` data-battle="${x.battle}"` : ''}${x.land != null ? ` data-land="${x.land}"` : ''}><i>${esc(x.when)}</i><b>${esc(x.head)}</b><span>${esc(x.text)}</span></button>`).join('') : '<p class="dim">Nothing on its way. Send a fleet, or queue a ship at a station.</p>'}
+// (December 2026, a clear screen: docs/BEST-PRACTICES.md section 2) only the first few coming (lim) and the last four that happened;
+// MORE opens the rest
+export function listHtml(g, sel, lim = 99) {
+  const all = listItems(g), items = all.slice(0, lim), more = all.length - items.length, log = g.log.slice(lim < 99 ? -4 : -7).reverse();
+  return `<h3>WHAT'S COMING</h3>${items.length ? items.map((x) => `<button class="wm-li ${x.cls}${sel === x.world ? ' on' : ''}" data-world="${x.world}"${x.battle != null ? ` data-battle="${x.battle}"` : ''}${x.land != null ? ` data-land="${x.land}"` : ''}><i>${esc(x.when)}</i><b>${esc(x.head)}</b><span>${esc(x.text)}</span></button>`).join('') : '<p class="dim">Nothing on its way. Send a fleet, or queue a ship at a station.</p>'}${more > 0 ? `<button class="wm-more" data-act="more">+${more} MORE</button>` : lim >= 99 && all.length > 6 ? '<button class="wm-more" data-act="more">FEWER</button>' : ''}
     <h3 class="sub">WHAT HAPPENED</h3>${log.map((l) => `<button class="wm-lg ${l.tone}" ${l.world != null ? `data-world="${l.world}"` : ''}><i>DAY ${Math.floor(l.day) + 1}</i>${esc(l.text)}</button>`).join('')}`;
 }
 

@@ -12,7 +12,7 @@
 // one finger slides the board, two pinch and turn it. Nothing needs a hover. V opens the Vanguards (step 4), over the paused
 // map; V or Escape closes it.
 import { WarView } from '../warmap/view.js';
-import { War } from '../warmap/sim.js';
+import { War, adjOf } from '../warmap/sim.js';
 import * as P from '../warmap/panels.js';
 import { TIME, SAVE_KEY, SIDE, TYPES, POSTS, CLEARANCE, stationDefOf, orbitOf } from '../warmap/config.js';
 import { sfx as bankSfx, music as bankMusic } from '../core/soundbank.js';
@@ -45,10 +45,11 @@ function ownColour() {
 function buildHud() {
   hud = document.createElement('div'); hud.id = 'wm-hud'; hud.className = 'hidden';
   hud.innerHTML = `<div id="wm-marks"></div><aside id="wm-list" class="plate"></aside><aside id="wm-world" class="plate hidden"></aside>
-    <div id="wm-tip" class="hidden"></div><div id="wm-battle" class="hidden"></div><div id="wm-guide" class="hidden"></div><div id="wm-vg" class="hidden"></div>
+    <div id="wm-tip" class="hidden"></div><div id="wm-battle" class="hidden"></div><div id="wm-guide" class="hidden"></div><button id="wm-alert" class="hidden" type="button"></button><div id="wm-vg" class="hidden"></div>
     <div id="wm-ticker"><b>NEWS</b><span id="wm-news"></span></div>`;
   $('th-stage').appendChild(hud);
   hud.addEventListener('click', onClick);
+  $('wm-alert').addEventListener('click', (e) => { e.stopPropagation(); jumpAlert(); });
   hud.addEventListener('change', (e) => { const c = e.target.closest('[data-pick]'); if (c) { const i = +c.dataset.pick; if (c.checked) pick.add(i); else pick.delete(i); drawPanels(true); } });
   // (step 4) a name changed on the Vanguards screen: kept as it is typed; Enter is done
   hud.addEventListener('input', (e) => { const c = e.target.closest('#wm-vg input[data-vg]'); if (c) vgName(c); });
@@ -67,7 +68,7 @@ function drawGuide() {
   const el = $('wm-guide'); if (!el || !g) return;
   const q = guideNow(g, { sel, fleet, battle: battleOpen, clear: clearOpen, vg: !!vg });
   guideHl = q && q.hl;
-  const html = q ? `<i>${q.last ? 'THE GUIDE' : q.n ? `GUIDE ${q.n} OF ${q.of}` : 'GUIDE'}</i><p>${P.esc(q.text)}</p>${q.last ? '<button class="plate btn sm go" data-act="guide-ok">GOT IT</button>' : '<button class="plate btn sm" data-act="guide-off">SKIP THE GUIDE</button>'}` : '';
+  const html = q ? `<i>${q.last ? 'THE GUIDE' : q.n ? `GUIDE ${q.n} OF ${q.of}` : 'GUIDE'}${opening() ? ' · HALF PACE' : ''}</i><p>${P.esc(q.text)}</p>${q.last ? '<button class="plate btn sm go" data-act="guide-ok">GOT IT</button>' : '<button class="plate btn sm" data-act="guide-off">SKIP THE GUIDE</button>'}` : '';
   if (html !== guideSig) { guideSig = html; el.innerHTML = html; }
   el.classList.toggle('hidden', !html || briefOpen);     // (the briefing says the first order itself)
   hud.classList.toggle('opening', briefOpen);     // (FEEDBACK.md: fewer things on screen at the start; I'LL GIVE THE ORDERS gives the whole board at once)
@@ -75,6 +76,48 @@ function drawGuide() {
   if (guideHl && guideHl.sel) for (const x of document.querySelectorAll(guideHl.sel)) x.classList.add('wm-hl');
 }
 function guideOff(how) { if (!g || !g.guide) return; g.guide.on = false; try { localStorage.setItem(GUIDE_KEY, how); } catch { /* no storage */ } audio.click(); store(); drawGuide(); }
+
+// ---------------------------------------------------------------- (December 2026) the first minutes and a clear screen
+// (FEEDBACK.md 3 December: "so information dense", "How to navigate get started and actually play"; docs/BEST-PRACTICES.md 1.9,
+// 2.1, 2.9, 3.5): while the guide teaches the opening (up to the first fight) the war runs at half pace and the list shows only
+// the first three things coming. Alerts come at the bottom, one line, with a ping: an enemy fleet heading for a world of ours
+// (the enemy's next move, before it lands), a landing ready, a world won or lost, clearance; J (or a click) jumps to the last.
+// A decision point stops the war: in a guided war, the first time an enemy heads for a world of ours; in any war, one heading
+// for the capital.
+const OPENING_PACE = 0.5, ALERT_SEC = 9;
+let listAll = false, alerts = [], alertSeen = new Set(), alertSig = '';
+const opening = () => !!(g && g.guide && g.guide.on && !g.over && !g.guide.done.includes('attack'));
+function pushAlert(text, world, tone = 'foe', quiet = false) {
+  alerts.push({ text, world, tone, t: now }); if (alerts.length > 12) alerts.shift();
+  if (!quiet) snd('ui_alert', () => audio.ping());
+}
+function watchAlerts() {
+  if (!g || g.over) return;
+  const cap = g.capitalOf('fed');
+  for (const t of g.threats()) {
+    if (!t.mine) continue; const k = `t${t.fleet}>${t.to}`; if (alertSeen.has(k)) continue; alertSeen.add(k);
+    const w = g.W(t.to), f = g.F(t.fleet); if (!w || !f) continue;
+    pushAlert(`${adjOf(t.side)} fleet → ${w.name}, ${P.days(t.eta)}: ${f.ships.length} ship${f.ships.length === 1 ? '' : 's'}`, w.id);
+    const first = !alertSeen.has('first'); alertSeen.add('first');
+    if (!ui.paused && battleOpen == null && !briefOpen && ((g.guide && g.guide.on && first) || (cap && w.id === cap.id))) { $('th-pause').click(); tip(`${w.name} is next: send a fleet to meet them, or build up there. Space resumes.`); }
+  }
+  for (const w of g.worlds) if (w.owner && w.owner !== 'fed' && g.shipsAt('fed', w.id).length && g.canLand(w.id).ok) { const k = `l${w.id}`; if (!alertSeen.has(k)) { alertSeen.add(k); pushAlert(`Orbit over ${w.name} is ours: LAND (L)`, w.id, 'good'); } }
+    else alertSeen.delete(`l${w.id}`);
+}
+function drawAlert() {
+  const el = $('wm-alert'); if (!el) return;
+  const a = alerts[alerts.length - 1], live = a && now - a.t < ALERT_SEC && !briefOpen && battleOpen == null && !vg, n = live ? alerts.filter((x) => now - x.t < ALERT_SEC).length - 1 : 0;
+  const html = live ? `<b>${a.tone === 'good' ? '✓' : '!'}</b><span>${P.esc(a.text)}</span>${n > 0 ? `<small>+${n}</small>` : ''}<kbd>J</kbd>` : '';
+  if (html !== alertSig) { alertSig = html; el.innerHTML = html; el.className = live ? `plate ${a.tone}` : 'hidden'; }
+  hud.classList.toggle('alerting', !!live);
+}
+// J: to the last alert's world (the next J, the one before it)
+let jumpI = -1, jumpT = 0;
+function jumpAlert() {
+  if (!alerts.length) return audio.deny();
+  jumpI = now - jumpT < 4 && jumpI > 0 ? jumpI - 1 : alerts.length - 1; jumpT = now;
+  const a = alerts[jumpI]; if (!a || a.world == null) return; audio.click(); swoop(a.world); selectWorld(a.world, false);
+}
 
 // ---------------------------------------------------------------- choosing things
 function openClearance() { clearOpen = true; audio.click(); drawPanels(true); }
@@ -177,7 +220,7 @@ function vgName(inp) {
 // ---------------------------------------------------------------- the panels
 function drawPanels(force = false) {
   if (!g || !hud) return;
-  const lh = P.listHtml(g, sel); if (force || lh !== sigL) { sigL = lh; $('wm-list').innerHTML = lh; }
+  const lh = P.listHtml(g, sel, listAll ? 99 : opening() ? 3 : 6); if (force || lh !== sigL) { sigL = lh; $('wm-list').innerHTML = lh; }
   const uiS = { fleet, tool, pick, slot };
   let wh = '';
   if (clearOpen) wh = P.clearanceHtml(g);
@@ -274,6 +317,7 @@ function act(a, d) {
   switch (a) {
     case 'close': sel = null; fleet = null; tool = null; slot = null; tip(''); return drawPanels(true);
     case 'guide-off': return guideOff('off');
+    case 'more': listAll = !listAll; audio.click(); return drawPanels(true);
     case 'guide-ok': return guideOff('done');
     case 'send': if (!f || f.side !== 'fed' || f.guard != null) return; tool = tool === 'send' ? null : 'send'; tip(tool ? `Click (or tap) the world to send ${f.name} to.` : ''); return drawPanels(true);
     case 'stop': if (f && f.lane) { g.move(f.id, f.lane.to); f.path = []; } else if (f) f.path = []; audio.click(); return drawPanels(true);
@@ -353,6 +397,7 @@ function onKey(e) {
   if (k === ' ') { e.preventDefault(); $('th-pause').click(); return; }
   if (PAN[k] || TURN[k]) { e.preventDefault(); held.add(k); return; }     // (the view, moved in frame)
   if (k === '[' || k === ']') { const i = Math.max(0, TIME.speeds.indexOf(ui.speed)); return setSpeed(TIME.speeds[Math.max(0, Math.min(TIME.speeds.length - 1, i + (k === ']' ? 1 : -1)))]); }     // (the war's speed: [ slower, ] faster)
+  if (k === 'j') return jumpAlert();
   if (k === 'm') return act('send', {});
   if (k === 'tab') { e.preventDefault(); const l = g.fleets.filter((f) => f.side === 'fed' && f.guard == null); if (!l.length) return; const i = l.findIndex((f) => f.id === fleet); const n = l[(i + (e.shiftKey ? -1 : 1) + l.length) % l.length]; selectFleet(n.id); const p = view.fleetPos(g, n); view.focus(p.x, p.z, Math.max(view.zoom, 2)); return; }
   if (k === 'f' && sel != null) return swoop(sel);
@@ -397,7 +442,7 @@ function start(a) {
   $('th-where').textContent = `${g.capitalOf('fed').name} · THE WAR MAP`;
   view.fit(($('wm-list').getBoundingClientRect().width || 272) + 10);
   if (a.mode !== 'continue' || !g.guide) g.guide = g.guide || newGuide(g, a.mode !== 'continue' && !!a.guide);     // (a new war's guide: on if the setup asked)
-  guideSig = ''; told = false; tip(g.guide.on ? '' : 'The war is running. Click a world for its panel. Click your fleet, then SEND and a world. Space pauses.');
+  alerts = []; alertSeen = new Set(g.threats().filter((t) => t.mine).map((t) => `t${t.fleet}>${t.to}`)); listAll = false; guideSig = ''; told = false; tip(g.guide.on ? '' : 'The war is running. Click a world for its panel. Click your fleet, then SEND and a world. Space pauses.');
   if (a.mode === 'new') { if (!ui.paused) $('th-pause').click(); } else if (ui.paused) $('th-pause').click();     // (a new war waits under its briefing)
   drawPanels(true); $('wm-news').textContent = P.tickerLine(g, 0);
   store();
@@ -592,14 +637,16 @@ const mode = {
     if (!g) return; now += real; sndN = 0;
     if (view) { view.shakeK = app.settings ? Math.max(0, Math.min(1, app.settings.shake ?? 1)) : 1; view.soft = !!(app.settings && app.settings.reduceFlash); }
     if (held.size && battleOpen == null && !vg && $('menu').hidden) { let x = 0, y = 0, r = 0; for (const k of held) { if (PAN[k]) { x += PAN[k][0]; y += PAN[k][1]; } else if (TURN[k]) r += TURN[k]; } if (x || y) view.pan(x * PAN_SPEED * real, y * PAN_SPEED * real); if (r) view.turn(r * TURN_SPEED * real); }
-    if (dt > 0 && !g.over) { g.step(dt / TIME.daySec); if (!told && g.day > 6) { told = true; tip(''); } }
+    if (dt > 0 && !g.over) { g.step(dt * (opening() ? OPENING_PACE : 1) / TIME.daySec); if (!told && g.day > 6) { told = true; tip(''); } }
     // what happened: a sound for each thing that matters, and its mark on the board (impact)
     for (const e of g.events) {
       impact(e);
       if (e.t === 'battle' && !seenBattles.has(e.battle)) { seenBattles.add(e.battle); }
       // (piece 2) a Vanguard not brought out of a landing resolved on the map: the career's wall too (a fought one, the ground fight writes)
       else if (e.t === 'vgLost' && e.how !== 'played') remember(e.list);
-      else if (e.t === 'owner') { if (e.posts) for (const k of ['base', 'orbit']) if (e.posts[k]) app.siteDrop(k, postId(g.W(e.world))); }
+      else if (e.t === 'clearance' && e.side === 'fed') pushAlert(`Clearance ${e.level}: new ships and gear open`, g.capitalOf('fed').id, 'good', true);
+      else if (e.t === 'owner') { const w = g.W(e.world); if (e.was === 'fed') pushAlert(`${w.name} has fallen to ${SIDE[e.side] ? SIDE[e.side].name : 'the enemy'}`, w.id, 'bad'); else if (e.side === 'fed') pushAlert(`${w.name} is ours`, w.id, 'good', true);
+        if (e.posts) for (const k of ['base', 'orbit']) if (e.posts[k]) app.siteDrop(k, postId(g.W(e.world))); }
     }
     g.events.length = 0;
     // a battle waiting: the map stops, the camera goes to it, the panel opens
@@ -612,7 +659,7 @@ const mode = {
     if (guideHl && (guideHl.world != null || guideHl.fleet != null)) for (const [k, el] of els) el.classList.toggle('wm-hl', k === `w${guideHl.world}` || k === `f${guideHl.fleet}`);
     else if (guideSig) for (const el of els.values()) el.classList.remove('wm-hl');
     $('th-stage').classList.toggle('paused', !!ui.paused);
-    if ((hudT -= real) <= 0) { hudT = 0.25; if (fleet != null && !g.F(fleet)) { fleet = null; tool = null; } drawPanels(); drawGuide(); }
+    if ((hudT -= real) <= 0) { hudT = 0.25; if (fleet != null && !g.F(fleet)) { fleet = null; tool = null; } watchAlerts(); drawPanels(); drawGuide(); drawAlert(); }
     if ((tickT -= real) <= 0) { tickT = 9; $('wm-news').textContent = P.tickerLine(g, tickN++); }
     if ((saveT -= real) <= 0) { saveT = 10; store(); }
     if (g.over && !overShown) { overShown = true; setTimeout(showOver, 1200); }

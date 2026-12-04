@@ -359,3 +359,17 @@
 
 /* (FEEDBACK.md: the livery worn) the Vanguards' screen in our colour: its cyan is our side's, so it is the livery's glow (--wm-own) */
 #wm-vg { --cyan: var(--wm-own); }
+
+/* (December 2026, a clear screen) the alert line at the bottom: one at a time, with a ping; J or a click jumps to it */
+#wm-alert { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 4; display: flex; align-items: center; gap: 10px; max-width: min(620px, calc(100% - 900px)); min-width: 300px; padding: 7px 12px; background: rgba(24, 8, 6, 0.9); border: 1px solid var(--wm-foe, #ff6a4d); color: var(--text); font-size: 13px; cursor: pointer; text-align: left; animation: wm-al-in 0.35s cubic-bezier(.2, 1.6, .4, 1); }
+#wm-alert.good { background: rgba(6, 20, 18, 0.9); border-color: var(--wm-own); }
+#wm-alert b { display: grid; place-items: center; width: 20px; height: 20px; flex: none; font: 700 13px var(--head); background: var(--wm-foe, #ff6a4d); color: #08090a; }
+#wm-alert.good b { background: var(--wm-own); }
+#wm-alert span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#wm-alert small { font: 11px var(--mono); color: var(--dim); }
+#wm-alert kbd { font: 10.5px var(--mono); padding: 1px 5px; border: 1px solid var(--line, rgba(255,255,255,0.25)); color: var(--amber); }
+#wm-hud.alerting #wm-tip { bottom: 84px; }
+@keyframes wm-al-in { from { opacity: 0; transform: translate(-50%, 14px) scale(0.92); } }
+@media (max-width: 1300px) { #wm-alert { max-width: calc(100% - 460px); } }
+.wm-more { display: block; width: 100%; margin: 2px 0 6px; padding: 4px; background: none; border: 1px dashed rgba(127, 233, 224, 0.25); color: var(--dim); font: 10.5px var(--mono); letter-spacing: 1.5px; cursor: pointer; }
+.wm-more:hover { color: var(--text); border-color: var(--cyan-l); }
