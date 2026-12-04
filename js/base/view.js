@@ -866,9 +866,21 @@ float tpGrain(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y
     if (this.shift) c.setViewOffset(this.w, this.h, this.shift * this.w / 2, 0, this.w, this.h); else if (c.view) c.clearViewOffset();
     c.updateProjectionMatrix();
     c.position.set(this.target.x + Math.sin(this.yaw) * cp * d, gy + Math.sin(this.pitch) * d, this.target.z + Math.cos(this.yaw) * cp * d);
-    c.lookAt(this.target.x, gy, this.target.z); if (wide) { this.scene.fog.near = d * 1.1 + 40; this.scene.fog.far = d * 3.2 + 500; } else { this.scene.fog.near = d * 1.02 + 30; this.scene.fog.far = d * 1.75 + 160; }
+    c.lookAt(this.target.x, gy, this.target.z); this.shake(dt, d); if (wide) { this.scene.fog.near = d * 1.1 + 40; this.scene.fog.far = d * 3.2 + 500; } else { this.scene.fog.near = d * 1.02 + 30; this.scene.fog.far = d * 1.75 + 160; }
     this.shadowFit(z);
     this.sun.target.position.copy(this.target);
+  }
+  // (4 December 2026, impact) trauma-based shake (docs/BEST-PRACTICES.md 4.1 to 4.3): kick(a) adds trauma, 0 to 1; the view
+  // shakes by its square, so small hits barely register and big ones are violent, on smooth noise, a little roll and an
+  // offset of about 1% of the camera's distance (the same at every zoom); trauma drains at 0.9 a second. shakeMul is
+  // SCREEN SHAKE in OPTIONS (0 off, 0.5, 1)
+  kick(a) { if (!(this.shakeMul > 0)) return; this.trauma = Math.min(1, (this.trauma || 0) + a); }
+  shake(dt, dist) {
+    if (!(this.trauma > 0)) return;
+    const s = this.trauma * this.trauma * (this.shakeMul ?? 1), t = this.t * 23, n = (k) => Math.sin(t * 1.1 + k) * 0.6 + Math.sin(t * 2.3 + k * 1.7) * 0.4;
+    const c = this.cam, m = dist * 0.012 * s;
+    c.position.x += n(1) * m; c.position.y += n(5) * m * 0.6; c.position.z += n(9) * m; c.rotateZ(n(13) * 0.045 * s);
+    this.trauma = Math.max(0, this.trauma - dt * 0.9);
   }
   rotate(steps) { this.yawT += steps * Math.PI / 4; }
   // photo mode: a perspective camera that orbits, tilts from overhead down to eye level, and closes in

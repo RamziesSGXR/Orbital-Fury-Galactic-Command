@@ -324,11 +324,24 @@ function mapBrief(W) {
 // how much of the wave still stands (1 before it comes, 0 when it is broken): the map settles a wave left part-way from it
 const waveLeft = () => { const w = sim && sim.wave; if (!w || !w.foes.length) return mapWave && mapWave.out ? 0 : 1; return w.foes.filter((f) => f.st !== 'dead' && f.st !== 'gone').length / w.foes.length; };
 
+// (4 December 2026, impact: "a satisfying moment when a wave breaks") the last of them down: the word across the screen with
+// the wave's number, a ring of light out from the Command Post, the camera kicked, the salvage rising off the post, a
+// victory sting; overrun, the same weight the other way
+function waveBroken(ev) {
+  const won = ev.out !== 'overrun', n = ev.n ? `WAVE ${ev.n} ` : '';
+  ui.message(ev.out === 'repelled' ? `${n}BROKEN` : ev.out === 'held' ? `${n}BEATEN OFF` : 'OVERRUN', 3600);
+  const [hx, hz] = sim.heart(), W3 = view.wave3d;
+  if (W3) { W3.ring(hx, hz, won ? 16 : 9, won ? '#5ad6e8' : '#ff4a3a', 1.3); W3.glow(hx, 1.2, hz, won ? 6 : 4, won ? '#bff4ff' : '#ff6a4a', 0.5, 1.8); }
+  view.kick(won ? 0.3 : 0.6);
+  if (won && ev.bounty) hud.floatWorld(hx, hz, 2.6, `+${ev.bounty} SALVAGE`, 'up big');
+  audio.waveEnd?.(won);
+}
+
 // ---------------------------------------------------------------- the mode
 const mode = {
   off: true,
   init(a, frame) { app = a; ui = frame; audio = a.audio; canvas = $('v-base'); },
-  settings(s) { if (view) view.setQuality(s.quality || 'auto'); },     // (GC 0.75) OPTIONS changed while the post is open
+  settings(s) { if (view) { view.setQuality(s.quality || 'auto'); view.shakeMul = s.shake ?? 1; view.reduceFlash = !!s.reduceFlash; } },     // (and SCREEN SHAKE, FLASHING: the wave's impact)     // (GC 0.75) OPTIONS changed while the post is open
   async enter(a) {
     args = a; mode.off = false;
     const sys = a.system, saved = app.siteLoad('base', sys.id), f = baseFaction(sys), W0 = sys.worlds[sys.key];
@@ -369,6 +382,7 @@ const mode = {
     await ensureLogo(sim.faction.logo);
     if (!view) { view = new View(canvas); bind(); watchView(); }
     view.setQuality(app.settings.quality || 'auto');     // (GC 0.75) GRAPHICS, in OPTIONS
+    view.shakeMul = app.settings.shake ?? 1; view.reduceFlash = !!app.settings.reduceFlash;     // (4 December 2026) SCREEN SHAKE and FLASHING
     life = new Life(sim); view.attach(sim, life); landOn = false; showSites();
     if (delivered) ui.message(`${delivered} BUILDING${delivered > 1 ? 'S' : ''} FROM THE MAP`, 3000);
     view.lookAt(...sim.heart());
@@ -411,14 +425,14 @@ const mode = {
         else if (ev.t === 'milestone') { audio.objective(); ui.message('MILESTONE', 2400); hud.buildBar(true); }     // (GC 0.84)
         else if (ev.t === 'raidAlarm') { audio.siren(); ui.message(sim.raid && sim.raid.clock ? `WAVE ${sim.raid.n} INBOUND · ${['NORTH', 'EAST', 'SOUTH', 'WEST'][sim.raid.dir]}` : 'MOVEMENT AT THE WIRE', 3000); }
         else if (ev.t === 'waveStart') {     // (GC 0.97) the wave comes: the siren, and the view turns to the side it comes from
-          audio.siren(); ui.message('STAND TO', 3200);
+          audio.siren(); ui.message('STAND TO', 3200); view.kick(0.18);
           const w = sim.wave; if (w) { const fx = w.foes.reduce((q, f) => q + f.x, 0) / w.foes.length, fz = w.foes.reduce((q, f) => q + f.z, 0) / w.foes.length, [gx, gz] = w.goal; view.target.set(view.wx(gx + (fx - gx) * 0.55), 0, view.wx(gz + (fz - gz) * 0.55)); view.zoomT = Math.max(view.zoomT, 14); }
         }
         else if (ev.t === 'breach') { view.wave3d?.breach(ev.i); ui.message('THE WALL IS BREACHED', 2400); }
         else if (ev.t === 'siloFired') { audio.siren(); ui.message('WARHEAD AWAY', 2400); ui.feed(`DEFENCE: The Missile Silo met them as they formed up. ${ev.n} of them will not be coming.`, 'radio'); }     // (GC 0.98.2)
-        else if (ev.t === 'shieldDown') { audio.siren(); ui.message('SHIELD DOWN', 2200); }
-        else if (ev.t === 'dropLand' && ev.inside) ui.message('DROPSHIP INSIDE THE WALL', 2400);
-        else if (ev.t === 'waveEnd') ui.message(ev.out === 'repelled' ? 'WAVE BROKEN' : ev.out === 'held' ? 'WAVE BEATEN OFF' : 'OVERRUN', 3200);
+        else if (ev.t === 'shieldDown') { audio.siren(); ui.message('SHIELD DOWN', 2200); view.kick(0.3); }
+        else if (ev.t === 'dropLand') { view.kick(ev.inside ? 0.35 : 0.15); view.wave3d?.blast(ev.x, ev.z, 2.2, '#ffcf8a'); if (ev.inside) ui.message('DROPSHIP INSIDE THE WALL', 2400); }
+        else if (ev.t === 'waveEnd') waveBroken(ev);
         else if (ev.t === 'raid' && ev.wave && mapWave && !mapWave.out) { mapWave.out = ev.out; mapWave.text = ev.text; setTimeout(mapResult, 2200); }     // (the war map) the landing's wave is over
       }
       life.update(dt);

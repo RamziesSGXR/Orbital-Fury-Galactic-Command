@@ -296,7 +296,7 @@ export const Waves = {
       }
       if (f.st === 'wreck') {     // through: at a building, tearing at it
         const b = this.byId(f.at); f.wreck -= dt;
-        if (b && b.done) { b.cond = Math.max(5, b.cond - K.hit * dt * 0.12); w.hits += K.hit * dt; }
+        if (b && b.done) { b.cond = Math.max(5, b.cond - K.hit * dt * 0.12); w.hits += K.hit * dt; b.hit = true; }     // (hit: it smokes, and burns when badly hurt, js/base/wave3d.js)
         if (f.wreck <= 0 || !b) { f.st = 'gone'; w.through++; }
         continue;
       }
