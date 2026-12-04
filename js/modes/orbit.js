@@ -49,6 +49,7 @@ const TUT = [
   { t: 'CHECK ON A PART', x: 'With no part in hand, tap a part of the station to step inside it: its rooms and its people. <b>Esc</b> steps back out. <b>LENS</b> (or <b>L</b>) draws power, spin, traffic and more on the hull, or shows the blueprint and the life signs.', done: () => !!sel },
   { t: 'WHAT MATTERS', x: 'Keep the station in profit and its people housed and fed: that raises its tier, and a higher tier opens bigger parts. Drag to turn the view, wheel or pinch to zoom. <b>II</b> pauses and <b>1×</b> speeds time up. Requests land on your desk at the side.', last: true },
 ];
+let autoTool = false;     // (the quick start: the part in hand was given, not picked)
 let acc = 0, group = 'structure', tool = null, rot = 0, hot = null, hotFit = null, px = null, py = null, portsDirty = false, sel = null, vmode = 'hull', inside = false, cardSig = '';
 let barSig = '', deskSig = '', saveT = 20, hudT = 0, thumbs = {};
 let P = null, person = 0, follow = 0, edit = null, room = null, slot = null, cut = false, dots = true, viewsOpen = false, buildOpen = true, back = null;
@@ -393,7 +394,7 @@ function drain() {
 function setTool(t) {
   if (t && !st.partOpen(t)) { audio.deny(); return; }
   if (edit) endEdit();
-  tool = tool === t ? null : t; hot = null; hotFit = null; sel = null; person = 0; follow = 0; view.select(null);
+  tool = tool === t && !autoTool ? null : t; autoTool = false; hot = null;     // (the part the quick start handed you stays in hand when its card is clicked) hotFit = null; sel = null; person = 0; follow = 0; view.select(null);
   view.setGhost(null, null, 0);
   if (tool) portsDirty = true; else view.showPorts(null);
   selBar(); audio.click(); bar(true); stats();
@@ -552,7 +553,7 @@ const mode = {
     tut0 = st.parts.size; tut = app.tutorial || (!loaded && app.settings.hints && !guideSeen(TUT_KEY)) ? makeGuide(TUT, { key: TUT_KEY, tutorial: app.tutorial, words, audio, exit: () => app.leavePost() }) : null; if (tut) tut.tick(); else { const co = $('th-coach'); if (co) co.hidden = true; }
     // (December 2026, FEEDBACK.md 3 December: a quicker way into the fun) a first station opens with a Core Segment in hand and the
     // green rings showing: the first click builds
-    if (tut && !app.tutorial && !loaded && st.partOpen('core')) setTimeout(() => { if (!mode.off && st && !tool) { group = 'structure'; buildOpen = true; tabs(); setTool('core'); } }, 700);
+    if (tut && !app.tutorial && !loaded && st.partOpen('core')) setTimeout(() => { if (!mode.off && st && !tool) { group = 'structure'; buildOpen = true; tabs(); setTool('core'); autoTool = true; } }, 700);
     if (!loaded) { ui.message('A NEW STATION', 2600); P.radio('office', `Welcome aboard, Commander. ${st.faction.station} is yours, with an Outpost permit and ${Math.round(st.credits).toLocaleString('en-US')} CR. Start with a gun from FIRE SUPPORT, a Docking Port, and somewhere to put the cargo.`); P.radio('office', 'Lay the station out, then let your people at it. They will change it to suit themselves, and only trouble will reach your desk. The accounts are under COMMANDER.', { dim: true }); }
     else P.radio('office', `Welcome back, Commander. Week ${st.week()}, day ${st.dow()}.${st._away >= 0.5 ? ` The station kept working while you were away: ${Math.round(st._away)} day${Math.round(st._away) === 1 ? '' : 's'} of it, at half pace.` : ''}`); st._away = 0;
     if (loaded) st.takeDamage();     // (the war map: what a fought battle over it shot away is repair work now)
